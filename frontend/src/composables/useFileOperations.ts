@@ -2,9 +2,6 @@ import { nextTick, ref, shallowRef, type Ref } from 'vue'
 
 import type { DraftPackage, Person, PublicationLayout } from '../types/family'
 import {
-  createPrintDocument,
-  createPrintLayoutPages,
-  createPrintPageSvg,
   createStandalonePublicationSvg,
   rasterizeSvgToPngBlob,
   serializeSvg as serializeStandaloneSvg,
@@ -349,39 +346,6 @@ export function useFileOperations(deps: FileOperationsDeps) {
     })
   }
 
-  async function printPublication() {
-    const svg = await createCurrentStandaloneSvg()
-    if (!svg) {
-      errorMessage.value = '当前画布没有可导出的SVG。'
-      statusMessage.value = ''
-      return
-    }
-
-    const title = publication.title.trim() || '归元档案预览'
-    const pages = createPrintLayoutPages(layout.value, settings.paper)
-    const pageSvgMarkups = pages.map(page => serializeStandaloneSvg(createPrintPageSvg(svg, page, title), false))
-    const printWindow = window.open('', '_blank', 'width=1440,height=960')
-
-    if (!printWindow) {
-      errorMessage.value = '浏览器阻止了打印窗口。请允许弹出窗口后重试。'
-      statusMessage.value = ''
-      return
-    }
-
-    errorMessage.value = ''
-    statusMessage.value = `已生成${pages.length}个打印页面。`
-    printWindow.document.open()
-    printWindow.document.write(
-      createPrintDocument({
-        title,
-        paper: settings.paper,
-        pages,
-        pageSvgMarkups,
-      }),
-    )
-    printWindow.document.close()
-  }
-
   async function exportJson() {
     statusMessage.value = '正在导出JSON...'
     try {
@@ -480,7 +444,6 @@ export function useFileOperations(deps: FileOperationsDeps) {
     saveDraftFile,
     downloadSvg,
     downloadPng,
-    printPublication,
     exportJson,
     exportShareHtml,
     importDraftFromFileEvent,

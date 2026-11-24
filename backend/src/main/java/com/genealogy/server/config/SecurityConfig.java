@@ -59,8 +59,7 @@ public class SecurityConfig {
                     "/api/auth/register",
                     "/api/auth/refresh",
                     "/api/auth/logout",
-                    "/api/health",
-                    "/api/mobile/auth/**"
+                    "/api/health"
                 ).permitAll();
                 if (publicApiDocs) {
                     auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();

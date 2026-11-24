@@ -11,8 +11,6 @@ import SamplePreviewView from '../views/SamplePreviewView.vue'
 import LandingView from '../views/LandingView.vue'
 import InfoDocumentView from '../views/InfoDocumentView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
-import WorkbenchDirectionDetailView from '../views/WorkbenchDirectionDetailView.vue'
-import WorkbenchDirectionLabView from '../views/WorkbenchDirectionLabView.vue'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -31,18 +29,6 @@ const routes: RouteRecordRaw[] = [
     path: '/sample/:sampleId',
     name: 'sample-preview',
     component: SamplePreviewView,
-  },
-  {
-    path: '/design/workbench-directions',
-    name: 'workbench-direction-lab',
-    component: WorkbenchDirectionLabView,
-    meta: { public: true },
-  },
-  {
-    path: '/design/workbench-directions/:directionId',
-    name: 'workbench-direction-detail',
-    component: WorkbenchDirectionDetailView,
-    meta: { public: true },
   },
   {
     path: '/',

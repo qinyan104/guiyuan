@@ -106,7 +106,6 @@ const emit = defineEmits<{
   (event: 'save-file-as'): void
   (event: 'download-png', payload?: { theme?: ThemeMode; quality?: PngExportQuality } | ThemeMode): void
   (event: 'download-svg', theme?: ThemeMode): void
-  (event: 'print-publication'): void
   (event: 'export-json'): void
   (event: 'export-share-html', payload: { password?: string; theme?: ThemeMode } | string): void
   (event: 'import-gedcom'): void
