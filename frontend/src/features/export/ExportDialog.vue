@@ -60,7 +60,7 @@
             <line x1="2" y1="12" x2="22" y2="12" />
             <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
           </svg>
-          分享网页
+          导出 HTML
         </button>
       </div>
 
@@ -85,7 +85,7 @@
           <div class="scale-warning-text">
             <div class="scale-warning-title">当前族谱规模较大{{ personCount ? `（共 ${personCount} 人）` : '' }}</div>
             <p class="scale-warning-desc">
-              整图幅面极宽。若需获得<strong>无限放大永不模糊、专业印制</strong>的效果，强烈推荐切换上方「<strong>矢量 SVG</strong>」；或导出「<strong>分享网页</strong>」在手机/电脑浏览器中自由无级缩放。
+              整图幅面极宽。若需获得<strong>无限放大永不模糊、专业印制</strong>的效果，强烈推荐切换上方「<strong>矢量 SVG</strong>」；或导出「<strong>导出 HTML</strong>」在手机/电脑浏览器中自由无级缩放。
             </p>
           </div>
         </div>
@@ -227,7 +227,7 @@
         <div class="options-group">
           <label class="field-label">
             <span>初始配色风格</span>
-            <span class="field-label__extra">在分享网页内也可随时切换</span>
+            <span class="field-label__extra">在导出 HTML 内也可随时切换</span>
           </label>
           <div class="theme-options-grid" role="radiogroup" aria-label="导出配色">
             <button
@@ -289,7 +289,7 @@
               <line x1="2" y1="12" x2="22" y2="12" />
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
             </svg>
-            {{ isProcessing ? '正在生成分享网页...' : '生成分享网页' }}
+            {{ isProcessing ? '正在生成 HTML...' : '生成 HTML' }}
           </button>
         </div>
       </div>

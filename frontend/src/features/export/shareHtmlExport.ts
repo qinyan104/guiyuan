@@ -116,13 +116,21 @@ export function buildHtmlTemplate(options: {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.isEncrypted ? '加密族谱' : options.title)} - 族谱分享</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 ${options.themeCss}
+
+:root {
+  --font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  --font-sans: 'Manrope', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  font-family: var(--font-sans);
   background: var(--shell-bg-image, var(--bg-shell, #f5f0e8));
   color: var(--text-main, #241a10);
   overflow: hidden;
@@ -206,82 +214,95 @@ body {
 
 /* Header */
 #pub-header {
-  padding: 20px 32px 16px;
-  background: var(--bg-paper, #fff9ef);
-  border-bottom: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.06));
+  padding: 16px 28px 14px;
+  background: color-mix(in srgb, var(--bg-paper, #FAF9F6) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
   position: relative;
   flex-shrink: 0;
-  transition: max-height 0.3s ease, padding 0.3s ease;
-  max-height: 300px;
-  overflow: hidden;
+  z-index: 30;
+  transition: padding 0.25s ease;
+}
+#pub-header.collapsed #pub-header-content,
+#pub-header.collapsed #share-toolbar {
+  display: none;
 }
 #pub-header.collapsed {
-  max-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-bottom: none;
+  padding: 10px 28px;
+  min-height: 50px;
 }
 #pub-header h1 {
-  font-family: 'Songti SC', 'SimSun', serif;
-  font-size: 1.5rem;
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 1.35rem;
   font-weight: 700;
-  margin-bottom: 4px;
+  letter-spacing: 0.02em;
+  margin-bottom: 2px;
+  padding-right: 220px;
 }
 #pub-header h2 {
-  font-family: 'Songti SC', 'SimSun', serif;
-  font-size: 0.95rem;
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 0.9rem;
   font-weight: 400;
   color: var(--text-soft, #8a8078);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .pub-info {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
 }
 .info-desc {
-  font-size: 0.85rem;
-  color: var(--text-soft, #8a8078);
-  line-height: 1.6;
+  font-size: 0.82rem;
+  color: var(--text-sub, #6b6252);
+  line-height: 1.55;
   width: 100%;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 .info-tag {
-  font-size: 0.75rem;
-  padding: 4px 10px;
+  font-size: 0.72rem;
+  padding: 3px 10px;
   background: var(--bg-shell, #f5f0e8);
-  border-radius: 3px;
-  color: var(--text-main, #241a10);
-  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.04));
+  border-radius: 999px;
+  color: var(--text-sub, #6b6252);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
 }
 #header-actions {
   position: absolute;
-  right: 32px;
-  top: 20px;
+  right: 28px;
+  top: 14px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  z-index: 10;
+  gap: 6px;
+  z-index: 40;
 }
 .theme-dropdown-container {
   position: relative;
 }
-#theme-btn {
+#layout-btn,
+#theme-btn,
+#header-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  font-size: 0.75rem;
-  padding: 4px 10px;
-  background: var(--bg-shell, #f5f0e8);
-  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
-  border-radius: 4px;
+  height: 30px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 12px;
+  background: var(--bg-panel, #f3f1eb);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.1));
+  border-radius: 999px;
   cursor: pointer;
   color: var(--text-main, #241a10);
-  transition: all 0.2s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-#theme-btn:hover {
-  border-color: var(--card-hover-stroke, rgba(0,0,0,0.2));
+#layout-btn:hover,
+#theme-btn:hover,
+#header-toggle:hover {
+  border-color: var(--color-accent, #9a4d36);
+  color: var(--color-accent, #9a4d36);
 }
 .theme-dot {
   width: 10px;
@@ -334,16 +355,7 @@ body {
   font-weight: 600;
   color: var(--accent-signal, #c63c2e);
 }
-#header-toggle {
-  font-size: 0.7rem;
-  padding: 4px 10px;
-  background: var(--bg-shell, #f5f0e8);
-  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
-  border-radius: 3px;
-  cursor: pointer;
-  color: var(--text-soft, #8a8078);
-}
-#header-toggle:hover { color: var(--text-main, #241a10); }
+#header-toggle:hover { color: var(--color-accent, #9a4d36); }
 
 /* Tree viewport */
 #tree-viewport {
@@ -356,8 +368,9 @@ body {
 #tree-viewport:active { cursor: grabbing; }
 #tree-camera {
   position: absolute;
+  left: 0;
+  top: 0;
   transform-origin: 0 0;
-  will-change: transform;
 }
 #tree-camera svg {
   display: block;
@@ -642,6 +655,287 @@ body {
   color: var(--color-accent, var(--accent-signal, #9a4d36));
 }
 
+/* Toolbar (Search + View Switch) */
+#share-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+#share-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
+  max-width: 320px;
+}
+#share-search-input {
+  width: 100%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.12));
+  background: var(--bg-shell, #f5f0e8);
+  color: var(--text-main, #241a10);
+  font-size: 13px;
+  outline: none;
+}
+#share-search-input:focus {
+  border-color: var(--color-accent, #9a4d36);
+}
+#share-search-results {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg-paper, #fff9ef);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.12));
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.14);
+  z-index: 60;
+}
+#share-search-results.open { display: block; }
+.search-result-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-main, #241a10);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.search-result-item:hover {
+  background: color-mix(in srgb, var(--color-accent, #9a4d36) 8%, transparent);
+}
+.search-result-meta {
+  font-size: 11px;
+  color: var(--text-soft, #8a8078);
+  white-space: nowrap;
+}
+.view-switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-shell, #f5f0e8);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.1));
+}
+.view-switch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-soft, #8a8078);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.view-switch-btn.active {
+  background: var(--bg-paper, #fff9ef);
+  color: var(--text-main, #241a10);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+
+/* Zoom controls */
+#zoom-controls {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-paper, rgba(255, 249, 239, 0.94));
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.12));
+  box-shadow: 0 4px 14px rgba(0,0,0,0.1);
+  z-index: 20;
+}
+.zoom-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-main, #241a10);
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.zoom-btn:hover {
+  background: color-mix(in srgb, var(--color-accent, #9a4d36) 10%, transparent);
+  color: var(--color-accent, #9a4d36);
+}
+
+/* Directory view */
+#directory-view {
+  display: none;
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 32px;
+}
+.dir-container {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dir-gen-group {
+  background: var(--bg-paper, #fff9ef);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.dir-gen-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent, #9a4d36);
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+}
+.dir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.dir-person-btn {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
+  background: var(--bg-shell, #f5f0e8);
+  color: var(--text-main, #241a10);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dir-person-btn:hover {
+  border-color: var(--color-accent, #9a4d36);
+}
+.dir-person-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dir-person-dates {
+  font-size: 11.5px;
+  color: var(--text-soft, #8a8078);
+}
+
+/* Top-right floating layout panel */
+#layout-panel {
+  display: none;
+  position: fixed;
+  top: 56px;
+  right: 28px;
+  width: 286px;
+  max-height: calc(100vh - 108px);
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--bg-paper, #FAF9F6) 92%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.1));
+  border-radius: 18px;
+  box-shadow: 0 18px 42px rgba(0,0,0,0.16);
+  padding: 16px;
+  z-index: 55;
+}
+#layout-panel.open { display: block; }
+.lp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.08));
+}
+.lp-head h3 {
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main, #241a10);
+}
+.lp-head-btns { display: flex; align-items: center; gap: 6px; }
+.lp-mini-btn {
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.1));
+  background: var(--bg-panel, #f3f1eb);
+  color: var(--text-sub, #6b6252);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.lp-mini-btn:hover { color: var(--color-accent, #9a4d36); border-color: var(--color-accent, #9a4d36); }
+.lp-group { margin-bottom: 14px; }
+.lp-group:last-child { margin-bottom: 0; }
+.lp-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-soft, #8a8078);
+  margin-bottom: 8px;
+}
+.lp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-main, #241a10);
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-panel, #f3f1eb);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.06));
+}
+.lp-row input[type="range"] { flex: 1; accent-color: var(--color-accent, #9a4d36); }
+.lp-row input[type="color"] {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.15));
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.lp-toggle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.lp-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-main, #241a10);
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg-panel, #f3f1eb);
+  border: 1px solid var(--card-panel-stroke, rgba(0,0,0,0.06));
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.lp-check:hover {
+  border-color: var(--color-accent, #9a4d36);
+}
+.lp-check input { accent-color: var(--color-accent, #9a4d36); }
+
 /* Footer */
 #pub-footer {
   padding: 10px 32px;
@@ -656,8 +950,10 @@ body {
 
 @media (max-width: 900px) {
   #pub-header { padding: 10px 14px; }
-  #pub-header h1 { font-size: 1.1rem; }
-  #header-actions { right: 14px; top: 10px; gap: 6px; }
+  #pub-header.collapsed { padding: 10px 14px; }
+  #pub-header h1 { font-size: 1.08rem; padding-right: 175px; }
+  #header-actions { right: 14px; top: 10px; gap: 4px; }
+  #layout-btn, #theme-btn, #header-toggle { height: 28px; padding: 0 9px; font-size: 11px; }
   #detail-panel {
     padding: 12px;
   }
@@ -676,6 +972,12 @@ body {
   #detail-close { width: auto; height: auto; font-size: 15px; }
   .detail-field { grid-template-columns: 48px 1fr; }
   #pub-footer { padding: 8px 12px; flex-direction: column; gap: 4px; font-size: 0.78rem; }
+  #share-toolbar { margin-top: 8px; }
+  #share-search-wrap { max-width: none; }
+  #zoom-controls { left: 12px; bottom: 12px; }
+  #layout-panel { left: 10px; right: 10px; width: auto; top: 68px; max-height: 70vh; }
+  #directory-view { padding: 12px 12px 24px; }
+  .dir-grid { grid-template-columns: 1fr; }
   #password-gate input {
     font-size: 16px;
     padding: 12px 16px;
@@ -702,6 +1004,7 @@ body {
 <div id="app">
   <header id="pub-header">
     <div id="header-actions">
+      <button id="layout-btn" class="lp-mini-btn" type="button" title="版式与显示设置">版式</button>
       <div class="theme-dropdown-container">
         <button id="theme-btn" type="button" title="切换配色">
           <span class="theme-dot" id="current-theme-dot"></span>
@@ -715,11 +1018,79 @@ body {
       <button id="header-toggle" type="button">收起</button>
     </div>
     <div id="pub-header-content">${options.isEncrypted ? '' : options.infoHeader}</div>
+    <div id="share-toolbar">
+      <div id="share-search-wrap">
+        <input id="share-search-input" type="search" placeholder="搜索姓名或字号定位..." autocomplete="off">
+        <div id="share-search-results"></div>
+      </div>
+      <div class="view-switch" role="tablist" aria-label="显示模式">
+        <button id="view-btn-tree" class="view-switch-btn active" type="button">世系图</button>
+        <button id="view-btn-dir" class="view-switch-btn" type="button">世系名录</button>
+      </div>
+    </div>
   </header>
+
+  <aside id="layout-panel" aria-label="版式设置">
+    <div class="lp-head">
+      <h3>版式设置</h3>
+      <div class="lp-head-btns">
+        <button id="lp-reset-btn" class="lp-mini-btn" type="button">恢复默认</button>
+        <button id="lp-close-btn" class="lp-mini-btn" type="button">关闭</button>
+      </div>
+    </div>
+    <div class="lp-group">
+      <div class="lp-group-title">卡片外观与字号</div>
+      <label class="lp-row">
+        <span>字体倍率</span>
+        <input id="lp-font-scale" type="range" min="0.72" max="1.40" step="0.02" value="1">
+        <span id="lp-font-scale-val">1.00x</span>
+      </label>
+      <label class="lp-row">
+        <span>卡片圆角</span>
+        <input id="lp-radius" type="range" min="0" max="32" step="2" value="24">
+        <span id="lp-radius-val">24px</span>
+      </label>
+      <label class="lp-row">
+        <span>卡片阴影</span>
+        <input id="lp-shadow" type="range" min="0" max="40" step="2" value="18">
+        <span id="lp-shadow-val">18%</span>
+      </label>
+      <label class="lp-row">
+        <span>卡片底色</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="lp-bg-color" type="color" value="#F3F1EB">
+          <button id="lp-bg-clear" class="lp-mini-btn" type="button">随主题</button>
+        </div>
+      </label>
+    </div>
+    <div class="lp-group">
+      <div class="lp-group-title">内容显示</div>
+      <label class="lp-check" style="margin-bottom:6px;"><input type="checkbox" data-lp-toggle="showCard" checked><span>显示卡片框体</span></label>
+      <div class="lp-toggle-grid">
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showBirth" checked><span>生年</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showDeath" checked><span>卒年</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showAge" checked><span>年龄</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showNote" checked><span>注记</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showStatus" checked><span>在世状态</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showPhoto" checked><span>照片</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showLineage" checked><span>世系标记</span></label>
+      </div>
+      <p style="margin-top:8px;font-size:11px;color:var(--text-soft,#8a8078);line-height:1.4;">注：卡片宽度与代际/兄弟间距请在导出前于工作台调整。</p>
+    </div>
+  </aside>
 
   <main id="tree-viewport">
     <div id="tree-camera"></div>
+    <div id="zoom-controls" aria-label="缩放控制">
+      <button id="zoom-out-btn" class="zoom-btn" type="button" title="缩小">－</button>
+      <button id="zoom-reset-btn" class="zoom-btn" type="button" title="适应全图">全图</button>
+      <button id="zoom-in-btn" class="zoom-btn" type="button" title="放大">＋</button>
+    </div>
   </main>
+
+  <section id="directory-view" aria-label="世系名录">
+    <div id="directory-content" class="dir-container"></div>
+  </section>
 
   <aside id="detail-panel">
     <div class="detail-card">
@@ -760,8 +1131,20 @@ export async function generateShareHtml(options: ShareHtmlOptions): Promise<stri
   const themeVars = getThemeCssVariables(activeTheme)
   onProgress?.('capturing', 30)
 
-  // Phase 3: Serialize SVG
-  const svgMarkup = serializeSvg(sanitizeStandaloneSvg(standaloneSvg), false)
+  // Phase 3: Serialize SVG (make theme variables & background follow active [data-theme])
+  const safeSvg = sanitizeStandaloneSvg(standaloneSvg)
+  const svgStyle = safeSvg.querySelector('style[data-export-style="publication"]')
+  if (svgStyle && svgStyle.textContent) {
+    svgStyle.textContent = svgStyle.textContent.replace(/:root,\s*svg,\s*\[data-theme="[^"]+"\]\s*\{[\s\S]*?\}\s*/g, '')
+  }
+  const bgRect = safeSvg.querySelector('[data-export-background="publication"]')
+  if (bgRect) {
+    const currentFill = bgRect.getAttribute('fill') || ''
+    if (!currentFill.startsWith('url(')) {
+      bgRect.setAttribute('fill', 'var(--canvas-bg, var(--bg-paper, #FAF9F6))')
+    }
+  }
+  const svgMarkup = serializeSvg(safeSvg, false)
   onProgress?.('building', 40)
 
   // Phase 4: Create portable publication (inline photos)

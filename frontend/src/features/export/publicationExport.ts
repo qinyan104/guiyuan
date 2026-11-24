@@ -54,7 +54,7 @@ const EXPORT_SVG_STYLE = `
   .publication-svg {
     background: var(--canvas-bg, var(--bg-paper, #fff9ef));
     color: var(--text-main, #241a10);
-    font-family: 'Noto Serif SC', 'Songti SC', serif;
+    font-family: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
     overflow: visible;
     text-rendering: geometricPrecision;
     shape-rendering: geometricPrecision;

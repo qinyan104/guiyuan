@@ -12,7 +12,7 @@ describe('ExportDialog', () => {
     })
 
     const tabLabels = wrapper.findAll('.tab-btn').map(button => button.text())
-    expect(tabLabels).toEqual(['PNG 图片', '矢量 SVG', '分享网页'])
+    expect(tabLabels).toEqual(['PNG 图片', '矢量 SVG', '导出 HTML'])
 
     const text = wrapper.text()
     expect(text).not.toContain('单页矢量 PDF')
