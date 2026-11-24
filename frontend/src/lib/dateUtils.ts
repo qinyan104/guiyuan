@@ -1,7 +1,10 @@
+import { parseChineseEraYear } from './chineseCalendar'
+
 export function parseYear(s?: string): number | null {
   if (!s) return null
   const m = s.match(/\d{3,4}/)
-  return m ? parseInt(m[0], 10) : null
+  if (m) return parseInt(m[0], 10)
+  return parseChineseEraYear(s)
 }
 
 export function resolvePersonYear(year?: number | null, text?: string): number | null {

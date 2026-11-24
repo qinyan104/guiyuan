@@ -1,12 +1,23 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePersonPhoto } from '../composables/usePersonPhoto'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 import BranchMountManager from './BranchMountManager.vue'
 import AppSelect from './AppSelect.vue'
 import type { CalendarType, FamilyBranchMode, Gender, Person } from '../types/family'
-import { resolvePersonYear } from '../lib/dateUtils'
+import { parseYear, resolvePersonYear } from '../lib/dateUtils'
+import {
+  formatChineseMonthDay,
+  formatLunarDay,
+  formatLunarMonth,
+  formatTraditionalYear,
+  lunarToSolar,
+  parseChineseEraYear,
+  parseMonthDayFromText,
+  solarToLunar,
+  textLooksLunar,
+} from '../lib/chineseCalendar'
 import { uploadPhoto, getPhotoUrl } from '../api/photo'
 import { useChildDragAndDrop } from '../composables/useChildDragAndDrop'
 
@@ -88,20 +99,114 @@ function updatePersonField(field: EditablePersonField, event: Event) {
   emit('update-person-field', { field, value: target.value })
 }
 
-function updatePersonYear(field: 'birthYear' | 'deathYear', event: Event) {
-  const raw = (event.target as HTMLInputElement).value.trim()
-  if (!raw) {
-    emit('update-person-field', { field, value: undefined })
+function updateDateTextField(field: 'birth' | 'death', event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  emit('update-person-field', { field, value })
+  const yearField = field === 'birth' ? 'birthYear' : 'deathYear'
+  const calendarField = field === 'birth' ? 'birthCalendar' : 'deathCalendar'
+  const trimmed = value.trim()
+  if (!trimmed) {
+    emit('update-person-field', { field: yearField, value: undefined })
+    emit('update-person-field', { field: calendarField, value: undefined })
     return
   }
-  const parsed = Number.parseInt(raw, 10)
-  if (Number.isInteger(parsed)) {
-    emit('update-person-field', { field, value: parsed })
+  const parsed = parseYear(trimmed)
+  if (parsed !== null) {
+    emit('update-person-field', { field: yearField, value: parsed })
+  }
+  if (textLooksLunar(trimmed)) {
+    emit('update-person-field', { field: calendarField, value: 'lunar' })
   }
 }
 
-function updatePersonCalendar(field: 'birthCalendar' | 'deathCalendar', value: string) {
-  emit('update-person-field', { field, value: (value || undefined) as CalendarType | undefined })
+interface DateHintResult {
+  text: string
+  calendar: 'solar' | 'lunar'
+  showToggle: boolean
+}
+
+function buildDateHint(text?: string, manualYear?: number, calendar?: CalendarType): DateHintResult | null {
+  const raw = text?.trim()
+  if (!raw) return null
+
+  const hasArabicYear = /\d{3,4}/.test(raw)
+  const eraYear = parseChineseEraYear(raw)
+  const resolved = resolvePersonYear(manualYear, raw)
+  const md = parseMonthDayFromText(raw)
+  const effectiveCalendar: 'solar' | 'lunar' =
+    calendar === 'lunar' || (!calendar && textLooksLunar(raw)) ? 'lunar' : 'solar'
+
+  if (eraYear !== null && !hasArabicYear) {
+    const info = formatTraditionalYear(eraYear)
+    if (effectiveCalendar === 'lunar' && md?.day) {
+      const solar = lunarToSolar(eraYear, md.month, md.day)
+      const solarStr = solar ? `${solar.year}-${String(solar.month).padStart(2, '0')}-${String(solar.day).padStart(2, '0')}` : null
+      return {
+        text: solarStr
+          ? `公历 ${solarStr} · ${info?.ganzhi ?? ''}`.replace(/ · $/, '')
+          : `约公历 ${eraYear}年${md.month}月${md.day}日 · ${info?.ganzhi ?? ''}`.replace(/ · $/, ''),
+        calendar: effectiveCalendar,
+        showToggle: true,
+      }
+    }
+    const datePart = md ? `${eraYear}年${md.month}月${md.day ? `${md.day}日` : ''}` : `${eraYear} 年`
+    return {
+      text: info ? `约公历 ${datePart} · ${info.ganzhi}` : `约公历 ${datePart}`,
+      calendar: effectiveCalendar,
+      showToggle: Boolean(md?.day),
+    }
+  }
+
+  if (resolved !== null) {
+    const info = formatTraditionalYear(resolved)
+    if (!info) return null
+    const eraPrefix = info.eraLabel && hasArabicYear ? `${info.eraLabel} · ` : ''
+
+    if (effectiveCalendar === 'lunar' && md?.day) {
+      const lunarText = `农历${info.ganzhi}${formatLunarMonth(md.month)}${formatLunarDay(md.day)}`
+      const solar = lunarToSolar(resolved, md.month, md.day)
+      const solarText = solar ? `（公历 ${solar.year}-${String(solar.month).padStart(2, '0')}-${String(solar.day).padStart(2, '0')}）` : ''
+      return {
+        text: `${eraPrefix}${lunarText}${solarText}`,
+        calendar: 'lunar',
+        showToggle: true,
+      }
+    }
+
+    if (effectiveCalendar === 'solar' && md?.day) {
+      const lunar = solarToLunar(resolved, md.month, md.day)
+      if (lunar) {
+        return {
+          text: `${eraPrefix}农历${lunar.yearName}年${lunar.monthText}${lunar.dayText}`,
+          calendar: 'solar',
+          showToggle: true,
+        }
+      }
+    }
+
+    const cnMd = md ? formatChineseMonthDay(md.month, md.day) : ''
+    if (info.eraLabel && hasArabicYear) {
+      return {
+        text: `${info.eraLabel}${cnMd} · ${info.ganzhi}`,
+        calendar: effectiveCalendar,
+        showToggle: Boolean(md?.day),
+      }
+    }
+    return {
+      text: cnMd ? `${info.ganzhi} ${cnMd}` : info.ganzhi,
+      calendar: effectiveCalendar,
+      showToggle: Boolean(md?.day),
+    }
+  }
+
+  return null
+}
+
+const birthDateHint = computed(() => buildDateHint(props.person.birth, props.person.birthYear, props.person.birthCalendar))
+const deathDateHint = computed(() => buildDateHint(props.person.death, props.person.deathYear, props.person.deathCalendar))
+
+function toggleDateCalendar(field: 'birthCalendar' | 'deathCalendar', current: 'solar' | 'lunar') {
+  emit('update-person-field', { field, value: current === 'solar' ? 'lunar' : 'solar' })
 }
 
 function updatePersonGender(genderVal: string) {
@@ -160,13 +265,6 @@ const autoAge = ref<string>('')
 const genderOptions = [
   { value: 'male', label: '男' },
   { value: 'female', label: '女' },
-  { value: 'unknown', label: '未知' },
-]
-
-const calendarOptions = [
-  { value: '', label: '未指定' },
-  { value: 'solar', label: '公历' },
-  { value: 'lunar', label: '农历' },
   { value: 'unknown', label: '未知' },
 ]
 
@@ -275,9 +373,21 @@ onBeforeUnmount(() => {
                       :value="person.birth"
                       type="text"
                       class="ped-inp"
-                      placeholder="例：1906 或 光绪三十二年"
-                      @input="updatePersonField('birth', $event)"
+                      placeholder="例：1934-05-12 或 民国二十三年"
+                      @input="updateDateTextField('birth', $event)"
                     />
+                    <span v-if="birthDateHint" class="ped-date-hint">
+                      <span>{{ birthDateHint.text }}</span>
+                      <button
+                        v-if="birthDateHint.showToggle"
+                        type="button"
+                        class="ped-date-cal-pill"
+                        title="点击切换输入按公历或农历解读"
+                        @click="toggleDateCalendar('birthCalendar', birthDateHint.calendar)"
+                      >
+                        {{ birthDateHint.calendar === 'lunar' ? '按农历' : '按公历' }}
+                      </button>
+                    </span>
                   </label>
                   <label class="ped-field">
                     <span class="ped-field-label">卒年</span>
@@ -286,50 +396,20 @@ onBeforeUnmount(() => {
                       type="text"
                       class="ped-inp"
                       placeholder="健在留空"
-                      @input="updatePersonField('death', $event)"
+                      @input="updateDateTextField('death', $event)"
                     />
-                  </label>
-                </div>
-                <div class="ped-row">
-                  <label class="ped-field">
-                    <span class="ped-field-label">估算生年 (公历)</span>
-                    <input
-                      :value="person.birthYear ?? ''"
-                      type="number"
-                      class="ped-inp"
-                      placeholder="用于排序与校验，如 1906"
-                      @input="updatePersonYear('birthYear', $event)"
-                    />
-                  </label>
-                  <label class="ped-field">
-                    <span class="ped-field-label">生年历法</span>
-                    <AppSelect
-                      :modelValue="person.birthCalendar ?? ''"
-                      :options="calendarOptions"
-                      placeholder="未指定"
-                      @update:model-value="updatePersonCalendar('birthCalendar', $event)"
-                    />
-                  </label>
-                </div>
-                <div class="ped-row">
-                  <label class="ped-field">
-                    <span class="ped-field-label">估算卒年 (公历)</span>
-                    <input
-                      :value="person.deathYear ?? ''"
-                      type="number"
-                      class="ped-inp"
-                      placeholder="健在留空"
-                      @input="updatePersonYear('deathYear', $event)"
-                    />
-                  </label>
-                  <label class="ped-field">
-                    <span class="ped-field-label">卒年历法</span>
-                    <AppSelect
-                      :modelValue="person.deathCalendar ?? ''"
-                      :options="calendarOptions"
-                      placeholder="未指定"
-                      @update:model-value="updatePersonCalendar('deathCalendar', $event)"
-                    />
+                    <span v-if="deathDateHint" class="ped-date-hint">
+                      <span>{{ deathDateHint.text }}</span>
+                      <button
+                        v-if="deathDateHint.showToggle"
+                        type="button"
+                        class="ped-date-cal-pill"
+                        title="点击切换输入按公历或农历解读"
+                        @click="toggleDateCalendar('deathCalendar', deathDateHint.calendar)"
+                      >
+                        {{ deathDateHint.calendar === 'lunar' ? '按农历' : '按公历' }}
+                      </button>
+                    </span>
                   </label>
                 </div>
                 <div class="ped-row">
@@ -861,6 +941,34 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 2px;
+}
+
+.ped-date-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--color-neutral-6);
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.ped-date-cal-pill {
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-panel-bg);
+  color: var(--color-neutral-8);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ped-date-cal-pill:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 .ped-suggestion-btn {
