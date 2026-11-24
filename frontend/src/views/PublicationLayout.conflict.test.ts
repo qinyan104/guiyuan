@@ -247,7 +247,7 @@ describe('PublicationLayout conflict handling', () => {
     expect(getConflictDraft(7)).toBeNull()
   })
 
-  it('renders circular indicator, progress bar and stage text while loading', () => {
+  it('renders progress bar and stage text while loading', () => {
     vi.mocked(getPublication).mockReturnValue(
       new Promise(() => {
         // Keep the request pending so loading UI remains visible.
@@ -259,7 +259,6 @@ describe('PublicationLayout conflict handling', () => {
     })
 
     expect(wrapper.find('.loading-overlay').exists()).toBe(true)
-    expect(wrapper.find('.loading-circular').exists()).toBe(true)
     expect(wrapper.find('.loading-bar-track').exists()).toBe(true)
     expect(wrapper.find('.loading-title').text()).toContain('正在读取宗谱档案')
   })
@@ -295,20 +294,13 @@ describe('PublicationLayout conflict handling', () => {
     expect(wrapper.find('.loading-bar-percent').text()).toBe('2 KB')
   })
 
-  it('keeps the loader visible when the publication response is immediate', async () => {
-    vi.useFakeTimers()
+  it('hides the loader immediately when the publication response is immediate', async () => {
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
     })
 
     await flushPromises()
-    expect(wrapper.find('.loading-card').exists()).toBe(true)
-
-    await vi.advanceTimersByTimeAsync(240)
-    await flushPromises()
     expect(wrapper.find('.loading-card').exists()).toBe(false)
-
-    vi.useRealTimers()
   })
 
   it('autosaves a person replacement without serializing on every watcher run', async () => {

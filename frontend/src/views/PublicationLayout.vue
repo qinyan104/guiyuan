@@ -281,10 +281,8 @@ const {
   paintStage: paintLoadingStage,
 } = usePublicationLoading()
 
-const MIN_LOADING_VISIBLE_MS = 240
 const OPEN_PERF_MARK_PREFIX = 'publication-open:'
 const isOverlayVisible = ref(true)
-let loadingStartedAt = 0
 
 function markOpenPerformance(stage: string) {
   if (import.meta.env.DEV && typeof performance !== 'undefined') {
@@ -314,7 +312,6 @@ async function load(force = false) {
   clearScheduledSave()
   clearBaselineInit()
   resetLoadingProgress()
-  loadingStartedAt = Date.now()
   isOverlayVisible.value = true
   markOpenPerformance('load-start')
 
@@ -386,12 +383,7 @@ async function load(force = false) {
 
     loadingProgress.value = 100
     loadingStageText.value = '族谱首屏已就绪'
-    await paintLoadingStage(isOverlayVisible)
     initializeLargeStateAfterPaint(myGeneration, result.publication, { ...defaultSettings, ...result.settings })
-    const remainingVisibleMs = MIN_LOADING_VISIBLE_MS - (Date.now() - loadingStartedAt)
-    if (remainingVisibleMs > 0) {
-      await new Promise<void>(resolve => setTimeout(resolve, remainingVisibleMs))
-    }
     if (myGeneration !== loadGeneration) return
     isOverlayVisible.value = false
     loading.value = false
@@ -580,19 +572,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
       aria-live="polite"
     >
       <div v-if="isOverlayVisible" class="loading-card panel-glass">
-        <!-- 典雅同心圆转动动效 (Lively Concentric Rings & Ink Ripple) -->
-        <div class="loading-circular">
-          <div class="circular-aura"></div>
-          <div class="circular-ring-outer"></div>
-          <div class="circular-ring-inner"></div>
-          <div class="circular-center-seal">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </div>
-        </div>
-
-        <!-- 动态阶段文案与族谱格调副标 -->
+        <!-- 动态阶段文案 -->
         <div class="loading-info">
           <h3 class="loading-title">{{ loadingStageText }}</h3>
           <p class="loading-subtitle">宗族源流 · 脉络考定</p>
@@ -672,16 +652,12 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 
 .overlay-fade-enter-active,
 .overlay-fade-leave-active {
-  transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.28s cubic-bezier(0.4, 0, 0.2, 1),
-              filter 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.18s ease;
 }
 
 .overlay-fade-enter-from,
 .overlay-fade-leave-to {
   opacity: 0;
-  transform: scale(1.025);
-  filter: blur(4px);
   pointer-events: none;
 }
 
@@ -689,92 +665,22 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 34px 38px;
+  padding: 26px 32px;
   background: var(--bg-paper, #ffffff);
   border: 1px solid var(--border-color, rgba(122, 95, 65, 0.16));
-  border-radius: 20px;
-  box-shadow: 0 18px 48px rgba(70, 48, 24, 0.14), 0 2px 8px rgba(0, 0, 0, 0.04);
-  min-width: 320px;
-  max-width: 440px;
+  border-radius: 16px;
+  box-shadow: 0 14px 36px rgba(70, 48, 24, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
+  min-width: 300px;
+  max-width: 420px;
   width: 90%;
   text-align: center;
   position: relative;
   backdrop-filter: blur(14px);
-  animation: card-appear 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes card-appear {
-  from { opacity: 0; transform: scale(0.95) translateY(10px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-/* 典雅同心环圆圈指示器 (Circular Indicator) */
-.loading-circular {
-  position: relative;
-  width: 68px;
-  height: 68px;
-  margin-bottom: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* 外层水墨呼吸光晕 (Ambient Aura Ripple) */
-.circular-aura {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(198, 60, 46, 0.18) 0%, rgba(198, 60, 46, 0) 70%);
-  animation: aura-breath 2.4s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes aura-breath {
-  0%, 100% { transform: scale(0.88); opacity: 0.35; }
-  50% { transform: scale(1.22); opacity: 0.85; }
-}
-
-.circular-ring-outer {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px dashed rgba(198, 60, 46, 0.35);
-  animation: ring-rotate-clockwise 16s linear infinite;
-}
-
-.circular-ring-inner {
-  position: absolute;
-  inset: 6px;
-  border-radius: 50%;
-  border: 2.5px solid transparent;
-  border-top-color: var(--color-accent, #c63c2e);
-  border-right-color: var(--color-accent, #c63c2e);
-  animation: ring-cadence 1.4s cubic-bezier(0.65, 0.05, 0.35, 0.95) infinite;
-}
-
-@keyframes ring-cadence {
-  0% { transform: rotate(0deg); }
-  50% { transform: rotate(200deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.circular-center-seal {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-accent, #c63c2e);
-  animation: seal-pulse 2s ease-in-out infinite;
-  filter: drop-shadow(0 2px 6px rgba(198, 60, 46, 0.25));
-}
-
-@keyframes seal-pulse {
-  0%, 100% { transform: scale(0.95); opacity: 0.85; }
-  50% { transform: scale(1.1); opacity: 1; }
 }
 
 /* 阶段文本 */
 .loading-info {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .loading-title {
