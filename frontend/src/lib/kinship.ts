@@ -2,6 +2,7 @@
  * 亲戚称谓推算器 (Chinese Kinship Term Calculator)
  */
 
+import { resolvePersonYear } from './dateUtils'
 import type { PublicationData, Person, Gender, FamilyUnit } from '../types/family'
 
 export interface KinshipTerm {
@@ -270,8 +271,8 @@ function isOlderSibling(graph: KinshipGraph, personAId: string, personBId: strin
   const personA = graph.people.get(personAId)
   const personB = graph.people.get(personBId)
   if (!personA || !personB) return null
-  const yearA = extractYear(personA.birth)
-  const yearB = extractYear(personB.birth)
+  const yearA = resolvePersonYear(personA.birthYear, personA.birth) ?? extractYear(personA.birth)
+  const yearB = resolvePersonYear(personB.birthYear, personB.birth) ?? extractYear(personB.birth)
   if (yearA !== null && yearB !== null) return yearA < yearB
   return null
 }

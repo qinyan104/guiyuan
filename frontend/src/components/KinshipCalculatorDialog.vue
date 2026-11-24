@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import type { PublicationData, Person } from '../types/family'
+import { resolvePersonYear } from '../lib/dateUtils'
 import { findRelationshipPathExtended, resolveKinshipTermExtended } from '../lib/kinship'
 import type { KinshipPath } from '../lib/kinship'
 
@@ -101,8 +102,8 @@ function extractYear(birthStr?: string): number | null {
 const ageComparison = computed(() => {
   const a = personById(selectedA.value)
   const b = personById(selectedB.value)
-  const ya = extractYear(a?.birth)
-  const yb = extractYear(b?.birth)
+  const ya = resolvePersonYear(a?.birthYear, a?.birth) ?? extractYear(a?.birth)
+  const yb = resolvePersonYear(b?.birthYear, b?.birth) ?? extractYear(b?.birth)
   if (ya !== null && yb !== null) {
     if (ya < yb) return { older: 'A', diff: yb - ya }
     if (yb < ya) return { older: 'B', diff: ya - yb }

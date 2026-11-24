@@ -21,14 +21,14 @@ public class FutureDateRule implements ValidationRule {
         int currentYear = Year.now().getValue();
 
         for (Person p : graph.getAllPersons()) {
-            var birthYear = DateTextParser.extractYear(p.birth());
+            var birthYear = p.resolvedBirthYear();
             if (birthYear.isPresent() && birthYear.get() > currentYear) {
                 findings.add(new ValidationFinding(ValidationSeverity.ERROR, ruleId(),
                     p.id(), null,
                     String.format("人物「%s」的出生年份 %d 在当前年份 %d 之后", p.name(), birthYear.get(), currentYear),
                     "请修正出生年份"));
             }
-            var deathYear = DateTextParser.extractYear(p.death());
+            var deathYear = p.resolvedDeathYear();
             if (deathYear.isPresent() && deathYear.get() > currentYear) {
                 findings.add(new ValidationFinding(ValidationSeverity.ERROR, ruleId(),
                     p.id(), null,

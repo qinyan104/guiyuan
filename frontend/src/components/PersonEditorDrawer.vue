@@ -5,7 +5,8 @@ import { useFeedback } from '../composables/useFeedback'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 import BranchMountManager from './BranchMountManager.vue'
 import AppSelect from './AppSelect.vue'
-import type { FamilyBranchMode, Gender, Person } from '../types/family'
+import type { CalendarType, FamilyBranchMode, Gender, Person } from '../types/family'
+import { resolvePersonYear } from '../lib/dateUtils'
 import { uploadPhoto, getPhotoUrl } from '../api/photo'
 import { useChildDragAndDrop } from '../composables/useChildDragAndDrop'
 
@@ -21,7 +22,19 @@ interface ChildOrderItem {
   isLast: boolean
 }
 
-type EditablePersonField = 'name' | 'birth' | 'death' | 'age' | 'titleName' | 'clan' | 'note' | 'avatarUrl'
+type EditablePersonField =
+  | 'name'
+  | 'birth'
+  | 'death'
+  | 'birthYear'
+  | 'deathYear'
+  | 'birthCalendar'
+  | 'deathCalendar'
+  | 'age'
+  | 'titleName'
+  | 'clan'
+  | 'note'
+  | 'avatarUrl'
 
 const feedback = useFeedback()
 
@@ -64,7 +77,7 @@ const emit = defineEmits<{
   (e: 'update-branch-mode', m: FamilyBranchMode): void
   (e: 'swap-partners'): void
   (e: 'move-child', p: { childId: string; direction: -1 | 1 }): void
-  (e: 'update-person-field', p: { field: EditablePersonField; value: string }): void
+  (e: 'update-person-field', p: { field: EditablePersonField; value: string | number | undefined }): void
   (e: 'update-person-gender', g: Gender): void
   (e: 'apply-note-suggestion', v: string): void
   (e: 'delete-person'): void
@@ -73,6 +86,22 @@ const emit = defineEmits<{
 function updatePersonField(field: EditablePersonField, event: Event) {
   const target = event.target as HTMLInputElement
   emit('update-person-field', { field, value: target.value })
+}
+
+function updatePersonYear(field: 'birthYear' | 'deathYear', event: Event) {
+  const raw = (event.target as HTMLInputElement).value.trim()
+  if (!raw) {
+    emit('update-person-field', { field, value: undefined })
+    return
+  }
+  const parsed = Number.parseInt(raw, 10)
+  if (Number.isInteger(parsed)) {
+    emit('update-person-field', { field, value: parsed })
+  }
+}
+
+function updatePersonCalendar(field: 'birthCalendar' | 'deathCalendar', value: string) {
+  emit('update-person-field', { field, value: (value || undefined) as CalendarType | undefined })
 }
 
 function updatePersonGender(genderVal: string) {
@@ -126,12 +155,6 @@ function getGenderClass(g: Gender) {
   return g === 'male' ? 'is-male' : g === 'female' ? 'is-female' : 'is-unknown'
 }
 
-function extractYear(s: string | undefined): number | null {
-  if (!s) return null
-  const m = s.match(/(\d{4})/)
-  return m ? parseInt(m[1]) : null
-}
-
 const autoAge = ref<string>('')
 
 const genderOptions = [
@@ -140,19 +163,26 @@ const genderOptions = [
   { value: 'unknown', label: '未知' },
 ]
 
+const calendarOptions = [
+  { value: '', label: '未指定' },
+  { value: 'solar', label: '公历' },
+  { value: 'lunar', label: '农历' },
+  { value: 'unknown', label: '未知' },
+]
+
 watch(
-  [() => props.person.birth, () => props.person.death],
-  ([b, d]) => {
-    const by = extractYear(b)
+  [() => props.person.birth, () => props.person.death, () => props.person.birthYear, () => props.person.deathYear],
+  ([b, d, byInput, dyInput]) => {
+    const by = resolvePersonYear(byInput, b)
     if (!by) {
       autoAge.value = ''
       return
     }
-    const dy = extractYear(d)
+    const dy = resolvePersonYear(dyInput, d)
     if (dy && dy > by && dy - by < 150) {
       autoAge.value = String(dy - by)
       emit('update-person-field', { field: 'age', value: String(dy - by) })
-    } else if (!d || !dy) {
+    } else if (!d && dy === null) {
       autoAge.value = String(new Date().getFullYear() - by)
     } else {
       autoAge.value = ''
@@ -257,6 +287,48 @@ onBeforeUnmount(() => {
                       class="ped-inp"
                       placeholder="健在留空"
                       @input="updatePersonField('death', $event)"
+                    />
+                  </label>
+                </div>
+                <div class="ped-row">
+                  <label class="ped-field">
+                    <span class="ped-field-label">估算生年 (公历)</span>
+                    <input
+                      :value="person.birthYear ?? ''"
+                      type="number"
+                      class="ped-inp"
+                      placeholder="用于排序与校验，如 1906"
+                      @input="updatePersonYear('birthYear', $event)"
+                    />
+                  </label>
+                  <label class="ped-field">
+                    <span class="ped-field-label">生年历法</span>
+                    <AppSelect
+                      :modelValue="person.birthCalendar ?? ''"
+                      :options="calendarOptions"
+                      placeholder="未指定"
+                      @update:model-value="updatePersonCalendar('birthCalendar', $event)"
+                    />
+                  </label>
+                </div>
+                <div class="ped-row">
+                  <label class="ped-field">
+                    <span class="ped-field-label">估算卒年 (公历)</span>
+                    <input
+                      :value="person.deathYear ?? ''"
+                      type="number"
+                      class="ped-inp"
+                      placeholder="健在留空"
+                      @input="updatePersonYear('deathYear', $event)"
+                    />
+                  </label>
+                  <label class="ped-field">
+                    <span class="ped-field-label">卒年历法</span>
+                    <AppSelect
+                      :modelValue="person.deathCalendar ?? ''"
+                      :options="calendarOptions"
+                      placeholder="未指定"
+                      @update:model-value="updatePersonCalendar('deathCalendar', $event)"
                     />
                   </label>
                 </div>

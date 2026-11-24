@@ -18,15 +18,28 @@ public class DataValidationService {
     public static void validatePersonDates(Map<String, Object> person) {
         String birth = (String) person.get("birth");
         String death = (String) person.get("death");
-        if (birth == null || birth.isBlank() || death == null || death.isBlank()) {
-            return;
-        }
-        var birthYear = DateTextParser.extractYear(birth);
-        var deathYear = DateTextParser.extractYear(death);
+        var birthYear = extractStructuredYear(person.get("birthYear"))
+                .or(() -> (birth != null && !birth.isBlank()) ? DateTextParser.extractYear(birth) : java.util.Optional.empty());
+        var deathYear = extractStructuredYear(person.get("deathYear"))
+                .or(() -> (death != null && !death.isBlank()) ? DateTextParser.extractYear(death) : java.util.Optional.empty());
         if (birthYear.isPresent() && deathYear.isPresent()
                 && birthYear.get() > deathYear.get()) {
             throw new BadRequestException("出生年份不能晚于去世年份");
         }
+    }
+
+    private static java.util.Optional<Integer> extractStructuredYear(Object value) {
+        if (value instanceof Number n) {
+            return java.util.Optional.of(n.intValue());
+        }
+        if (value instanceof String s && !s.isBlank()) {
+            try {
+                return java.util.Optional.of(Integer.parseInt(s.trim()));
+            } catch (NumberFormatException ignored) {
+                return java.util.Optional.empty();
+            }
+        }
+        return java.util.Optional.empty();
     }
 
     public static void validatePersonLifeStatus(Map<String, Object> person) {

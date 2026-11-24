@@ -105,6 +105,10 @@ public class PublicationViewProjector {
         if (shouldRedact(datesRule, isDeceased)) {
             person.put("birth", null);
             person.put("death", null);
+            person.put("birthYear", null);
+            person.put("deathYear", null);
+            person.put("birthCalendar", null);
+            person.put("deathCalendar", null);
             person.put("age", null);
         }
 

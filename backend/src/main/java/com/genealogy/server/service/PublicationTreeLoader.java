@@ -131,6 +131,10 @@ public class PublicationTreeLoader {
             personJson.put("gender", person.getGender());
             if (person.getBirth() != null) personJson.put("birth", person.getBirth());
             if (person.getDeath() != null) personJson.put("death", person.getDeath());
+            if (person.getBirthYear() != null) personJson.put("birthYear", person.getBirthYear());
+            if (person.getDeathYear() != null) personJson.put("deathYear", person.getDeathYear());
+            if (person.getBirthCalendar() != null) personJson.put("birthCalendar", person.getBirthCalendar());
+            if (person.getDeathCalendar() != null) personJson.put("deathCalendar", person.getDeathCalendar());
             if (Boolean.TRUE.equals(person.getDeceased())) personJson.put("deceased", true);
             if (person.getAge() != null) personJson.put("age", person.getAge());
             if (person.getTitleName() != null) personJson.put("titleName", person.getTitleName());

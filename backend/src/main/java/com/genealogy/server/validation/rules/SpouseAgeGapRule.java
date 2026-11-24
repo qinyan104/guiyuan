@@ -26,8 +26,8 @@ public class SpouseAgeGapRule implements ValidationRule {
                     : spouse.id() + ":" + person.id();
                 if (!checked.add(pairKey)) continue;
 
-                var y1 = DateTextParser.extractYear(person.birth());
-                var y2 = DateTextParser.extractYear(spouse.birth());
+                var y1 = person.resolvedBirthYear();
+                var y2 = spouse.resolvedBirthYear();
                 if (y1.isEmpty() || y2.isEmpty()) continue;
                 int gap = Math.abs(y1.get() - y2.get());
                 if (gap > 20) {

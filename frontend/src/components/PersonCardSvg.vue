@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { usePersonPhoto } from '../composables/usePersonPhoto'
 
 import { getPersonStatusLabel, isPersonDeceased } from '../lib/personStatus'
+import { resolvePersonYear } from '../lib/dateUtils'
 import type { Person, PositionedCard, PublicationSettings } from '../types/family'
 
 const props = defineProps<{
@@ -99,8 +100,8 @@ const detailRows = computed(() => {
     if (props.person.age) {
       rows.push({ label: personIsDeceased.value ? '享年' : '今年', value: normalizeAge(props.person.age) })
     } else {
-      const birthYear = findYear(props.person.birth)
-      const deathYear = findYear(props.person.death)
+      const birthYear = resolvePersonYear(props.person.birthYear, props.person.birth) ?? findYear(props.person.birth) ?? undefined
+      const deathYear = resolvePersonYear(props.person.deathYear, props.person.death) ?? findYear(props.person.death) ?? undefined
 
       if (birthYear !== undefined && deathYear !== undefined && deathYear >= birthYear) {
         rows.push({ label: '享年', value: `${deathYear - birthYear}岁` })

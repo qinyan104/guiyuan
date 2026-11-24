@@ -122,9 +122,21 @@ export function usePersonEditor(pub: PublicationStateReturn, onMutate?: () => vo
     return selectedPersonDetails.value
   })
 
-  type EditablePersonField = 'name' | 'birth' | 'death' | 'age' | 'titleName' | 'clan' | 'note' | 'avatarUrl'
+  type EditablePersonField =
+    | 'name'
+    | 'birth'
+    | 'death'
+    | 'birthYear'
+    | 'deathYear'
+    | 'birthCalendar'
+    | 'deathCalendar'
+    | 'age'
+    | 'titleName'
+    | 'clan'
+    | 'note'
+    | 'avatarUrl'
 
-  function updateSelectedPersonField(payload: { field: EditablePersonField; value: string }) {
+  function updateSelectedPersonField(payload: { field: EditablePersonField; value: string | number | undefined }) {
     const person = selectedPerson.value
     if (person) {
       publication.people[person.id] = markRaw({ ...person, [payload.field]: payload.value })

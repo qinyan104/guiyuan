@@ -25,7 +25,7 @@ public class ExtremeAgeRule implements ValidationRule {
         for (Person p : graph.getAllPersons()) {
             if (Boolean.TRUE.equals(p.deceased())) continue;
 
-            var birthYear = DateTextParser.extractYear(p.birth());
+            var birthYear = p.resolvedBirthYear();
             if (birthYear.isPresent()) {
                 int age = currentYear - birthYear.get();
                 if (age > MAX_AGE) {

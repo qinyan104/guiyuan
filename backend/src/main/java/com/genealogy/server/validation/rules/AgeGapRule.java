@@ -26,10 +26,10 @@ public class AgeGapRule implements ValidationRule {
             List<Person> adults = fam.adults().stream().map(graph::getPerson).filter(Objects::nonNull).toList();
             List<Person> children = fam.children().stream().map(graph::getPerson).filter(Objects::nonNull).toList();
             for (Person adult : adults) {
-                var adultYear = DateTextParser.extractYear(adult.birth());
+                var adultYear = adult.resolvedBirthYear();
                 if (adultYear.isEmpty()) continue;
                 for (Person child : children) {
-                    var childYear = DateTextParser.extractYear(child.birth());
+                    var childYear = child.resolvedBirthYear();
                     if (childYear.isEmpty()) continue;
                     int gap = childYear.get() - adultYear.get();
                     if (gap < MIN_AGE) {

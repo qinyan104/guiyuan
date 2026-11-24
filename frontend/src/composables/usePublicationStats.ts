@@ -1,5 +1,5 @@
 import { computed, type ComputedRef } from 'vue'
-import { parseYear } from '../lib/dateUtils'
+import { resolvePersonYear } from '../lib/dateUtils'
 import type { FamilyUnit, Person, PublicationData } from '../types/family'
 
 export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
@@ -109,8 +109,8 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
   const lifespans = computed<number[]>(() => {
     const list: number[] = []
     for (const p of people.value) {
-      const by = parseYear(p.birth)
-      const dy = parseYear(p.death)
+      const by = resolvePersonYear(p.birthYear, p.birth)
+      const dy = resolvePersonYear(p.deathYear, p.death)
       if (by !== null && dy !== null && dy >= by) {
         const age = dy - by
         if (age >= 0 && age <= 120) list.push(age)
@@ -129,8 +129,8 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
     let maxAge = -1
     let target: { person: Person; years: number; birth: string; death: string } | null = null
     for (const p of people.value) {
-      const by = parseYear(p.birth)
-      const dy = parseYear(p.death)
+      const by = resolvePersonYear(p.birthYear, p.birth)
+      const dy = resolvePersonYear(p.deathYear, p.death)
       if (by !== null && dy !== null && dy >= by) {
         const age = dy - by
         if (age > maxAge) {
@@ -182,8 +182,8 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
     let earliest = Infinity
     let latest = -Infinity
     for (const p of people.value) {
-      const by = parseYear(p.birth)
-      const dy = parseYear(p.death)
+      const by = resolvePersonYear(p.birthYear, p.birth)
+      const dy = resolvePersonYear(p.deathYear, p.death)
       if (by !== null) {
         if (by < earliest) earliest = by
         if (by > latest) latest = by

@@ -1,7 +1,9 @@
 package com.genealogy.server.types;
 
+import com.genealogy.server.util.DateTextParser;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 归源人物的类型化表示
@@ -12,6 +14,10 @@ public record Person(
     String gender,      // "male" / "female" / "unknown"
     String birth,
     String death,
+    Integer birthYear,
+    Integer deathYear,
+    String birthCalendar,
+    String deathCalendar,
     Boolean deceased,
     String age,
     String titleName,
@@ -22,6 +28,35 @@ public record Person(
     Long targetPublicationId,
     Long targetRootPersonId
 ) {
+    public Person(
+        String id,
+        String name,
+        String gender,
+        String birth,
+        String death,
+        Boolean deceased,
+        String age,
+        String titleName,
+        String clan,
+        String note,
+        String highlightRole,
+        Boolean isMountPoint,
+        Long targetPublicationId,
+        Long targetRootPersonId
+    ) {
+        this(id, name, gender, birth, death, null, null, null, null,
+             deceased, age, titleName, clan, note, highlightRole,
+             isMountPoint, targetPublicationId, targetRootPersonId);
+    }
+
+    public Optional<Integer> resolvedBirthYear() {
+        return birthYear != null ? Optional.of(birthYear) : DateTextParser.extractYear(birth);
+    }
+
+    public Optional<Integer> resolvedDeathYear() {
+        return deathYear != null ? Optional.of(deathYear) : DateTextParser.extractYear(death);
+    }
+
     public static Person fromMap(String id, Map<String, Object> map) {
         return new Person(
             id,
@@ -29,6 +64,10 @@ public record Person(
             (String) map.getOrDefault("gender", "unknown"),
             (String) map.get("birth"),
             (String) map.get("death"),
+            toInteger(map.get("birthYear")),
+            toInteger(map.get("deathYear")),
+            (String) map.get("birthCalendar"),
+            (String) map.get("deathCalendar"),
             map.containsKey("deceased") ? (Boolean) map.get("deceased") : null,
             (String) map.get("age"),
             (String) map.get("titleName"),
@@ -48,6 +87,10 @@ public record Person(
         map.put("gender", gender);
         if (birth != null) map.put("birth", birth);
         if (death != null) map.put("death", death);
+        if (birthYear != null) map.put("birthYear", birthYear);
+        if (deathYear != null) map.put("deathYear", deathYear);
+        if (birthCalendar != null) map.put("birthCalendar", birthCalendar);
+        if (deathCalendar != null) map.put("deathCalendar", deathCalendar);
         if (deceased != null) map.put("deceased", deceased);
         if (age != null) map.put("age", age);
         if (titleName != null) map.put("titleName", titleName);
@@ -58,6 +101,15 @@ public record Person(
         if (targetPublicationId != null) map.put("targetPublicationId", targetPublicationId);
         if (targetRootPersonId != null) map.put("targetRootPersonId", targetRootPersonId);
         return map;
+    }
+
+    private static Integer toInteger(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number n) return n.intValue();
+        if (value instanceof String s && !s.isBlank()) {
+            try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return null; }
+        }
+        return null;
     }
 
     private static Long toLong(Object value) {

@@ -23,13 +23,13 @@ public class DuplicatePersonRule implements ValidationRule {
         for (int i = 0; i < all.size(); i++) {
             Person a = all.get(i);
             if (a.name() == null || a.name().isBlank()) continue;
-            var yearA = DateTextParser.extractYear(a.birth());
+            var yearA = a.resolvedBirthYear();
 
             for (int j = i + 1; j < all.size(); j++) {
                 Person b = all.get(j);
                 if (b.name() == null || !a.name().equals(b.name())) continue;
 
-                var yearB = DateTextParser.extractYear(b.birth());
+                var yearB = b.resolvedBirthYear();
                 if (yearA.isPresent() && yearB.isPresent()) {
                     int diff = Math.abs(yearA.get() - yearB.get());
                     if (diff <= 2) {

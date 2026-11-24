@@ -98,6 +98,10 @@ public class BranchMergeService {
             mergedPerson.setGender(sourcePerson.getGender());
             mergedPerson.setBirth(sourcePerson.getBirth());
             mergedPerson.setDeath(sourcePerson.getDeath());
+            mergedPerson.setBirthYear(sourcePerson.getBirthYear());
+            mergedPerson.setDeathYear(sourcePerson.getDeathYear());
+            mergedPerson.setBirthCalendar(sourcePerson.getBirthCalendar());
+            mergedPerson.setDeathCalendar(sourcePerson.getDeathCalendar());
             mergedPerson.setDeceased(sourcePerson.getDeceased());
             mergedPerson.setAge(sourcePerson.getAge());
             mergedPerson.setTitleName(sourcePerson.getTitleName());

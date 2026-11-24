@@ -75,6 +75,20 @@ function validatePerson(personId: string, value: unknown): ValidationIssue[] {
     issues.push(issue('invalid-person', `people.${personId}.deceased`, `人物 ${personId} 的 deceased 必须是布尔值。`))
   }
 
+  ;(['birthYear', 'deathYear'] as const).forEach(field => {
+    const val = person[field]
+    if (val !== undefined && (typeof val !== 'number' || !Number.isInteger(val))) {
+      issues.push(issue('invalid-person', `people.${personId}.${field}`, `人物 ${personId} 的 ${field} 必须是整数年份。`))
+    }
+  })
+
+  ;(['birthCalendar', 'deathCalendar'] as const).forEach(field => {
+    const val = person[field]
+    if (val !== undefined && val !== 'solar' && val !== 'lunar' && val !== 'unknown') {
+      issues.push(issue('invalid-person', `people.${personId}.${field}`, `人物 ${personId} 的 ${field} 历法类型无效。`))
+    }
+  })
+
   return issues
 }
 

@@ -222,6 +222,20 @@ public class PublicationService {
         if (data.containsKey("death")) {
             person.setDeath((String) data.get("death"));
         }
+        if (data.containsKey("birthYear")) {
+            Object v = data.get("birthYear");
+            person.setBirthYear(v instanceof Number n ? n.intValue() : null);
+        }
+        if (data.containsKey("deathYear")) {
+            Object v = data.get("deathYear");
+            person.setDeathYear(v instanceof Number n ? n.intValue() : null);
+        }
+        if (data.containsKey("birthCalendar")) {
+            person.setBirthCalendar((String) data.get("birthCalendar"));
+        }
+        if (data.containsKey("deathCalendar")) {
+            person.setDeathCalendar((String) data.get("deathCalendar"));
+        }
         if (data.containsKey("deceased")) {
             person.setDeceased((Boolean) data.get("deceased"));
         }

@@ -4,6 +4,19 @@ export function parseYear(s?: string): number | null {
   return m ? parseInt(m[0], 10) : null
 }
 
+export function resolvePersonYear(year?: number | null, text?: string): number | null {
+  if (typeof year === 'number' && Number.isFinite(year)) {
+    return Math.trunc(year)
+  }
+  return parseYear(text)
+}
+
+export function resolveExactDate(year?: number | null, text?: string): number {
+  const exact = parseExactDate(text)
+  if (exact > 0) return exact
+  return typeof year === 'number' && Number.isFinite(year) ? Math.trunc(year) : 0
+}
+
 export function parseExactDate(s?: string): number {
   if (!s) return 0
   const yearMatch = s.match(/(\d{3,4})/)

@@ -29,6 +29,18 @@ public class Person {
     @Column(length = 50)
     private String death;
 
+    @Column(name = "birth_year")
+    private Integer birthYear;
+
+    @Column(name = "death_year")
+    private Integer deathYear;
+
+    @Column(name = "birth_calendar", length = 16)
+    private String birthCalendar;
+
+    @Column(name = "death_calendar", length = 16)
+    private String deathCalendar;
+
     @Column
     private Boolean deceased = false;
 
@@ -81,6 +93,14 @@ public class Person {
     public void setBirth(String birth) { this.birth = birth; }
     public String getDeath() { return death; }
     public void setDeath(String death) { this.death = death; }
+    public Integer getBirthYear() { return birthYear; }
+    public void setBirthYear(Integer birthYear) { this.birthYear = birthYear; }
+    public Integer getDeathYear() { return deathYear; }
+    public void setDeathYear(Integer deathYear) { this.deathYear = deathYear; }
+    public String getBirthCalendar() { return birthCalendar; }
+    public void setBirthCalendar(String birthCalendar) { this.birthCalendar = birthCalendar; }
+    public String getDeathCalendar() { return deathCalendar; }
+    public void setDeathCalendar(String deathCalendar) { this.deathCalendar = deathCalendar; }
     public Boolean getDeceased() { return deceased; }
     public void setDeceased(Boolean deceased) { this.deceased = deceased; }
     public String getAge() { return age; }

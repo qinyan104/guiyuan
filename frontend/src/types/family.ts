@@ -3,6 +3,7 @@ import type { PublicationState } from '../composables/usePublicationState'
 import type { EditorHistory } from '../features/history/useEditorHistory'
 
 export type Gender = 'male' | 'female' | 'unknown'
+export type CalendarType = 'solar' | 'lunar' | 'unknown'
 export type PublicationPaper = 'A4' | 'A3'
 export type FamilyBranchMode = 'married-out' | 'uxorilocal'
 
@@ -19,6 +20,10 @@ export interface Person {
   gender: Gender
   birth?: string
   death?: string
+  birthYear?: number
+  deathYear?: number
+  birthCalendar?: CalendarType
+  deathCalendar?: CalendarType
   deceased?: boolean
   age?: string
   titleName?: string

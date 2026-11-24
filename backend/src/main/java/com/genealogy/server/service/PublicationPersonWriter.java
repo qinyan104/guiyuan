@@ -81,6 +81,10 @@ public class PublicationPersonWriter {
                 entity.setBirth((String) personData.get("birth"));
                 String death = (String) personData.get("death");
                 entity.setDeath(death);
+                entity.setBirthYear(toInteger(personData.get("birthYear")));
+                entity.setDeathYear(toInteger(personData.get("deathYear")));
+                entity.setBirthCalendar(normalizeCalendar((String) personData.get("birthCalendar")));
+                entity.setDeathCalendar(normalizeCalendar((String) personData.get("deathCalendar")));
                 boolean deceasedFromData = personData.containsKey("deceased")
                         && Boolean.TRUE.equals(personData.get("deceased"));
                 entity.setDeceased(death != null && !death.isBlank() || deceasedFromData);
@@ -296,6 +300,33 @@ public class PublicationPersonWriter {
             entity.setTargetPublicationId(null);
             entity.setTargetRootPersonId(null);
         }
+    }
+
+    private Integer toInteger(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return Integer.parseInt(text.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private String normalizeCalendar(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return switch (value.trim().toLowerCase()) {
+            case "solar", "lunar", "unknown" -> value.trim().toLowerCase();
+            default -> null;
+        };
     }
 
     private Long toLong(Object value) {

@@ -28,7 +28,7 @@ public class BirthOrderRule implements ValidationRule {
             for (String childId : childrenIds) {
                 Person child = graph.getPerson(childId);
                 if (child == null) continue;
-                var year = DateTextParser.extractYear(child.birth());
+                var year = child.resolvedBirthYear();
                 if (year.isEmpty() || prevYear == null) {
                     if (year.isPresent()) prevYear = year.get();
                     prevChildName = child.name();

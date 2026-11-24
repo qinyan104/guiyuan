@@ -1,5 +1,5 @@
 import { computed, ref, type ComputedRef } from 'vue'
-import { parseExactDate, parseYear } from '../lib/dateUtils'
+import { resolveExactDate, resolvePersonYear } from '../lib/dateUtils'
 import { getHistoricalEra, type HistoricalDateInfo } from '../lib/dynastyUtils'
 import type { FamilyUnit, Person, PublicationData } from '../types/family'
 
@@ -73,8 +73,8 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
     const people = Object.values(pubData.value.people ?? {})
 
     for (const person of people) {
-      const birthYear = parseYear(person.birth)
-      const deathYear = parseYear(person.death)
+      const birthYear = resolvePersonYear(person.birthYear, person.birth)
+      const deathYear = resolvePersonYear(person.deathYear, person.death)
       const generation = generationMap.value.get(person.id)
       const age = birthYear !== null && deathYear !== null && deathYear >= birthYear ? deathYear - birthYear : undefined
 
@@ -82,7 +82,7 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
         events.push({
           person,
           year: birthYear,
-          exactDate: parseExactDate(person.birth),
+          exactDate: resolveExactDate(person.birthYear, person.birth),
           type: 'birth',
           label: person.birth || `${birthYear}年`,
           centuryStart: Math.floor(birthYear / 100) * 100,
@@ -94,7 +94,7 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
         events.push({
           person,
           year: deathYear,
-          exactDate: parseExactDate(person.death),
+          exactDate: resolveExactDate(person.deathYear, person.death),
           type: 'death',
           label: person.death || `${deathYear}年`,
           centuryStart: Math.floor(deathYear / 100) * 100,
@@ -155,9 +155,9 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
     const query = searchQuery.value.trim().toLowerCase()
     const items: LifespanItem[] = []
     for (const person of Object.values(pubData.value.people ?? {})) {
-      const birthYear = parseYear(person.birth)
+      const birthYear = resolvePersonYear(person.birthYear, person.birth)
       if (birthYear === null) continue
-      const deathYear = parseYear(person.death)
+      const deathYear = resolvePersonYear(person.deathYear, person.death)
       const generation = generationMap.value.get(person.id)
       const lifespan = deathYear !== null && deathYear >= birthYear ? deathYear - birthYear : null
       if (selectedGeneration.value !== null && generation !== selectedGeneration.value) continue
