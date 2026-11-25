@@ -2,8 +2,8 @@ package com.genealogy.server.controller;
 
 import com.genealogy.server.config.SecurityConfig;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.repository.AuditLogRepository;
-import com.genealogy.server.repository.PersonAccountRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.security.JwtAuthenticationFilter;
 import com.genealogy.server.security.JwtService;
@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = AuthController.class)
-@Import({WebConfig.class, SecurityConfig.class, JwtAuthenticationFilter.class, LoginRateLimitFilter.class})
+@Import({WebConfig.class, SecurityConfig.class, JwtAuthenticationFilter.class, LoginRateLimitFilter.class, WebMvcSecurityTestMocks.class})
 class AuthControllerLogoutSecurityTest {
 
     @Autowired
@@ -40,16 +40,13 @@ class AuthControllerLogoutSecurityTest {
     @MockBean
     private UserService userService;
 
-    @MockBean
+    @Autowired
     private JwtService jwtService;
 
-    @MockBean
+    @Autowired
     private UserRepository userRepository;
 
-    @MockBean
-    private PersonAccountRepository personAccountRepository;
-
-    @MockBean
+    @Autowired
     private RefreshTokenService refreshTokenService;
 
     @MockBean

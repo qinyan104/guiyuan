@@ -134,19 +134,15 @@ export function parseMonthDayFromText(text: string): { month: number; day?: numb
     return day && day >= 1 && day <= 31 ? { month, day } : { month }
   }
 
-  const cnMatch = s.match(/年\s*(正|[一二三四五六七八九十冬腊]{1,2})\s*月(?:\s*(?:初)?([一二三四五六七八九十廿卅]{1,3})\s*日?)?/)
+  const cnMatch = s.match(
+    /年\s*(正|[一二三四五六七八九十冬腊]{1,2})\s*月(?:\s*(?:初)?([一二三四五六七八九十廿卅]{1,3})\s*日?)?/,
+  )
   if (cnMatch) {
     const monthRaw = cnMatch[1]
     const month =
-      monthRaw === '正'
-        ? 1
-        : monthRaw === '冬'
-          ? 11
-          : monthRaw === '腊'
-            ? 12
-            : parseChineseNumeral(monthRaw)
+      monthRaw === '正' ? 1 : monthRaw === '冬' ? 11 : monthRaw === '腊' ? 12 : parseChineseNumeral(monthRaw)
     if (!month || month < 1 || month > 12) return null
-    const day = cnMatch[2] ? parseChineseNumeral(cnMatch[2]) ?? undefined : undefined
+    const day = cnMatch[2] ? (parseChineseNumeral(cnMatch[2]) ?? undefined) : undefined
     return day && day >= 1 && day <= 31 ? { month, day } : { month }
   }
 
@@ -295,8 +291,7 @@ export function solarToLunar(year: number, month: number, day: number): LunarDat
 
   const parts = fmt.formatToParts(date)
   const relatedYear = Number.parseInt(parts.find(p => (p.type as string) === 'relatedYear')?.value ?? '', 10)
-  const yearName =
-    parts.find(p => (p.type as string) === 'yearName')?.value ?? yearToGanzhi(year).replace(/年$/, '')
+  const yearName = parts.find(p => (p.type as string) === 'yearName')?.value ?? yearToGanzhi(year).replace(/年$/, '')
   const monthTextRaw = parts.find(p => p.type === 'month')?.value ?? ''
   const dayNumber = Number.parseInt(parts.find(p => p.type === 'day')?.value ?? '', 10)
   const parsedMonth = parseLunarMonthName(monthTextRaw)

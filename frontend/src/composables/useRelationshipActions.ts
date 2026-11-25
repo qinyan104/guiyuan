@@ -1,6 +1,6 @@
 import { nextTick, type Ref } from 'vue'
 
-import type { FamilyBranchMode, Gender } from '../types/family'
+import type { ChildRelationType, FamilyBranchMode, Gender } from '../types/family'
 import {
   applyRelationshipAction,
   summarizeDeleteImpact,
@@ -92,6 +92,12 @@ export function useRelationshipActions(deps: RelationshipActionsDeps) {
     }
   }
 
+  function addRemarriageSpouse() {
+    if (selectedPerson.value) {
+      applyEditorAction({ type: 'add-remarriage-spouse', personId: selectedPerson.value.id })
+    }
+  }
+
   function addChild(gender: Gender) {
     if (selectedPerson.value) {
       applyEditorAction({ type: 'add-child', personId: selectedPerson.value.id, gender })
@@ -144,6 +150,18 @@ export function useRelationshipActions(deps: RelationshipActionsDeps) {
   function moveChild(childId: string, direction: -1 | 1) {
     if (selectedPerson.value) {
       applyEditorAction({ type: 'move-child', parentPersonId: selectedPerson.value.id, childId, direction })
+    }
+  }
+
+  function setChildRelation(childId: string, relationType: ChildRelationType) {
+    if (selectedPerson.value) {
+      applyEditorAction({ type: 'set-child-relation', parentPersonId: selectedPerson.value.id, childId, relationType })
+    }
+  }
+
+  function setPrimaryParentFamily(familyId: string) {
+    if (selectedPerson.value) {
+      applyEditorAction({ type: 'set-primary-parent-family', personId: selectedPerson.value.id, familyId })
     }
   }
 
@@ -211,6 +229,7 @@ export function useRelationshipActions(deps: RelationshipActionsDeps) {
   return {
     applyEditorAction,
     addSpouse,
+    addRemarriageSpouse,
     addChild,
     addParents,
     focusSelectedBranch,
@@ -218,6 +237,8 @@ export function useRelationshipActions(deps: RelationshipActionsDeps) {
     returnToMainBranch,
     swapPartnerOrder,
     moveChild,
+    setChildRelation,
+    setPrimaryParentFamily,
     removeSpouseRelation,
     removeParentsRelation,
     deleteSelectedPerson,

@@ -70,6 +70,16 @@ public class PublicationTreeLoader {
                                   Map<String, Map<String, Object>> allPeople,
                                   Map<String, Map<String, Object>> allFamilies,
                                   AccessSubject subject) {
+        loadFederatedData(publicationId, maxDepth, idPrefix, allPeople, allFamilies, subject, true);
+    }
+
+    public void loadFederatedData(Long publicationId,
+                                  int maxDepth,
+                                  String idPrefix,
+                                  Map<String, Map<String, Object>> allPeople,
+                                  Map<String, Map<String, Object>> allFamilies,
+                                  AccessSubject subject,
+                                  boolean expandMounts) {
         loadRecursive(
                 publicationId,
                 null,
@@ -80,20 +90,43 @@ public class PublicationTreeLoader {
                 allFamilies,
                 new HashSet<>(),
                 new HashMap<>(),
-                subject
+                subject,
+                expandMounts
         );
     }
 
-    private void loadRecursive(Long publicationId, 
+    public void loadMountSubtree(Long targetPublicationId,
+                                 Long targetRootPersonDbId,
+                                 String idPrefix,
+                                 Map<String, Map<String, Object>> allPeople,
+                                 Map<String, Map<String, Object>> allFamilies,
+                                 AccessSubject subject) {
+        loadRecursive(
+                targetPublicationId,
+                targetRootPersonDbId,
+                1,
+                3,
+                idPrefix,
+                allPeople,
+                allFamilies,
+                new HashSet<>(),
+                new HashMap<>(),
+                subject,
+                true
+        );
+    }
+
+    private void loadRecursive(Long publicationId,
                                Long rootPersonDbId,
-                               int currentDepth, 
-                               int maxDepth, 
-                               String idPrefix, 
-                               Map<String, Map<String, Object>> allPeople, 
+                               int currentDepth,
+                               int maxDepth,
+                               String idPrefix,
+                               Map<String, Map<String, Object>> allPeople,
                                Map<String, Map<String, Object>> allFamilies,
                                Set<LoadKey> loaded,
                                Map<Long, Optional<String>> publicationTitleCache,
-                               AccessSubject subject) {
+                               AccessSubject subject,
+                               boolean expandMounts) {
         if (currentDepth > maxDepth || !loaded.add(new LoadKey(publicationId, rootPersonDbId, idPrefix))) {
             return;
         }
@@ -142,6 +175,9 @@ public class PublicationTreeLoader {
             if (person.getNote() != null) personJson.put("note", person.getNote());
             if (person.getHighlightRole() != null) personJson.put("highlightRole", person.getHighlightRole());
             if (person.getPhotoId() != null) personJson.put("avatarUrl", "/api/photos/" + person.getPhotoId());
+            if (person.getPrimaryParentFamilyId() != null && !person.getPrimaryParentFamilyId().isBlank()) {
+                personJson.put("primaryParentFamilyId", idPrefix + person.getPrimaryParentFamilyId());
+            }
             
             if (Boolean.TRUE.equals(person.getIsMountPoint())) {
                 personJson.put("isMountPoint", true);
@@ -158,11 +194,24 @@ public class PublicationTreeLoader {
                             || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_FULL)
                             || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_REDACTED);
                     if (canReadTarget) {
+                        if (!expandMounts) {
+                            Map<String, Object> summary = new LinkedHashMap<>();
+                            summary.put("publicationId", person.getTargetPublicationId());
+                            publicationTitleCache
+                                    .computeIfAbsent(person.getTargetPublicationId(), this::loadPublicationTitle)
+                                    .ifPresent(title -> summary.put("publicationTitle", title));
+                            summary.put("personCount", personRepository.countByPublicationId(person.getTargetPublicationId()));
+                            publicationRepository.findById(person.getTargetPublicationId())
+                                    .ifPresent(pub -> summary.put("latestRevision", pub.getRevision()));
+                            target.put("mountSummary", summary);
+                        }
                         personJson.put("mountPointTarget", target);
 
-                        // Recursive load only after checking the caller's access to the target publication.
-                        String nextPrefix = idPrefix + "branch_" + person.getTargetPublicationId() + "_";
-                        loadRecursive(person.getTargetPublicationId(), person.getTargetRootPersonId(), currentDepth + 1, maxDepth, nextPrefix, allPeople, allFamilies, loaded, publicationTitleCache, subject);
+                        if (expandMounts) {
+                            // Recursive load only after checking the caller's access to the target publication.
+                            String nextPrefix = idPrefix + "branch_" + person.getTargetPublicationId() + "_";
+                            loadRecursive(person.getTargetPublicationId(), person.getTargetRootPersonId(), currentDepth + 1, maxDepth, nextPrefix, allPeople, allFamilies, loaded, publicationTitleCache, subject, true);
+                        }
                     }
                 }
             }
@@ -175,12 +224,23 @@ public class PublicationTreeLoader {
             List<FamilyMember> members = membersByFamilyId.getOrDefault(family.getId(), List.of());
             List<String> adults = new ArrayList<>();
             List<String> children = new ArrayList<>();
+            Map<String, String> adultRelations = new LinkedHashMap<>();
+            Map<String, String> childRelations = new LinkedHashMap<>();
 
             for (FamilyMember member : members) {
                 String federatedPersonId = dbIdToFederatedId.get(member.getPersonDbId());
                 if (federatedPersonId != null) {
-                    if ("adult".equals(member.getRole())) adults.add(federatedPersonId);
-                    else children.add(federatedPersonId);
+                    if ("adult".equals(member.getRole())) {
+                        adults.add(federatedPersonId);
+                        if (member.getRelationType() != null && !member.getRelationType().isBlank()) {
+                            adultRelations.put(federatedPersonId, member.getRelationType());
+                        }
+                    } else {
+                        children.add(federatedPersonId);
+                        if (member.getRelationType() != null && !member.getRelationType().isBlank()) {
+                            childRelations.put(federatedPersonId, member.getRelationType());
+                        }
+                    }
                 }
             }
 
@@ -189,6 +249,8 @@ public class PublicationTreeLoader {
             familyJson.put("adults", adults);
             familyJson.put("children", children);
             if (family.getBranchMode() != null) familyJson.put("branchMode", family.getBranchMode());
+            if (!childRelations.isEmpty()) familyJson.put("childRelations", childRelations);
+            if (!adultRelations.isEmpty()) familyJson.put("adultRelations", adultRelations);
             
             allFamilies.put(federatedFamilyId, familyJson);
         }

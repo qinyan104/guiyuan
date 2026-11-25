@@ -76,7 +76,10 @@ public class PublicationController {
 
     @Operation(summary = "获取族谱详情", description = "根据ID获取族谱详细数据")
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> get(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, HttpServletRequest request) {
+    public ResponseEntity<ApiResponse<Map<String, Object>>> get(
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id,
+            @RequestParam(defaultValue = "true") boolean expandMounts,
+            HttpServletRequest request) {
         long startedAt = System.nanoTime();
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.READ_FULL);
@@ -101,7 +104,9 @@ public class PublicationController {
                 }
             }
 
-            Map<String, Object> data = publicationService.loadPublication(id, subject);
+            Map<String, Object> data = expandMounts
+                    ? publicationService.loadPublication(id, subject)
+                    : publicationService.loadPublication(id, subject, false);
             long loadMs = elapsedMillis(startedAt) - authMs;
             long redactStartedAt = System.nanoTime();
 

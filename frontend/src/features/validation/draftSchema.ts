@@ -1,4 +1,6 @@
 import type {
+  AdultRelationType,
+  ChildRelationType,
   FamilyBranchMode,
   FamilyUnit,
   Gender,
@@ -12,6 +14,8 @@ import type {
 const GENDERS = new Set<Gender>(['male', 'female', 'unknown'])
 const PAPERS = new Set<PublicationPaper>(['A3', 'A4'])
 const FAMILY_BRANCH_MODES = new Set<FamilyBranchMode>(['married-out', 'uxorilocal'])
+const CHILD_RELATION_TYPES = new Set<ChildRelationType>(['biological', 'adoptive', 'foster', 'co_heir'])
+const ADULT_RELATION_TYPES = new Set<AdultRelationType>(['primary', 'remarried'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -22,11 +26,11 @@ function isString(value: unknown): value is string {
 }
 
 function isOptionalString(value: unknown): value is string | undefined {
-  return value === undefined || typeof value === 'string'
+  return value === undefined || value === null || typeof value === 'string'
 }
 
 function isOptionalBoolean(value: unknown): value is boolean | undefined {
-  return value === undefined || typeof value === 'boolean'
+  return value === undefined || value === null || typeof value === 'boolean'
 }
 
 function issue(code: ValidationIssue['code'], path: string, message: string): ValidationIssue {
@@ -35,14 +39,6 @@ function issue(code: ValidationIssue['code'], path: string, message: string): Va
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
-}
-
-function getOrCreateStringList(map: Map<string, string[]>, key: string): string[] {
-  const existing = map.get(key)
-  if (existing) return existing
-  const created: string[] = []
-  map.set(key, created)
-  return created
 }
 
 function validatePerson(personId: string, value: unknown): ValidationIssue[] {
@@ -65,7 +61,7 @@ function validatePerson(personId: string, value: unknown): ValidationIssue[] {
     issues.push(issue('invalid-person', `people.${personId}.gender`, `人物 ${personId} 的性别值无效。`))
   }
 
-  ;(['birth', 'death', 'age', 'titleName', 'clan', 'note'] as const).forEach(field => {
+  ;(['birth', 'death', 'age', 'titleName', 'clan', 'note', 'primaryParentFamilyId'] as const).forEach(field => {
     if (!isOptionalString(person[field])) {
       issues.push(issue('invalid-person', `people.${personId}.${field}`, `人物 ${personId} 的 ${field} 必须是字符串。`))
     }
@@ -77,14 +73,16 @@ function validatePerson(personId: string, value: unknown): ValidationIssue[] {
 
   ;(['birthYear', 'deathYear'] as const).forEach(field => {
     const val = person[field]
-    if (val !== undefined && (typeof val !== 'number' || !Number.isInteger(val))) {
-      issues.push(issue('invalid-person', `people.${personId}.${field}`, `人物 ${personId} 的 ${field} 必须是整数年份。`))
+    if (val !== undefined && val !== null && (typeof val !== 'number' || !Number.isInteger(val))) {
+      issues.push(
+        issue('invalid-person', `people.${personId}.${field}`, `人物 ${personId} 的 ${field} 必须是整数年份。`),
+      )
     }
   })
 
   ;(['birthCalendar', 'deathCalendar'] as const).forEach(field => {
     const val = person[field]
-    if (val !== undefined && val !== 'solar' && val !== 'lunar' && val !== 'unknown') {
+    if (val !== undefined && val !== null && val !== 'solar' && val !== 'lunar' && val !== 'unknown') {
       issues.push(issue('invalid-person', `people.${personId}.${field}`, `人物 ${personId} 的 ${field} 历法类型无效。`))
     }
   })
@@ -147,6 +145,54 @@ function validateFamily(familyId: string, value: unknown, people: Record<string,
 
   issues.push(...validateMemberIds(familyId, 'adults', family.adults, people))
   issues.push(...validateMemberIds(familyId, 'children', family.children, people))
+
+  if (family.childRelations !== undefined) {
+    if (!isRecord(family.childRelations)) {
+      issues.push(
+        issue(
+          'invalid-family',
+          `families.${familyId}.childRelations`,
+          `家庭 ${familyId} 的 childRelations 必须是对象。`,
+        ),
+      )
+    } else {
+      Object.entries(family.childRelations).forEach(([pid, rel]) => {
+        if (!isString(rel) || !CHILD_RELATION_TYPES.has(rel as ChildRelationType)) {
+          issues.push(
+            issue(
+              'invalid-family',
+              `families.${familyId}.childRelations.${pid}`,
+              `家庭 ${familyId} 中子女 ${pid} 的关系类型无效。`,
+            ),
+          )
+        }
+      })
+    }
+  }
+
+  if (family.adultRelations !== undefined) {
+    if (!isRecord(family.adultRelations)) {
+      issues.push(
+        issue(
+          'invalid-family',
+          `families.${familyId}.adultRelations`,
+          `家庭 ${familyId} 的 adultRelations 必须是对象。`,
+        ),
+      )
+    } else {
+      Object.entries(family.adultRelations).forEach(([pid, rel]) => {
+        if (!isString(rel) || !ADULT_RELATION_TYPES.has(rel as AdultRelationType)) {
+          issues.push(
+            issue(
+              'invalid-family',
+              `families.${familyId}.adultRelations.${pid}`,
+              `家庭 ${familyId} 中父母 ${pid} 的关系类型无效。`,
+            ),
+          )
+        }
+      })
+    }
+  }
 
   if (Array.isArray(family.adults) && Array.isArray(family.children)) {
     const adults = new Set(
@@ -213,52 +259,33 @@ export function validatePublicationData(input: unknown): ValidationIssue[] {
     issues.push(issue('missing-focus-family', 'focusFamilyId', `当前宗支 ${publication.focusFamilyId} 不存在。`))
   }
 
-  // Cross-family duplicate validation
-  const adultFamilyMap = new Map<string, string[]>()
-  const childFamilyMap = new Map<string, string[]>()
+  // Validate primaryParentFamilyId references & multi-family consistency
+  const childFamilySetMap = new Map<string, Set<string>>()
 
   Object.entries(publication.families ?? {}).forEach(([familyId, family]) => {
-    if (Array.isArray(family.adults)) {
-      family.adults.forEach((memberId: string) => {
-        getOrCreateStringList(adultFamilyMap, memberId).push(familyId)
-      })
-    }
     if (Array.isArray(family.children)) {
+      const set = new Set<string>()
       family.children.forEach((memberId: string) => {
-        getOrCreateStringList(childFamilyMap, memberId).push(familyId)
+        set.add(memberId)
+        const fSet = childFamilySetMap.get(memberId) ?? new Set<string>()
+        fSet.add(familyId)
+        childFamilySetMap.set(memberId, fSet)
       })
     }
   })
 
-  const families = publication.families ?? {}
-
-  adultFamilyMap.forEach((familyIds, personId) => {
-    if (familyIds.length > 1) {
-      familyIds.slice(1).forEach(familyId => {
-        const idx = (families[familyId]?.adults ?? []).indexOf(personId)
+  Object.entries(publication.people ?? {}).forEach(([personId, person]) => {
+    if (isString(person?.primaryParentFamilyId) && person.primaryParentFamilyId.length > 0) {
+      const memberFamilies = childFamilySetMap.get(personId)
+      if (!memberFamilies?.has(person.primaryParentFamilyId)) {
         issues.push(
           issue(
-            'cross-family-duplicate-adult',
-            `families.${familyId}.adults[${idx}]`,
-            `人物 ${personId} 已在家庭 ${familyIds[0]} 中作为父母，不能同时作为家庭 ${familyId} 的父母。`,
+            'invalid-person',
+            `people.${personId}.primaryParentFamilyId`,
+            `人物 ${personId} 的主父母家庭 ${person.primaryParentFamilyId} 无效。`,
           ),
         )
-      })
-    }
-  })
-
-  childFamilyMap.forEach((familyIds, personId) => {
-    if (familyIds.length > 1) {
-      familyIds.slice(1).forEach(familyId => {
-        const idx = (families[familyId]?.children ?? []).indexOf(personId)
-        issues.push(
-          issue(
-            'cross-family-duplicate-child',
-            `families.${familyId}.children[${idx}]`,
-            `人物 ${personId} 已在家庭 ${familyIds[0]} 中作为子女，不能同时作为家庭 ${familyId} 的子女。`,
-          ),
-        )
-      })
+      }
     }
   })
 
@@ -268,8 +295,26 @@ export function validatePublicationData(input: unknown): ValidationIssue[] {
 export function normalizePublicationData(publication: PublicationData): PublicationData {
   const next = JSON.parse(JSON.stringify(publication)) as PublicationData
 
-  // Remove cross-family duplicates before per-family normalization
-  deduplicateCrossFamily(next)
+  Object.values(next.people).forEach(person => {
+    const mutable = person as unknown as Record<string, unknown>
+    for (const field of ['birth', 'death', 'age', 'note'] as const) {
+      if (mutable[field] === null) mutable[field] = ''
+    }
+    for (const field of [
+      'birthYear',
+      'deathYear',
+      'birthCalendar',
+      'deathCalendar',
+      'titleName',
+      'clan',
+      'primaryParentFamilyId',
+      'photoId',
+      'avatarUrl',
+      'photoBase64',
+    ] as const) {
+      if (mutable[field] === null) delete mutable[field]
+    }
+  })
 
   Object.values(next.families).forEach(family => {
     const adultIds = new Set<string>()
@@ -368,46 +413,6 @@ export function validateSettings(input: unknown): ValidationIssue[] {
   })
 
   return issues
-}
-
-/**
- * Remove cross-family duplicates: a person cannot be adult in more than one family,
- * nor child in more than one family. The first occurrence is kept; extras are removed.
- */
-function deduplicateCrossFamily(publication: PublicationData): void {
-  const adultFamilyMap = new Map<string, string[]>()
-  const childFamilyMap = new Map<string, string[]>()
-
-  Object.entries(publication.families).forEach(([familyId, family]) => {
-    family.adults?.forEach(pid => {
-      getOrCreateStringList(adultFamilyMap, pid).push(familyId)
-    })
-    family.children?.forEach(pid => {
-      getOrCreateStringList(childFamilyMap, pid).push(familyId)
-    })
-  })
-
-  adultFamilyMap.forEach(familyIds => {
-    if (familyIds.length > 1) {
-      familyIds.slice(1).forEach(familyId => {
-        const family = publication.families[familyId]
-        if (family) {
-          family.adults = family.adults.filter(id => id !== familyIds[0])
-        }
-      })
-    }
-  })
-
-  childFamilyMap.forEach(familyIds => {
-    if (familyIds.length > 1) {
-      familyIds.slice(1).forEach(familyId => {
-        const family = publication.families[familyId]
-        if (family) {
-          family.children = family.children.filter(id => id !== familyIds[0])
-        }
-      })
-    }
-  })
 }
 
 export function formatValidationIssues(issues: ValidationIssue[]): string {

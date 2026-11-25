@@ -73,7 +73,7 @@ public class PublicationPrivacyIntegrationTest {
         testData.put("publication", publication);
         testData.put("revision", 7L);
 
-        when(publicationService.loadPublication(1L)).thenReturn(testData);
+        when(publicationService.loadPublication(eq(1L), any())).thenReturn(testData);
     }
 
     @Test
@@ -128,6 +128,6 @@ public class PublicationPrivacyIntegrationTest {
                 .andExpect(status().isNotModified())
                 .andExpect(header().string("ETag", etag));
 
-        verify(publicationService, times(1)).loadPublication(1L);
+        verify(publicationService, times(1)).loadPublication(eq(1L), any());
     }
 }

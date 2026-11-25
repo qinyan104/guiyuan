@@ -11,8 +11,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 人员与家庭实体的持久化及挂载点元数据处理。
@@ -93,6 +95,11 @@ public class PublicationPersonWriter {
                 entity.setClan((String) personData.get("clan"));
                 entity.setNote((String) personData.get("note"));
                 entity.setHighlightRole((String) personData.get("highlightRole"));
+                String primaryParentFamilyId = (String) personData.get("primaryParentFamilyId");
+                entity.setPrimaryParentFamilyId(
+                        primaryParentFamilyId != null && !primaryParentFamilyId.isBlank()
+                                ? primaryParentFamilyId.trim()
+                                : null);
                 applyMountPointMetadata(entity, personData);
 
                 if (isNew) {
@@ -148,8 +155,10 @@ public class PublicationPersonWriter {
                 }
 
                 List<FamilyMember> desiredMembers = new ArrayList<>();
-                collectMembers(desiredMembers, familyEntity.getId(), familyData.get("adults"), "adult", personIdToDbId);
-                collectMembers(desiredMembers, familyEntity.getId(), familyData.get("children"), "child", personIdToDbId);
+                Map<String, String> adultRelations = toRelationMap(familyData.get("adultRelations"));
+                Map<String, String> childRelations = toRelationMap(familyData.get("childRelations"));
+                collectMembers(desiredMembers, familyEntity.getId(), familyData.get("adults"), "adult", adultRelations, personIdToDbId);
+                collectMembers(desiredMembers, familyEntity.getId(), familyData.get("children"), "child", childRelations, personIdToDbId);
 
                 List<FamilyMember> currentMembers = membersByFamilyId.getOrDefault(familyEntity.getId(), List.of());
                 if (!sameFamilyMembers(currentMembers, desiredMembers)) {
@@ -172,12 +181,13 @@ public class PublicationPersonWriter {
 
     @SuppressWarnings("unchecked")
     private void collectMembers(List<FamilyMember> target, Long familyDbId, Object rawIds,
-                                String role, Map<String, Long> personIdToDbId) {
+                                String role, Map<String, String> relations, Map<String, Long> personIdToDbId) {
         if (!(rawIds instanceof List<?> ids)) {
             return;
         }
         for (int i = 0; i < ids.size(); i++) {
-            Long personDbId = personIdToDbId.get(ids.get(i));
+            Object rawId = ids.get(i);
+            Long personDbId = personIdToDbId.get(rawId);
             if (personDbId == null) {
                 continue;
             }
@@ -185,9 +195,23 @@ public class PublicationPersonWriter {
             member.setFamilyDbId(familyDbId);
             member.setPersonDbId(personDbId);
             member.setRole(role);
+            String relationType = rawId != null ? relations.get(String.valueOf(rawId)) : null;
+            member.setRelationType(relationType != null && !relationType.isBlank() ? relationType.trim() : null);
             member.setSortOrder(i);
             target.add(member);
         }
+    }
+
+    private Map<String, String> toRelationMap(Object raw) {
+        Map<String, String> map = new HashMap<>();
+        if (raw instanceof Map<?, ?> rawMap) {
+            for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    map.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
+                }
+            }
+        }
+        return map;
     }
 
     private boolean sameFamilyMembers(List<FamilyMember> current, List<FamilyMember> desired) {
@@ -200,14 +224,15 @@ public class PublicationPersonWriter {
     }
 
     private String familyMemberKey(FamilyMember member) {
-        return member.getRole() + ":" + member.getPersonDbId() + ":" + member.getSortOrder();
+        String relation = member.getRelationType() == null ? "" : member.getRelationType();
+        return member.getRole() + ":" + member.getPersonDbId() + ":" + member.getSortOrder() + ":" + relation;
     }
 
     /**
      * 校验人员与家庭数据的一致性。
      *
-     * <p>拒绝同一人同时出现在多个家庭的父母或子女位置，
-     * 并检查是否存在环状世系。
+     * <p>支持同一人物出现在多个家庭（如再婚、过继、兼祧），
+     * 校验主显示父母家庭合法性、同家庭去重及环状世系。
      */
     @SuppressWarnings("unchecked")
     public void validatePublicationData(Map<String, Object> data) {
@@ -225,40 +250,56 @@ public class PublicationPersonWriter {
             return;
         }
 
-        Map<String, List<String>> adultToFamilies = new HashMap<>();
-        Map<String, List<String>> childToFamilies = new HashMap<>();
-        Map<String, String> childToParent = new HashMap<>();
+        Map<String, Set<String>> childToFamilies = new HashMap<>();
+        Map<String, List<String>> childToParents = new HashMap<>();
+        List<String> errors = new ArrayList<>();
 
         for (Map.Entry<String, Object> entry : families.entrySet()) {
+            String familyId = entry.getKey();
             Map<String, Object> familyData = (Map<String, Object>) entry.getValue();
             List<String> adults = (List<String>) familyData.getOrDefault("adults", List.of());
             List<String> children = (List<String>) familyData.getOrDefault("children", List.of());
+
+            Set<String> seenAdults = new HashSet<>();
             for (String adultId : adults) {
-                adultToFamilies.computeIfAbsent(adultId, ignored -> new ArrayList<>()).add(entry.getKey());
+                if (!seenAdults.add(adultId)) {
+                    errors.add("家庭 " + familyId + " 中父母 " + adultId + " 重复出现");
+                }
             }
+
+            Set<String> seenChildren = new HashSet<>();
             for (String childId : children) {
-                childToFamilies.computeIfAbsent(childId, ignored -> new ArrayList<>()).add(entry.getKey());
-                if (!adults.isEmpty()) {
-                    childToParent.putIfAbsent(childId, adults.get(0));
+                if (!seenChildren.add(childId)) {
+                    errors.add("家庭 " + familyId + " 中子女 " + childId + " 重复出现");
+                }
+                if (seenAdults.contains(childId)) {
+                    errors.add("人物 " + childId + " 不能在同一个家庭 " + familyId + " 中同时作为父母和子女");
+                }
+                childToFamilies.computeIfAbsent(childId, ignored -> new HashSet<>()).add(familyId);
+                for (String adultId : adults) {
+                    childToParents.computeIfAbsent(childId, ignored -> new ArrayList<>()).add(adultId);
                 }
             }
         }
 
-        List<String> errors = new ArrayList<>();
-        adultToFamilies.forEach((personId, familyIds) -> {
-            if (familyIds.size() > 1) {
-                errors.add("人物 " + personId + " 不能同时作为多个家庭的父母：" + String.join(", ", familyIds));
+        if (people != null) {
+            for (Map.Entry<String, Object> entry : people.entrySet()) {
+                String personId = entry.getKey();
+                Map<String, Object> person = (Map<String, Object>) entry.getValue();
+                Object rawPrimary = person.get("primaryParentFamilyId");
+                if (rawPrimary instanceof String primaryFamilyId && !primaryFamilyId.isBlank()) {
+                    Set<String> memberFamilies = childToFamilies.getOrDefault(personId, Set.of());
+                    if (!memberFamilies.contains(primaryFamilyId)) {
+                        errors.add("人物 " + personId + " 的主父母家庭 " + primaryFamilyId + " 无效");
+                    }
+                }
             }
-        });
-        childToFamilies.forEach((personId, familyIds) -> {
-            if (familyIds.size() > 1) {
-                errors.add("人物 " + personId + " 不能同时作为多个家庭的子女：" + String.join(", ", familyIds));
-            }
-        });
+        }
+
         if (!errors.isEmpty()) {
             throw new BadRequestException("数据校验失败：" + String.join("; ", errors));
         }
-        DataValidationService.checkCircularAncestry(childToParent);
+        DataValidationService.checkCircularAncestryMultiParent(childToParents);
     }
 
     /**

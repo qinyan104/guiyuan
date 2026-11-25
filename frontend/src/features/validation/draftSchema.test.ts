@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { blankPublication, defaultSettings, samplePublication } from '../../data/sampleFamily'
 import type { BuiltinSampleRecord } from '../../data/builtinDynastySamples'
 import { builtinSamples } from '../../data/builtinDynastySamples'
-import { normalizeSettings, validatePublicationData, validateSettings } from './draftSchema'
+import { normalizePublicationData, normalizeSettings, validatePublicationData, validateSettings } from './draftSchema'
 
 describe('validatePublicationData', () => {
   it('accepts the bundled sample publication', () => {
@@ -147,5 +147,44 @@ describe('normalizeSettings', () => {
     expect(result.compactNameSize).toBe(defaultSettings.compactNameSize)
     expect(result.paddingX).toBe(defaultSettings.paddingX)
     expect(result.paddingY).toBe(defaultSettings.paddingY)
+  })
+})
+
+describe('VIEWER redacted null fields', () => {
+  it('accepts and normalizes null redacted fields from VIEWER responses', () => {
+    const redacted = {
+      title: '测试家谱',
+      subtitle: '支系',
+      focusFamilyId: 'f1',
+      people: {
+        p1: {
+          id: 'p1',
+          name: '张三',
+          gender: 'male',
+          birth: null,
+          death: null,
+          age: null,
+          note: null,
+          birthYear: null,
+          deathYear: null,
+          birthCalendar: null,
+          deathCalendar: null,
+          deceased: false,
+        },
+      },
+      families: {
+        f1: { id: 'f1', adults: ['p1'], children: [] },
+      },
+    }
+
+    expect(validatePublicationData(redacted)).toEqual([])
+
+    const normalized = normalizePublicationData(redacted as unknown as Parameters<typeof normalizePublicationData>[0])
+    expect(normalized.people.p1.birth).toBe('')
+    expect(normalized.people.p1.death).toBe('')
+    expect(normalized.people.p1.age).toBe('')
+    expect(normalized.people.p1.note).toBe('')
+    expect(normalized.people.p1.birthYear).toBeUndefined()
+    expect(normalized.people.p1.birthCalendar).toBeUndefined()
   })
 })

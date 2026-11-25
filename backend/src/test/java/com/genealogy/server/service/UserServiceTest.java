@@ -6,9 +6,9 @@ import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.model.Person;
-import com.genealogy.server.model.PersonAccount;
+import com.genealogy.server.model.PersonClaim;
 import com.genealogy.server.model.User;
-import com.genealogy.server.repository.PersonAccountRepository;
+import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
@@ -36,7 +36,7 @@ class UserServiceTest {
 
     @Mock private UserRepository userRepository;
     @Mock private BCryptPasswordEncoder passwordEncoder;
-    @Mock private PersonAccountRepository personAccountRepository;
+    @Mock private PersonClaimRepository personClaimRepository;
     @Mock private PersonRepository personRepository;
     @Mock private PublicationAccessRepository publicationAccessRepository;
     @Mock private RefreshTokenService refreshTokenService;
@@ -439,19 +439,27 @@ class UserServiceTest {
     }
 
     @Test
-    void register_existingUsers_throws() {
+    void register_existingUsers_createsRegularUser() {
+        when(userRepository.existsByUsername("new")).thenReturn(false);
         when(userRepository.count()).thenReturn(5L);
+        when(passwordEncoder.encode("pwd")).thenReturn("$2a$enc");
+        User saved = makeUser(6L, "new", "USER");
+        when(userRepository.save(any(User.class))).thenReturn(saved);
 
         RegisterRequest req = new RegisterRequest();
         req.setUsername("new");
         req.setPassword("pwd");
 
-        assertThrows(BadRequestException.class, () -> userService.register(req));
+        User result = userService.register(req);
+
+        assertEquals("new", result.getUsername());
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals("USER", captor.getValue().getRole());
     }
 
     @Test
     void register_duplicateUsername_throws() {
-        when(userRepository.count()).thenReturn(0L);
         when(userRepository.existsByUsername("dup")).thenReturn(true);
 
         RegisterRequest req = new RegisterRequest();
@@ -586,12 +594,14 @@ class UserServiceTest {
 
     @Test
     void getAvatarUrls_batchesAccountsAndPeopleAndOmitsUsersWithoutPhoto() {
-        PersonAccount firstAccount = new PersonAccount();
-        firstAccount.setUserId(10L);
-        firstAccount.setPersonDbId(100L);
-        PersonAccount secondAccount = new PersonAccount();
-        secondAccount.setUserId(20L);
-        secondAccount.setPersonDbId(200L);
+        PersonClaim firstClaim = new PersonClaim();
+        firstClaim.setUserId(10L);
+        firstClaim.setPersonDbId(100L);
+        firstClaim.setStatus("ACTIVE");
+        PersonClaim secondClaim = new PersonClaim();
+        secondClaim.setUserId(20L);
+        secondClaim.setPersonDbId(200L);
+        secondClaim.setStatus("ACTIVE");
 
         Person firstPerson = new Person();
         firstPerson.setId(100L);
@@ -599,22 +609,21 @@ class UserServiceTest {
         Person secondPerson = new Person();
         secondPerson.setId(200L);
 
-        when(personAccountRepository.findByUserIdIn(List.of(10L, 20L)))
-                .thenReturn(List.of(firstAccount, secondAccount));
+        when(personClaimRepository.findByUserIdInAndStatus(List.of(10L, 20L), "ACTIVE"))
+                .thenReturn(List.of(firstClaim, secondClaim));
         when(personRepository.findAllById(List.of(100L, 200L)))
                 .thenReturn(List.of(firstPerson, secondPerson));
 
         Map<Long, String> result = userService.getAvatarUrls(List.of(10L, 20L));
 
         assertEquals(Map.of(10L, "/api/photos/300"), result);
-        verify(personAccountRepository).findByUserIdIn(List.of(10L, 20L));
+        verify(personClaimRepository).findByUserIdInAndStatus(List.of(10L, 20L), "ACTIVE");
         verify(personRepository).findAllById(List.of(100L, 200L));
-        verify(personAccountRepository, never()).findByUserId(anyLong());
     }
 
     @Test
     void getAvatarUrls_emptyInputDoesNotQuery() {
         assertEquals(Map.of(), userService.getAvatarUrls(List.of()));
-        verifyNoInteractions(personAccountRepository, personRepository);
+        verifyNoInteractions(personClaimRepository, personRepository);
     }
 }

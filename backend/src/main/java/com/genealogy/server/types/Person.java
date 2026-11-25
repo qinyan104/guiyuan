@@ -26,7 +26,8 @@ public record Person(
     String highlightRole,
     Boolean isMountPoint,
     Long targetPublicationId,
-    Long targetRootPersonId
+    Long targetRootPersonId,
+    String primaryParentFamilyId
 ) {
     public Person(
         String id,
@@ -46,7 +47,7 @@ public record Person(
     ) {
         this(id, name, gender, birth, death, null, null, null, null,
              deceased, age, titleName, clan, note, highlightRole,
-             isMountPoint, targetPublicationId, targetRootPersonId);
+             isMountPoint, targetPublicationId, targetRootPersonId, null);
     }
 
     public Optional<Integer> resolvedBirthYear() {
@@ -76,7 +77,8 @@ public record Person(
             (String) map.get("highlightRole"),
             map.containsKey("isMountPoint") ? (Boolean) map.get("isMountPoint") : null,
             toLong(map.get("targetPublicationId")),
-            toLong(map.get("targetRootPersonId"))
+            toLong(map.get("targetRootPersonId")),
+            (String) map.get("primaryParentFamilyId")
         );
     }
 
@@ -100,6 +102,7 @@ public record Person(
         if (isMountPoint != null) map.put("isMountPoint", isMountPoint);
         if (targetPublicationId != null) map.put("targetPublicationId", targetPublicationId);
         if (targetRootPersonId != null) map.put("targetRootPersonId", targetRootPersonId);
+        if (primaryParentFamilyId != null) map.put("primaryParentFamilyId", primaryParentFamilyId);
         return map;
     }
 

@@ -49,6 +49,25 @@ public class PersonProfileController {
         return ApiResponse.success("修改已提交，等待管理员审核", null);
     }
 
+    @Operation(summary = "代管提交直系亲属档案修改", description = "认领人可为自己或未独立认领的直系亲属提交修改申请")
+    @PutMapping("/publications/{pubId}/persons/{personDbId}")
+    public ApiResponse<Void> submitFamilyChange(
+            @PathVariable Long pubId,
+            @PathVariable Long personDbId,
+            @Valid @RequestBody(required = false) SubmitProfileChangeRequest body,
+            HttpServletRequest request) {
+        Long userId = currentUserResolver.requireUserId(request);
+        if (body == null) {
+            throw new BadRequestException("请求体不能为空");
+        }
+        Map<String, Object> changes = body.changes();
+        if (changes == null || changes.isEmpty()) {
+            return ApiResponse.success("没有需要提交的修改", null);
+        }
+        profileService.submitProfileChange(userId, pubId, personDbId, changes);
+        return ApiResponse.success("修改已提交，等待管理员审核", null);
+    }
+
     @Operation(summary = "修改我的姓名", description = "直接修改当前用户关联人物的姓名")
     @PutMapping("/me/name")
     public ApiResponse<Void> updateMyName(@Valid @RequestBody(required = false) UpdateProfileNameRequest body, HttpServletRequest request) {

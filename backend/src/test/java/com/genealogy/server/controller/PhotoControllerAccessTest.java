@@ -4,15 +4,14 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Photo;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
 import com.genealogy.server.service.PublicationAuthorizationService;
-import com.genealogy.server.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = PhotoController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import({ WebConfig.class, CurrentUserResolver.class })
+@Import({ WebConfig.class, CurrentUserResolver.class, WebMvcSecurityTestMocks.class })
 class PhotoControllerAccessTest {
 
     @Autowired
@@ -51,13 +50,7 @@ class PhotoControllerAccessTest {
     @MockBean
     private PersonRepository personRepository;
 
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
-
-    @MockBean
+    @Autowired
     private UserRepository userRepository;
 
     @MockBean

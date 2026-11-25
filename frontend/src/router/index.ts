@@ -17,7 +17,13 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('../views/LoginView.vue'),
-    meta: { public: true },
+    meta: { public: true, layoutKey: 'auth' },
+  },
+  {
+    path: '/register',
+    name: 'register',
+    component: () => import('../views/LoginView.vue'),
+    meta: { public: true, layoutKey: 'auth' },
   },
   {
     path: '/share/:token',

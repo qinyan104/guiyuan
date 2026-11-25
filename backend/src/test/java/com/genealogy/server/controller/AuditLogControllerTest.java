@@ -3,11 +3,9 @@ package com.genealogy.server.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.model.AuditLog;
 import com.genealogy.server.repository.AuditLogRepository;
-import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
-import com.genealogy.server.service.RefreshTokenService;
 import com.genealogy.server.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = AuditLogController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import({ WebConfig.class, CurrentUserResolver.class })
+@Import({ WebConfig.class, CurrentUserResolver.class, WebMvcSecurityTestMocks.class })
 @WithMockUser
 public class AuditLogControllerTest {
 
@@ -51,15 +49,6 @@ public class AuditLogControllerTest {
 
     @MockBean
     private UserService userService;
-
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
-
-    @MockBean
-    private UserRepository userRepository;
 
     private AuditLog createAuditLog(Long id, String username, String action, String detail) {
         AuditLog log = new AuditLog();

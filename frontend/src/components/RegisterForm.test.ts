@@ -7,6 +7,17 @@ vi.mock('../api/auth', () => ({ register }))
 
 import RegisterForm from './RegisterForm.vue'
 
+const mountRegisterForm = () =>
+  mount(RegisterForm, {
+    global: {
+      stubs: {
+        RouterLink: {
+          template: '<a><slot /></a>',
+        },
+      },
+    },
+  })
+
 async function fillForm(
   wrapper: ReturnType<typeof mount>,
   values: { username?: string; nickname?: string; password?: string; confirmPassword?: string },
@@ -28,9 +39,9 @@ describe('RegisterForm', () => {
   })
 
   it('blocks submission client-side when the username is too short', async () => {
-    const wrapper = mount(RegisterForm)
+    const wrapper = mountRegisterForm()
 
-    await fillForm(wrapper, { username: 'ab', password: 'password123', confirmPassword: 'password123' })
+    await fillForm(wrapper, { username: 'ab', password: 'Password123', confirmPassword: 'Password123' })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -38,10 +49,21 @@ describe('RegisterForm', () => {
     expect(wrapper.get('.error-banner').text()).toContain('账号至少需要 3 个字符')
   })
 
-  it('blocks submission when the passwords do not match', async () => {
-    const wrapper = mount(RegisterForm)
+  it('blocks submission when password lacks uppercase, lowercase, or digit', async () => {
+    const wrapper = mountRegisterForm()
 
-    await fillForm(wrapper, { username: 'alice', password: 'password123', confirmPassword: 'password124' })
+    await fillForm(wrapper, { username: 'alice', password: 'password123', confirmPassword: 'password123' })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(register).not.toHaveBeenCalled()
+    expect(wrapper.get('.error-banner').text()).toContain('密码需同时包含大写字母、小写字母和数字')
+  })
+
+  it('blocks submission when the passwords do not match', async () => {
+    const wrapper = mountRegisterForm()
+
+    await fillForm(wrapper, { username: 'alice', password: 'Password123', confirmPassword: 'Password124' })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -52,16 +74,16 @@ describe('RegisterForm', () => {
   it('registers a valid user then emits success and switch after the confirmation delay', async () => {
     vi.useFakeTimers()
     register.mockResolvedValue(undefined)
-    const wrapper = mount(RegisterForm)
+    const wrapper = mountRegisterForm()
 
-    await fillForm(wrapper, { username: ' alice ', password: 'password123', confirmPassword: 'password123' })
+    await fillForm(wrapper, { username: ' alice ', password: 'Password123', confirmPassword: 'Password123' })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     // 用户名去空格、空昵称转成 undefined
     expect(register).toHaveBeenCalledWith({
       username: 'alice',
-      password: 'password123',
+      password: 'Password123',
       nickname: undefined,
     })
     expect(wrapper.text()).toContain('注册成功，正在返回登录页')
@@ -75,9 +97,9 @@ describe('RegisterForm', () => {
 
   it('surfaces the classified server message when registration fails', async () => {
     register.mockRejectedValue({ response: { status: 400, data: { message: '用户名已存在' } } })
-    const wrapper = mount(RegisterForm)
+    const wrapper = mountRegisterForm()
 
-    await fillForm(wrapper, { username: 'alice', password: 'password123', confirmPassword: 'password123' })
+    await fillForm(wrapper, { username: 'alice', password: 'Password123', confirmPassword: 'Password123' })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 

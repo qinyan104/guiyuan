@@ -100,6 +100,10 @@ public class PublicationService {
         return queryService.loadPublication(publicationId, subject);
     }
 
+    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
+        return queryService.loadPublication(publicationId, subject, expandMounts);
+    }
+
     /**
      * @see PublicationQueryService#getPublicationRevision(Long)
      */
@@ -183,6 +187,9 @@ public class PublicationService {
 
     @Transactional
     public void deletePublication(Long publicationId) {
+        if (personRepository.existsByIsMountPointTrueAndTargetPublicationId(publicationId)) {
+            throw new ConflictException("该支谱正被总谱挂载引用，请先解绑后再删除");
+        }
         shareLinkRepository.deleteByPublicationId(publicationId);
         publicationAccessRepository.deleteByPublicationId(publicationId);
         List<Family> families = familyRepository.findByPublicationId(publicationId);

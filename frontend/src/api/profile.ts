@@ -5,6 +5,10 @@ export async function changePassword(oldPassword: string, newPassword: string): 
   await unwrapApiResponse(http.put<ApiResponse<null>>('/user/password', { oldPassword, newPassword }))
 }
 
+export async function changeNickname(nickname: string): Promise<void> {
+  await unwrapApiResponse(http.put<ApiResponse<null>>('/user/nickname', { nickname }))
+}
+
 export async function uploadAvatar(file: File): Promise<string> {
   const formData = new FormData()
   formData.append('file', file)

@@ -2,17 +2,16 @@ package com.genealogy.server.controller;
 
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.AuditLogRepository;
 import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationService;
 import com.genealogy.server.service.PublicationViewProjector;
-import com.genealogy.server.service.RefreshTokenService;
 import com.genealogy.server.service.ShareLinkService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 SecurityFilterAutoConfiguration.class,
                 UserDetailsServiceAutoConfiguration.class
             })
-@Import({ WebConfig.class, CurrentUserResolver.class })
+@Import({ WebConfig.class, CurrentUserResolver.class, WebMvcSecurityTestMocks.class })
 class PublicationControllerWebTest {
 
     @Autowired
@@ -57,7 +56,7 @@ class PublicationControllerWebTest {
     @MockBean
     private PublicationService publicationService;
 
-    @MockBean
+    @Autowired
     private UserRepository userRepository;
 
     @MockBean
@@ -74,12 +73,6 @@ class PublicationControllerWebTest {
 
     @MockBean
     private PublicationViewProjector viewProjector;
-
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
 
     private User currentUser;
 

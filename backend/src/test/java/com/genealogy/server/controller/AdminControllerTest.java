@@ -3,14 +3,12 @@ package com.genealogy.server.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.dto.ConsistencyReport;
 import com.genealogy.server.model.User;
-import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BackupService;
 import com.genealogy.server.service.ConsistencyService;
-import com.genealogy.server.service.RefreshTokenService;
 import com.genealogy.server.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = AdminController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import({ WebConfig.class, CurrentUserResolver.class })
+@Import({ WebConfig.class, CurrentUserResolver.class, WebMvcSecurityTestMocks.class })
 @TestPropertySource(properties = "app.backup.max-restore-size-bytes=3")
 @WithMockUser
 public class AdminControllerTest {
@@ -63,15 +61,6 @@ public class AdminControllerTest {
 
     @MockBean
     private ConsistencyService consistencyService;
-
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
-
-    @MockBean
-    private UserRepository userRepository;
 
     @Test
     public void testListUsers() throws Exception {

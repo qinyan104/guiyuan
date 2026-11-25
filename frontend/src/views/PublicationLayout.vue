@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { getPublication } from '../api/publication'
 import { getUserErrorMessage } from '../api/http'
-import { listAccounts } from '../api/account'
+import { listClaims } from '../api/claim'
 import { getUsername } from '../api/tokenStore'
 import { useFeedback } from '../composables/useFeedback'
 import { usePublicationLoading } from '../composables/usePublicationLoading'
@@ -246,10 +246,10 @@ async function detectViewerPerson() {
   const username = getUsername()
   if (!username || !serverPublicationId.value) return
   try {
-    const accounts = await listAccounts(serverPublicationId.value)
-    const myAccount = accounts.find(a => a.username === username)
-    if (myAccount) {
-      pub.setViewerPersonId(String(myAccount.personDbId))
+    const claims = await listClaims(serverPublicationId.value)
+    const myClaim = claims.find(c => c.status === 'ACTIVE' && c.username === username)
+    if (myClaim) {
+      pub.setViewerPersonId(String(myClaim.personDbId))
       return
     }
     // Fallback: try matching by name for non-collaborators

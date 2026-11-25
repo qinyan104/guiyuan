@@ -6,16 +6,27 @@ export type Gender = 'male' | 'female' | 'unknown'
 export type CalendarType = 'solar' | 'lunar' | 'unknown'
 export type PublicationPaper = 'A4' | 'A3'
 export type FamilyBranchMode = 'married-out' | 'uxorilocal'
+export type ChildRelationType = 'biological' | 'adoptive' | 'foster' | 'co_heir'
+export type AdultRelationType = 'primary' | 'remarried'
+
+export interface MountSummary {
+  publicationId: number
+  publicationTitle?: string
+  personCount: number
+  latestRevision?: number
+}
 
 export interface MountPointTarget {
   publicationId: number
   publicationTitle?: string
   rootPersonId?: number
   rootPersonName?: string
+  mountSummary?: MountSummary
 }
 
 export interface Person {
   id: string
+  dbId?: number
   name: string
   gender: Gender
   birth?: string
@@ -33,6 +44,7 @@ export interface Person {
   highlightRole?: 'emperor' | 'heir' | 'consort'
   isMountPoint?: boolean
   mountPointTarget?: MountPointTarget
+  primaryParentFamilyId?: string
 }
 
 export interface FamilyUnit {
@@ -40,6 +52,8 @@ export interface FamilyUnit {
   adults: string[]
   children: string[]
   branchMode?: FamilyBranchMode
+  childRelations?: Record<string, ChildRelationType>
+  adultRelations?: Record<string, AdultRelationType>
 }
 
 export interface PublicationInfo {
@@ -94,6 +108,7 @@ export interface PositionedCard {
   width: number
   height: number
   lineageRole?: 'married-out' | 'uxorilocal' | 'in-law'
+  relationBadge?: string
 }
 
 export interface LineSegment {

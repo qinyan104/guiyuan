@@ -157,6 +157,11 @@ public class PublicationQueryService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject) {
+        return loadPublication(publicationId, subject, true);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
         long startedAt = System.nanoTime();
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
@@ -166,7 +171,11 @@ public class PublicationQueryService {
         Map<String, Map<String, Object>> families = new LinkedHashMap<>();
 
         // 加载联邦数据（根谱 + 已挂载分支，深度上限 3）
-        treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject);
+        if (expandMounts) {
+            treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject);
+        } else {
+            treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject, false);
+        }
         long treeLoadMs = elapsedMillis(startedAt) - publicationQueryMs;
 
         Map<String, Object> publicationJson = new LinkedHashMap<>();

@@ -71,6 +71,9 @@ public class Person {
     @Column(name = "target_root_person_id")
     private Long targetRootPersonId;
 
+    @Column(name = "primary_parent_family_id", length = 64)
+    private String primaryParentFamilyId;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -124,6 +127,9 @@ public class Person {
 
     public Long getTargetRootPersonId() { return targetRootPersonId; }
     public void setTargetRootPersonId(Long targetRootPersonId) { this.targetRootPersonId = targetRootPersonId; }
+
+    public String getPrimaryParentFamilyId() { return primaryParentFamilyId; }
+    public void setPrimaryParentFamilyId(String primaryParentFamilyId) { this.primaryParentFamilyId = primaryParentFamilyId; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

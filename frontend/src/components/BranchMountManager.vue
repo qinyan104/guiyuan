@@ -6,6 +6,7 @@ const feedback = useFeedback()
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { mergeBranch } from '../api/accessManage'
+import { splitBranch } from '../api/branchStewardship'
 import { getPublication, listPublications, type PublicationSummary } from '../api/publication'
 import { buildBranchMergePreview, type BranchMergePreview } from '../features/branch/mergePreview'
 import { layoutPublication } from '../lib/layout'
@@ -31,6 +32,9 @@ const showRootSelector = ref(false)
 const selectedTargetId = ref('')
 const isDropdownOpen = ref(false)
 const previewLoading = ref(false)
+const splitPending = ref(false)
+const splitBranchTitle = ref('')
+const splitStewardUserId = ref('')
 const mergePreview = ref<BranchMergePreview | null>(null)
 const previewSettings = ref<PublicationSettings | null>(null)
 
@@ -264,6 +268,38 @@ async function executeMerge() {
   }
 }
 
+async function handleSplitBranch() {
+  if (!props.publicationId || props.person.isMountPoint) return
+  splitPending.value = true
+  feedbackMessage.value = ''
+  try {
+    const stewardId = Number(splitStewardUserId.value)
+    const res = await splitBranch(props.publicationId, {
+      rootPersonId: props.person.id,
+      branchTitle: splitBranchTitle.value.trim() || `${props.person.name}支谱`,
+      stewardUserId: Number.isInteger(stewardId) && stewardId > 0 ? stewardId : undefined,
+    })
+    updateMountPerson({
+      isMountPoint: true,
+      mountPointTarget: {
+        publicationId: res.branchPublicationId,
+        publicationTitle: res.branchTitle,
+        rootPersonId: res.targetRootPersonId,
+      },
+    })
+    selectedTargetId.value = String(res.branchPublicationId)
+    splitBranchTitle.value = ''
+    splitStewardUserId.value = ''
+    await loadAccessiblePublications()
+    feedbackMessage.value = `已分房独立维护：「${res.branchTitle}」（共复制 ${res.copiedPersonCount} 人）。`
+  } catch (error) {
+    console.error('branch split failed', error)
+    feedback.errorMessage.value = '分房裂变失败，请确认当前人物所属族谱已保存且具备管理权限。'
+  } finally {
+    splitPending.value = false
+  }
+}
+
 const closeDropdown = (e: MouseEvent) => {
   if (!(e.target as HTMLElement).closest('.custom-select')) {
     isDropdownOpen.value = false
@@ -386,6 +422,36 @@ onUnmounted(() => {
     </div>
 
     <p v-if="feedbackMessage" class="branch-mount-panel__feedback">{{ feedbackMessage }}</p>
+
+    <div v-if="!person.isMountPoint && publicationId" class="branch-split-box">
+      <div class="branch-split-head">
+        <strong>一键分房独立维护</strong>
+        <span>从当前人物起提取子树生成独立支谱并自动挂载</span>
+      </div>
+      <div class="branch-split-fields">
+        <input
+          v-model="splitBranchTitle"
+          type="text"
+          class="branch-split-input"
+          :placeholder="`${person.name}支谱`"
+        />
+        <input
+          v-model="splitStewardUserId"
+          type="number"
+          min="1"
+          class="branch-split-input branch-split-input--sm"
+          placeholder="房头用户 ID（可选）"
+        />
+        <button
+          type="button"
+          class="select-root-btn"
+          :disabled="splitPending"
+          @click="handleSplitBranch"
+        >
+          {{ splitPending ? '正在分房...' : '分房独立维护' }}
+        </button>
+      </div>
+    </div>
   </section>
 
   <section v-if="person.isMountPoint && selectedTargetId" class="advanced-merge-zone">
@@ -806,6 +872,47 @@ onUnmounted(() => {
 .merge-preview-canvas { flex: 1; min-height: 0; overflow: hidden; background: var(--bg-shell); }
 .merge-preview-loading { flex: 1; display: grid; place-items: center; color: var(--text-soft); }
 .merge-preview-footer { border-top: 1px solid var(--line-soft, var(--color-neutral-2)); justify-content: flex-end; }
+
+.branch-split-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--color-card-stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.branch-split-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.branch-split-head span {
+  font-size: 11px;
+  color: var(--color-neutral-6);
+}
+
+.branch-split-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.branch-split-input {
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-panel-bg);
+  font-size: 12.5px;
+}
+
+.branch-split-input--sm {
+  max-width: 140px;
+}
 
 @media (max-width: 640px) {
   .branch-mount-panel__grid { grid-template-columns: 1fr; }

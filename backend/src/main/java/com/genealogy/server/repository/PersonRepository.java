@@ -16,6 +16,8 @@ import java.util.Optional;
 public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findByPublicationId(Long publicationId);
     Optional<Person> findByPublicationIdAndPersonId(Long publicationId, String personId);
+    boolean existsByIsMountPointTrueAndTargetPublicationId(Long targetPublicationId);
+    long countByPublicationId(Long publicationId);
 
     @Query("SELECT p FROM Person p WHERE p.publicationId IN :pubIds AND LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%'))")
     List<Person> searchByNameInPublications(@Param("pubIds") Collection<Long> pubIds, @Param("query") String query);

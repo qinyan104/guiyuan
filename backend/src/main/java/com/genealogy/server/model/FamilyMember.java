@@ -19,6 +19,9 @@ public class FamilyMember {
     @Column(nullable = false, length = 10)
     private String role; // "adult" or "child"
 
+    @Column(name = "relation_type", length = 20)
+    private String relationType;
+
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 0;
 
@@ -30,6 +33,8 @@ public class FamilyMember {
     public void setPersonDbId(Long personDbId) { this.personDbId = personDbId; }
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+    public String getRelationType() { return relationType; }
+    public void setRelationType(String relationType) { this.relationType = relationType; }
     public Integer getSortOrder() { return sortOrder; }
     public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder; }
 }

@@ -5,10 +5,10 @@ import com.genealogy.server.dto.ChangeNicknameRequest;
 import com.genealogy.server.dto.ChangePasswordRequest;
 import com.genealogy.server.util.UploadContentValidator;
 import com.genealogy.server.model.Person;
-import com.genealogy.server.model.PersonAccount;
+import com.genealogy.server.model.PersonClaim;
 import com.genealogy.server.model.Photo;
 import com.genealogy.server.model.User;
-import com.genealogy.server.repository.PersonAccountRepository;
+import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.UserRepository;
@@ -39,7 +39,7 @@ import java.util.UUID;
 public class ProfileController {
 
     private final UserService userService;
-    private final PersonAccountRepository personAccountRepository;
+    private final PersonClaimRepository personClaimRepository;
     private final PersonRepository personRepository;
     private final PhotoRepository photoRepository;
     private final UserRepository userRepository;
@@ -51,12 +51,12 @@ public class ProfileController {
     private long maxAvatarSizeBytes;
 
     public ProfileController(UserService userService,
-                             PersonAccountRepository personAccountRepository,
+                             PersonClaimRepository personClaimRepository,
                              PersonRepository personRepository,
                              PhotoRepository photoRepository,
                              UserRepository userRepository) {
         this.userService = userService;
-        this.personAccountRepository = personAccountRepository;
+        this.personClaimRepository = personClaimRepository;
         this.personRepository = personRepository;
         this.photoRepository = photoRepository;
         this.userRepository = userRepository;
@@ -142,11 +142,11 @@ public class ProfileController {
 
         // Create Photo record and associate with the user's person
         User user = userRepository.findByUsername(username).orElse(null);
-        Optional<PersonAccount> pa = user != null
-            ? personAccountRepository.findByUserId(user.getId())
+        Optional<PersonClaim> claim = user != null
+            ? personClaimRepository.findFirstByUserIdAndStatusOrderByUpdatedAtDesc(user.getId(), "ACTIVE")
             : Optional.empty();
-        if (pa.isPresent()) {
-            Person person = personRepository.findById(pa.get().getPersonDbId()).orElse(null);
+        if (claim.isPresent()) {
+            Person person = personRepository.findById(claim.get().getPersonDbId()).orElse(null);
             if (person != null) {
                 // Delete old photo if exists
                 if (person.getPhotoId() != null) {
@@ -164,8 +164,8 @@ public class ProfileController {
             }
         }
 
-        String photoId = pa.isPresent()
-            ? personRepository.findById(pa.get().getPersonDbId()).map(p -> String.valueOf(p.getPhotoId())).orElse(null)
+        String photoId = claim.isPresent()
+            ? personRepository.findById(claim.get().getPersonDbId()).map(p -> String.valueOf(p.getPhotoId())).orElse(null)
             : null;
         String avatarUrl = photoId != null ? "/api/photos/" + photoId : "/api/photos/avatars/" + filename;
 

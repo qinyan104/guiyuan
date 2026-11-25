@@ -20,6 +20,7 @@ import PublicationArchiveSection from '../components/PublicationArchiveSection.v
 import PublicationTemplateSection from '../components/PublicationTemplateSection.vue'
 import { useFeedback } from '../composables/useFeedback'
 import { getUserErrorMessage } from '../api/http'
+import { redeemClaimInvite } from '../api/claim'
 import { usePublicationListFilters } from '../features/publications/usePublicationListFilters'
 
 const router = useRouter()
@@ -54,6 +55,9 @@ const showShareDialog = ref(false)
 const shareDialogPubId = ref<number | null>(null)
 const showCollabDialog = ref(false)
 const collabDialogPubId = ref<number | null>(null)
+const showRedeemBox = ref(false)
+const redeemCode = ref('')
+const redeeming = ref(false)
 
 const templatesExpanded = ref(true)
 const { searchQuery, sortBy, sortOptions, filteredPublications } = usePublicationListFilters(publications)
@@ -185,6 +189,23 @@ async function handleDelete(id: number) {
   }
 }
 
+async function handleRedeemClaimCode() {
+  const code = redeemCode.value.trim()
+  if (!code || redeeming.value) return
+  redeeming.value = true
+  try {
+    const res = await redeemClaimInvite(code)
+    redeemCode.value = ''
+    showRedeemBox.value = false
+    publications.value = await listPublications()
+    feedback.setStatus(`已成功认领「${res.personName}」，现在可以打开族谱查看与修订。`)
+  } catch (err: unknown) {
+    feedback.setError('认领码兑换失败: ' + getUserErrorMessage(err, '请检查认领码是否有效'))
+  } finally {
+    redeeming.value = false
+  }
+}
+
 const cloningSampleId = ref<string | null>(null)
 
 async function handleViewSample(sample: (typeof builtinSamples)[0]) {
@@ -221,10 +242,27 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
       >
         <template #extra>
           <p class="poetic-quote">{{ publicationsQuote }}</p>
-          <button class="btn btn--primary create-hero-btn" @click="showCreateDialog = true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-            {{ lexicon.publications.createBtn }}
-          </button>
+          <div class="header-action-row">
+            <button class="btn btn--secondary" type="button" @click="showRedeemBox = !showRedeemBox">
+              输入认领码
+            </button>
+            <button class="btn btn--primary create-hero-btn" @click="showCreateDialog = true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+              {{ lexicon.publications.createBtn }}
+            </button>
+          </div>
+          <div v-if="showRedeemBox" class="redeem-inline-bar">
+            <input
+              v-model="redeemCode"
+              type="text"
+              class="redeem-inline-input"
+              placeholder="输入 8 位人物认领码"
+              @keyup.enter="handleRedeemClaimCode"
+            />
+            <button class="btn btn--primary" type="button" :disabled="redeeming" @click="handleRedeemClaimCode">
+              {{ redeeming ? '兑换中...' : '确认认领' }}
+            </button>
+          </div>
         </template>
       </PoeticHeader>
 
@@ -584,6 +622,29 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 }
 .sheet-slide-enter-from { opacity: 0; transform: translateY(24px) scale(0.97); }
 .sheet-slide-leave-to { opacity: 0; transform: translateY(16px) scale(0.98); }
+
+.header-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.redeem-inline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.redeem-inline-input {
+  width: 200px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-panel-bg);
+  font-size: 13px;
+}
 
 @media (max-width: 768px) {
   .archive-header-row {

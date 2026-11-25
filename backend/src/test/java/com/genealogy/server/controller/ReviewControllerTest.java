@@ -2,11 +2,10 @@ package com.genealogy.server.controller;
 
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
 import com.genealogy.server.service.PublicationAuthorizationService;
-import com.genealogy.server.service.RefreshTokenService;
 import com.genealogy.server.service.ReviewService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = ReviewController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import({ WebConfig.class, CurrentUserResolver.class })
+@Import({ WebConfig.class, CurrentUserResolver.class, WebMvcSecurityTestMocks.class })
 @WithMockUser
 public class ReviewControllerTest {
 
@@ -47,14 +46,8 @@ public class ReviewControllerTest {
     @MockBean
     private PublicationAuthorizationService authorizationService;
 
-    @MockBean
+    @Autowired
     private UserRepository userRepository;
-
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
 
     private void setupUserMocks() {
         User user = new User();

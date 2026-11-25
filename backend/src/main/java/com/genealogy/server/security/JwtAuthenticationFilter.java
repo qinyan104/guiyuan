@@ -1,6 +1,5 @@
 package com.genealogy.server.security;
 
-import com.genealogy.server.repository.PersonAccountRepository;
 import com.genealogy.server.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,14 +21,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
-    private final PersonAccountRepository personAccountRepository;
 
     public JwtAuthenticationFilter(JwtService jwtService,
-                                   UserRepository userRepository,
-                                   PersonAccountRepository personAccountRepository) {
+                                   UserRepository userRepository) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
-        this.personAccountRepository = personAccountRepository;
     }
 
     @Override
@@ -57,17 +53,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String username = jwtService.extractUsername(jwt);
-        userRepository.findByUsername(username).ifPresent(user -> {
-            boolean disabled = personAccountRepository.findByUserId(user.getId())
-                    .map(account -> "disabled".equalsIgnoreCase(account.getStatus()))
-                    .orElse(false);
-            if (disabled) {
-                return;
-            }
+        userRepository.findByUsername(username).ifPresent(user ->
             // The role claim is historical client data; authorization must use the
             // current database role so demoted users cannot retain privileges.
-            setAuthentication(request, username, user.getRole(), user.getId());
-        });
+            setAuthentication(request, username, user.getRole(), user.getId())
+        );
     }
 
     private void setAuthentication(HttpServletRequest request, String username, String role, Long userId) {
@@ -84,5 +74,4 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authToken);
     }
-
 }

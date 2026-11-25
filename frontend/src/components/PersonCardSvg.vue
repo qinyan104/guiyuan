@@ -100,8 +100,10 @@ const detailRows = computed(() => {
     if (props.person.age) {
       rows.push({ label: personIsDeceased.value ? '享年' : '今年', value: normalizeAge(props.person.age) })
     } else {
-      const birthYear = resolvePersonYear(props.person.birthYear, props.person.birth) ?? findYear(props.person.birth) ?? undefined
-      const deathYear = resolvePersonYear(props.person.deathYear, props.person.death) ?? findYear(props.person.death) ?? undefined
+      const birthYear =
+        resolvePersonYear(props.person.birthYear, props.person.birth) ?? findYear(props.person.birth) ?? undefined
+      const deathYear =
+        resolvePersonYear(props.person.deathYear, props.person.death) ?? findYear(props.person.death) ?? undefined
 
       if (birthYear !== undefined && deathYear !== undefined && deathYear >= birthYear) {
         rows.push({ label: '享年', value: `${deathYear - birthYear}岁` })
@@ -234,6 +236,32 @@ function handleMouseLeave() {
     <!-- Branch Mount Point Icon -->
     <g v-if="settings.showCard && person.isMountPoint" transform="translate(10, 10)">
       <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" fill="#2d59a2" transform="scale(0.8)" />
+    </g>
+
+    <!-- Multi-family / Adoption Relation Badge -->
+    <g
+      v-if="settings.showCard && card.relationBadge"
+      :transform="`translate(${person.isMountPoint ? 30 : 10}, 10)`"
+    >
+      <rect
+        x="0"
+        y="0"
+        :width="card.relationBadge.length > 1 ? 34 : 22"
+        height="18"
+        rx="4"
+        fill="var(--accent-amber, #b45309)"
+        opacity="0.16"
+      />
+      <text
+        :x="card.relationBadge.length > 1 ? 17 : 11"
+        y="12.5"
+        text-anchor="middle"
+        font-size="10.5"
+        font-weight="600"
+        fill="var(--accent-amber, #92400e)"
+      >
+        {{ card.relationBadge }}
+      </text>
     </g>
 
     <!-- Ou Style Corner Decorations -->

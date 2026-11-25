@@ -4,13 +4,11 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.model.UploadedFile;
 import com.genealogy.server.repository.UploadedFileRepository;
-import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
 import com.genealogy.server.service.PublicationAuthorizationService;
-import com.genealogy.server.service.RefreshTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = FileController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import(WebConfig.class)
+@Import({ WebConfig.class, WebMvcSecurityTestMocks.class })
 @WithMockUser
 @TestPropertySource(properties = "app.upload.max-file-size-bytes=1048576")
 public class FileControllerTest {
@@ -71,15 +69,6 @@ public class FileControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
-
-    @MockBean
-    private UserRepository userRepository;
 
     @MockBean
     private UploadedFileRepository uploadedFileRepository;

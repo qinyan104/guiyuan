@@ -14,6 +14,8 @@ const props = withDefaults(
     placeholder?: string
     disabled?: boolean
     variant?: 'default' | 'compact' | 'inline' | 'privacy'
+    searchable?: boolean
+    searchPlaceholder?: string
   }>(),
   {
     modelValue: '',
@@ -21,6 +23,8 @@ const props = withDefaults(
     placeholder: '请选择',
     disabled: false,
     variant: 'default',
+    searchable: false,
+    searchPlaceholder: '搜索姓名...',
   },
 )
 
@@ -33,12 +37,20 @@ const isOpen = ref(false)
 const container = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
+const searchInputRef = ref<HTMLInputElement | null>(null)
+const searchQuery = ref('')
 const highlightIndex = ref(-1)
 const dropdownStyle = ref<Record<string, string>>({})
 
 const normalizedOptions = computed<AppSelectOption[]>(() =>
   props.options.map(opt => (typeof opt === 'string' ? { value: opt, label: opt, disabled: false } : opt)),
 )
+
+const filteredOptions = computed<AppSelectOption[]>(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!props.searchable || !q) return normalizedOptions.value
+  return normalizedOptions.value.filter(opt => opt.label.toLowerCase().includes(q))
+})
 
 const selectedLabel = computed(() => {
   const opt = normalizedOptions.value.find(o => o.value === props.modelValue)
@@ -49,16 +61,21 @@ function updatePosition() {
   if (!triggerRef.value) return
   const rect = triggerRef.value.getBoundingClientRect()
   const spaceBelow = window.innerHeight - rect.bottom
-  const preferUp = spaceBelow < 200 && rect.top > spaceBelow
+  const spaceAbove = rect.top
+  const preferUp = spaceBelow < 220 && spaceAbove > spaceBelow
+  const availableSpace = (preferUp ? spaceAbove : spaceBelow) - 12
+  const maxHeight = Math.min(280, Math.max(120, availableSpace))
+  const width = Math.max(rect.width, 180)
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
 
   dropdownStyle.value = {
     position: 'fixed',
-    left: `${rect.left}px`,
-    top: preferUp ? `${rect.top - 4}px` : `${rect.bottom + 4}px`,
-    minWidth: `${Math.max(rect.width, 160)}px`,
-    maxHeight: '260px',
-    transform: preferUp ? 'translateY(-100%)' : 'none',
-    transformOrigin: preferUp ? 'bottom center' : 'top center',
+    left: `${left}px`,
+    width: `${width}px`,
+    maxHeight: `${maxHeight}px`,
+    ...(preferUp
+      ? { bottom: `${window.innerHeight - rect.top + 4}px`, top: 'auto', transformOrigin: 'bottom center' }
+      : { top: `${rect.bottom + 4}px`, bottom: 'auto', transformOrigin: 'top center' }),
   }
 }
 
@@ -66,8 +83,12 @@ function toggle() {
   if (props.disabled) return
   isOpen.value = !isOpen.value
   if (isOpen.value) {
-    highlightIndex.value = normalizedOptions.value.findIndex(o => o.value === props.modelValue)
-    nextTick(updatePosition)
+    searchQuery.value = ''
+    highlightIndex.value = filteredOptions.value.findIndex(o => o.value === props.modelValue)
+    nextTick(() => {
+      updatePosition()
+      if (props.searchable) searchInputRef.value?.focus()
+    })
   }
 }
 
@@ -94,7 +115,7 @@ function handleKeydown(e: KeyboardEvent) {
       break
     case 'ArrowDown':
       e.preventDefault()
-      highlightIndex.value = Math.min(highlightIndex.value + 1, normalizedOptions.value.length - 1)
+      highlightIndex.value = Math.min(highlightIndex.value + 1, filteredOptions.value.length - 1)
       break
     case 'ArrowUp':
       e.preventDefault()
@@ -102,8 +123,8 @@ function handleKeydown(e: KeyboardEvent) {
       break
     case 'Enter':
       e.preventDefault()
-      if (highlightIndex.value >= 0 && highlightIndex.value < normalizedOptions.value.length) {
-        select(normalizedOptions.value[highlightIndex.value])
+      if (highlightIndex.value >= 0 && highlightIndex.value < filteredOptions.value.length) {
+        select(filteredOptions.value[highlightIndex.value])
       }
       break
     case 'Tab':
@@ -113,7 +134,8 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 function handleDocumentClick(e: MouseEvent) {
-  if (container.value && !container.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  if (container.value && !container.value.contains(target) && !dropdownRef.value?.contains(target)) {
     isOpen.value = false
   }
 }
@@ -185,20 +207,33 @@ onUnmounted(() => {
           :style="dropdownStyle"
           role="listbox"
         >
-          <div
-            v-for="(opt, i) in normalizedOptions"
-            :key="opt.value"
-            class="app-select__option"
-            :class="{
-              selected: opt.value === props.modelValue,
-              highlighted: i === highlightIndex,
-              disabled: opt.disabled
-            }"
-            role="option"
-            :aria-selected="opt.value === props.modelValue"
-            @click="select(opt)"
-          >
-            {{ opt.label }}
+          <div v-if="searchable" class="app-select__search-wrap" @click.stop>
+            <input
+              ref="searchInputRef"
+              v-model="searchQuery"
+              type="text"
+              class="app-select__search-input"
+              :placeholder="searchPlaceholder"
+              @keydown="handleKeydown"
+            />
+          </div>
+          <div class="app-select__list">
+            <div v-if="filteredOptions.length === 0" class="app-select__empty">无匹配项</div>
+            <div
+              v-for="(opt, i) in filteredOptions"
+              :key="opt.value"
+              class="app-select__option"
+              :class="{
+                selected: opt.value === props.modelValue,
+                highlighted: i === highlightIndex,
+                disabled: opt.disabled
+              }"
+              role="option"
+              :aria-selected="opt.value === props.modelValue"
+              @click="select(opt)"
+            >
+              {{ opt.label }}
+            </div>
           </div>
         </div>
       </Transition>
@@ -306,7 +341,9 @@ onUnmounted(() => {
 /* ---------- dropdown panel (teleported to body) ---------- */
 .app-select__dropdown {
   z-index: calc(var(--z-modal, 2000) + 1);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--color-panel-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -315,13 +352,44 @@ onUnmounted(() => {
   box-shadow: var(--shadow-whisper);
   padding: 4px;
 }
-.app-select__dropdown::-webkit-scrollbar {
+.app-select__search-wrap {
+  flex-shrink: 0;
+  padding: 4px 4px 6px;
+  border-bottom: 1px solid var(--color-neutral-3);
+  margin-bottom: 4px;
+}
+.app-select__search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  font-size: var(--text-copy-13, 13px);
+  border: 1px solid var(--color-neutral-4);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-neutral-1);
+  color: var(--color-neutral-9);
+  outline: none;
+}
+.app-select__search-input:focus {
+  border-color: var(--color-accent);
+}
+.app-select__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.app-select__empty {
+  padding: 12px;
+  text-align: center;
+  font-size: var(--text-label-12, 12px);
+  color: var(--color-neutral-6);
+}
+.app-select__list::-webkit-scrollbar {
   width: 5px;
 }
-.app-select__dropdown::-webkit-scrollbar-track {
+.app-select__list::-webkit-scrollbar-track {
   background: transparent;
 }
-.app-select__dropdown::-webkit-scrollbar-thumb {
+.app-select__list::-webkit-scrollbar-thumb {
   background: var(--color-neutral-4);
   border-radius: 3px;
 }

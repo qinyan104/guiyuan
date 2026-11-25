@@ -6,9 +6,9 @@ import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.model.Person;
-import com.genealogy.server.model.PersonAccount;
+import com.genealogy.server.model.PersonClaim;
 import com.genealogy.server.model.User;
-import com.genealogy.server.repository.PersonAccountRepository;
+import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
@@ -30,20 +30,20 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final BCryptPasswordEncoder passwordEncoder;
-    private final PersonAccountRepository personAccountRepository;
+    private final PersonClaimRepository personClaimRepository;
     private final PersonRepository personRepository;
     private final PublicationAccessRepository publicationAccessRepository;
     private final RefreshTokenService refreshTokenService;
 
     public UserService(UserRepository userRepository,
                        BCryptPasswordEncoder passwordEncoder,
-                       PersonAccountRepository personAccountRepository,
+                       PersonClaimRepository personClaimRepository,
                        PersonRepository personRepository,
                        PublicationAccessRepository publicationAccessRepository,
                        RefreshTokenService refreshTokenService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.personAccountRepository = personAccountRepository;
+        this.personClaimRepository = personClaimRepository;
         this.personRepository = personRepository;
         this.publicationAccessRepository = publicationAccessRepository;
         this.refreshTokenService = refreshTokenService;
@@ -51,18 +51,15 @@ public class UserService {
 
     @Transactional
     public User register(RegisterRequest request) {
-        long userCount = userRepository.count();
-        if (userCount > 0) {
-            throw new BadRequestException("注册已关闭，请联系管理员创建账号");
-        }
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new BadRequestException("用户名已存在");
         }
+        long userCount = userRepository.count();
         User user = new User();
         user.setUsername(request.getUsername());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
-        user.setRole("SUPER_ADMIN");
+        user.setRole(userCount == 0 ? "SUPER_ADMIN" : "USER");
         return userRepository.save(user);
     }
 
@@ -73,7 +70,6 @@ public class UserService {
     public User loginAndReturnUser(LoginRequest request) {
         User user = userRepository.findByUsername(request.getUsername())
                 .orElseThrow(() -> new NotFoundException("用户不存在"));
-        rejectDisabledPersonAccount(user.getId());
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             // Legacy SHA-256 fallback + auto-migration
@@ -96,15 +92,7 @@ public class UserService {
     }
 
     public boolean isAuthenticationAllowed(Long userId) {
-        return personAccountRepository.findByUserId(userId)
-                .map(account -> !"disabled".equalsIgnoreCase(account.getStatus()))
-                .orElse(true);
-    }
-
-    private void rejectDisabledPersonAccount(Long userId) {
-        if (!isAuthenticationAllowed(userId)) {
-            throw new ForbiddenException("账号已停用");
-        }
+        return userId != null;
     }
 
     public boolean isSuperAdmin(String username) {
@@ -180,7 +168,7 @@ public class UserService {
 
     private void deleteUserLinks(Long userId) {
         publicationAccessRepository.deleteByUserId(userId);
-        personAccountRepository.deleteByUserId(userId);
+        personClaimRepository.deleteByUserId(userId);
     }
 
     @Transactional
@@ -251,10 +239,10 @@ public class UserService {
             return Map.of();
         }
 
-        List<PersonAccount> accounts = personAccountRepository.findByUserIdIn(userIds);
+        List<PersonClaim> claims = personClaimRepository.findByUserIdInAndStatus(userIds, "ACTIVE");
         Map<Long, Long> personIdByUserId = new HashMap<>();
-        for (var account : accounts) {
-            personIdByUserId.put(account.getUserId(), account.getPersonDbId());
+        for (var claim : claims) {
+            personIdByUserId.put(claim.getUserId(), claim.getPersonDbId());
         }
 
         List<Long> personIds = personIdByUserId.values().stream().distinct().sorted().toList();

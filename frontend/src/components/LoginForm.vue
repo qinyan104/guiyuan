@@ -4,6 +4,10 @@ import { reactive, ref } from 'vue'
 import { login, type LoginRequest } from '../api/auth'
 import { getUserErrorMessage } from '../api/http'
 
+defineProps<{
+  registerTo?: string | Record<string, unknown>
+}>()
+
 const emit = defineEmits<{
   (e: 'success', username: string): void
 }>()
@@ -127,7 +131,7 @@ async function onSubmit() {
 
           <p class="form-footer">
             还没有账号？
-            <router-link to="/register">立即注册</router-link>
+            <router-link :to="registerTo ?? '/register'">立即注册</router-link>
           </p>
         </div>
       </main>
@@ -147,12 +151,6 @@ async function onSubmit() {
   justify-content: center;
   width: 100%;
   padding: 24px;
-  animation: floatUp 0.7s var(--ease-breath);
-}
-
-@keyframes floatUp {
-  from { opacity: 0; transform: translateY(32px); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* ── 主面板：左右分栏 ── */
@@ -160,7 +158,7 @@ async function onSubmit() {
   display: flex;
   max-width: 960px;
   width: 100%;
-  min-height: 540px;
+  min-height: 610px;
   background: var(--color-card-fill);
   border-radius: var(--radius-2xl);
   box-shadow: var(--shadow-whisper);

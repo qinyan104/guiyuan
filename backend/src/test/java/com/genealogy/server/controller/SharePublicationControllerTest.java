@@ -2,6 +2,7 @@ package com.genealogy.server.controller;
 
 import com.genealogy.server.auth.ShareSubject;
 import com.genealogy.server.config.WebConfig;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.interceptor.ShareTokenResolver;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Photo;
@@ -10,12 +11,9 @@ import com.genealogy.server.model.PublicationShareLink;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.PublicationRepository;
-import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationService;
 import com.genealogy.server.service.PublicationViewProjector;
-import com.genealogy.server.service.RefreshTokenService;
 import com.genealogy.server.service.ShareLinkService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,9 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = SharePublicationController.class,
-            excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import(WebConfig.class)
+@WebMvcTest(controllers = SharePublicationController.class, excludeAutoConfiguration = SecurityAutoConfiguration.class)
+@Import({ WebConfig.class, WebMvcSecurityTestMocks.class })
 @WithMockUser
 public class SharePublicationControllerTest {
 
@@ -75,15 +72,6 @@ public class SharePublicationControllerTest {
     @MockBean
     private PublicationRepository publicationRepository;
 
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
-
-    @MockBean
-    private UserRepository userRepository;
-
     // --- getPublication ---
 
     @Test
@@ -95,7 +83,7 @@ public class SharePublicationControllerTest {
         fullData.put("publicationId", 10L);
         fullData.put("title", "王氏族谱");
         fullData.put("persons", List.of());
-        when(publicationService.loadPublication(10L)).thenReturn(fullData);
+        when(publicationService.loadPublication(10L, subject)).thenReturn(fullData);
 
         Map<String, Object> redacted = new LinkedHashMap<>();
         redacted.put("publicationId", 10L);
@@ -182,7 +170,7 @@ public class SharePublicationControllerTest {
         photo.setId(100L);
         photo.setPersonDbId(5L);
         photo.setMimeType("image/jpeg");
-        photo.setData(new byte[]{1, 2, 3});
+        photo.setData(new byte[] { 1, 2, 3 });
         when(photoRepository.findById(100L)).thenReturn(Optional.of(photo));
 
         Person person = new Person();
@@ -195,7 +183,7 @@ public class SharePublicationControllerTest {
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/jpeg"))
-                .andExpect(content().bytes(new byte[]{1, 2, 3}));
+                .andExpect(content().bytes(new byte[] { 1, 2, 3 }));
     }
 
     @Test
@@ -207,7 +195,7 @@ public class SharePublicationControllerTest {
         photo.setId(100L);
         photo.setPersonDbId(5L);
         photo.setMimeType("image/jpeg");
-        photo.setData(new byte[]{1, 2, 3});
+        photo.setData(new byte[] { 1, 2, 3 });
         when(photoRepository.findById(100L)).thenReturn(Optional.of(photo));
 
         Person person = new Person();
@@ -233,7 +221,7 @@ public class SharePublicationControllerTest {
         photo.setId(100L);
         photo.setPersonDbId(5L);
         photo.setMimeType("image/jpeg");
-        photo.setData(new byte[]{1, 2, 3});
+        photo.setData(new byte[] { 1, 2, 3 });
         when(photoRepository.findById(100L)).thenReturn(Optional.of(photo));
 
         Person person = new Person();
@@ -247,7 +235,7 @@ public class SharePublicationControllerTest {
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/jpeg"))
-                .andExpect(content().bytes(new byte[]{1, 2, 3}));
+                .andExpect(content().bytes(new byte[] { 1, 2, 3 }));
     }
 
     @Test
@@ -259,7 +247,7 @@ public class SharePublicationControllerTest {
         photo.setId(100L);
         photo.setPersonDbId(5L);
         photo.setMimeType("image/jpeg");
-        photo.setData(new byte[]{1, 2, 3});
+        photo.setData(new byte[] { 1, 2, 3 });
         when(photoRepository.findById(100L)).thenReturn(Optional.of(photo));
 
         Person person = new Person();
@@ -297,7 +285,7 @@ public class SharePublicationControllerTest {
         photo.setId(100L);
         photo.setPersonDbId(5L);
         photo.setMimeType("image/jpeg");
-        photo.setData(new byte[]{1, 2, 3});
+        photo.setData(new byte[] { 1, 2, 3 });
         when(photoRepository.findById(100L)).thenReturn(Optional.of(photo));
 
         // Person belongs to a different publication

@@ -27,4 +27,11 @@ describe('router legacy person-detail compatibility', () => {
     expect(routeNames).toContain('terms')
     expect(routeNames).toContain('not-found')
   })
+
+  it('registers the public register route', () => {
+    const registerRoute = router.getRoutes().find(route => route.name === 'register')
+    expect(registerRoute).toBeDefined()
+    expect(registerRoute?.path).toBe('/register')
+    expect(registerRoute?.meta.public).toBe(true)
+  })
 })

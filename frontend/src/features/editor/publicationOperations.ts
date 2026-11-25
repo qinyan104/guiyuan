@@ -1,4 +1,5 @@
 import type {
+  ChildRelationType,
   FamilyUnit,
   FamilyBranchMode,
   Gender,
@@ -14,12 +15,21 @@ import { validatePublicationData } from '../validation/draftSchema'
 
 export type RelationshipAction =
   | { type: 'add-spouse'; personId: string }
+  | { type: 'add-remarriage-spouse'; personId: string }
   | { type: 'add-child'; personId: string; gender: Gender }
   | { type: 'add-parents'; personId: string }
   | { type: 'focus-branch'; personId: string }
   | { type: 'set-branch-mode'; personId: string; branchMode: FamilyBranchMode }
   | { type: 'swap-partners'; personId: string }
   | { type: 'move-child'; parentPersonId: string; childId: string; direction: -1 | 1 }
+  | { type: 'set-child-relation'; parentPersonId: string; childId: string; relationType: ChildRelationType }
+  | {
+      type: 'link-adoptive-child'
+      parentPersonId: string
+      childId: string
+      relationType: Exclude<ChildRelationType, 'biological'>
+    }
+  | { type: 'set-primary-parent-family'; personId: string; familyId: string }
   | { type: 'remove-spouse'; personId: string }
   | { type: 'remove-parents'; personId: string }
   | { type: 'delete-person'; personId: string }
@@ -316,6 +326,27 @@ export function applyRelationshipAction(
       break
     }
 
+    case 'add-remarriage-spouse': {
+      const spouseGender: Gender =
+        primaryPerson.gender === 'male' ? 'female' : primaryPerson.gender === 'female' ? 'male' : 'unknown'
+      const spouse = createPerson(nextPublication, {
+        name: '待命名继室',
+        gender: spouseGender,
+        note: '再婚配偶',
+      })
+      const familyId = getNextEntityId(nextPublication, 'f')
+      nextPublication.families[familyId] = {
+        id: familyId,
+        adults: [action.personId, spouse.id],
+        children: [],
+        adultRelations: { [spouse.id]: 'remarried' },
+      }
+      focusCandidates = [familyId]
+      selectionCandidates = [spouse.id]
+      historyLabel = `新增再婚配偶 · ${primaryPerson.name}`
+      break
+    }
+
     case 'add-child': {
       const family = ensureAdultFamily(nextPublication, action.personId)
       const isDaughter = action.gender === 'female'
@@ -452,6 +483,63 @@ export function applyRelationshipAction(
       selectionCandidates = [action.parentPersonId]
       focusCandidates = [family.id]
       historyLabel = `调整子女顺序 · ${getPersonName(nextPublication, action.childId)}`
+      break
+    }
+
+    case 'set-child-relation': {
+      const familyId = findAdultFamilyIdForPerson(nextPublication, action.parentPersonId)
+      if (!familyId) {
+        return fail('parentPersonId', `${primaryPerson.name} 暂无家庭关系。`)
+      }
+      const family = nextPublication.families[familyId]
+      if (!family.children.includes(action.childId)) {
+        return fail('childId', '该人物不是当前家庭的子女。')
+      }
+      const nextRelations = { ...(family.childRelations ?? {}) }
+      if (action.relationType === 'biological') {
+        delete nextRelations[action.childId]
+      } else {
+        nextRelations[action.childId] = action.relationType
+      }
+      family.childRelations = Object.keys(nextRelations).length > 0 ? nextRelations : undefined
+      selectionCandidates = [action.parentPersonId]
+      focusCandidates = [family.id]
+      historyLabel = `标记子女关系 · ${getPersonName(nextPublication, action.childId)}`
+      break
+    }
+
+    case 'link-adoptive-child': {
+      const child = nextPublication.people[action.childId]
+      if (!child) {
+        return fail('childId', '目标人物不存在。')
+      }
+      if (action.childId === action.parentPersonId) {
+        return fail('childId', '不能将自己关联为子女。')
+      }
+      const family = ensureAdultFamily(nextPublication, action.parentPersonId)
+      if (family.adults.includes(action.childId) || family.children.includes(action.childId)) {
+        return fail('childId', `${child.name} 已在当前家庭中。`)
+      }
+      family.children = [...family.children, action.childId]
+      family.childRelations = {
+        ...(family.childRelations ?? {}),
+        [action.childId]: action.relationType,
+      }
+      selectionCandidates = [action.parentPersonId]
+      focusCandidates = [family.id]
+      historyLabel = `关联嗣/养子女 · ${child.name}`
+      break
+    }
+
+    case 'set-primary-parent-family': {
+      const family = nextPublication.families[action.familyId]
+      if (!family?.children.includes(action.personId)) {
+        return fail('familyId', '指定的主父母家庭无效。')
+      }
+      primaryPerson.primaryParentFamilyId = action.familyId
+      selectionCandidates = [action.personId]
+      focusCandidates = [action.familyId]
+      historyLabel = `设置主父母家庭 · ${primaryPerson.name}`
       break
     }
 

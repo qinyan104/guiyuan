@@ -354,7 +354,7 @@ class PublicationServiceTest {
             personJson.put("mountPointTarget", mountTarget);
             people.put("p1", personJson);
             return null;
-        }).when(treeLoader).loadFederatedData(any(), any(Integer.class), any(String.class), any(Map.class), any(Map.class));
+        }).when(treeLoader).loadFederatedData(any(), any(Integer.class), any(String.class), any(Map.class), any(Map.class), any());
 
         Map<String, Object> response = publicationService.loadPublication(100L);
 

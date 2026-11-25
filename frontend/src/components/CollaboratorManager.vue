@@ -3,7 +3,7 @@ import { onMounted, onUnmounted } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CollaboratorInvitePanel from './CollaboratorInvitePanel.vue'
 import CollaboratorList from './CollaboratorList.vue'
-import PersonAccountsManager from './PersonAccountsManager.vue'
+import PersonClaimManager from './PersonClaimManager.vue'
 import { useCollaborators } from '../features/collaboration/useCollaborators'
 
 const props = defineProps<{
@@ -79,7 +79,7 @@ onUnmounted(() => {
       @remove="handleRemove"
     />
 
-    <PersonAccountsManager :publicationId="publicationId" />
+    <PersonClaimManager :publicationId="publicationId" />
 
     <!-- Confirm remove dialog -->
     <ConfirmDialog

@@ -249,8 +249,40 @@ export function usePublicationState(
       index,
       isFirst: index === 0,
       isLast: index === list.length - 1,
+      relationType: selectedAdultFamily.value?.childRelations?.[person.id],
     })),
   )
+
+  const selectedExtraSpouses = computed(() => {
+    const person = selectedPerson.value
+    const primaryFamilyId = selectedAdultFamily.value?.id
+    if (!person) return []
+    return Object.values(publication.families)
+      .filter(family => family.id !== primaryFamilyId && family.adults.includes(person.id))
+      .flatMap(family =>
+        family.adults
+          .filter(adultId => adultId && adultId !== person.id)
+          .map(adultId => publication.people[adultId])
+          .filter((spouse): spouse is Person => Boolean(spouse)),
+      )
+  })
+
+  const selectedParentFamilies = computed(() => {
+    const person = selectedPerson.value
+    if (!person) return []
+    const families = Object.values(publication.families).filter(family => family.children.includes(person.id))
+    const primaryId =
+      person.primaryParentFamilyId && families.some(f => f.id === person.primaryParentFamilyId)
+        ? person.primaryParentFamilyId
+        : (families.find(f => !f.childRelations?.[person.id] || f.childRelations[person.id] === 'biological')?.id ??
+          families[0]?.id)
+    return families.map(family => ({
+      familyId: family.id,
+      parents: family.adults.map(id => publication.people[id]).filter((p): p is Person => Boolean(p)),
+      relationType: family.childRelations?.[person.id] ?? ('biological' as const),
+      isPrimary: family.id === primaryId,
+    }))
+  })
 
   const selectedPersonLineageSuggestion = computed(() => {
     const person = selectedPerson.value
@@ -409,6 +441,8 @@ export function usePublicationState(
     parentActionLabel,
     hasCompleteParents,
     selectedChildItems,
+    selectedExtraSpouses,
+    selectedParentFamilies,
     selectedPersonLineageSuggestion,
     kinshipNotes,
     getKinshipNote,

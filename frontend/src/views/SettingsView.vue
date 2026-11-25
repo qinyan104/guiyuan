@@ -4,7 +4,7 @@ import FeedbackStrip from '../components/FeedbackStrip.vue'
 import { ref, computed, onMounted } from 'vue'
 import { getRole, getUsername, isSuperAdmin } from '../api/auth'
 import { getUserErrorMessage } from '../api/http'
-import { changePassword, uploadAvatar, getMyProfile, updateMyProfileName } from '../api/profile'
+import { changeNickname, changePassword, uploadAvatar, getMyProfile, updateMyProfileName } from '../api/profile'
 import { downloadBackup, adminRestoreDatabase } from '../api/admin'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import UserAvatar from '../components/UserAvatar.vue'
@@ -18,19 +18,24 @@ const avatarUploading = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const currentUsername = ref(getUsername() ?? '')
 const currentRole = ref(getRole() ?? '')
+const hasClaimedProfile = ref(false)
+const claimedPublicationTitle = ref('')
 const profileNameDraft = ref('')
 const originalProfileName = ref('')
 
 onMounted(async () => {
   try {
     const profile = await getMyProfile()
+    hasClaimedProfile.value = true
+    claimedPublicationTitle.value = profile.publication?.title ?? ''
     originalProfileName.value = profile.person?.name ?? ''
     profileNameDraft.value = originalProfileName.value
     if (profile.person?.avatarUrl) {
       avatarUrl.value = profile.person.avatarUrl
     }
   } catch {
-    /* ignore */
+    hasClaimedProfile.value = false
+    profileNameDraft.value = currentUsername.value
   }
 })
 
@@ -69,7 +74,11 @@ const avatarSrc = computed(() =>
   avatarUrl.value ? avatarUrl.value + (avatarTimestamp.value ? '?t=' + avatarTimestamp.value : '') : '',
 )
 const roleTone = computed(() => currentRole.value.toLowerCase())
-const roleLabel = computed(() => (currentRole.value === 'SUPER_ADMIN' ? '超级管理员' : '编委'))
+const roleLabel = computed(() => {
+  if (currentRole.value === 'SUPER_ADMIN') return '超级管理员'
+  if (currentRole.value === 'ADMIN') return '管理员'
+  return '普通成员'
+})
 
 // ── Name ──
 const nameMsg = ref('')
@@ -81,18 +90,22 @@ async function handleChangeName() {
   nameError.value = false
   const nextName = profileNameDraft.value.trim()
   if (!nextName) {
-    nameMsg.value = '姓名不能为空'
+    nameMsg.value = hasClaimedProfile.value ? '姓名不能为空' : '昵称不能为空'
     nameError.value = true
     return
   }
-  if (nextName === originalProfileName.value) {
+  if (hasClaimedProfile.value && nextName === originalProfileName.value) {
     nameMsg.value = '姓名未修改'
     return
   }
   nameLoading.value = true
   try {
-    await updateMyProfileName(nextName)
-    originalProfileName.value = nextName
+    if (hasClaimedProfile.value) {
+      await updateMyProfileName(nextName)
+      originalProfileName.value = nextName
+    } else {
+      await changeNickname(nextName)
+    }
     nameMsg.value = '已更新'
   } catch (err: unknown) {
     nameError.value = true
@@ -146,6 +159,7 @@ async function handleChangePassword() {
 // ── Admin ──
 const backupLoading = ref(false)
 const backupError = ref('')
+const restoreInputRef = ref<HTMLInputElement | null>(null)
 const restoreFile = ref<File | null>(null)
 const restorePending = ref(false)
 const showRestoreConfirm = ref(false)
@@ -219,22 +233,42 @@ async function handleRestore() {
               <dt>登录账号</dt>
               <dd>{{ currentUsername || '未命名用户' }}</dd>
             </div>
-            <div v-if="originalProfileName">
+            <div>
               <dt>关联人物</dt>
-              <dd>{{ originalProfileName }}</dd>
+              <dd v-if="hasClaimedProfile">
+                {{ originalProfileName }}
+                <span v-if="claimedPublicationTitle" class="fact-sub">（{{ claimedPublicationTitle }}）</span>
+              </dd>
+              <dd v-else class="fact-unclaimed">
+                未认领 ·
+                <router-link to="/dashboard/publications" class="fact-link">去认领</router-link>
+              </dd>
             </div>
           </dl>
 
           <label class="field">
-            <span>姓名</span>
-            <input v-model="profileNameDraft" type="text" placeholder="请输入姓名" @keyup.enter="handleChangeName" />
+            <span>{{ hasClaimedProfile ? '人物姓名' : '账号昵称' }}</span>
+            <input
+              v-model="profileNameDraft"
+              type="text"
+              :placeholder="hasClaimedProfile ? '请输入族谱中的姓名' : '请输入显示昵称'"
+              @keyup.enter="handleChangeName"
+            />
           </label>
 
           <div class="actions">
-            <button class="btn btn--primary" :disabled="nameLoading || profileNameDraft.trim() === originalProfileName" @click="handleChangeName">
-              {{ nameLoading ? '保存中…' : '保存姓名' }}
+            <button
+              class="btn btn--primary"
+              :disabled="nameLoading || !profileNameDraft.trim() || (hasClaimedProfile && profileNameDraft.trim() === originalProfileName)"
+              @click="handleChangeName"
+            >
+              {{ nameLoading ? '保存中…' : hasClaimedProfile ? '保存姓名' : '保存昵称' }}
             </button>
+            <router-link v-if="hasClaimedProfile" to="/dashboard/profile/edit" class="btn">
+              编辑详细档案
+            </router-link>
           </div>
+          <p v-if="!hasClaimedProfile" class="field-hint">尚未认领族谱人物，当前修改将保存为账号昵称；认领后上传的头像与姓名会同步展示在族谱中。</p>
           <p v-if="nameMsg" class="msg" :class="nameError ? 'err' : 'ok'">{{ nameMsg }}</p>
         </div>
       </section>
@@ -242,7 +276,6 @@ async function handleRestore() {
       <section class="settings-card">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Security</span>
             <h2>登录密码</h2>
           </div>
         </div>
@@ -272,7 +305,6 @@ async function handleRestore() {
       <section class="settings-card theme-section">
         <div class="card-head">
           <div>
-            <span class="eyebrow">Appearance</span>
             <h2>外观与背景主题</h2>
           </div>
         </div>
@@ -305,7 +337,9 @@ async function handleRestore() {
               <p>从 SQL 备份文件还原数据库。此操作不可逆。</p>
             </div>
             <div class="restore-row">
-              <input type="file" accept=".sql" @change="onFileSelected" />
+              <input ref="restoreInputRef" type="file" accept=".sql" hidden @change="onFileSelected" />
+              <button class="btn" type="button" @click="restoreInputRef?.click()">选择 .sql 文件</button>
+              <span class="restore-filename">{{ restoreFile ? restoreFile.name : '未选择文件' }}</span>
               <button class="btn btn--danger" :disabled="!restoreFile || restorePending" @click="showRestoreConfirm = true">
                 {{ restorePending ? '还原中…' : '还原数据库' }}
               </button>
@@ -637,6 +671,44 @@ input:disabled {
   display: flex;
   gap: 10px;
   align-items: center;
+  flex-wrap: wrap;
+}
+
+.restore-filename {
+  font-size: var(--text-copy-13);
+  color: var(--color-neutral-6);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fact-sub {
+  font-size: var(--text-label-12);
+  font-weight: 500;
+  color: var(--color-neutral-6);
+}
+
+.fact-unclaimed {
+  color: var(--color-neutral-6);
+  font-weight: 500;
+}
+
+.fact-link {
+  color: var(--color-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.fact-link:hover {
+  text-decoration: underline;
+}
+
+.field-hint {
+  margin: 10px 0 0;
+  font-size: var(--text-label-12);
+  color: var(--color-neutral-6);
+  line-height: 1.5;
 }
 
 .msg {

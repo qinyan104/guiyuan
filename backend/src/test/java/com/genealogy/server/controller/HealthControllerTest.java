@@ -1,9 +1,7 @@
 package com.genealogy.server.controller;
 
 import com.genealogy.server.config.WebConfig;
-import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.security.JwtService;
-import com.genealogy.server.service.RefreshTokenService;
+import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
@@ -25,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = HealthController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import(WebConfig.class)
+@Import({ WebConfig.class, WebMvcSecurityTestMocks.class })
 public class HealthControllerTest {
 
     @Autowired
@@ -33,15 +31,6 @@ public class HealthControllerTest {
 
     @MockBean
     private DataSource dataSource;
-
-    @MockBean
-    private JwtService jwtService;
-
-    @MockBean
-    private RefreshTokenService refreshTokenService;
-
-    @MockBean
-    private UserRepository userRepository;
 
     @Test
     public void testHealthSuccess() throws Exception {

@@ -17,6 +17,7 @@ interface TreeNode {
   entryPersonId?: string
   outMarriageEntryPersonId?: string
   inLawAdultIds: string[]
+  relationBadge?: string
   children: TreeNode[]
   width: number
   height: number
@@ -61,6 +62,36 @@ function buildAdultFamilyMap(families: Record<string, FamilyUnit>): Map<string, 
   return map
 }
 
+function resolvePrimaryParentFamilyId(personId: string, data: PublicationData): string | undefined {
+  const explicit = data.people[personId]?.primaryParentFamilyId
+  if (explicit && data.families[explicit]?.children.includes(personId)) {
+    return explicit
+  }
+  const childFamilies = Object.values(data.families).filter(family => family.children.includes(personId))
+  const bioFamily = childFamilies.find(
+    family => !family.childRelations?.[personId] || family.childRelations[personId] === 'biological',
+  )
+  return bioFamily?.id ?? childFamilies[0]?.id
+}
+
+function resolveChildRelationBadge(
+  childId: string,
+  familyId: string,
+  data: PublicationData,
+  isPrimary: boolean,
+): string | undefined {
+  const currentType = data.families[familyId]?.childRelations?.[childId]
+  if (!isPrimary) {
+    const primaryId = resolvePrimaryParentFamilyId(childId, data)
+    const primaryType = primaryId ? data.families[primaryId]?.childRelations?.[childId] : undefined
+    return primaryType === 'adoptive' || primaryType === 'co_heir' ? '出嗣' : '另系'
+  }
+  if (currentType === 'adoptive') return '嗣'
+  if (currentType === 'co_heir') return '祧'
+  if (currentType === 'foster') return '养'
+  return undefined
+}
+
 function buildTreeNode(
   familyId: string,
   data: PublicationData,
@@ -100,7 +131,9 @@ function buildTreeNode(
   visited.add(familyId)
 
   const children = family.children.map(childId => {
-    const childFamilyId = adultFamilyMap.get(childId)
+    const isPrimary = resolvePrimaryParentFamilyId(childId, data) === familyId
+    const relationBadge = resolveChildRelationBadge(childId, familyId, data, isPrimary)
+    const childFamilyId = isPrimary ? adultFamilyMap.get(childId) : undefined
     if (childFamilyId && !visited.has(childFamilyId) && !globalVisited.has(childFamilyId)) {
       const branchMode = resolveFamilyBranchMode(data, childFamilyId, childPersonIds)
       if (branchMode === 'married-out') {
@@ -115,6 +148,7 @@ function buildTreeNode(
           globalVisited,
         )
         node.inLawAdultIds = node.adults.filter(adultId => adultId !== childId)
+        node.relationBadge = relationBadge
         return node
       }
 
@@ -131,17 +165,19 @@ function buildTreeNode(
       if (branchMode === 'uxorilocal') {
         node.inLawAdultIds = node.adults.filter(adultId => adultId !== childId)
       }
+      node.relationBadge = relationBadge
 
       return node
     }
 
     return {
-      id: `leaf:${childId}`,
+      id: isPrimary ? `leaf:${childId}` : `ref:${familyId}:${childId}`,
       adults: [childId],
       branchMode: undefined,
       entryPersonId: childId,
       outMarriageEntryPersonId: undefined,
       inLawAdultIds: [],
+      relationBadge,
       children: [],
       width: 0,
       height: 0,
@@ -261,6 +297,7 @@ function placeNodeModern(
       width: cardWidth,
       height: cardHeight,
       lineageRole,
+      relationBadge: adultId === node.entryPersonId ? node.relationBadge : undefined,
     })
   })
 
@@ -387,6 +424,7 @@ function placeNodeSu(
       y: startY,
       width: cardWidth,
       height: cardHeight,
+      relationBadge: adultId === node.entryPersonId ? node.relationBadge : undefined,
     })
   })
 

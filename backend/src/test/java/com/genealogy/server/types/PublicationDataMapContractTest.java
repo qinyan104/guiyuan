@@ -30,6 +30,10 @@ class PublicationDataMapContractTest {
         map.put("gender", "male");
         map.put("birth", "1900-01-01");
         map.put("death", "1980-01-01");
+        map.put("birthYear", 1900);
+        map.put("deathYear", 1980);
+        map.put("birthCalendar", "solar");
+        map.put("deathCalendar", "solar");
         map.put("deceased", true);
         map.put("age", "80");
         map.put("titleName", "族长");
@@ -39,6 +43,7 @@ class PublicationDataMapContractTest {
         map.put("isMountPoint", true);
         map.put("targetPublicationId", 7L);
         map.put("targetRootPersonId", 42L);
+        map.put("primaryParentFamilyId", "f1");
         return map;
     }
 
@@ -72,6 +77,8 @@ class PublicationDataMapContractTest {
         source.put("adults", List.of("p1", "p2"));
         source.put("children", List.of("p3"));
         source.put("branchMode", "uxorilocal");
+        source.put("childRelations", Map.of("p3", "adoptive"));
+        source.put("adultRelations", Map.of("p2", "remarried"));
 
         FamilyUnit family = FamilyUnit.fromMap("f1", source);
 

@@ -149,6 +149,7 @@ public class BranchMergeService {
                 mergedMember.setFamilyDbId(mergedFamily.getId());
                 mergedMember.setPersonDbId(mergedPersonDbId);
                 mergedMember.setRole(sourceMember.getRole());
+                mergedMember.setRelationType(sourceMember.getRelationType());
                 mergedMember.setSortOrder(sourceMember.getSortOrder());
                 familyMemberRepository.save(mergedMember);
             }

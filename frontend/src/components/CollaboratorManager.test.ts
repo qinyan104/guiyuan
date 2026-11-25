@@ -13,12 +13,11 @@ vi.mock('../api/accessManage', () => ({
   removeAccessRecord: vi.fn(),
 }))
 
-vi.mock('../api/account', () => ({
-  deriveAccounts: vi.fn(),
-  listAccounts: vi.fn().mockResolvedValue([]),
-  disableAccount: vi.fn(),
-  enableAccount: vi.fn(),
-  resetAccountPassword: vi.fn(),
+vi.mock('../api/claim', () => ({
+  listClaims: vi.fn().mockResolvedValue([]),
+  createClaimInvite: vi.fn(),
+  approveClaim: vi.fn(),
+  revokeClaim: vi.fn(),
 }))
 
 describe('CollaboratorManager', () => {

@@ -2,7 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import SettingsView from './SettingsView.vue'
-import { changePassword } from '../api/profile'
+import { getRole, getUsername, isSuperAdmin } from '../api/auth'
+import { changeNickname, changePassword, getMyProfile } from '../api/profile'
 
 vi.mock('../api/auth', () => ({
   getRole: vi.fn(() => 'SUPER_ADMIN'),
@@ -11,6 +12,7 @@ vi.mock('../api/auth', () => ({
 }))
 
 vi.mock('../api/profile', () => ({
+  changeNickname: vi.fn(),
   changePassword: vi.fn(),
   getMyProfile: vi.fn(() =>
     Promise.resolve({
@@ -33,7 +35,7 @@ vi.mock('../api/admin', () => ({
 describe('SettingsView', () => {
   it('renders profile and system sections for super admin', async () => {
     const wrapper = mount(SettingsView, {
-      global: { stubs: { ConfirmDialog: true } },
+      global: { stubs: { ConfirmDialog: true, RouterLink: { template: '<a><slot /></a>' } } },
     })
 
     await flushPromises()
@@ -46,8 +48,38 @@ describe('SettingsView', () => {
     expect(wrapper.text()).toContain('数据库还原')
   })
 
+  it('shows 普通成员 and saves account nickname when user has not claimed a person', async () => {
+    vi.mocked(getRole).mockReturnValueOnce('USER')
+    vi.mocked(getUsername).mockReturnValueOnce('zhangsan')
+    vi.mocked(isSuperAdmin).mockReturnValueOnce(false)
+    vi.mocked(getMyProfile).mockRejectedValueOnce(new Error('not claimed'))
+    vi.mocked(changeNickname).mockResolvedValueOnce(undefined)
+
+    const wrapper = mount(SettingsView, {
+      global: { stubs: { ConfirmDialog: true, RouterLink: { template: '<a><slot /></a>' } } },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('普通成员')
+    expect(wrapper.text()).toContain('未认领')
+    expect(wrapper.text()).toContain('账号昵称')
+
+    const textInput = wrapper.get('input[type="text"]')
+    await textInput.setValue('张三')
+    await wrapper
+      .findAll('button')
+      .find(button => button.text().includes('保存昵称'))
+      ?.trigger('click')
+    await flushPromises()
+
+    expect(changeNickname).toHaveBeenCalledWith('张三')
+  })
+
   it('blocks a password that does not meet the server strength policy', async () => {
-    const wrapper = mount(SettingsView)
+    const wrapper = mount(SettingsView, {
+      global: { stubs: { ConfirmDialog: true, RouterLink: { template: '<a><slot /></a>' } } },
+    })
 
     await flushPromises()
 
