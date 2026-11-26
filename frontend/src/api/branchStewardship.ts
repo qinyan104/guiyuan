@@ -56,6 +56,17 @@ export async function submitBranchSyncRequest(
   )
 }
 
+export interface MountSourceResult {
+  masterPublicationId: number
+  masterTitle: string
+  mountPersonId: string
+  mountPersonName: string | null
+}
+
+export async function getMountSource(branchPubId: number): Promise<MountSourceResult> {
+  return unwrapApiResponse(http.get<ApiResponse<MountSourceResult>>(`/publications/${branchPubId}/mount-source`))
+}
+
 export async function listBranchSyncRequests(masterPubId: number): Promise<BranchSyncRequestItem[]> {
   return unwrapApiResponse(http.get<ApiResponse<BranchSyncRequestItem[]>>(`/publications/${masterPubId}/sync-requests`))
 }

@@ -4,6 +4,7 @@ import { usePersonPhoto } from '../composables/usePersonPhoto'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 import BranchMountManager from './BranchMountManager.vue'
+import BranchSyncPanel from './BranchSyncPanel.vue'
 import PersonBasicInfoSection from './PersonBasicInfoSection.vue'
 import PersonRelativesSection, { type ChildOrderItem, type ParentFamilyItem } from './PersonRelativesSection.vue'
 import type { ChildRelationType, FamilyBranchMode, Gender, Person } from '../types/family'
@@ -322,6 +323,7 @@ onBeforeUnmount(() => {
                 </label>
                 <div class="ped-divider"></div>
                 <BranchMountManager :person="person" :publicationId="publicationId" />
+                <BranchSyncPanel :publicationId="publicationId" />
 
                 <template v-if="publicationId && person.dbId && !person.deceased">
                   <div class="ped-divider"></div>

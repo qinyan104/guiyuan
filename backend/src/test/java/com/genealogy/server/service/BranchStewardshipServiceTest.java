@@ -46,6 +46,7 @@ class BranchStewardshipServiceTest {
     @Mock private BranchSyncRequestRepository syncRequestRepository;
     @Mock private BranchMergeService branchMergeService;
     @Mock private PublicationTreeLoader treeLoader;
+    @Mock private PhotoService photoService;
     @Mock private PublicationAuthorizationService authorizationService;
     @Mock private UserRepository userRepository;
 
@@ -62,6 +63,7 @@ class BranchStewardshipServiceTest {
                 syncRequestRepository,
                 branchMergeService,
                 treeLoader,
+                photoService,
                 authorizationService,
                 userRepository
         );
@@ -124,6 +126,11 @@ class BranchStewardshipServiceTest {
 
         assertThat(result).containsEntry("branchPublicationId", 20L);
         assertThat(result).containsEntry("mountPersonId", "p2");
+        ArgumentCaptor<Publication> publicationCaptor = ArgumentCaptor.forClass(Publication.class);
+        verify(publicationRepository, atLeastOnce()).save(publicationCaptor.capture());
+        assertThat(publicationCaptor.getAllValues())
+                .filteredOn(publication -> Long.valueOf(20L).equals(publication.getId()))
+                .allSatisfy(publication -> assertThat(publication.getUserId()).isEqualTo(1L));
         assertThat(root.getIsMountPoint()).isTrue();
         assertThat(root.getTargetPublicationId()).isEqualTo(20L);
         assertThat(root.getTargetRootPersonId()).isEqualTo(200L);
@@ -138,7 +145,7 @@ class BranchStewardshipServiceTest {
     }
 
     @Test
-    void acceptSyncRequestRecordsAcceptedRevision() {
+    void acceptingAlreadyAcceptedRequestIsIdempotentWithoutRewritingData() {
         BranchSyncRequest req = new BranchSyncRequest();
         req.setId(5L);
         req.setMasterPublicationId(1L);
@@ -146,15 +153,18 @@ class BranchStewardshipServiceTest {
         req.setBranchPublicationId(20L);
         req.setSubmittedByUserId(9L);
         req.setTargetRevision(12L);
-        req.setStatus("PENDING");
+        req.setAcceptedRevision(12L);
+        req.setReviewedByUserId(1L);
+        req.setStatus("ACCEPTED");
 
         when(syncRequestRepository.findById(5L)).thenReturn(Optional.of(req));
-        when(syncRequestRepository.save(any(BranchSyncRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Map<String, Object> res = service.acceptSyncRequest(1L, 5L, new UserSubject(1L, "admin", "ADMIN"));
 
         assertThat(res).containsEntry("status", "ACCEPTED");
         assertThat(res).containsEntry("acceptedRevision", 12L);
+        verify(publicationRepository, org.mockito.Mockito.never()).save(any(Publication.class));
+        verify(personRepository, org.mockito.Mockito.never()).save(any(Person.class));
     }
 
     @Test

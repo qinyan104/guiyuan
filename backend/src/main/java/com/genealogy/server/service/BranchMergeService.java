@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,20 +75,55 @@ public class BranchMergeService {
         if (Boolean.TRUE.equals(rootPerson.getIsMountPoint())) {
             throw new BadRequestException("目标合并人物本身仍是挂载点，请先处理其挂载关系");
         }
-        if (hasAdultFamily(mountPoint.getId()) && hasAdultFamily(rootPerson.getId())) {
-            throw new BadRequestException("两位合并人物都已有下游家庭，暂不支持自动合并");
-        }
-
         SubtreeResult result = collectSubtreeIds(targetPubId, rootPerson.getId());
         List<Person> targetPeople = personRepository.findAllById(result.personDbIds());
         if (targetPeople.stream().anyMatch(person -> Boolean.TRUE.equals(person.getIsMountPoint()))) {
             throw new BadRequestException("合并范围内包含嵌套挂载点，请先处理其挂载关系");
         }
         List<Family> targetFamilies = familyRepository.findAllById(result.familyDbIds());
+        Map<Long, Person> sourcePeopleByDbId = targetPeople.stream()
+                .collect(java.util.stream.Collectors.toMap(Person::getId, person -> person));
+        if (targetPeople.stream().anyMatch(person -> !targetPubId.equals(person.getPublicationId()))) {
+            throw new BadRequestException("家庭成员不属于该支谱，无法合并");
+        }
+        // 家庭成员必须全部可解析且属于该支谱；任何缺失都在写入前整体拒绝。
+        Map<Long, Person> referencedPeople = new LinkedHashMap<>();
+        referencedPeople.put(rootPerson.getId(), rootPerson);
+        Map<Long, List<FamilyMember>> sourceMembers = new HashMap<>();
+        for (Family targetFamily : targetFamilies) {
+            List<FamilyMember> members = familyMemberRepository.findByFamilyDbIdOrderBySortOrder(targetFamily.getId());
+            sourceMembers.put(targetFamily.getId(), members);
+            for (FamilyMember member : members) {
+                Person memberPerson = sourcePeopleByDbId.get(member.getPersonDbId());
+                if (memberPerson == null) {
+                    memberPerson = personRepository.findById(member.getPersonDbId()).orElse(null);
+                }
+                if (memberPerson == null) {
+                    throw new BadRequestException("家庭成员映射不完整，无法合并支系");
+                }
+                if (!targetPubId.equals(memberPerson.getPublicationId())) {
+                    throw new BadRequestException("家庭成员不属于该支谱，无法合并");
+                }
+                referencedPeople.put(memberPerson.getId(), memberPerson);
+            }
+        }
         Map<String, Long> mergedPersonDbIds = new HashMap<>();
         mergedPersonDbIds.put(rootPerson.getPersonId(), mountPoint.getId());
 
-        for (Person sourcePerson : targetPeople) {
+        copyProfile(rootPerson, mountPoint);
+        if (rootPerson.getPrimaryParentFamilyId() != null) {
+            mountPoint.setPrimaryParentFamilyId(idPrefix + rootPerson.getPrimaryParentFamilyId());
+        }
+        if (rootPerson.getPhotoId() != null) {
+            Photo clonedPhoto = photoService.clonePhotoForPerson(rootPerson.getPhotoId(), mountPoint.getId());
+            if (clonedPhoto == null) {
+                throw new BadRequestException("根人物照片不存在，无法合并支系");
+            }
+            mountPoint.setPhotoId(clonedPhoto.getId());
+        }
+        personRepository.save(mountPoint);
+
+        for (Person sourcePerson : referencedPeople.values()) {
             if (sourcePerson.getId().equals(rootPerson.getId())) {
                 continue;
             }
@@ -108,6 +144,8 @@ public class BranchMergeService {
             mergedPerson.setClan(sourcePerson.getClan());
             mergedPerson.setNote(sourcePerson.getNote());
             mergedPerson.setHighlightRole(sourcePerson.getHighlightRole());
+            mergedPerson.setPrimaryParentFamilyId(sourcePerson.getPrimaryParentFamilyId() == null ? null
+                    : idPrefix + sourcePerson.getPrimaryParentFamilyId());
             mergedPerson.setIsMountPoint(Boolean.TRUE.equals(sourcePerson.getIsMountPoint()));
             mergedPerson.setTargetPublicationId(sourcePerson.getTargetPublicationId());
             mergedPerson.setTargetRootPersonId(sourcePerson.getTargetRootPersonId());
@@ -133,16 +171,12 @@ public class BranchMergeService {
             mergedFamily.setBranchMode(sourceFamily.getBranchMode());
             mergedFamily = familyRepository.save(mergedFamily);
 
-            List<FamilyMember> members = familyMemberRepository.findByFamilyDbIdOrderBySortOrder(sourceFamily.getId());
+            List<FamilyMember> members = sourceMembers.getOrDefault(sourceFamily.getId(), List.of());
             for (FamilyMember sourceMember : members) {
-                Person sourceMemberPerson = personRepository.findById(sourceMember.getPersonDbId()).orElse(null);
-                if (sourceMemberPerson == null) {
-                    continue;
-                }
-
+                Person sourceMemberPerson = referencedPeople.get(sourceMember.getPersonDbId());
                 Long mergedPersonDbId = mergedPersonDbIds.get(sourceMemberPerson.getPersonId());
                 if (mergedPersonDbId == null) {
-                    continue;
+                    throw new BadRequestException("家庭成员映射失败，无法合并支系");
                 }
 
                 FamilyMember mergedMember = new FamilyMember();
@@ -161,14 +195,26 @@ public class BranchMergeService {
         personRepository.save(mountPoint);
     }
 
+    private void copyProfile(Person source, Person target) {
+        target.setName(source.getName());
+        target.setGender(source.getGender());
+        target.setBirth(source.getBirth());
+        target.setDeath(source.getDeath());
+        target.setBirthYear(source.getBirthYear());
+        target.setDeathYear(source.getDeathYear());
+        target.setBirthCalendar(source.getBirthCalendar());
+        target.setDeathCalendar(source.getDeathCalendar());
+        target.setDeceased(source.getDeceased());
+        target.setAge(source.getAge());
+        target.setTitleName(source.getTitleName());
+        target.setClan(source.getClan());
+        target.setNote(source.getNote());
+        target.setHighlightRole(source.getHighlightRole());
+    }
+
     private boolean sameName(Person left, Person right) {
         return left.getName() != null && right.getName() != null
                 && left.getName().trim().equals(right.getName().trim());
-    }
-
-    private boolean hasAdultFamily(Long personDbId) {
-        return familyMemberRepository.findByPersonDbId(personDbId).stream()
-                .anyMatch(member -> "adult".equals(member.getRole()));
     }
 
     public SubtreeResult collectSubtreeIds(Long rootPersonDbId) {

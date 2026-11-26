@@ -65,6 +65,16 @@ public class BranchStewardshipController {
         return ApiResponse.success(stewardshipService.loadSingleMount(id, personId, subject));
     }
 
+    @Operation(summary = "查询支谱的总谱挂载来源", description = "支谱侧提交归宗前自动解析总谱与挂载节点")
+    @GetMapping("/api/publications/{branchPubId}/mount-source")
+    public ApiResponse<Map<String, Object>> mountSource(
+            @PathVariable @Positive Long branchPubId,
+            HttpServletRequest request) {
+        UserSubject subject = currentUserResolver.requireSubject(request);
+        authorizationService.require(subject, branchPubId, AccessPermission.READ_FULL);
+        return ApiResponse.success(stewardshipService.resolveMountSource(branchPubId));
+    }
+
     @Operation(summary = "提交支谱归宗同步", description = "分房负责人提交当前修订版本供总谱主修人验收")
     @PostMapping("/api/publications/{branchPubId}/sync-requests")
     public ApiResponse<Map<String, Object>> submitSync(
@@ -77,8 +87,8 @@ public class BranchStewardshipController {
         Long masterPubId = body != null && body.get("masterPublicationId") instanceof Number n ? n.longValue() : null;
         String mountPersonId = body != null && body.get("mountPersonId") instanceof String s ? s.trim() : null;
         String summary = body != null && body.get("summary") instanceof String s ? s : null;
-        if (masterPubId == null || masterPubId <= 0 || mountPersonId == null || mountPersonId.isEmpty()) {
-            throw new BadRequestException("masterPublicationId 与 mountPersonId 不能为空");
+        if (masterPubId == null || masterPubId <= 0) {
+            throw new BadRequestException("masterPublicationId 不能为空");
         }
         return ApiResponse.success("已提交归宗同步",
                 stewardshipService.submitSyncRequest(branchPubId, masterPubId, mountPersonId, summary, subject));

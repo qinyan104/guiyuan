@@ -210,8 +210,6 @@ class BranchMergeTest {
         when(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(30L))
                 .thenReturn(List.of(adultMember, childMember));
         when(personRepository.findById(200L)).thenReturn(Optional.of(branchRoot));
-        when(personRepository.findById(20L)).thenReturn(Optional.of(branchRoot));
-        when(personRepository.findById(21L)).thenReturn(Optional.of(branchChild));
         when(personRepository.findAllById(any())).thenReturn(List.of(branchRoot, branchChild));
         when(familyRepository.findAllById(any())).thenReturn(List.of(branchFamily));
 

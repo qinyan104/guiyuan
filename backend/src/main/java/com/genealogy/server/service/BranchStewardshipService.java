@@ -10,6 +10,7 @@ import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Publication;
+import com.genealogy.server.model.Photo;
 import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.repository.BranchSyncRequestRepository;
 import com.genealogy.server.repository.FamilyMemberRepository;
@@ -20,6 +21,7 @@ import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.util.*;
 
@@ -34,6 +36,7 @@ public class BranchStewardshipService {
     private final BranchSyncRequestRepository syncRequestRepository;
     private final BranchMergeService branchMergeService;
     private final PublicationTreeLoader treeLoader;
+    private final PhotoService photoService;
     private final PublicationAuthorizationService authorizationService;
     private final UserRepository userRepository;
 
@@ -45,6 +48,7 @@ public class BranchStewardshipService {
                                     BranchSyncRequestRepository syncRequestRepository,
                                     BranchMergeService branchMergeService,
                                     PublicationTreeLoader treeLoader,
+                                    PhotoService photoService,
                                     PublicationAuthorizationService authorizationService,
                                     UserRepository userRepository) {
         this.publicationRepository = publicationRepository;
@@ -55,6 +59,7 @@ public class BranchStewardshipService {
         this.syncRequestRepository = syncRequestRepository;
         this.branchMergeService = branchMergeService;
         this.treeLoader = treeLoader;
+        this.photoService = photoService;
         this.authorizationService = authorizationService;
         this.userRepository = userRepository;
     }
@@ -82,9 +87,9 @@ public class BranchStewardshipService {
                 .toList();
 
         Publication branch = new Publication();
+        branch.setUserId(operator.getUserId());
         branch.setTitle(branchTitle != null && !branchTitle.isBlank() ? branchTitle.trim() : rootPerson.getName() + "支谱");
         branch.setSubtitle("由「" + master.getTitle() + "」分房裂变");
-        branch.setRevision(1L);
         branch = publicationRepository.save(branch);
 
         grantAccess(branch.getId(), operator.getUserId(), "OWNER", operator.getUserId());
@@ -116,7 +121,9 @@ public class BranchStewardshipService {
             List<FamilyMember> members = familyMemberRepository.findByFamilyDbIdOrderBySortOrder(srcFam.getId());
             for (FamilyMember m : members) {
                 Long mappedPersonDbId = personDbIdMap.get(m.getPersonDbId());
-                if (mappedPersonDbId == null) continue;
+                if (mappedPersonDbId == null) {
+                    throw new ConflictException("支系家庭成员映射不完整，无法拆分");
+                }
                 FamilyMember copyMember = new FamilyMember();
                 copyMember.setFamilyDbId(copyFam.getId());
                 copyMember.setPersonDbId(mappedPersonDbId);
@@ -178,16 +185,65 @@ public class BranchStewardshipService {
         return result;
     }
 
+    /**
+     * 支谱侧提交归宗时不需要知道总谱 ID：反查哪个总谱的挂载节点正指向本支谱。
+     * 找不到唯一挂载来源时明确失败，避免把修改提交到错误的总谱。
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> resolveMountSource(Long branchPubId) {
+        publicationRepository.findById(branchPubId)
+                .orElseThrow(() -> new NotFoundException("支谱不存在"));
+        List<Person> mounts = personRepository.findByIsMountPointTrueAndTargetPublicationId(branchPubId);
+        if (mounts.isEmpty()) {
+            throw new NotFoundException("该族谱不是任何总谱的挂载支谱");
+        }
+        Map<Long, List<Person>> byMaster = new LinkedHashMap<>();
+        for (Person mount : mounts) {
+            byMaster.computeIfAbsent(mount.getPublicationId(), ignored -> new ArrayList<>()).add(mount);
+        }
+        if (byMaster.size() > 1) {
+            throw new ConflictException("该支谱被多个总谱挂载，请指定总谱后再提交");
+        }
+        Map.Entry<Long, List<Person>> entry = byMaster.entrySet().iterator().next();
+        if (entry.getValue().size() > 1) {
+            throw new ConflictException("该支谱存在多个挂载节点，请先在总谱整理挂载关系");
+        }
+        Person mountPerson = entry.getValue().get(0);
+        Publication master = publicationRepository.findById(entry.getKey())
+                .orElseThrow(() -> new NotFoundException("总谱不存在"));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("masterPublicationId", master.getId());
+        result.put("masterTitle", master.getTitle());
+        result.put("mountPersonId", mountPerson.getPersonId());
+        result.put("mountPersonName", mountPerson.getName());
+        return result;
+    }
+
     @Transactional
     public Map<String, Object> submitSyncRequest(Long branchPubId, Long masterPubId, String mountPersonId,
                                                  String summary, UserSubject submitter) {
         Publication branch = publicationRepository.findById(branchPubId)
                 .orElseThrow(() -> new NotFoundException("支谱不存在"));
-        Person mountPerson = personRepository.findByPublicationIdAndPersonId(masterPubId, mountPersonId)
-                .orElseThrow(() -> new NotFoundException("总谱挂载节点不存在"));
+        Publication master = publicationRepository.findById(masterPubId)
+                .orElseThrow(() -> new NotFoundException("总谱不存在"));
+        Person mountPerson = mountPersonId == null || mountPersonId.isBlank()
+                ? personRepository.findByIsMountPointTrueAndTargetPublicationId(branchPubId).stream()
+                    .filter(person -> masterPubId.equals(person.getPublicationId()))
+                    .findFirst()
+                    .orElseThrow(() -> new NotFoundException("总谱挂载节点不存在"))
+                : personRepository.findByPublicationIdAndPersonId(masterPubId, mountPersonId)
+                    .orElseThrow(() -> new NotFoundException("总谱挂载节点不存在"));
         if (!Boolean.TRUE.equals(mountPerson.getIsMountPoint())
-                || !branchPubId.equals(mountPerson.getTargetPublicationId())) {
-            throw new BadRequestException("总谱节点未挂载当前支谱");
+                || !branchPubId.equals(mountPerson.getTargetPublicationId())
+                || mountPerson.getTargetRootPersonId() == null) {
+            throw new BadRequestException("总谱节点未有效挂载当前支谱");
+        }
+        long targetRevision = branch.getRevision() != null ? branch.getRevision() : 0L;
+        Optional<BranchSyncRequest> existing = syncRequestRepository
+                .findFirstByBranchPublicationIdAndMasterPublicationIdAndMountPersonIdAndTargetRevisionAndStatusOrderByIdAsc(
+                        branchPubId, masterPubId, mountPersonId, targetRevision, "PENDING");
+        if (existing.isPresent()) {
+            return toSyncMap(existing.get());
         }
 
         BranchSyncRequest req = new BranchSyncRequest();
@@ -195,7 +251,7 @@ public class BranchStewardshipService {
         req.setMountPersonId(mountPersonId);
         req.setBranchPublicationId(branchPubId);
         req.setSubmittedByUserId(submitter.getUserId());
-        req.setTargetRevision(branch.getRevision() != null ? branch.getRevision() : 1L);
+        req.setTargetRevision(targetRevision);
         req.setSummary(summary != null ? summary.trim() : null);
         req.setStatus("PENDING");
         req = syncRequestRepository.save(req);
@@ -213,11 +269,143 @@ public class BranchStewardshipService {
         BranchSyncRequest req = syncRequestRepository.findById(reqId)
                 .filter(item -> masterPubId.equals(item.getMasterPublicationId()))
                 .orElseThrow(() -> new NotFoundException("同步申请不存在"));
+        if ("ACCEPTED".equals(req.getStatus())) {
+            return toSyncMap(req);
+        }
+        if (!"PENDING".equals(req.getStatus())) {
+            throw new ConflictException("该同步申请已处理");
+        }
+        Publication master = publicationRepository.findWithOptimisticLockById(masterPubId)
+                .orElseThrow(() -> new NotFoundException("总谱不存在"));
+        Publication branch = publicationRepository.findWithOptimisticLockById(req.getBranchPublicationId())
+                .orElseThrow(() -> new NotFoundException("支谱不存在"));
+        long branchRevision = branch.getRevision() != null ? branch.getRevision() : 0L;
+        if (branchRevision != req.getTargetRevision()) {
+            throw new ConflictException("支谱在提交后已有修改，请提交最新修订版本");
+        }
+        Long requestBranchPublicationId = req.getBranchPublicationId();
+        Person mount = personRepository.findByPublicationIdAndPersonId(masterPubId, req.getMountPersonId())
+                .filter(person -> Boolean.TRUE.equals(person.getIsMountPoint())
+                        && requestBranchPublicationId.equals(person.getTargetPublicationId())
+                        && person.getTargetRootPersonId() != null)
+                .orElseThrow(() -> new ConflictException("总谱挂载关系已变化，请核对后重新提交"));
+        Person branchRoot = personRepository.findById(mount.getTargetRootPersonId())
+                .filter(person -> requestBranchPublicationId.equals(person.getPublicationId()))
+                .orElseThrow(() -> new ConflictException("支谱根人物不存在"));
+        BranchMergeService.SubtreeResult subtree = branchMergeService.collectSubtreeIds(branch.getId(), branchRoot.getId());
+        List<Person> sourcePeople = personRepository.findByPublicationId(branch.getId()).stream()
+                .filter(person -> subtree.personDbIds().contains(person.getId())).toList();
+        List<Family> sourceFamilies = familyRepository.findByPublicationId(branch.getId()).stream()
+                .filter(family -> subtree.familyDbIds().contains(family.getId())).toList();
+        Map<Long, List<FamilyMember>> sourceMembers = new HashMap<>();
+        if (!sourceFamilies.isEmpty()) {
+            for (FamilyMember member : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(
+                    sourceFamilies.stream().map(Family::getId).toList())) {
+                sourceMembers.computeIfAbsent(member.getFamilyDbId(), ignored -> new ArrayList<>()).add(member);
+            }
+        }
+
+        // 先解析所有引用，缺少任何成员就整体拒绝，避免写入半棵子树。
+        for (Family family : sourceFamilies) {
+            for (FamilyMember member : sourceMembers.getOrDefault(family.getId(), List.of())) {
+                if (subtree.personDbIds().contains(member.getPersonDbId())) continue;
+                throw new ConflictException("支谱家庭引用了挂载子树之外的人物，请先解除该外部关系");
+            }
+        }
+
+        Map<Long, Long> syncedPersonIds = new HashMap<>();
+        for (Person source : sourcePeople) {
+            Person target;
+            if (source.getId().equals(branchRoot.getId())) {
+                // 分房时人物 personId 原样复制，归宗应更新总谱原人物，不能新建重复人物。
+                target = mount;
+            } else {
+                target = personRepository.findByPublicationIdAndPersonId(masterPubId, source.getPersonId())
+                        .orElseGet(() -> {
+                            Person created = new Person();
+                            created.setPublicationId(masterPubId);
+                            created.setPersonId(source.getPersonId());
+                            return created;
+                        });
+            }
+            copyPersonProfile(source, target);
+            // 家族 ID 同样来自总谱，保持原引用，避免破坏总谱已有关系。
+            target.setPrimaryParentFamilyId(source.getPrimaryParentFamilyId());
+            if (!source.getId().equals(branchRoot.getId())) {
+                target.setIsMountPoint(Boolean.TRUE.equals(source.getIsMountPoint()));
+                target.setTargetPublicationId(source.getTargetPublicationId());
+                target.setTargetRootPersonId(source.getTargetRootPersonId());
+            }
+            target = personRepository.save(target);
+            syncPhoto(source, target);
+            target = personRepository.save(target);
+            syncedPersonIds.put(source.getId(), target.getId());
+        }
+
+        for (Family source : sourceFamilies) {
+            Family target = familyRepository.findByPublicationIdAndFamilyId(masterPubId, source.getFamilyId())
+                    .orElseGet(() -> {
+                        Family created = new Family();
+                        created.setPublicationId(masterPubId);
+                        created.setFamilyId(source.getFamilyId());
+                        return created;
+                    });
+            target.setBranchMode(source.getBranchMode());
+            target = familyRepository.save(target);
+            familyMemberRepository.deleteByFamilyDbId(target.getId());
+            for (FamilyMember sourceMember : sourceMembers.getOrDefault(source.getId(), List.of())) {
+                FamilyMember targetMember = new FamilyMember();
+                targetMember.setFamilyDbId(target.getId());
+                targetMember.setPersonDbId(syncedPersonIds.get(sourceMember.getPersonDbId()));
+                targetMember.setRole(sourceMember.getRole());
+                targetMember.setRelationType(sourceMember.getRelationType());
+                targetMember.setSortOrder(sourceMember.getSortOrder());
+                familyMemberRepository.save(targetMember);
+            }
+        }
+
+        // @Version 自动递增并校验乐观锁；任何冲突或写入失败都回滚申请及全部实体。
+        master.setRevision((master.getRevision() != null ? master.getRevision() : 0L) + 1);
+        publicationRepository.save(master);
+        try {
+            publicationRepository.flush();
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new ConflictException("总谱已被其他操作修改，请刷新后重试");
+        }
         req.setStatus("ACCEPTED");
         req.setAcceptedRevision(req.getTargetRevision());
         req.setReviewedByUserId(reviewer.getUserId());
         req = syncRequestRepository.save(req);
         return toSyncMap(req);
+    }
+
+    private void copyPersonProfile(Person source, Person target) {
+        target.setName(source.getName());
+        target.setGender(source.getGender());
+        target.setBirth(source.getBirth());
+        target.setDeath(source.getDeath());
+        target.setBirthYear(source.getBirthYear());
+        target.setDeathYear(source.getDeathYear());
+        target.setBirthCalendar(source.getBirthCalendar());
+        target.setDeathCalendar(source.getDeathCalendar());
+        target.setDeceased(source.getDeceased());
+        target.setAge(source.getAge());
+        target.setTitleName(source.getTitleName());
+        target.setClan(source.getClan());
+        target.setNote(source.getNote());
+        target.setHighlightRole(source.getHighlightRole());
+    }
+
+    private void syncPhoto(Person source, Person target) {
+        if (source.getPhotoId() == null) {
+            target.setPhotoId(null);
+            return;
+        }
+        Photo cloned = photoService.clonePhotoForPerson(source.getPhotoId(), target.getId());
+        if (cloned == null) {
+            throw new ConflictException("人物照片不存在，无法完成归宗");
+        }
+        target.setPhotoId(cloned.getId());
     }
 
     @Transactional

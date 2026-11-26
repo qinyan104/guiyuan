@@ -4,6 +4,11 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.model.Family;
+import com.genealogy.server.model.Photo;
+import com.genealogy.server.model.Publication;
+import com.genealogy.server.repository.PhotoRepository;
+import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.repository.FamilyMemberRepository;
@@ -51,6 +56,12 @@ class BranchMergeIntegrationTest {
 
     @Autowired
     private FamilyMemberRepository familyMemberRepository;
+
+    @Autowired
+    private PublicationRepository publicationRepository;
+
+    @Autowired
+    private PhotoRepository photoRepository;
 
     @MockBean
     private PublicationAuthorizationService authorizationService;
@@ -154,6 +165,32 @@ class BranchMergeIntegrationTest {
         return data;
     }
 
+    private Person person(long publicationId, String id, String name) {
+        Person person = new Person();
+        person.setPublicationId(publicationId);
+        person.setPersonId(id);
+        person.setName(name);
+        person.setGender("unknown");
+        person.setIsMountPoint(false);
+        return person;
+    }
+
+    private Family family(long publicationId, String id) {
+        Family family = new Family();
+        family.setPublicationId(publicationId);
+        family.setFamilyId(id);
+        return family;
+    }
+
+    private FamilyMember member(long familyId, long personId, String role, int sortOrder) {
+        FamilyMember member = new FamilyMember();
+        member.setFamilyDbId(familyId);
+        member.setPersonDbId(personId);
+        member.setRole(role);
+        member.setSortOrder(sortOrder);
+        return member;
+    }
+
     // ──────────────────────────────────────
     // 测试用例
     // ──────────────────────────────────────
@@ -231,6 +268,84 @@ class BranchMergeIntegrationTest {
                 .orElseThrow();
         assertThat(clearedMount.getIsMountPoint()).as("合并后挂载点应清除").isFalse();
         assertThat(clearedMount.getTargetPublicationId()).as("合并后目标应清空").isNull();
+    }
+
+    @Test
+    void mergeSupportsDownstreamFamiliesOnBothSidesAndMergesRootProfileAndPhoto() {
+        long branchPubId = publicationService.createPublication(USER_ID, "双方家庭支谱", "", branchData(), "{}", "{}");
+        Person branchRoot = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p1").orElseThrow();
+        branchRoot.setBirth("1960-校订");
+        branchRoot.setNote("支谱根资料");
+        Photo photo = new Photo();
+        photo.setPersonDbId(branchRoot.getId());
+        photo.setMimeType("image/png");
+        photo.setData(new byte[]{4, 5, 6});
+        branchRoot.setPhotoId(photoRepository.save(photo).getId());
+        personRepository.saveAndFlush(branchRoot);
+        long masterPubId = publicationService.createPublication(USER_ID, "双方家庭总谱", "",
+                masterDataWithMountPoint(branchPubId, branchRoot.getId()), "{}", "{}");
+        Person mount = personRepository.findByPublicationIdAndPersonId(masterPubId, "mount-p1").orElseThrow();
+        Family masterFamily = familyRepository.save(family(masterPubId, "master-existing"));
+        familyMemberRepository.save(member(masterFamily.getId(), mount.getId(), "adult", 0));
+
+        publicationService.mergeBranch(masterPubId, "mount-p1", actor);
+
+        mount = personRepository.findById(mount.getId()).orElseThrow();
+        assertThat(mount.getBirth()).isEqualTo("1960-校订");
+        assertThat(mount.getNote()).isEqualTo("支谱根资料");
+        assertThat(mount.getIsMountPoint()).isFalse();
+        assertThat(mount.getPhotoId()).isNotNull().isNotEqualTo(branchRoot.getPhotoId());
+        assertThat(photoRepository.findById(mount.getPhotoId()).orElseThrow().getData()).containsExactly(4, 5, 6);
+        assertThat(familyRepository.findByPublicationId(masterPubId)).hasSize(2);
+        assertThat(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(masterFamily.getId())).hasSize(1);
+        Family clonedFamily = familyRepository.findByPublicationId(masterPubId).stream()
+                .filter(f -> f.getFamilyId().startsWith("merged_")).findFirst().orElseThrow();
+        assertThat(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(clonedFamily.getId()))
+                .extracting(FamilyMember::getPersonDbId).contains(mount.getId());
+    }
+
+    @Test
+    void mergeRollsBackEverythingWhenAMemberMappingCannotBeResolved() {
+        long branchPubId = publicationService.createPublication(USER_ID, "回滚支谱", "", branchData(), "{}", "{}");
+        Person branchRoot = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p1").orElseThrow();
+        Family family = familyRepository.findByPublicationIdAndFamilyId(branchPubId, "branch-f1").orElseThrow();
+        // 悬空成员引用：该 personDbId 在 persons 表中不存在，无法解析归属。
+        FamilyMember dangling = member(family.getId(), 9_999_999L, "adult", 2);
+        familyMemberRepository.saveAndFlush(dangling);
+        long masterPubId = publicationService.createPublication(USER_ID, "回滚总谱", "",
+                masterDataWithMountPoint(branchPubId, branchRoot.getId()), "{}", "{}");
+        long beforeRevision = publicationRepository.findById(masterPubId).orElseThrow().getRevision();
+
+        assertThatThrownBy(() -> publicationService.mergeBranch(masterPubId, "mount-p1", actor))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("成员");
+
+        assertThat(personRepository.findByPublicationId(masterPubId)).hasSize(1);
+        assertThat(familyRepository.findByPublicationId(masterPubId)).isEmpty();
+        assertThat(photoRepository.findByPersonDbId(
+                personRepository.findByPublicationIdAndPersonId(masterPubId, "mount-p1").orElseThrow().getId())).isEmpty();
+        Person mount = personRepository.findByPublicationIdAndPersonId(masterPubId, "mount-p1").orElseThrow();
+        assertThat(mount.getIsMountPoint()).isTrue();
+        assertThat(mount.getTargetPublicationId()).isEqualTo(branchPubId);
+        assertThat(publicationRepository.findById(masterPubId).orElseThrow().getRevision()).isEqualTo(beforeRevision);
+    }
+
+    @Test
+    void mergeMovesSpouseWhoIsNotADescendantIntoMaster() {
+        long branchPubId = publicationService.createPublication(USER_ID, "含配偶支谱", "", branchData(), "{}", "{}");
+        Person branchRoot = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p1").orElseThrow();
+        Person spouse = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p2").orElseThrow();
+        long masterPubId = publicationService.createPublication(USER_ID, "配偶总谱", "",
+                masterDataWithMountPoint(branchPubId, branchRoot.getId()), "{}", "{}");
+
+        publicationService.mergeBranch(masterPubId, "mount-p1", actor);
+
+        // 配偶不是根人物的后代，但属于家庭成年人，必须一起迁入且不能丢掉家庭关系。
+        assertThat(personRepository.findByPublicationId(masterPubId))
+                .extracting(Person::getName)
+                .containsExactlyInAnyOrder("分支张三", "分支李四");
+        Family mergedFamily = familyRepository.findByPublicationId(masterPubId).get(0);
+        assertThat(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(mergedFamily.getId())).hasSize(2);
     }
 
     /**
