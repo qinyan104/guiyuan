@@ -110,6 +110,10 @@ public class PublicationController {
             long loadMs = elapsedMillis(startedAt) - authMs;
             long redactStartedAt = System.nanoTime();
 
+            // 前端需要知道当前角色以决定是否进入只读模式；详情接口本身就是权限边界，直接返回。
+            data.put("accessRole", access.map(com.genealogy.server.model.PublicationAccess::getRole)
+                    .orElse("OWNER"));
+
             // Apply redaction if the user is a VIEWER
             if (access.isPresent() && "VIEWER".equals(access.get().getRole())) {
                 data = viewProjector.projectRedacted(data, access.get().getRedactionProfile(), null);

@@ -53,6 +53,8 @@ const syncStatus = ref<'saved'>('saved')
 provide(PUBLICATION_CONTEXT_KEY, {
   pub,
   history,
+  currentAccessRole: ref<'VIEWER'>('VIEWER'),
+  isReadOnly: ref(true),
   syncStatus,
   saveToServer: () => Promise.resolve(),
   serverPublicationId: ref<number | null>(null),

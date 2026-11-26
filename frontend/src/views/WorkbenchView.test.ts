@@ -106,7 +106,16 @@ vi.mock('../components/WorkbenchHeader.vue', () => ({
   default: {
     name: 'WorkbenchHeader',
     template: '<div class="mock-header" />',
-    props: ['fileName', 'dirty', 'nativeFileAccess', 'currentTheme', 'currentUsername', 'syncStatus', 'exporting'],
+    props: [
+      'fileName',
+      'dirty',
+      'nativeFileAccess',
+      'currentTheme',
+      'currentUsername',
+      'syncStatus',
+      'exporting',
+      'readOnly',
+    ],
   },
 }))
 
@@ -233,6 +242,7 @@ function createContextStub(
     selectedPersonName: string
     zoom: number
     syncStatus: 'saved' | 'pending' | 'syncing' | 'error' | 'conflict'
+    accessRole: 'OWNER' | 'EDITOR' | 'VIEWER'
   }> = {},
 ): PublicationContext {
   const person = createTestPerson({
@@ -351,6 +361,8 @@ function createContextStub(
       redoChange: vi.fn(),
       disposeHistory: vi.fn(),
     } as unknown as EditorHistory,
+    currentAccessRole: ref<'OWNER' | 'EDITOR' | 'VIEWER'>(overrides.accessRole ?? 'OWNER'),
+    isReadOnly: computed(() => (overrides.accessRole ?? 'OWNER') === 'VIEWER'),
     syncStatus: ref(overrides.syncStatus ?? 'saved'),
     saveToServer: vi.fn(() => Promise.resolve()),
     serverPublicationId: ref(1),
@@ -407,6 +419,21 @@ describe('WorkbenchView', () => {
       expect(panels.props('relationshipToSelected')).toMatchObject({
         term: '堂弟',
       })
+    })
+
+    it('renders no editor drawer for a read-only viewer', () => {
+      context = createContextStub({ accessRole: 'VIEWER' })
+      const wrapper = mountView()
+
+      expect(wrapper.find('.mock-drawer').exists()).toBe(false)
+      expect(wrapper.findComponent({ name: 'WorkbenchHeader' }).props('readOnly')).toBe(true)
+    })
+
+    it('keeps the editor available for an editor', () => {
+      context = createContextStub({ accessRole: 'EDITOR' })
+      const wrapper = mountView()
+
+      expect(wrapper.findComponent({ name: 'WorkbenchHeader' }).props('readOnly')).toBe(false)
     })
 
     it('does not render PersonEditorDrawer when no person is selected', () => {

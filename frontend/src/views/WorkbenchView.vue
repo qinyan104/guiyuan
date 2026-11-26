@@ -127,7 +127,7 @@ const fileOps = useFileOperations({
   serverPublicationId: context.serverPublicationId,
   onImport() {
     // 在已有族谱中导入 JSON 时保留服务器 ID，确保数据持久化到数据库
-    if (context.serverPublicationId.value) {
+    if (context.serverPublicationId.value && !context.isReadOnly.value) {
       setTimeout(context.saveToServer, 100)
     }
   },
@@ -166,6 +166,10 @@ function showFederatedReadOnlyMessage() {
 // ─── UI Action Handlers ─────────────────────────────────────────
 function handleSelectPerson(personId: string) {
   if (context.pub.selectedPersonId.value === personId) {
+    if (context.isReadOnly.value) {
+      feedback.statusMessage.value = '当前为只读查阅模式，不能编辑人物资料'
+      return
+    }
     if (selectedPersonIsFederated.value) {
       showFederatedReadOnlyMessage()
       return
@@ -179,6 +183,10 @@ function handleSelectPerson(personId: string) {
 
 function openEditor() {
   if (!context.pub.selectedPerson.value) return
+  if (context.isReadOnly.value) {
+    feedback.statusMessage.value = '当前为只读查阅模式，不能编辑人物资料'
+    return
+  }
   if (selectedPersonIsFederated.value) {
     showFederatedReadOnlyMessage()
     return
@@ -188,10 +196,13 @@ function openEditor() {
 
 function closeEditor() {
   panels.editorOpen.value = false
-  if (fileOps.hasUnsavedFileChanges.value) void context.saveToServer().catch(() => undefined)
+  if (fileOps.hasUnsavedFileChanges.value && !context.isReadOnly.value) {
+    void context.saveToServer().catch(() => undefined)
+  }
 }
 
 function updateSettings(patch: Partial<PublicationSettings>) {
+  if (context.isReadOnly.value) return
   Object.assign(context.pub.settings, patch)
   context.pub.invalidateLayout()
   fileOps.hasUnsavedFileChanges.value = true
@@ -258,6 +269,7 @@ watch(
       :nativeFileAccess="fileOps.nativeFileAccessSupported"
       :currentUsername="currentUsername"
       :syncStatus="context.syncStatus.value"
+      :readOnly="context.isReadOnly.value"
       :exporting="fileOps.isExporting.value"
       @import-json="fileOps.importDraftFromFileEvent"
       @open-file="fileOps.openDraftFile"
@@ -301,6 +313,7 @@ watch(
           :settings="context.pub.settings"
           :historyPastCount="context.history.historyPast.value.length"
           :historyFutureCount="context.history.historyFuture.value.length"
+          :readOnly="context.isReadOnly.value"
           :visibleHistoryEntries="context.history.visibleHistoryEntries.value"
           @toggle-layout="panels.toggleLayoutPanel"
           @toggle-history="panels.toggleHistoryPanel"
@@ -337,7 +350,7 @@ watch(
         />
 
         <PersonEditorDrawer
-          v-if="context.pub.selectedPerson.value"
+          v-if="context.pub.selectedPerson.value && !context.isReadOnly.value"
           :open="panels.editorOpen.value"
           :person="context.pub.selectedPerson.value"
           :publicationId="context.serverPublicationId.value"

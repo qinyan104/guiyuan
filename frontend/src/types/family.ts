@@ -190,10 +190,18 @@ export type PublicationOperationResult = ValidationResult<PublicationOperationPa
 
 // ─── Dependency Injection ─────────────────────────────────────
 
+export type PublicationAccessRole = 'OWNER' | 'EDITOR' | 'VIEWER'
+
 export interface PublicationContext {
   pub: PublicationState
 
   history: EditorHistory
+
+  /** 当前用户对该族谱的访问角色；未加载完成时为 null。 */
+  currentAccessRole: Ref<PublicationAccessRole | null>
+
+  /** 查看者只读模式：所有写入入口都应据此禁用。 */
+  isReadOnly: Ref<boolean>
 
   syncStatus: Ref<'saved' | 'pending' | 'syncing' | 'error' | 'conflict'>
 

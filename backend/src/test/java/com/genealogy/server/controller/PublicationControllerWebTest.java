@@ -110,6 +110,30 @@ class PublicationControllerWebTest {
     }
 
     @Test
+    void detailReturnsCurrentAccessRoleForTheFrontendReadOnlyMode() throws Exception {
+        com.genealogy.server.model.PublicationAccess access =
+                new com.genealogy.server.model.PublicationAccess();
+        access.setPublicationId(100L);
+        access.setUserId(1L);
+        access.setRole("VIEWER");
+        access.setRedactionProfile("{}");
+        when(authorizationService.getAccess(1L, 100L)).thenReturn(Optional.of(access));
+        when(publicationService.loadPublication(eq(100L), any(), eq(true)))
+                .thenReturn(new java.util.LinkedHashMap<>(Map.of(
+                        "id", 100L,
+                        "revision", 5L,
+                        "publication", Map.of(),
+                        "settings", Map.of())));
+        when(publicationService.getPublicationRevision(100L)).thenReturn(5L);
+        when(viewProjector.projectRedacted(any(), any(String.class), any())).thenAnswer(inv -> inv.getArgument(0));
+
+        mockMvc.perform(get("/api/publications/100")
+                .requestAttr("currentUsername", "testuser"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.accessRole").value("VIEWER"));
+    }
+
+    @Test
     void missingAuthenticatedUserReturns401InsteadOf500() throws Exception {
         mockMvc.perform(get("/api/publications"))
             .andExpect(status().isUnauthorized())

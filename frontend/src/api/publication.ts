@@ -22,6 +22,8 @@ export interface PublicationLoadResult {
   revision: number
   publication: PublicationData
   settings: PublicationSettings
+  /** 当前用户对该族谱的角色；旧后端可能缺失。 */
+  accessRole?: string
 }
 
 export interface PublicationDownloadProgress {

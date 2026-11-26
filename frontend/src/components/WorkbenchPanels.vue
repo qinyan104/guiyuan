@@ -33,6 +33,7 @@ const props = defineProps<{
   historyPastCount: number
   historyFutureCount: number
   visibleHistoryEntries: HistoryDisplayEntry[]
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -94,8 +95,8 @@ watch(
     :historyOpen="historyOpen"
     :validationOpen="validationOpen"
     :canReturnToMainBranch="canReturnToMainBranch"
-    :canUndo="canUndo"
-    :canRedo="canRedo"
+    :canUndo="canUndo && !readOnly"
+    :canRedo="canRedo && !readOnly"
     @undo="$emit('undo')"
     @redo="$emit('redo')"
     @reset-canvas-view="$emit('reset-canvas-view')"
@@ -121,6 +122,7 @@ watch(
   />
 
   <LayoutSettingsPanel
+    v-if="!readOnly"
     :open="layoutPanelOpen"
     :settings="settings"
     @close="$emit('close-layout')"
@@ -129,8 +131,8 @@ watch(
 
   <HistoryPanel
     :open="historyOpen"
-    :canUndo="canUndo"
-    :canRedo="canRedo"
+    :canUndo="canUndo && !readOnly"
+    :canRedo="canRedo && !readOnly"
     :historyPastCount="historyPastCount"
     :historyFutureCount="historyFutureCount"
     :visibleHistoryEntries="visibleHistoryEntries"

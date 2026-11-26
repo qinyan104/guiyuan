@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { getPublication } from '../api/publication'
+import { getPublication, listPublications } from '../api/publication'
 import { getUserErrorMessage } from '../api/http'
 import { listClaims } from '../api/claim'
 import { getUsername } from '../api/tokenStore'
@@ -21,7 +21,12 @@ import {
 } from '../features/conflict/conflictDraft'
 import { useEditorHistory } from '../features/history/useEditorHistory'
 import { serializeTrackedState, type EditorSnapshot } from '../features/history/historyCore'
-import { PUBLICATION_CONTEXT_KEY, type PublicationData, type PublicationSettings } from '../types/family'
+import {
+  PUBLICATION_CONTEXT_KEY,
+  type PublicationAccessRole,
+  type PublicationData,
+  type PublicationSettings,
+} from '../types/family'
 import { layoutPublication } from '../lib/layout'
 
 const route = useRoute()
@@ -33,6 +38,9 @@ const loadError = ref('')
 const serverPublicationId = ref<number | null>(null)
 const serverRevision = ref<number | null>(null)
 const baselineReady = ref(false)
+// 详情接口不返回角色，角色从族谱列表接口补齐；未知时按最保守的只读处理。
+const currentAccessRole = ref<PublicationAccessRole | null>(null)
+const isReadOnly = computed(() => currentAccessRole.value === null || currentAccessRole.value === 'VIEWER')
 
 // Viewport state to persist camera across views
 const viewportPan = ref({ x: 0, y: 0 })
@@ -293,6 +301,26 @@ function markOpenPerformance(stage: string) {
 // 加载进度的计算和阶段文案由 usePublicationLoading 统一维护。
 let loadGeneration = 0
 
+function normalizeAccessRole(raw: string | null | undefined): PublicationAccessRole | null {
+  if (raw === 'OWNER' || raw === 'EDITOR' || raw === 'VIEWER') return raw
+  return null
+}
+
+/**
+ * 优先使用详情接口返回的角色；旧后端没有该字段时退回族谱列表。
+ * 只有确实解析不到角色才保持 null（按只读处理），避免把谱主误锁。
+ */
+async function resolveAccessRole(publicationId: number, fromDetail?: string) {
+  const direct = normalizeAccessRole(fromDetail)
+  if (direct) return direct
+  try {
+    const list = await listPublications()
+    return normalizeAccessRole(list.find(item => item.id === publicationId)?.accessRole)
+  } catch {
+    return null
+  }
+}
+
 async function load(force = false) {
   const targetId = publicationId.value
   if (!targetId) {
@@ -319,8 +347,8 @@ async function load(force = false) {
     const result = await getPublication(targetId, event => {
       if (myGeneration === loadGeneration) reportDownloadProgress(event)
     })
-    // Check if a newer load() call has started
     if (myGeneration !== loadGeneration) return
+    currentAccessRole.value = await resolveAccessRole(targetId, result.accessRole)
     markOpenPerformance('response-received')
 
     loadingProgress.value = 70
@@ -416,9 +444,17 @@ watch(publicationId, newId => {
 provide(PUBLICATION_CONTEXT_KEY, {
   pub,
   history,
+  currentAccessRole,
+  isReadOnly,
   syncStatus,
-  saveToServer,
-  markDirty,
+  saveToServer: () => {
+    if (isReadOnly.value) return Promise.resolve()
+    return saveToServer()
+  },
+  markDirty: () => {
+    if (isReadOnly.value) return
+    markDirty()
+  },
   reloadFromServer: () => load(true),
   serverPublicationId,
   viewportPan,

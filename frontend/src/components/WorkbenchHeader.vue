@@ -11,9 +11,7 @@ import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
 import GedcomImportDialog from '../features/gedcom/GedcomImportDialog.vue'
 
-type WorkbenchHeaderContext = PublicationContext & {
-  currentAccessRole?: { value?: 'OWNER' | 'EDITOR' | 'VIEWER' | string | null }
-}
+type WorkbenchHeaderContext = PublicationContext
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const showExportDialog = ref(false)
@@ -27,6 +25,8 @@ const router = useRouter()
 const context = inject<WorkbenchHeaderContext | null>(PUBLICATION_CONTEXT_KEY, null)
 
 const isOwner = computed(() => context?.currentAccessRole?.value === 'OWNER')
+// 未显式传入时退回上下文角色判断；都没有时按可编辑处理，避免样例/旧调用被误锁。
+const isReadOnly = computed(() => props.readOnly ?? context?.isReadOnly?.value === true)
 const publicationTitle = computed(() => {
   const title = context?.pub?.publication?.title
   return typeof title === 'string' && title.trim() ? title.trim() : '未命名族谱'
@@ -87,6 +87,7 @@ const props = withDefaults(
     currentUsername?: string
     syncStatus?: 'saved' | 'pending' | 'syncing' | 'error' | 'conflict'
     exporting?: boolean
+    readOnly?: boolean
   }>(),
   {
     fileName: '',
@@ -95,6 +96,7 @@ const props = withDefaults(
     currentUsername: '',
     syncStatus: 'saved',
     exporting: false,
+    readOnly: undefined,
   },
 )
 
@@ -197,7 +199,7 @@ onBeforeUnmount(() => {
 
     <div class="topbar__intro">
       <div class="topbar__intro-copy">
-        <p class="topbar-eyebrow">宗谱工作台 · {{ roleLabel }}</p>
+        <p class="topbar-eyebrow">宗谱工作台 · {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }}</p>
         <div class="topbar__name-row">
           <button type="button" class="topbar-title" @click="emit('go-back')">无涯画布</button>
           <span class="sync-dot" :class="`sync-dot--${syncStatus}`" :title="syncStatusLabel"></span>
@@ -219,7 +221,7 @@ onBeforeUnmount(() => {
             时间线
           </button>
 
-          <div class="dropdown">
+          <div v-if="!isReadOnly" class="dropdown">
             <button
               class="btn btn--secondary dropdown-trigger"
               type="button"
