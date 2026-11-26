@@ -15,7 +15,17 @@ const error = ref('')
 const message = ref('')
 const publication = ref<PublicationData | null>(null)
 
-const markdown = computed(() => (publication.value ? buildPublicationMarkdown(publication.value) : ''))
+// 生成失败属于派生状态，放在 computed 里统一计算，避免在 computed 内写 ref。
+const markdownResult = computed<{ markdown: string; error: string }>(() => {
+  if (!publication.value) return { markdown: '', error: '' }
+  try {
+    return { markdown: buildPublicationMarkdown(publication.value), error: '' }
+  } catch (e) {
+    return { markdown: '', error: e instanceof Error ? e.message : '生成出版数据失败' }
+  }
+})
+const markdown = computed(() => markdownResult.value.markdown)
+const markdownError = computed(() => markdownResult.value.error)
 const markdownPreview = computed(() => markdown.value.slice(0, 6000))
 const peopleCount = computed(() => Object.keys(publication.value?.people ?? {}).length)
 const familyCount = computed(() => Object.keys(publication.value?.families ?? {}).length)
@@ -51,6 +61,11 @@ function downloadTextFile(fileName: string, content: string, type: string) {
 
 function exportMarkdown() {
   if (!publication.value) return
+  if (markdownError.value || !markdown.value) {
+    message.value = ''
+    error.value = markdownError.value || '没有可导出的出版数据'
+    return
+  }
   downloadTextFile(`${sanitizeFileName(publication.value.title)}.md`, markdown.value, 'text/markdown;charset=utf-8')
   message.value = 'Markdown 文件已下载'
   error.value = ''
@@ -90,7 +105,11 @@ function exportMarkdown() {
         <div><strong>{{ publication.revision ?? 0 }}</strong><span>修订版本</span></div>
       </div>
 
-      <section class="preview-section">
+      <section v-if="markdownError" class="state state--error" role="alert">
+        {{ markdownError }}。请在世系工作台核对世代关系后重试。
+      </section>
+
+      <section v-else class="preview-section">
         <div class="preview-heading">
           <div>
             <p class="section-kicker">Markdown 预览</p>

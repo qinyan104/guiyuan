@@ -1,5 +1,5 @@
 import { findFamilyEntryPersonId, resolveFamilyBranchMode } from '../../lib/familyBranchMode'
-import type { FamilyBranchMode, Person, PublicationData } from '../../types/family'
+import type { ChildRelationType, FamilyBranchMode, Person, PublicationData } from '../../types/family'
 
 interface LineageNode {
   personId: string
@@ -8,8 +8,17 @@ interface LineageNode {
 
 interface ChildReference {
   personId: string
+  familyId: string
   branchMode?: FamilyBranchMode
   mainLine: boolean
+  relationType?: ChildRelationType
+}
+
+const CHILD_RELATION_LABELS: Record<ChildRelationType, string> = {
+  biological: '',
+  adoptive: '嗣',
+  foster: '养',
+  co_heir: '兼祧',
 }
 
 const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
@@ -109,7 +118,9 @@ function familyChildrenFor(
           .filter(childId => Boolean(data.people[childId]))
           .map(childId => ({
             personId: childId,
+            familyId: family.id,
             branchMode: resolveFamilyBranchMode(data, family.id, childPersonIds),
+            relationType: family.childRelations?.[childId],
             mainLine: isMainLineChild(
               family.adults,
               personId,
@@ -131,6 +142,21 @@ function childIdsFor(personId: string, data: PublicationData, childPersonIds: Re
     .map(reference => reference.personId)
 }
 
+function parentFamiliesFor(personId: string, data: PublicationData): string[] {
+  return Object.values(data.families)
+    .filter(family => family.children.includes(personId))
+    .map(family => family.id)
+}
+
+/** 多父母家庭时优先使用主家庭，其次取第一个有效家庭，避免把合法数据判为冲突。 */
+function primaryParentFamilyFor(personId: string, data: PublicationData): string | null {
+  const candidates = parentFamiliesFor(personId, data)
+  if (candidates.length === 0) return null
+  const declared = data.people[personId]?.primaryParentFamilyId
+  if (declared && candidates.includes(declared)) return declared
+  return candidates[0]
+}
+
 function generationFor(personId: string, data: PublicationData, childPersonIds: ReadonlySet<string>): number {
   let current = personId
   let generation = 0
@@ -138,10 +164,9 @@ function generationFor(personId: string, data: PublicationData, childPersonIds: 
   while (true) {
     if (seen.has(current)) throw new Error(`世系关系存在循环：${data.people[personId]?.name || personId}`)
     seen.add(current)
-    const parents = Object.values(data.families).filter(family => family.children.includes(current))
-    if (parents.length === 0) return generation
-    if (parents.length > 1) throw new Error(`世系关系冲突：${data.people[current]?.name || current} 存在多个父母家庭`)
-    const family = parents[0]
+    const familyId = primaryParentFamilyFor(current, data)
+    if (!familyId) return generation
+    const family = data.families[familyId]
     const branchMode = resolveFamilyBranchMode(data, family.id, childPersonIds)
     const parentId = branchMode === 'married-out' ? family.adults[1] : family.adults[0]
     if (!parentId || !data.people[parentId])
@@ -220,7 +245,9 @@ function childClause(personId: string, data: PublicationData, childPersonIds: Re
   const names = children.map((reference, index) => {
     const branch =
       reference.branchMode === 'married-out' ? '（外嫁支）' : reference.branchMode === 'uxorilocal' ? '（招婿支）' : ''
-    return `${childLabel(data.people[reference.personId], index)}${personName(data.people[reference.personId])}${branch}`
+    const relation = reference.relationType ? CHILD_RELATION_LABELS[reference.relationType] : ''
+    const prefix = relation ? `${relation}` : ''
+    return `${prefix}${childLabel(data.people[reference.personId], index)}${personName(data.people[reference.personId])}${branch}`
   })
   return `生${label}${chineseNumber(children.length)}：${names.join('、')}`
 }
@@ -232,6 +259,25 @@ function lifeClauses(person: Person): string[] {
   else if (person.deceased) clauses.push('卒年未详')
   if (person.age) clauses.push(`享年${genealogyAge(person.age)}`)
   return clauses
+}
+
+/** 多父母家庭中，除主家庭外的其他父母关系用附记表达，不改变正文世系。 */
+function extraParentClauses(personId: string, data: PublicationData): string[] {
+  const families = parentFamiliesFor(personId, data)
+  if (families.length <= 1) return []
+  const primary = primaryParentFamilyFor(personId, data)
+  return families
+    .filter(familyId => familyId !== primary)
+    .flatMap(familyId => {
+      const family = data.families[familyId]
+      const parents = family.adults
+        .filter(id => id !== personId && data.people[id])
+        .map(id => personName(data.people[id]))
+      if (parents.length === 0) return []
+      const relation = family.childRelations?.[personId]
+      const relationLabel = relation ? `（${CHILD_RELATION_LABELS[relation] || '另系'}）` : '（另系）'
+      return [`又系${parents.join('、')}名下${relationLabel}`]
+    })
 }
 
 function personMarkdown(
@@ -250,6 +296,7 @@ function personMarkdown(
   if (spouses.length > 0) clauses.push(`配${spouses.join('、')}`)
   const children = childClause(node.personId, data, childPersonIds)
   if (children) clauses.push(children)
+  clauses.push(...extraParentClauses(node.personId, data))
   if (person.note?.trim()) clauses.push(`附记：${markdownText(person.note)}`)
   return `${recordName(person)}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`
 }

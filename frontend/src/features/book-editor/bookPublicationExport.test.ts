@@ -56,6 +56,52 @@ describe('bookPublicationExport', () => {
     expect(buildPublicationMarkdown(focusedBranch)).toContain('## 二世\n\n### 乙')
   })
 
+  it('exports a person with multiple parent families using the primary family', () => {
+    const multiParent: PublicationData = {
+      title: '兼祧族谱',
+      subtitle: '',
+      focusFamilyId: 'f1',
+      people: {
+        p1: { id: 'p1', name: '甲', gender: 'male' },
+        p2: { id: 'p2', name: '乙', gender: 'male' },
+        p3: { id: 'p3', name: '丙', gender: 'male', primaryParentFamilyId: 'f1' },
+        p4: { id: 'p4', name: '生父', gender: 'male' },
+      },
+      families: {
+        f1: { id: 'f1', adults: ['p1'], children: ['p3'] },
+        f2: { id: 'f2', adults: ['p4'], children: ['p3'], childRelations: { p3: 'co_heir' } },
+      },
+    }
+
+    const markdown = buildPublicationMarkdown(multiParent)
+
+    expect(markdown).toContain('## 一世')
+    expect(markdown).toContain('## 二世\n\n### 丙')
+    expect(markdown).toContain('又系生父名下（兼祧）')
+    expect(markdown.match(/### 丙/g)).toHaveLength(1)
+  })
+
+  it('marks adoptive and foster children in the child clause', () => {
+    const relations: PublicationData = {
+      title: '收养族谱',
+      subtitle: '',
+      focusFamilyId: 'f1',
+      people: {
+        p1: { id: 'p1', name: '甲', gender: 'male' },
+        p2: { id: 'p2', name: '嗣子', gender: 'male' },
+        p3: { id: 'p3', name: '养女', gender: 'female' },
+      },
+      families: {
+        f1: { id: 'f1', adults: ['p1'], children: ['p2', 'p3'], childRelations: { p2: 'adoptive', p3: 'foster' } },
+      },
+    }
+
+    const markdown = buildPublicationMarkdown(relations)
+
+    expect(markdown).toContain('嗣长子嗣子')
+    expect(markdown).toContain('养次女养女')
+  })
+
   it('keeps disconnected people with an explicit unknown generation', () => {
     const disconnected = {
       ...publication,
