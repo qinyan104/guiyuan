@@ -69,6 +69,10 @@ vi.mock('./api/tokenStore', () => ({
   setRole,
   clearSession,
   getAccessToken,
+  // 指令面板会订阅会话清理事件；测试里只需返回取消订阅函数。
+  onSessionCleared: () => () => {
+    /* no-op unsubscribe for tests */
+  },
 }))
 
 vi.mock('./composables/useTheme', () => ({

@@ -1,28 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
-import { usePublicationState } from '../composables/usePublicationState'
+import { useRoute, useRouter } from 'vue-router'
+import { listPublications, type PublicationSummary } from '../api/publication'
+import { getToken } from '../api/auth'
+import { onSessionCleared } from '../api/tokenStore'
 import { useUiStore, THEME_PRESETS, type ThemeMode } from '../stores/ui'
 
 const router = useRouter()
+const route = useRoute()
 
 type UiStoreLike = {
   currentTheme?: string
   setTheme?: (themeId: ThemeMode) => void
-}
-
-type PublicationCommandSource = {
-  publications?: { value?: PublicationCommandItem[] }
-}
-
-type PublicationCommandItem = {
-  id: string | number
-  title?: string
-  subtitle?: string
-  info?: {
-    hallName?: string
-    ancestralOrigin?: string
-  }
 }
 
 let uiStore: UiStoreLike | null = null
@@ -32,17 +21,52 @@ try {
   uiStore = { currentTheme: 'slate', setTheme: () => {} }
 }
 
-let pubState: PublicationCommandSource | null = null
-try {
-  pubState = usePublicationState(undefined as never, undefined as never) as unknown as PublicationCommandSource
-} catch {
-  pubState = { publications: ref([]) }
+// App.vue 将本面板全局挂载（含 /login、/ 等公开页）。面板只在「已登录且处于
+// 受保护页面」时提供真实指令，避免公开页面上出现点不动的受保护命令。
+// getToken() 本身不是响应式来源，因此用 ref 承载会话状态，并在打开面板、路由
+// 变化与注销事件时重新读取。
+const sessionActive = ref(!!getToken())
+
+function refreshSessionState() {
+  sessionActive.value = !!getToken()
 }
+const isPublicPage = computed(() => !!route.meta.public)
+const isFunctional = computed(() => sessionActive.value && !isPublicPage.value)
 
 const isOpen = ref(false)
 const searchQuery = ref('')
 const selectedIndex = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
+
+const publications = ref<PublicationSummary[]>([])
+const publicationsLoading = ref(false)
+const publicationsError = ref<string | null>(null)
+let fetchToken = 0
+
+async function loadPublications() {
+  if (!sessionActive.value) {
+    publications.value = []
+    publicationsError.value = null
+    publicationsLoading.value = false
+    return
+  }
+  const token = ++fetchToken
+  publicationsLoading.value = true
+  publicationsError.value = null
+  try {
+    const list = await listPublications()
+    if (token !== fetchToken) return
+    publications.value = list
+  } catch {
+    if (token !== fetchToken) return
+    publications.value = []
+    publicationsError.value = '族谱加载失败，请稍后重试'
+  } finally {
+    if (token === fetchToken) {
+      publicationsLoading.value = false
+    }
+  }
+}
 
 interface CommandItem {
   id: string
@@ -53,69 +77,108 @@ interface CommandItem {
   action: () => void
 }
 
-const staticCommands = computed<CommandItem[]>(() => [
-  {
-    id: 'cmd-new-pub',
-    title: '新建宗谱存档',
-    subtitle: '开宗立派，创建全新的家族基因档案库',
-    category: 'action',
-    icon: 'plus-square',
-    action: () => {
-      router.push('/dashboard/publications')
-      isOpen.value = false
-    },
-  },
-  {
-    id: 'cmd-book-editor',
-    title: '族谱出版数据',
-    subtitle: '提取族谱元数据并下载 Markdown 文件',
-    category: 'tool',
-    icon: 'book-open',
-    action: () => {
-      const pubId = router.currentRoute.value.params.id || router.currentRoute.value.params.publicationId || '1'
-      router.push(`/book-editor/publication/${pubId}`)
-      isOpen.value = false
-    },
-  },
-  {
-    id: 'cmd-settings',
-    title: '系统与账号设置',
-    subtitle: '调整系统偏好、修改密码与权限',
-    category: 'action',
-    icon: 'settings',
-    action: () => {
-      router.push('/dashboard/settings')
-      isOpen.value = false
-    },
-  },
-  ...THEME_PRESETS.map(({ id: themeId, name }) => ({
-    id: `theme-${themeId}`,
-    title: `切换为：${name}`,
-    subtitle: uiStore?.currentTheme === themeId ? '当前正在使用' : '切换界面配色',
-    category: 'theme' as const,
-    icon: 'palette',
-    action: () => {
-      uiStore?.setTheme?.(themeId)
-      isOpen.value = false
-    },
-  })),
-])
+const currentPublicationId = computed<number | null>(() => {
+  if (route.name === 'workbench') {
+    const id = Number(route.params.id)
+    return Number.isFinite(id) && id > 0 ? id : null
+  }
+  if (route.name === 'book-editor-publication') {
+    const id = Number(route.params.publicationId)
+    return Number.isFinite(id) && id > 0 ? id : null
+  }
+  return null
+})
 
-const publicationCommands = computed<CommandItem[]>(() => {
-  const list = pubState?.publications?.value
-  if (!Array.isArray(list)) return []
-  return list.map(pub => ({
+const staticCommands = computed<CommandItem[]>(() => {
+  const commands: CommandItem[] = []
+
+  if (sessionActive.value) {
+    commands.push({
+      id: 'cmd-new-pub',
+      title: '新建宗谱存档',
+      subtitle: '开宗立派，创建全新的家族基因档案库',
+      category: 'action',
+      icon: 'plus-square',
+      action: () => {
+        router.push({ name: 'publications' })
+        isOpen.value = false
+      },
+    })
+
+    // 「出版数据」依赖当前族谱上下文；没有上下文时引导用户先选择族谱，
+    // 绝不臆造默认 ID。
+    if (currentPublicationId.value !== null) {
+      commands.push({
+        id: 'cmd-book-editor',
+        title: '族谱出版数据',
+        subtitle: '提取族谱元数据并下载 Markdown 文件',
+        category: 'tool',
+        icon: 'book-open',
+        action: () => {
+          router.push({
+            name: 'book-editor-publication',
+            params: { publicationId: currentPublicationId.value },
+          })
+          isOpen.value = false
+        },
+      })
+    } else {
+      commands.push({
+        id: 'cmd-book-editor-pick',
+        title: '族谱出版数据',
+        subtitle: '先选择一部族谱，再提取元数据',
+        category: 'tool',
+        icon: 'book-open',
+        action: () => {
+          searchQuery.value = ''
+          nextTick(() => inputRef.value?.focus())
+        },
+      })
+    }
+
+    commands.push({
+      id: 'cmd-settings',
+      title: '系统与账号设置',
+      subtitle: '调整系统偏好、修改密码与权限',
+      category: 'action',
+      icon: 'settings',
+      action: () => {
+        router.push({ name: 'settings' })
+        isOpen.value = false
+      },
+    })
+  }
+
+  for (const { id: themeId, name } of THEME_PRESETS) {
+    commands.push({
+      id: `theme-${themeId}`,
+      title: `切换为：${name}`,
+      subtitle: uiStore?.currentTheme === themeId ? '当前正在使用' : '切换界面配色',
+      category: 'theme',
+      icon: 'palette',
+      action: () => {
+        uiStore?.setTheme?.(themeId)
+        isOpen.value = false
+      },
+    })
+  }
+
+  return commands
+})
+
+const publicationCommands = computed<CommandItem[]>(() =>
+  publications.value.map(pub => ({
     id: `pub-${pub.id}`,
     title: pub.title || '未命名宗谱',
     subtitle: [pub.subtitle, pub.info?.hallName, pub.info?.ancestralOrigin].filter(Boolean).join(' · ') || '宗谱归档',
-    category: 'publication',
+    category: 'publication' as const,
     icon: 'file-text',
     action: () => {
-      router.push(`/workbench?publicationId=${pub.id}`)
+      router.push({ name: 'workbench', params: { id: pub.id } })
       isOpen.value = false
     },
-  }))
-})
+  })),
+)
 
 const allCommands = computed<CommandItem[]>(() => [...staticCommands.value, ...publicationCommands.value])
 
@@ -127,9 +190,32 @@ const filteredCommands = computed(() => {
   )
 })
 
+const showLoadingState = computed(() => isFunctional.value && publicationsLoading.value)
+const showErrorState = computed(() => isFunctional.value && !publicationsLoading.value && !!publicationsError.value)
+const showEmptyState = computed(
+  () => isFunctional.value && !publicationsLoading.value && !publicationsError.value && publications.value.length === 0,
+)
+const showNoMatchState = computed(
+  () =>
+    filteredCommands.value.length === 0 && !showLoadingState.value && !showErrorState.value && !showEmptyState.value,
+)
+
 watch(filteredCommands, () => {
   selectedIndex.value = 0
 })
+
+watch(
+  () => route.fullPath,
+  () => {
+    refreshSessionState()
+    if (!sessionActive.value) {
+      fetchToken += 1
+      publications.value = []
+      publicationsError.value = null
+      publicationsLoading.value = false
+    }
+  },
+)
 
 function handleKeyDown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -137,6 +223,10 @@ function handleKeyDown(e: KeyboardEvent) {
     isOpen.value = !isOpen.value
     if (isOpen.value) {
       searchQuery.value = ''
+      refreshSessionState()
+      if (isFunctional.value) {
+        void loadPublications()
+      }
       nextTick(() => inputRef.value?.focus())
     }
   } else if (e.key === 'Escape' && isOpen.value) {
@@ -162,12 +252,25 @@ function handleKeyDown(e: KeyboardEvent) {
   }
 }
 
+let stopSessionClearedWatch: (() => void) | null = null
+
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown)
+  stopSessionClearedWatch = onSessionCleared(() => {
+    sessionActive.value = false
+    fetchToken += 1
+    publications.value = []
+    publicationsError.value = null
+    publicationsLoading.value = false
+    if (isOpen.value) {
+      isOpen.value = false
+    }
+  })
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
+  stopSessionClearedWatch?.()
 })
 </script>
 
@@ -191,17 +294,20 @@ onUnmounted(() => {
               v-model="searchQuery"
               type="text"
               class="command-input"
-              placeholder="输入指令、搜索宗谱、切换主题..."
+              :placeholder="isFunctional ? '输入指令、搜索宗谱、切换主题...' : '输入指令、切换主题...'"
             />
             <span class="esc-badge" @click="isOpen = false">ESC</span>
           </div>
 
           <!-- Results List -->
           <div class="command-results-list">
-            <div
-              v-if="filteredCommands.length === 0"
-              class="command-empty"
-            >
+            <div v-if="showLoadingState" class="command-status">正在加载族谱...</div>
+            <div v-else-if="showErrorState" class="command-status command-status--error">
+              <span>{{ publicationsError }}</span>
+              <button type="button" class="command-retry" @click="loadPublications">重试</button>
+            </div>
+            <div v-else-if="showEmptyState" class="command-status">暂无族谱，先创建一部吧</div>
+            <div v-else-if="showNoMatchState" class="command-empty">
               未找到与「{{ searchQuery }}」匹配的指令或宗谱
             </div>
 
@@ -318,6 +424,38 @@ onUnmounted(() => {
   max-height: 360px;
   overflow-y: auto;
   padding: 8px;
+}
+
+.command-status {
+  padding: 24px 20px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-neutral-6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.command-status--error {
+  color: var(--color-danger, #b91c1c);
+}
+
+.command-retry {
+  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.12));
+  background: var(--color-neutral-2, #f4f4f5);
+  color: var(--color-neutral-8);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.command-retry:hover {
+  background: var(--color-accent-muted, rgba(37, 99, 235, 0.08));
+  color: var(--color-accent);
 }
 
 .command-empty {
