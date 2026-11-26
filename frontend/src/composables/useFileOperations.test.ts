@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   createStandalonePublicationSvg: vi.fn(),
   serializeSvg: vi.fn(() => '<svg></svg>'),
+  uploadPhoto: vi.fn(async () => 1),
 }))
 
 vi.mock('../features/export/publicationExport', () => ({
@@ -16,6 +17,11 @@ vi.mock('../features/export/publicationExport', () => ({
 }))
 
 vi.mock('../features/export/shareHtmlExport', () => ({ generateShareHtml: vi.fn() }))
+
+vi.mock('../api/photo', () => ({
+  uploadPhoto: mocks.uploadPhoto,
+  getPhotoUrl: (id: number) => `/api/photos/${id}`,
+}))
 
 import { useFileOperations } from './useFileOperations'
 
@@ -106,6 +112,53 @@ describe('useFileOperations exports', () => {
     finish(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))
     await Promise.all([first, second])
     expect(operations.isExporting.value).toBe(false)
+  })
+
+  it('aborts JSON import when an embedded avatar fails to upload', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    mocks.uploadPhoto.mockRejectedValueOnce(new Error('上传失败'))
+    const statusMessage = ref('')
+    const errorMessage = ref('')
+    const replaceReactiveObject = vi.fn()
+    const operations = useFileOperations({
+      pub: {
+        publication: { title: '现有族谱', focusFamilyId: 'f1', people: {}, families: {} },
+        settings: { paper: 'A4' },
+        selectedPersonId: ref(''),
+        replaceReactiveObject,
+        getDefaultSelectedPersonId: vi.fn(() => ''),
+        layout: ref({ cards: [], width: 0, height: 0 }),
+      } as never,
+      statusMessage,
+      errorMessage,
+      getErrorMessage: error => (error instanceof Error ? error.message : '失败'),
+      initializeHistoryBaseline: vi.fn(),
+      markHistory: vi.fn(),
+      canvasRef: ref(null),
+      layout: ref({ cards: [], width: 0, height: 0 }) as never,
+      serverPublicationId: ref(7),
+    })
+
+    const draft = {
+      version: 1,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      publication: {
+        title: '导入族谱',
+        subtitle: '',
+        focusFamilyId: 'f1',
+        people: { p1: { id: 'p1', name: '甲', gender: 'male', avatarUrl: 'data:image/png;base64,AAA' } },
+        families: { f1: { id: 'f1', adults: ['p1'], children: [] } },
+      },
+      settings: { paper: 'A4' },
+    }
+    const file = new File([JSON.stringify(draft)], 'draft.json', { type: 'application/json' })
+    const event = { target: { files: [file], value: 'x' } } as unknown as Event
+
+    await operations.importDraftFromFileEvent(event)
+
+    expect(replaceReactiveObject).not.toHaveBeenCalled()
+    expect(errorMessage.value).toContain('导入已取消')
+    expect(statusMessage.value).toBe('')
   })
 
   it('converts SVG preparation failures into user-visible export errors', async () => {

@@ -100,14 +100,12 @@ describe('draft persistence', () => {
     expect(portablePublication.people.p1.avatarUrl).toMatch(/^data:.+;base64,.+$/)
   })
 
-  it('keeps the original avatar url when fetching the binary resource fails', async () => {
+  it('fails the portable export instead of silently keeping an unusable photo url', async () => {
     const publication = structuredClone(samplePublication) as PublicationData
     publication.people.p1.avatarUrl = '/api/photos/42'
 
     vi.mocked(fetchBinaryResource).mockRejectedValue(new Error('401 Unauthorized'))
 
-    const portablePublication = await createPortablePublication(publication)
-
-    expect(portablePublication.people.p1.avatarUrl).toBe('/api/photos/42')
+    await expect(createPortablePublication(publication)).rejects.toThrow(/照片无法内嵌/)
   })
 })

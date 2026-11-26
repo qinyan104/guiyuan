@@ -100,7 +100,10 @@ export function useFileOperations(deps: FileOperationsDeps) {
     return new File([bytes], filename, { type: mime })
   }
 
-  /** 处理族谱数据中的 base64 头像：上传到服务器并替换为照片 URL */
+  /**
+   * 处理族谱数据中的 base64 头像：上传到服务器并替换为照片 URL。
+   * 任一头像上传失败都抛错，由调用方中止导入，绝不静默清空头像。
+   */
   async function processBase64AvatarsInDraft(
     draft: DraftPackage,
     pubId: number,
@@ -119,16 +122,11 @@ export function useFileOperations(deps: FileOperationsDeps) {
     let done = 0
     for (const [personId, p] of entries) {
       const person = p as Person
-      try {
-        const avatarUrl = person.avatarUrl
-        if (!avatarUrl?.startsWith('data:')) continue
+      const avatarUrl = person.avatarUrl
+      if (avatarUrl?.startsWith('data:')) {
         const file = base64DataUrlToFile(avatarUrl, `${personId}.jpg`)
         const photoId = await uploadPhoto(personId, pubId, file)
         person.avatarUrl = getPhotoUrl(photoId)
-      } catch (err) {
-        // 上传失败则清除该头像，避免影响整体保存
-        console.warn(`[import] 头像上传失败 (${personId}):`, err)
-        person.avatarUrl = undefined
       }
       done++
       onProgress?.(done, entries.length)
@@ -387,9 +385,16 @@ export function useFileOperations(deps: FileOperationsDeps) {
         : 0
       if (base64Count > 0) {
         statusMessage.value = `正在处理 ${base64Count} 张头像图片...`
-        await processBase64AvatarsInDraft(draft, pubId, (done, total) => {
-          statusMessage.value = `正在处理头像图片 (${done}/${total})...`
-        })
+        try {
+          await processBase64AvatarsInDraft(draft, pubId, (done, total) => {
+            statusMessage.value = `正在处理头像图片 (${done}/${total})...`
+          })
+        } catch (error) {
+          // 上传失败必须中止导入，当前族谱保持不变，避免头像被清除后自动保存覆盖服务器数据。
+          errorMessage.value = `导入已取消：${getErrorMessage(error, '头像上传失败')}。当前族谱未作任何修改。`
+          statusMessage.value = ''
+          return
+        }
       }
     }
 

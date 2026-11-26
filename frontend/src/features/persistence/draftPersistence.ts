@@ -110,11 +110,13 @@ export function serializeDraftPackage(draft: DraftPackage): string {
 }
 
 /**
- * 将族谱数据转换为便携格式：将所有 /api/photos/ 链接替换为 Base64 编码的图片数据
+ * 将族谱数据转换为便携格式：将所有 /api/photos/ 链接替换为 Base64 编码的图片数据。
+ * 任何照片无法内嵌都会抛错，避免生成"看起来完整、实际缺图"的备份。
  */
 export async function createPortablePublication(publication: PublicationData): Promise<PublicationData> {
   const next = JSON.parse(JSON.stringify(publication)) as PublicationData
   const people = Object.values(next.people)
+  const failures: string[] = []
 
   const tasks = people.map(async person => {
     if (person.avatarUrl && isPortablePhotoUrl(person.avatarUrl)) {
@@ -130,11 +132,16 @@ export async function createPortablePublication(publication: PublicationData): P
         person.avatarUrl = base64
       } catch (e) {
         if (import.meta.env.DEV) console.error(`无法转换图片为 Base64 (person: ${person.name}):`, e)
+        failures.push(person.name || person.id)
       }
     }
   })
 
   await Promise.all(tasks)
+  if (failures.length > 0) {
+    const preview = failures.slice(0, 5).join('、') + (failures.length > 5 ? ` 等 ${failures.length} 人` : '')
+    throw new Error(`以下人物的照片无法内嵌：${preview}。请确认照片可以访问后重试。`)
+  }
   return next
 }
 
