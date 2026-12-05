@@ -181,6 +181,15 @@ public class PublicationPersonWriter {
             }
         }
         familyRepository.deleteAll(remainingFamilies.values());
+        if (!remainingPeople.isEmpty()) {
+            List<Long> deletedPersonIds = remainingPeople.values().stream()
+                    .map(Person::getId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (!deletedPersonIds.isEmpty()) {
+                photoService.deletePhotosForPersons(deletedPersonIds);
+            }
+        }
         personRepository.deleteAll(remainingPeople.values());
     }
 

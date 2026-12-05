@@ -60,12 +60,13 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
 export async function getPublication(
   id: number,
   onDownloadProgress?: (event: PublicationDownloadProgress) => void,
+  signal?: AbortSignal,
 ): Promise<PublicationLoadResult> {
   const result = await unwrapApiResponse(
-    http.get<ApiResponse<PublicationLoadResult>>(
-      `/publications/${id}`,
-      onDownloadProgress ? { onDownloadProgress } : undefined,
-    ),
+    http.get<ApiResponse<PublicationLoadResult>>(`/publications/${id}`, {
+      ...(onDownloadProgress ? { onDownloadProgress } : {}),
+      ...(signal ? { signal } : {}),
+    }),
   )
   return validatePublicationLoadResult(result)
 }

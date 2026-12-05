@@ -521,8 +521,25 @@ function placeNodeOu(
 
 // ─── Main Entry ──────────────────────────────────────────────────
 
-export function layoutPublication(data: PublicationData, settings: PublicationSettings): PublicationLayout {
-  const paper = PAPER_PRESETS[settings.paper]
+function finiteOr(value: number, fallback: number, min = 0): number {
+  return Number.isFinite(value) ? Math.max(min, value) : fallback
+}
+
+function sanitizeLayoutSettings(raw: PublicationSettings): PublicationSettings {
+  return {
+    ...raw,
+    cardWidth: finiteOr(raw.cardWidth, 130, 40),
+    generationGap: finiteOr(raw.generationGap, 56, 8),
+    siblingGap: finiteOr(raw.siblingGap, 28, 4),
+    partnerGap: finiteOr(raw.partnerGap, 18, 2),
+    paddingX: finiteOr(raw.paddingX, 48, 0),
+    paddingY: finiteOr(raw.paddingY, 48, 0),
+  }
+}
+
+export function layoutPublication(data: PublicationData, rawSettings: PublicationSettings): PublicationLayout {
+  const settings = sanitizeLayoutSettings(rawSettings)
+  const paper = PAPER_PRESETS[settings.paper] || Object.values(PAPER_PRESETS)[0]
   const cards: PositionedCard[] = []
   const lines: LineSegment[] = []
   const adultFamilyMap = buildAdultFamilyMap(data.families)

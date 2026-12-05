@@ -37,6 +37,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
   const lastSyncedSignature = ref('')
   let serverSaveTimeout: ReturnType<typeof setTimeout> | null = null
   let saveRequestedWhileSyncing = false
+  let persistenceScopeGeneration = 0
 
   function buildPersistedSignature() {
     return serializeTrackedState(options.publication, options.settings)
@@ -104,6 +105,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       saveRequestedWhileSyncing = true
       return
     }
+    const saveScopeGen = persistenceScopeGeneration
 
     clearScheduledSave()
     const persistedSignature = buildPersistedSignature()
@@ -118,8 +120,8 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     try {
       options.publication.revision = options.serverRevision.value ?? 0
       const newRevision = await updatePublication(currentPublicationId, options.publication, options.settings)
-      // 防止路由切换后旧请求返回覆盖新加载族谱的修订号与同步状态
-      if (options.serverPublicationId.value !== currentPublicationId) {
+      // 防止路由切换（含 A->B->A 往返）后旧请求返回覆盖新加载族谱的修订号与同步状态
+      if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
         saveRequestedWhileSyncing = false
         return
       }
@@ -128,7 +130,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       lastSyncedSignature.value = signatureAtSaveStart
       options.feedback.errorMessage.value = ''
     } catch (err) {
-      if (options.serverPublicationId.value !== currentPublicationId) {
+      if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
         saveRequestedWhileSyncing = false
         return
       }
@@ -168,7 +170,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       clearRecoveryDraft(currentPublicationId)
       recoveryDraft.value = null
     }
-    if (options.serverPublicationId.value !== currentPublicationId) {
+    if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
       saveRequestedWhileSyncing = false
       return
     }
@@ -179,6 +181,17 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     } else {
       syncStatus.value = 'saved'
     }
+  }
+
+  function resetForPublicationSwitch() {
+    persistenceScopeGeneration += 1
+    clearScheduledSave()
+    saveRequestedWhileSyncing = false
+    syncStatus.value = 'saved'
+    conflictMessage.value = ''
+    conflictDraftSaved.value = false
+    conflictDraft.value = null
+    lastSyncedSignature.value = ''
   }
 
   function dispose() {
@@ -198,6 +211,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     markDirty,
     saveRecoverySnapshot,
     saveToServer,
+    resetForPublicationSwitch,
     dispose,
   }
 }

@@ -19,6 +19,7 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -280,7 +281,17 @@ public class BranchStewardshipService {
         req.setTargetRevision(targetRevision);
         req.setSummary(summary != null ? summary.trim() : null);
         req.setStatus("PENDING");
-        req = syncRequestRepository.save(req);
+        try {
+            req = syncRequestRepository.save(req);
+        } catch (DataIntegrityViolationException e) {
+            Optional<BranchSyncRequest> concurrent = syncRequestRepository
+                    .findFirstByBranchPublicationIdAndMasterPublicationIdAndMountPersonIdAndTargetRevisionAndStatusOrderByIdAsc(
+                            branchPubId, masterPubId, resolvedMountPersonId, targetRevision, "PENDING");
+            if (concurrent.isPresent()) {
+                return toSyncMap(concurrent.get());
+            }
+            throw new ConflictException("已存在待处理的同步请求");
+        }
         return toSyncMap(req);
     }
 

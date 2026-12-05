@@ -15,6 +15,7 @@ import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -147,7 +148,11 @@ public class PersonClaimService {
         claim.setUserId(userId);
         claim.setStatus("PENDING");
         claim.setVerifyNote(verifyNote != null ? verifyNote.trim() : null);
-        claim = claimRepository.save(claim);
+        try {
+            claim = claimRepository.save(claim);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("该人物已被其他用户认领");
+        }
 
         return toClaimMap(claim, person.getName(), null);
     }
@@ -192,7 +197,11 @@ public class PersonClaimService {
 
         claim.setStatus("ACTIVE");
         claim.setReviewedBy(reviewerUserId);
-        claim = claimRepository.save(claim);
+        try {
+            claim = claimRepository.save(claim);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("该人物已被其他用户认领");
+        }
         ensureViewerAccess(publicationId, claim.getUserId());
 
         String personName = lockedPerson.map(Person::getName).orElse("未知");

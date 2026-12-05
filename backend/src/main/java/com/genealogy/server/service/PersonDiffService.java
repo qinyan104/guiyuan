@@ -39,18 +39,18 @@ public class PersonDiffService {
 
             List<Map<String, String>> fieldChanges = new ArrayList<>();
 
-            diffField(fieldChanges, "name", "姓名", existing.getName(), (String) incoming.get("name"));
-            diffField(fieldChanges, "gender", "性别", existing.getGender(), (String) incoming.get("gender"));
-            diffField(fieldChanges, "birth", "出生", existing.getBirth(), (String) incoming.get("birth"));
-            diffField(fieldChanges, "death", "去世", existing.getDeath(), (String) incoming.get("death"));
+            diffField(fieldChanges, "name", "姓名", existing.getName(), asStringOrNull(incoming.get("name")));
+            diffField(fieldChanges, "gender", "性别", existing.getGender(), asStringOrNull(incoming.get("gender")));
+            diffField(fieldChanges, "birth", "出生", existing.getBirth(), asStringOrNull(incoming.get("birth")));
+            diffField(fieldChanges, "death", "去世", existing.getDeath(), asStringOrNull(incoming.get("death")));
             diffField(fieldChanges, "deceased", "在世",
                     existing.getDeceased() != null ? String.valueOf(existing.getDeceased()) : null,
                     incoming.get("deceased") != null ? String.valueOf(incoming.get("deceased")) : null);
-            diffField(fieldChanges, "age", "年龄", existing.getAge(), (String) incoming.get("age"));
-            diffField(fieldChanges, "titleName", "字/号", existing.getTitleName(), (String) incoming.get("titleName"));
-            diffField(fieldChanges, "clan", "氏族", existing.getClan(), (String) incoming.get("clan"));
-            diffField(fieldChanges, "note", "备注", existing.getNote(), (String) incoming.get("note"));
-            diffAvatarField(fieldChanges, existing.getPhotoId(), (String) incoming.get("avatarUrl"));
+            diffField(fieldChanges, "age", "年龄", existing.getAge(), asStringOrNull(incoming.get("age")));
+            diffField(fieldChanges, "titleName", "字/号", existing.getTitleName(), asStringOrNull(incoming.get("titleName")));
+            diffField(fieldChanges, "clan", "氏族", existing.getClan(), asStringOrNull(incoming.get("clan")));
+            diffField(fieldChanges, "note", "备注", existing.getNote(), asStringOrNull(incoming.get("note")));
+            diffAvatarField(fieldChanges, existing.getPhotoId(), asStringOrNull(incoming.get("avatarUrl")));
 
             if (!fieldChanges.isEmpty()) {
                 Map<String, Object> changeEntry = new LinkedHashMap<>();
@@ -97,16 +97,16 @@ public class PersonDiffService {
     public String computeSinglePersonDiff(Person existing, Map<String, Object> body, String personId) {
         List<Map<String, String>> changes = new ArrayList<>();
         if (body.containsKey("name")) {
-            diffField(changes, "name", "姓名", existing.getName(), (String) body.get("name"));
+            diffField(changes, "name", "姓名", existing.getName(), asStringOrNull(body.get("name")));
         }
         if (body.containsKey("gender")) {
-            diffField(changes, "gender", "性别", existing.getGender(), (String) body.get("gender"));
+            diffField(changes, "gender", "性别", existing.getGender(), asStringOrNull(body.get("gender")));
         }
         if (body.containsKey("birth")) {
-            diffField(changes, "birth", "出生", existing.getBirth(), (String) body.get("birth"));
+            diffField(changes, "birth", "出生", existing.getBirth(), asStringOrNull(body.get("birth")));
         }
         if (body.containsKey("death")) {
-            diffField(changes, "death", "去世", existing.getDeath(), (String) body.get("death"));
+            diffField(changes, "death", "去世", existing.getDeath(), asStringOrNull(body.get("death")));
         }
         if (body.containsKey("deceased")) {
             diffField(changes, "deceased", "在世",
@@ -114,19 +114,19 @@ public class PersonDiffService {
                     body.get("deceased") != null ? String.valueOf(body.get("deceased")) : null);
         }
         if (body.containsKey("age")) {
-            diffField(changes, "age", "年龄", existing.getAge(), (String) body.get("age"));
+            diffField(changes, "age", "年龄", existing.getAge(), asStringOrNull(body.get("age")));
         }
         if (body.containsKey("titleName")) {
-            diffField(changes, "titleName", "字/号", existing.getTitleName(), (String) body.get("titleName"));
+            diffField(changes, "titleName", "字/号", existing.getTitleName(), asStringOrNull(body.get("titleName")));
         }
         if (body.containsKey("clan")) {
-            diffField(changes, "clan", "氏族", existing.getClan(), (String) body.get("clan"));
+            diffField(changes, "clan", "氏族", existing.getClan(), asStringOrNull(body.get("clan")));
         }
         if (body.containsKey("note")) {
-            diffField(changes, "note", "备注", existing.getNote(), (String) body.get("note"));
+            diffField(changes, "note", "备注", existing.getNote(), asStringOrNull(body.get("note")));
         }
         if (body.containsKey("avatarUrl")) {
-            diffAvatarField(changes, existing.getPhotoId(), (String) body.get("avatarUrl"));
+            diffAvatarField(changes, existing.getPhotoId(), asStringOrNull(body.get("avatarUrl")));
         }
 
         if (changes.isEmpty()) return "[]";
@@ -141,6 +141,10 @@ public class PersonDiffService {
         } catch (Exception e) {
             return "[]";
         }
+    }
+
+    private String asStringOrNull(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     private void truncateFieldPreview(Map<String, String> entry, String key, int maxLen) {

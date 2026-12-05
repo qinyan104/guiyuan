@@ -201,6 +201,13 @@ public class PhotoService {
         return Paths.get(remainder).getFileName().toString();
     }
 
+    public void deletePhotosForPersons(java.util.Collection<Long> personDbIds) {
+        if (personDbIds == null || personDbIds.isEmpty()) {
+            return;
+        }
+        photoRepository.deleteByPersonDbIdIn(personDbIds);
+    }
+
     private String detectMimeType(String fileName) {
         String lowerName = fileName.toLowerCase();
         if (lowerName.endsWith(".png")) {

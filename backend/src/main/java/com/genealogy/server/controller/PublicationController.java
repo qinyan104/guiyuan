@@ -229,7 +229,7 @@ public class PublicationController {
     public ApiResponse<Map<String, Object>> updatePerson(
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             @Parameter(description = "人物ID") @PathVariable String personId,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody(required = false) com.genealogy.server.dto.UpdatePersonRequest body,
             HttpServletRequest request) {
         String username = currentUserResolver.requireUser(request).getUsername();
         UserSubject subject = currentUserResolver.requireSubject(request);
@@ -238,13 +238,17 @@ public class PublicationController {
             throw new BadRequestException("人物更新内容不能为空");
         }
 
-        Long expectedRevision = resolveExpectedRevision(body);
-        var result = publicationService.updatePerson(pubId, expectedRevision, personId, body);
+        Long expectedRevision = body.getExpectedRevision() != null ? body.getExpectedRevision() : body.getRevision();
+        if (expectedRevision == null || expectedRevision < 0) {
+            throw new BadRequestException("expectedRevision 必须是大于等于 0 的整数");
+        }
+        Map<String, Object> patchMap = body.toPatchMap();
+        var result = publicationService.updatePerson(pubId, expectedRevision, personId, patchMap);
         Long newRevision = result.newRevision();
         String personDiff = result.personDiff();
         String detail = (personDiff != null && !personDiff.equals("[]"))
                 ? personDiff
-                : "更新人物「" + body.getOrDefault("name", personId) + "」的详细信息";
+                : "更新人物「" + (body.getName() != null ? body.getName() : personId) + "」的详细信息";
         auditLogService.record(username, "UPDATE_PERSON", detail, pubId);
         return ApiResponse.success("个人信息已更新", Map.of("newRevision", newRevision));
     }

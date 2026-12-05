@@ -316,6 +316,7 @@ function markOpenPerformance(stage: string) {
 
 // 加载进度的计算和阶段文案由 usePublicationLoading 统一维护。
 let loadGeneration = 0
+let loadAbortController: AbortController | null = null
 
 function normalizeAccessRole(raw: string | null | undefined): PublicationAccessRole | null {
   if (raw === 'OWNER' || raw === 'EDITOR' || raw === 'VIEWER') return raw
@@ -350,6 +351,10 @@ async function load(force = false) {
   }
 
   const myGeneration = ++loadGeneration
+  loadAbortController?.abort()
+  loadAbortController = new AbortController()
+  const myAbortSignal = loadAbortController.signal
+  persistence.resetForPublicationSwitch()
   stopLayoutWorker()
   loading.value = true
   baselineReady.value = false
@@ -361,9 +366,13 @@ async function load(force = false) {
   markOpenPerformance('load-start')
 
   try {
-    const result = await getPublication(targetId, event => {
-      if (myGeneration === loadGeneration) reportDownloadProgress(event)
-    })
+    const result = await getPublication(
+      targetId,
+      event => {
+        if (myGeneration === loadGeneration) reportDownloadProgress(event)
+      },
+      myAbortSignal,
+    )
     if (myGeneration !== loadGeneration) return
     const resolvedRole = await resolveAccessRole(targetId, result.accessRole)
     if (myGeneration !== loadGeneration) return
@@ -598,6 +607,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  loadAbortController?.abort()
   window.removeEventListener('beforeunload', protectBrowserLeave)
   document.removeEventListener('visibilitychange', preserveRecoveryWhenHidden)
   history.disposeHistory()

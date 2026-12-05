@@ -6,6 +6,7 @@ import { clearSession, getAccessToken, setAccessToken } from './tokenStore'
 import { buildPublicationMarkdown } from '../features/book-editor/bookPublicationExport'
 import { getRasterExportSize } from '../features/export/publicationExport'
 import { usePublicationPersistence } from '../composables/usePublicationPersistence'
+import { layoutPublication } from '../lib/layout'
 import * as publicationApi from '../api/publication'
 
 type ResponseRejected = (error: unknown) => Promise<unknown>
@@ -169,5 +170,83 @@ describe('Silent-failure regressions (frontend)', () => {
     expect(serverRevision.value).toBe(1)
     expect((publication as { revision: number }).revision).toBe(1)
     expect(persistence.syncStatus.value).toBe('pending')
+  })
+
+  it('ignores stale in-flight saveToServer on A -> B -> A round-trip switch via resetForPublicationSwitch', async () => {
+    let resolveFirstSave!: (value: number) => void
+    vi.spyOn(publicationApi, 'updatePublication').mockImplementation(
+      () =>
+        new Promise<number>(resolve => {
+          resolveFirstSave = resolve
+        }) as never,
+    )
+
+    const serverPublicationId = ref<number | null>(101)
+    const serverRevision = ref<number | null>(5)
+    const publication = reactive({
+      title: 'Pub A',
+      people: { p1: { name: 'A' } },
+      families: {},
+      focusFamilyId: '',
+      revision: 5,
+    }) as never
+
+    const persistence = usePublicationPersistence({
+      publication,
+      settings: reactive({}) as never,
+      loading: ref(false),
+      serverPublicationId,
+      serverRevision,
+      baselineReady: ref(true),
+      feedback: {
+        errorMessage: ref(''),
+        setError: vi.fn(),
+        clearError: vi.fn(),
+        successMessage: ref(''),
+        setSuccess: vi.fn(),
+      } as never,
+    })
+
+    const inFlight = persistence.saveToServer()
+    // Switch A -> B -> A while first save is still in-flight
+    persistence.resetForPublicationSwitch()
+    serverPublicationId.value = 202
+    persistence.resetForPublicationSwitch()
+    serverPublicationId.value = 101
+    serverRevision.value = 8
+    ;(publication as { revision: number }).revision = 8
+    persistence.syncStatus.value = 'pending'
+
+    resolveFirstSave(6)
+    await inFlight
+
+    expect(serverRevision.value).toBe(8)
+    expect(persistence.syncStatus.value).toBe('pending')
+  })
+
+  it('layoutPublication sanitizes NaN settings and unknown paper presets without propagating NaN', () => {
+    const result = layoutPublication(
+      {
+        title: '边界测试',
+        focusFamilyId: 'f1',
+        people: { p1: { id: 'p1', name: '甲', gender: 'male' } },
+        families: { f1: { id: 'f1', adults: ['p1'], children: [] } },
+      } as never,
+      {
+        paper: 'unknown-paper',
+        layoutMode: 'modern',
+        cardWidth: Number.NaN,
+        generationGap: Number.NaN,
+        siblingGap: -10,
+        partnerGap: Number.NaN,
+        paddingX: Number.NaN,
+        paddingY: Number.NaN,
+      } as never,
+    )
+
+    expect(Number.isFinite(result.width)).toBe(true)
+    expect(Number.isFinite(result.height)).toBe(true)
+    expect(Number.isFinite(result.pageCount)).toBe(true)
+    expect(result.displayedPeople).toBe(1)
   })
 })

@@ -253,4 +253,23 @@ class SilentFailureRegressionIntegrationTest {
         assertThat(parsed.warnings()).anyMatch(w -> w.contains("重复人物 ID") && w.contains("I1"));
         assertThat(parsed.warnings()).anyMatch(w -> w.contains("0 TRLR 之后"));
     }
+
+    @Test
+    void updatePersonRejectsInvalidFieldTypesInsteadOfClassCast500() {
+        User owner = createUser("r_type");
+        Publication pub = createPublication(owner.getId());
+
+        Person p = new Person();
+        p.setPublicationId(pub.getId());
+        p.setPersonId("p1");
+        p.setName("类型测试");
+        personRepository.save(p);
+
+        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("name", 123)))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("deceased", "yes")))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("birthCalendar", "invalid")))
+                .isInstanceOf(BadRequestException.class);
+    }
 }

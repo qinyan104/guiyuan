@@ -194,6 +194,7 @@ public class PublicationService {
         publicationAccessRepository.deleteByPublicationId(publicationId);
         familyMemberRepository.deleteByPublicationId(publicationId);
         familyRepository.deleteByPublicationId(publicationId);
+        photoRepository.deleteByPublicationId(publicationId);
         personRepository.deleteByPublicationId(publicationId);
         publicationRepository.deleteById(publicationId);
     }
@@ -215,16 +216,16 @@ public class PublicationService {
         String diff = personDiffService.computeSinglePersonDiff(person, data, personId);
 
         if (data.containsKey("name")) {
-            person.setName((String) data.get("name"));
+            person.setName(requireOptionalString(data, "name"));
         }
         if (data.containsKey("gender")) {
-            person.setGender((String) data.get("gender"));
+            person.setGender(requireOptionalString(data, "gender"));
         }
         if (data.containsKey("birth")) {
-            person.setBirth((String) data.get("birth"));
+            person.setBirth(requireOptionalString(data, "birth"));
         }
         if (data.containsKey("death")) {
-            person.setDeath((String) data.get("death"));
+            person.setDeath(requireOptionalString(data, "death"));
         }
         if (data.containsKey("birthYear")) {
             person.setBirthYear(parseOptionalYear(data.get("birthYear"), "birthYear"));
@@ -233,13 +234,13 @@ public class PublicationService {
             person.setDeathYear(parseOptionalYear(data.get("deathYear"), "deathYear"));
         }
         if (data.containsKey("birthCalendar")) {
-            person.setBirthCalendar((String) data.get("birthCalendar"));
+            person.setBirthCalendar(normalizeOptionalCalendar(requireOptionalString(data, "birthCalendar"), "birthCalendar"));
         }
         if (data.containsKey("deathCalendar")) {
-            person.setDeathCalendar((String) data.get("deathCalendar"));
+            person.setDeathCalendar(normalizeOptionalCalendar(requireOptionalString(data, "deathCalendar"), "deathCalendar"));
         }
         if (data.containsKey("deceased")) {
-            person.setDeceased((Boolean) data.get("deceased"));
+            person.setDeceased(requireOptionalBoolean(data, "deceased"));
         }
         // 如果 death 有值，自动推断为已故（避免前端未传 deceased 导致数据不一致）
         if (person.getDeath() != null && !person.getDeath().isBlank()) {
@@ -253,24 +254,24 @@ public class PublicationService {
         DataValidationService.validatePersonDates(validationMap);
         DataValidationService.validatePersonLifeStatus(validationMap);
         if (data.containsKey("age")) {
-            person.setAge((String) data.get("age"));
+            person.setAge(requireOptionalString(data, "age"));
         }
         if (data.containsKey("titleName")) {
-            person.setTitleName((String) data.get("titleName"));
+            person.setTitleName(requireOptionalString(data, "titleName"));
         }
         if (data.containsKey("clan")) {
-            person.setClan((String) data.get("clan"));
+            person.setClan(requireOptionalString(data, "clan"));
         }
         if (data.containsKey("note")) {
-            person.setNote((String) data.get("note"));
+            person.setNote(requireOptionalString(data, "note"));
         }
         if (data.containsKey("highlightRole")) {
-            person.setHighlightRole((String) data.get("highlightRole"));
+            person.setHighlightRole(requireOptionalString(data, "highlightRole"));
         }
         personWriter.applyMountPointMetadata(person, data);
 
         if (data.containsKey("avatarUrl")) {
-            String avatarUrl = (String) data.get("avatarUrl");
+            String avatarUrl = requireOptionalString(data, "avatarUrl");
             if (avatarUrl == null || avatarUrl.isEmpty()) {
                 person.setPhotoId(null);
             } else {
@@ -375,5 +376,38 @@ public class PublicationService {
             }
         }
         throw new BadRequestException(fieldName + " 必须是有效整数");
+    }
+
+    private String requireOptionalString(Map<String, Object> data, String fieldName) {
+        Object value = data.get(fieldName);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String s) {
+            return s;
+        }
+        throw new BadRequestException(fieldName + " 必须是字符串");
+    }
+
+    private Boolean requireOptionalBoolean(Map<String, Object> data, String fieldName) {
+        Object value = data.get(fieldName);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        throw new BadRequestException(fieldName + " 必须是布尔值");
+    }
+
+    private String normalizeOptionalCalendar(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!("solar".equals(normalized) || "lunar".equals(normalized) || "unknown".equals(normalized))) {
+            throw new BadRequestException(fieldName + " 必须是 solar、lunar 或 unknown");
+        }
+        return normalized;
     }
 }
