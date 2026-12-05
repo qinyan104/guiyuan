@@ -75,7 +75,7 @@ public class GedcomExporter {
 
             w.println("0 @" + gedId + "@ INDI");
             if (p.name() != null && !p.name().isBlank()) {
-                w.println("1 NAME " + p.name());
+                w.println("1 NAME " + sanitizeSingleLine(p.name()));
             }
 
             String sex = switch (p.gender() != null ? p.gender() : "unknown") {
@@ -88,34 +88,34 @@ public class GedcomExporter {
             // 出生
             if (p.birth() != null && !p.birth().isBlank()) {
                 w.println("1 BIRT");
-                w.println("2 DATE " + p.birth());
+                w.println("2 DATE " + sanitizeSingleLine(p.birth()));
             }
 
             // 去世
             if (Boolean.TRUE.equals(p.deceased()) || (p.death() != null && !p.death().isBlank())) {
                 w.println("1 DEAT");
                 if (p.death() != null && !p.death().isBlank()) {
-                    w.println("2 DATE " + p.death());
+                    w.println("2 DATE " + sanitizeSingleLine(p.death()));
                 }
             }
 
             // 头衔/辈分
             if (p.titleName() != null && !p.titleName().isBlank()) {
-                w.println("1 TITL " + p.titleName());
+                w.println("1 TITL " + sanitizeSingleLine(p.titleName()));
             }
 
             // 堂号
             if (p.clan() != null && !p.clan().isBlank()) {
-                w.println("1 _CLAN " + p.clan());
+                w.println("1 _CLAN " + sanitizeSingleLine(p.clan()));
             }
 
             // 备注
             if (p.note() != null && !p.note().isBlank()) {
                 // 多行备注用 CONT
-                String[] noteLines = p.note().split("\n", -1);
-                w.println("1 NOTE " + noteLines[0]);
+                String[] noteLines = p.note().replace("\r\n", "\n").replace("\r", "\n").split("\n", -1);
+                w.println("1 NOTE " + escapeAt(noteLines[0]));
                 for (int i = 1; i < noteLines.length; i++) {
-                    w.println("2 CONT " + noteLines[i]);
+                    w.println("2 CONT " + escapeAt(noteLines[i]));
                 }
             }
 
@@ -138,14 +138,21 @@ public class GedcomExporter {
 
             w.println("0 @" + gedFamId + "@ FAM");
 
-            // adults[0] = HUSB, adults[1] = WIFE（如果有两个成年人）
-            if (fam.adults().size() >= 1) {
-                String husbGedId = personIdToGedId.get(fam.adults().get(0));
-                if (husbGedId != null) w.println("1 HUSB @" + husbGedId + "@");
-            }
-            if (fam.adults().size() >= 2) {
-                String wifeGedId = personIdToGedId.get(fam.adults().get(1));
-                if (wifeGedId != null) w.println("1 WIFE @" + wifeGedId + "@");
+            // adults[0] = HUSB, adults[1] = WIFE；若超过 2 位成人，按性别继续输出以保持与 FAMS 对称
+            for (int i = 0; i < fam.adults().size(); i++) {
+                String adultId = fam.adults().get(i);
+                String adultGedId = personIdToGedId.get(adultId);
+                if (adultGedId == null) continue;
+                String tag;
+                if (i == 0) {
+                    tag = "HUSB";
+                } else if (i == 1) {
+                    tag = "WIFE";
+                } else {
+                    Person adult = data.people().get(adultId);
+                    tag = (adult != null && "female".equals(adult.gender())) ? "WIFE" : "HUSB";
+                }
+                w.println("1 " + tag + " @" + adultGedId + "@");
             }
 
             for (String childId : fam.children()) {
@@ -157,5 +164,13 @@ public class GedcomExporter {
         // Trailer
         w.println("0 TRLR");
         w.flush();
+    }
+
+    private String sanitizeSingleLine(String value) {
+        return escapeAt(value.replace("\r\n", " ").replace("\r", " ").replace("\n", " "));
+    }
+
+    private String escapeAt(String value) {
+        return value.replace("@", "@@");
     }
 }

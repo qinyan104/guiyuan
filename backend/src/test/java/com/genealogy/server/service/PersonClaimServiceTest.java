@@ -28,6 +28,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,6 +73,7 @@ class PersonClaimServiceTest {
         invite.setExpiresAt(LocalDateTime.now().plusDays(3));
 
         when(inviteRepository.findByCode("ABCD2345")).thenReturn(Optional.of(invite));
+        when(inviteRepository.markUsedIfUnused(eq(5L), eq(7L), any(LocalDateTime.class))).thenReturn(1);
         when(personRepository.findById(10L)).thenReturn(Optional.of(person));
         when(claimRepository.findByPublicationIdAndPersonDbIdAndStatus(1L, 10L, "ACTIVE")).thenReturn(Optional.empty());
         when(claimRepository.save(any(PersonClaim.class))).thenAnswer(inv -> {
@@ -142,8 +144,8 @@ class PersonClaimServiceTest {
         brother.setFamilyDbId(50L);
         brother.setPersonDbId(12L);
 
-        when(claimRepository.findByPublicationIdAndUserIdAndStatus(1L, 7L, "ACTIVE"))
-                .thenReturn(Optional.of(selfClaim));
+        when(claimRepository.findAllByPublicationIdAndUserIdAndStatus(1L, 7L, "ACTIVE"))
+                .thenReturn(List.of(selfClaim));
         when(familyMemberRepository.findByPersonDbId(10L)).thenReturn(List.of(selfInParentFamily));
         when(familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(Set.of(50L)))
                 .thenReturn(List.of(father, selfInParentFamily, brother));

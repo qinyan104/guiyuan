@@ -17,7 +17,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -66,7 +68,7 @@ public class AuthController {
             HttpServletResponse response) {
 
         User user = userService.loginAndReturnUser(request);
-        String accessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole());
+        String accessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole(), user.getTokenVersion());
         String refreshToken = refreshTokenService.createRefreshToken(user.getId());
 
         ResponseCookie cookie = buildRefreshCookie(refreshToken);
@@ -89,7 +91,8 @@ public class AuthController {
 
     @Operation(summary = "刷新访问令牌", description = "使用刷新令牌获取新的访问令牌")
     @PostMapping("/refresh")
-    public ApiResponse<Map<String, String>> refresh(
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, String>>> refresh(
             HttpServletRequest request,
             HttpServletResponse response) {
 
@@ -102,14 +105,14 @@ public class AuthController {
             }
         }
         if (refreshToken == null) {
-            return ApiResponse.error(401, "未登录");
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "未登录"));
         }
 
-        var userIdOpt = refreshTokenService.validateRefreshToken(refreshToken);
+        var userIdOpt = refreshTokenService.consumeRefreshToken(refreshToken);
         if (userIdOpt.isEmpty()) {
             clearRefreshCookie(response);
             clearRefreshCookie(response, LEGACY_REFRESH_COOKIE_PATH);
-            return ApiResponse.error(401, "刷新令牌已过期或无效");
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "刷新令牌已过期或无效"));
         }
 
         Long userId = userIdOpt.get();
@@ -117,21 +120,19 @@ public class AuthController {
         if (userOpt.isEmpty()) {
             clearRefreshCookie(response);
             clearRefreshCookie(response, LEGACY_REFRESH_COOKIE_PATH);
-            return ApiResponse.error(401, "用户不存在");
+            return ResponseEntity.status(401).body(ApiResponse.error(401, "用户不存在"));
         }
 
         User user = userOpt.get();
         if (!userService.isAuthenticationAllowed(user.getId())) {
-            refreshTokenService.revokeRefreshToken(refreshToken);
             clearRefreshCookie(response);
             clearRefreshCookie(response, LEGACY_REFRESH_COOKIE_PATH);
-            return ApiResponse.error(403, "账号已停用");
+            return ResponseEntity.status(403).body(ApiResponse.error(403, "账号已停用"));
         }
 
-        // Rotate: revoke old, issue new
-        refreshTokenService.revokeRefreshToken(refreshToken);
+        // Old token already atomically revoked by consumeRefreshToken; issue new pair
         String newRefreshToken = refreshTokenService.createRefreshToken(user.getId());
-        String newAccessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole());
+        String newAccessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole(), user.getTokenVersion());
 
         ResponseCookie cookie = buildRefreshCookie(newRefreshToken);
         clearRefreshCookie(response, LEGACY_REFRESH_COOKIE_PATH);
@@ -142,7 +143,7 @@ public class AuthController {
         data.put("username", user.getUsername());
         data.put("role", user.getRole());
 
-        return ApiResponse.success(data);
+        return ResponseEntity.ok(ApiResponse.success(data));
     }
 
     @Operation(summary = "用户登出", description = "撤销刷新令牌并清除Cookie")

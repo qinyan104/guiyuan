@@ -53,11 +53,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String username = jwtService.extractUsername(jwt);
-        userRepository.findByUsername(username).ifPresent(user ->
+        Integer tokenVersion = jwtService.extractTokenVersion(jwt);
+        userRepository.findByUsername(username).ifPresent(user -> {
+            if (tokenVersion != null && tokenVersion != user.getTokenVersion()) {
+                return;
+            }
             // The role claim is historical client data; authorization must use the
             // current database role so demoted users cannot retain privileges.
-            setAuthentication(request, username, user.getRole(), user.getId())
-        );
+            setAuthentication(request, username, user.getRole(), user.getId());
+        });
     }
 
     private void setAuthentication(HttpServletRequest request, String username, String role, Long userId) {

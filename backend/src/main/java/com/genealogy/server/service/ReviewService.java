@@ -7,9 +7,12 @@ import com.genealogy.server.model.Person;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.ChangeRequestRepository;
 import com.genealogy.server.repository.PersonRepository;
+import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
+import com.genealogy.server.util.DateTextParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,13 +28,23 @@ public class ReviewService {
     private final ChangeRequestRepository changeRequestRepository;
     private final PersonRepository personRepository;
     private final UserRepository userRepository;
+    private final PublicationRepository publicationRepository;
 
     public ReviewService(ChangeRequestRepository changeRequestRepository,
                          PersonRepository personRepository,
                          UserRepository userRepository) {
+        this(changeRequestRepository, personRepository, userRepository, null);
+    }
+
+    @Autowired
+    public ReviewService(ChangeRequestRepository changeRequestRepository,
+                         PersonRepository personRepository,
+                         UserRepository userRepository,
+                         PublicationRepository publicationRepository) {
         this.changeRequestRepository = changeRequestRepository;
         this.personRepository = personRepository;
         this.userRepository = userRepository;
+        this.publicationRepository = publicationRepository;
     }
 
     public List<Map<String, Object>> listReviews(Long publicationId, String status) {
@@ -46,7 +59,7 @@ public class ReviewService {
         Map<Long, String> userNames = new HashMap<>();
 
         return requests.stream()
-                .sorted(Comparator.comparing(ChangeRequest::getCreatedAt).reversed())
+                .sorted(Comparator.comparing(ChangeRequest::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
                 .map(cr -> {
                     String personName = personNames.computeIfAbsent(cr.getPersonDbId(),
                             id -> personRepository.findById(id).map(Person::getName).orElse("未知"));
@@ -130,14 +143,38 @@ public class ReviewService {
         switch (field) {
             case "name" -> person.setName(value != null ? value : "");
             case "gender" -> person.setGender(value != null ? value : "unknown");
-            case "birth" -> person.setBirth(value);
-            case "death" -> person.setDeath(value);
+            case "birth" -> {
+                person.setBirth(value);
+                person.setBirthYear(DateTextParser.extractYear(value).orElse(null));
+            }
+            case "death" -> {
+                person.setDeath(value);
+                person.setDeathYear(DateTextParser.extractYear(value).orElse(null));
+                if (value != null && !value.isBlank()) {
+                    person.setDeceased(true);
+                }
+            }
             case "deceased" -> person.setDeceased("true".equals(value));
             case "note" -> person.setNote(value);
-            default -> log.warn("Unknown field in change request: {}", field);
+            default -> throw new BadRequestException("不支持的修改字段: " + field);
         }
 
+        Map<String, Object> validationMap = new HashMap<>();
+        validationMap.put("name", person.getName());
+        validationMap.put("birth", person.getBirth());
+        validationMap.put("death", person.getDeath());
+        validationMap.put("deceased", person.getDeceased());
+        DataValidationService.validatePersonDates(validationMap);
+        DataValidationService.validatePersonLifeStatus(validationMap);
+
         personRepository.save(person);
+
+        if (publicationRepository != null && person.getPublicationId() != null) {
+            publicationRepository.findById(person.getPublicationId()).ifPresent(pub -> {
+                pub.setUpdatedAt(LocalDateTime.now());
+                publicationRepository.save(pub);
+            });
+        }
 
         cr.setStatus("approved");
         cr.setReviewedBy(reviewerId);

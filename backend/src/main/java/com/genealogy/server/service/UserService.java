@@ -34,6 +34,7 @@ public class UserService {
     private final PersonRepository personRepository;
     private final PublicationAccessRepository publicationAccessRepository;
     private final RefreshTokenService refreshTokenService;
+    private final Object bootstrapLock = new Object();
 
     public UserService(UserRepository userRepository,
                        BCryptPasswordEncoder passwordEncoder,
@@ -51,16 +52,18 @@ public class UserService {
 
     @Transactional
     public User register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.getUsername())) {
-            throw new BadRequestException("用户名已存在");
+        synchronized (bootstrapLock) {
+            if (userRepository.existsByUsername(request.getUsername())) {
+                throw new BadRequestException("用户名已存在");
+            }
+            long userCount = userRepository.count();
+            User user = new User();
+            user.setUsername(request.getUsername());
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
+            user.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
+            user.setRole(userCount == 0 ? "SUPER_ADMIN" : "USER");
+            return userRepository.save(user);
         }
-        long userCount = userRepository.count();
-        User user = new User();
-        user.setUsername(request.getUsername());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
-        user.setRole(userCount == 0 ? "SUPER_ADMIN" : "USER");
-        return userRepository.save(user);
     }
 
     /**
@@ -179,6 +182,7 @@ public class UserService {
             throw new ForbiddenException("不能通过管理员重置超级管理员密码");
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersion() + 1);
         userRepository.save(user);
         revokeRefreshTokens(userId);
     }
@@ -191,6 +195,7 @@ public class UserService {
             throw new BadRequestException("当前密码不正确");
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersion() + 1);
         userRepository.save(user);
         revokeRefreshTokens(user.getId());
     }

@@ -56,22 +56,27 @@ const layout = computed(() => pub.layout.value)
 const panX = ref(0)
 const panY = ref(0)
 
+let loadGeneration = 0
+
 async function load() {
+  const myGeneration = ++loadGeneration
   loading.value = true
   error.value = null
   errorCode.value = null
   try {
-    const [data, metaData] = await Promise.all([getSharePublication(token.value), getShareMeta(token.value)])
+    const currentToken = token.value
+    const [data, metaData] = await Promise.all([getSharePublication(currentToken), getShareMeta(currentToken)])
+    if (myGeneration !== loadGeneration) return
     meta.value = metaData
     const publicationData = data.publication as PublicationData
     const settingsData = { ...DEFAULT_SETTINGS, ...(data.settings || {}) } as PublicationSettings
 
     // Rewrite photo URLs to use share proxy
-    for (const person of Object.values(publicationData.people)) {
+    for (const person of Object.values(publicationData.people ?? {})) {
       if (person.avatarUrl && person.avatarUrl.startsWith('/api/photos/')) {
         const photoId = person.avatarUrl.split('/').pop()
         if (photoId) {
-          person.avatarUrl = getSharePhotoUrl(token.value, Number(photoId))
+          person.avatarUrl = getSharePhotoUrl(currentToken, Number(photoId))
         }
       }
     }
@@ -80,6 +85,7 @@ async function load() {
     pub.replaceReactiveObject(pub.settings, settingsData)
     pub.selectedPersonId.value = pub.getDefaultSelectedPersonId(publicationData)
   } catch (err: unknown) {
+    if (myGeneration !== loadGeneration) return
     const status =
       typeof err === 'object' && err !== null && 'response' in err
         ? (err as { response?: { status?: number } }).response?.status
@@ -93,7 +99,9 @@ async function load() {
       error.value = getUserErrorMessage(err, '加载失败，请稍后重试。')
     }
   } finally {
-    loading.value = false
+    if (myGeneration === loadGeneration) {
+      loading.value = false
+    }
   }
 }
 

@@ -24,6 +24,9 @@ public class User {
     @Column(nullable = false)
     private String role = "USER";
 
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -43,6 +46,8 @@ public class User {
     public void setNickname(String nickname) { this.nickname = nickname; }
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+    public int getTokenVersion() { return tokenVersion; }
+    public void setTokenVersion(int tokenVersion) { this.tokenVersion = tokenVersion; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

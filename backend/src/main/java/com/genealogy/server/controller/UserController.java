@@ -29,10 +29,11 @@ public class UserController {
     @Operation(summary = "搜索用户", description = "根据用户名或昵称搜索用户")
     @GetMapping("/search")
     public ApiResponse<List<Map<String, Object>>> searchUsers(@Parameter(description = "搜索关键词") @RequestParam @Size(max = 100, message = "搜索关键词不能超过 100 个字符") String q) {
-        if (q == null || q.trim().isEmpty()) {
+        if (q == null || q.trim().length() < 2) {
             return ApiResponse.success(List.of());
         }
-        List<Map<String, Object>> users = userRepository.findByUsernameContainingIgnoreCaseOrNicknameContainingIgnoreCase(q, q, PageRequest.of(0, 50))
+        String trimmedQuery = q.trim();
+        List<Map<String, Object>> users = userRepository.findByUsernameContainingIgnoreCaseOrNicknameContainingIgnoreCase(trimmedQuery, trimmedQuery, PageRequest.of(0, 50))
                 .getContent()
                 .stream()
                 .map(user -> {

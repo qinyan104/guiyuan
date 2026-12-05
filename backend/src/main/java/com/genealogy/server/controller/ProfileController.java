@@ -44,8 +44,8 @@ public class ProfileController {
     private final PhotoRepository photoRepository;
     private final UserRepository userRepository;
 
-    @Value("${app.upload.dir:uploads/avatars}")
-    private String avatarUploadDir;
+    @Value("${app.upload.dir:uploads}")
+    private String uploadDir;
 
     @Value("${app.avatar.max-file-size-bytes:5242880}")
     private long maxAvatarSizeBytes;
@@ -114,31 +114,13 @@ public class ProfileController {
         if (contentType == null || !Set.of("image/jpeg", "image/png", "image/gif", "image/webp").contains(contentType)) {
             return ApiResponse.error(400, "仅支持图片文件");
         }
-        if (!UploadContentValidator.hasExpectedSignature(file.getBytes(), contentType)) {
+        byte[] data = file.getBytes();
+        if (!UploadContentValidator.hasExpectedSignature(data, contentType)) {
             return ApiResponse.error(400, "文件内容与声明的格式不一致");
         }
-
-        // Ensure upload directory exists
-        Path uploadPath = Path.of(avatarUploadDir).normalize();
-        Files.createDirectories(uploadPath);
-
-        // Use UUID filename to avoid path traversal and username exposure
-        String extension = Optional.ofNullable(file.getOriginalFilename())
-                .map(f -> f.contains(".") ? f.substring(f.lastIndexOf(".")) : ".jpg")
-                .orElse(".jpg");
-        // Only allow common image extensions
-        if (!Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp").contains(extension.toLowerCase())) {
-            extension = ".jpg";
+        if (!UploadContentValidator.hasValidImageDimensions(data, contentType)) {
+            return ApiResponse.error(400, "图片内容无效或尺寸超出限制");
         }
-        String filename = UUID.randomUUID() + extension;
-        Path targetPath = uploadPath.resolve(filename).normalize();
-        // Ensure target is still within the upload directory
-        if (!targetPath.startsWith(uploadPath)) {
-            return ApiResponse.error(400, "无效的文件名");
-        }
-        Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-        byte[] data = Files.readAllBytes(targetPath);
 
         // Create Photo record and associate with the user's person
         User user = userRepository.findByUsername(username).orElse(null);
@@ -161,14 +143,30 @@ public class ProfileController {
                 // Update person
                 person.setPhotoId(photo.getId());
                 personRepository.save(person);
+                return ApiResponse.success("头像上传成功", "/api/photos/" + photo.getId());
             }
         }
 
-        String photoId = claim.isPresent()
-            ? personRepository.findById(claim.get().getPersonDbId()).map(p -> String.valueOf(p.getPhotoId())).orElse(null)
-            : null;
-        String avatarUrl = photoId != null ? "/api/photos/" + photoId : "/api/photos/avatars/" + filename;
+        // Ensure upload directory exists (align with WebConfig: <uploadDir>/avatars)
+        Path uploadPath = Path.of(uploadDir, "avatars").normalize();
+        Files.createDirectories(uploadPath);
 
-        return ApiResponse.success("头像上传成功", avatarUrl);
+        // Use UUID filename to avoid path traversal and username exposure
+        String extension = Optional.ofNullable(file.getOriginalFilename())
+                .map(f -> f.contains(".") ? f.substring(f.lastIndexOf(".")) : ".jpg")
+                .orElse(".jpg");
+        // Only allow common image extensions
+        if (!Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp").contains(extension.toLowerCase())) {
+            extension = ".jpg";
+        }
+        String filename = UUID.randomUUID() + extension;
+        Path targetPath = uploadPath.resolve(filename).normalize();
+        // Ensure target is still within the upload directory
+        if (!targetPath.startsWith(uploadPath)) {
+            return ApiResponse.error(400, "无效的文件名");
+        }
+        Files.write(targetPath, data);
+
+        return ApiResponse.success("头像上传成功", "/api/photos/avatars/" + filename);
     }
 }

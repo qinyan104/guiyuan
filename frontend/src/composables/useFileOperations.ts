@@ -89,10 +89,23 @@ export function useFileOperations(deps: FileOperationsDeps) {
 
   /** 将 base64 Data URL 转换为 File 对象 */
   function base64DataUrlToFile(dataUrl: string, filename: string): File {
-    const [header, b64] = dataUrl.split(',')
+    const commaIndex = dataUrl.indexOf(',')
+    if (commaIndex === -1) {
+      throw new Error('无效的 Base64 图片数据')
+    }
+    const header = dataUrl.slice(0, commaIndex)
+    const b64 = dataUrl.slice(commaIndex + 1)
+    if (!header.includes(';base64') || !b64) {
+      throw new Error('无效的 Base64 图片数据')
+    }
     const mimeMatch = header.match(/:(.*?);/)
     const mime = mimeMatch?.[1] || 'image/jpeg'
-    const binaryStr = atob(b64)
+    let binaryStr: string
+    try {
+      binaryStr = atob(b64)
+    } catch {
+      throw new Error('无效的 Base64 图片数据')
+    }
     const bytes = new Uint8Array(binaryStr.length)
     for (let i = 0; i < binaryStr.length; i++) {
       bytes[i] = binaryStr.charCodeAt(i)
@@ -172,7 +185,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
       return await createStandalonePublicationSvg({
         svgElement,
         layout: exportLayout,
-        title: publication.title.trim() || '归元档案预览',
+        title: (publication.title ?? '').trim() || '归元档案预览',
         theme: activeTheme,
       })
     } finally {

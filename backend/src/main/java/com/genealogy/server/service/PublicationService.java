@@ -250,6 +250,13 @@ public class PublicationService {
         if (person.getDeath() != null && !person.getDeath().isBlank()) {
             person.setDeceased(true);
         }
+        Map<String, Object> validationMap = new HashMap<>();
+        validationMap.put("name", person.getName());
+        validationMap.put("birth", person.getBirth());
+        validationMap.put("death", person.getDeath());
+        validationMap.put("deceased", person.getDeceased());
+        DataValidationService.validatePersonDates(validationMap);
+        DataValidationService.validatePersonLifeStatus(validationMap);
         if (data.containsKey("age")) {
             person.setAge((String) data.get("age"));
         }
@@ -291,7 +298,8 @@ public class PublicationService {
             });
         }
 
-        publicationRepository.save(publication);
+        publication.setUpdatedAt(java.time.LocalDateTime.now());
+        publication = publicationRepository.save(publication);
         return new SaveResult(publication.getRevision(), diff);
     }
 

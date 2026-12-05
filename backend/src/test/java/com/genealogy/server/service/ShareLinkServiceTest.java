@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,7 +51,7 @@ class ShareLinkServiceTest {
 
     @Test
     void createShareLink_returnsTokenAndMetadata() {
-        when(shareLinkRepository.countByPublicationIdAndStatus(1L, "ACTIVE")).thenReturn(0L);
+        when(shareLinkRepository.countByPublicationIdAndStatusAndExpiresAtAfter(eq(1L), eq("ACTIVE"), any())).thenReturn(0L);
         when(shareLinkRepository.save(any())).thenAnswer(invocation -> {
             PublicationShareLink saved = invocation.getArgument(0);
             saved.setId(99L);
@@ -66,7 +67,7 @@ class ShareLinkServiceTest {
 
     @Test
     void createShareLink_exceedsMaxActive_throwsBadRequest() {
-        when(shareLinkRepository.countByPublicationIdAndStatus(1L, "ACTIVE")).thenReturn(20L);
+        when(shareLinkRepository.countByPublicationIdAndStatusAndExpiresAtAfter(eq(1L), eq("ACTIVE"), any())).thenReturn(20L);
 
         assertThatThrownBy(() -> service.createShareLink(1L, 10L, true, Map.of(), Duration.ofDays(7)))
                 .isInstanceOf(BadRequestException.class)
@@ -79,7 +80,7 @@ class ShareLinkServiceTest {
         when(failingMapper.writeValueAsString(any()))
                 .thenThrow(new JsonProcessingException("boom") {});
         ShareLinkService failingService = new ShareLinkService(shareLinkRepository, failingMapper);
-        when(shareLinkRepository.countByPublicationIdAndStatus(1L, "ACTIVE")).thenReturn(0L);
+        when(shareLinkRepository.countByPublicationIdAndStatusAndExpiresAtAfter(eq(1L), eq("ACTIVE"), any())).thenReturn(0L);
 
         assertThatThrownBy(() -> failingService.createShareLink(
                 1L, 10L, true, Map.of("dates", "ALL"), Duration.ofDays(7)))

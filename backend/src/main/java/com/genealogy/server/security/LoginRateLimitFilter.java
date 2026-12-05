@@ -40,7 +40,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
-        if (!"POST".equals(request.getMethod()) || !request.getRequestURI().endsWith("/api/auth/login")) {
+        if (!"POST".equals(request.getMethod()) || !isLoginPath(request)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -60,8 +60,11 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 
         filterChain.doFilter(request, response);
 
-        // After the request, check if it was a failed login (400 status)
-        if (response.getStatus() == HttpStatus.BAD_REQUEST.value()) {
+        // After the request, check if it was a failed login (400/401/404 status)
+        int status = response.getStatus();
+        if (status == HttpStatus.BAD_REQUEST.value()
+                || status == HttpStatus.UNAUTHORIZED.value()
+                || status == HttpStatus.NOT_FOUND.value()) {
             recordIpAttempt(ip, now);
         }
     }
@@ -74,12 +77,10 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                 return values.isEmpty();
             }
         });
-        List<Instant> attempts = ipAttempts.computeIfAbsent(ip, k -> {
-            if (ipAttempts.size() >= MAX_TRACKED_IPS) {
-                ipAttempts.entrySet().stream().findAny().ifPresent(entry -> ipAttempts.remove(entry.getKey(), entry.getValue()));
-            }
-            return new java.util.ArrayList<>();
-        });
+        if (ipAttempts.size() >= MAX_TRACKED_IPS) {
+            ipAttempts.entrySet().stream().findAny().ifPresent(entry -> ipAttempts.remove(entry.getKey(), entry.getValue()));
+        }
+        List<Instant> attempts = ipAttempts.computeIfAbsent(ip, k -> new java.util.ArrayList<>());
         synchronized (attempts) {
             attempts.removeIf(t -> t.plusMillis(WINDOW_MS).isBefore(now));
             attempts.add(now);
@@ -123,8 +124,20 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         return "127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip);
     }
 
+    private static boolean isLoginPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return false;
+        }
+        int semicolon = uri.indexOf(';');
+        if (semicolon >= 0) {
+            uri = uri.substring(0, semicolon);
+        }
+        return uri.endsWith("/api/auth/login");
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().endsWith("/api/auth/login");
+        return !isLoginPath(request);
     }
 }

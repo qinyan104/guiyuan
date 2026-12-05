@@ -6,6 +6,7 @@ const feedback = useFeedback()
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { mergeBranch } from '../api/accessManage'
+import { getUserErrorMessage } from '../api/errorClassifier'
 import { splitBranch } from '../api/branchStewardship'
 import { getPublication, listPublications, type PublicationSummary } from '../api/publication'
 import { buildBranchMergePreview, type BranchMergePreview } from '../features/branch/mergePreview'
@@ -101,6 +102,8 @@ async function loadAccessiblePublications() {
   loading.value = true
   try {
     publications.value = await listPublications()
+  } catch (err) {
+    feedbackMessage.value = getUserErrorMessage(err, '加载可挂载族谱列表失败')
   } finally {
     loading.value = false
   }

@@ -81,6 +81,7 @@ class ReviewServiceTest {
     void scopedApproval_rejectsPersonFromDifferentPublication() {
         ChangeRequest request = makeChangeRequest(9L, 10L, "name", "旧名", "新名", "pending", 1L);
         Person person = makePerson(10L, "张三");
+        person.setDeath("2020");
         person.setPublicationId(3L);
         when(changeRequestRepository.findByIdAndPublicationId(9L, 2L))
                 .thenReturn(Optional.of(request));
@@ -267,6 +268,7 @@ class ReviewServiceTest {
     void approve_genderField_updatesGender() {
         ChangeRequest cr = makeChangeRequest(1L, 10L, "gender", "male", "female", "pending", 1L);
         Person person = makePerson(10L, "张三");
+        person.setDeath("2020");
         when(changeRequestRepository.findById(1L)).thenReturn(Optional.of(cr));
         when(personRepository.findById(10L)).thenReturn(Optional.of(person));
 
@@ -279,6 +281,7 @@ class ReviewServiceTest {
     void approve_birthField_updatesBirth() {
         ChangeRequest cr = makeChangeRequest(1L, 10L, "birth", "1990", "1991", "pending", 1L);
         Person person = makePerson(10L, "张三");
+        person.setDeath("2020");
         when(changeRequestRepository.findById(1L)).thenReturn(Optional.of(cr));
         when(personRepository.findById(10L)).thenReturn(Optional.of(person));
 
@@ -291,6 +294,7 @@ class ReviewServiceTest {
     void approve_deathField_updatesDeath() {
         ChangeRequest cr = makeChangeRequest(1L, 10L, "death", null, "2020", "pending", 1L);
         Person person = makePerson(10L, "张三");
+        person.setDeath("2020");
         when(changeRequestRepository.findById(1L)).thenReturn(Optional.of(cr));
         when(personRepository.findById(10L)).thenReturn(Optional.of(person));
 
@@ -303,6 +307,7 @@ class ReviewServiceTest {
     void approve_deceasedField_updatesDeceased() {
         ChangeRequest cr = makeChangeRequest(1L, 10L, "deceased", "false", "true", "pending", 1L);
         Person person = makePerson(10L, "张三");
+        person.setDeath("2020");
         when(changeRequestRepository.findById(1L)).thenReturn(Optional.of(cr));
         when(personRepository.findById(10L)).thenReturn(Optional.of(person));
 
@@ -315,6 +320,7 @@ class ReviewServiceTest {
     void approve_noteField_updatesNote() {
         ChangeRequest cr = makeChangeRequest(1L, 10L, "note", null, "some note", "pending", 1L);
         Person person = makePerson(10L, "张三");
+        person.setDeath("2020");
         when(changeRequestRepository.findById(1L)).thenReturn(Optional.of(cr));
         when(personRepository.findById(10L)).thenReturn(Optional.of(person));
 

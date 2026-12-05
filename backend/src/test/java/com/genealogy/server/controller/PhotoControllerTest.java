@@ -12,6 +12,7 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
+import com.genealogy.server.service.PublicationViewProjector;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
@@ -79,6 +80,9 @@ class PhotoControllerTest {
 
     @MockBean
     private PublicationAuthorizationService authorizationService;
+
+    @MockBean
+    private PublicationViewProjector viewProjector;
 
     private User mockUser() {
         User user = new User();
@@ -219,6 +223,7 @@ class PhotoControllerTest {
 
     @Test
     void getPhotoNotFound() throws Exception {
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(mockUser()));
         when(photoRepository.findById(999L)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/photos/999")
@@ -228,6 +233,7 @@ class PhotoControllerTest {
 
     @Test
     void getPhotoPersonNotFound() throws Exception {
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(mockUser()));
         Photo photo = new Photo();
         photo.setId(1L);
         photo.setPersonDbId(10L);
@@ -301,6 +307,7 @@ class PhotoControllerTest {
 
     @Test
     void deletePhotoNotFound() throws Exception {
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(mockUser()));
         when(photoRepository.findById(999L)).thenReturn(Optional.empty());
 
         mockMvc.perform(delete("/api/photos/999")

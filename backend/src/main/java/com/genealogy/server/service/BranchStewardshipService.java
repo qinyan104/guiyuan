@@ -103,6 +103,10 @@ public class BranchStewardshipService {
         Long newRootPersonDbId = null;
         for (Person src : sourcePersons) {
             Person copy = copyPerson(src, branch.getId());
+            if (src.getId().equals(rootPerson.getId())) {
+                // 根人物的原生父母家庭在分房向下子树之外，不能保留无效引用。
+                copy.setPrimaryParentFamilyId(null);
+            }
             copy = personRepository.save(copy);
             personDbIdMap.put(src.getId(), copy.getId());
             if (src.getId().equals(rootPerson.getId())) {
@@ -238,17 +242,18 @@ public class BranchStewardshipService {
                 || mountPerson.getTargetRootPersonId() == null) {
             throw new BadRequestException("总谱节点未有效挂载当前支谱");
         }
+        String resolvedMountPersonId = mountPerson.getPersonId();
         long targetRevision = branch.getRevision() != null ? branch.getRevision() : 0L;
         Optional<BranchSyncRequest> existing = syncRequestRepository
                 .findFirstByBranchPublicationIdAndMasterPublicationIdAndMountPersonIdAndTargetRevisionAndStatusOrderByIdAsc(
-                        branchPubId, masterPubId, mountPersonId, targetRevision, "PENDING");
+                        branchPubId, masterPubId, resolvedMountPersonId, targetRevision, "PENDING");
         if (existing.isPresent()) {
             return toSyncMap(existing.get());
         }
 
         BranchSyncRequest req = new BranchSyncRequest();
         req.setMasterPublicationId(masterPubId);
-        req.setMountPersonId(mountPersonId);
+        req.setMountPersonId(resolvedMountPersonId);
         req.setBranchPublicationId(branchPubId);
         req.setSubmittedByUserId(submitter.getUserId());
         req.setTargetRevision(targetRevision);
@@ -313,25 +318,36 @@ public class BranchStewardshipService {
             }
         }
 
+        BranchMergeService.SubtreeResult masterSubtree = branchMergeService.collectSubtreeIds(masterPubId, mount.getId());
+        Set<Long> masterSubtreePersonIds = masterSubtree != null ? masterSubtree.personDbIds() : Set.of();
+        Set<Long> masterSubtreeFamilyIds = masterSubtree != null ? masterSubtree.familyDbIds() : Set.of();
+
         Map<Long, Long> syncedPersonIds = new HashMap<>();
+        Map<String, String> resolvedPersonIds = new HashMap<>();
         for (Person source : sourcePeople) {
             Person target;
             if (source.getId().equals(branchRoot.getId())) {
                 // 分房时人物 personId 原样复制，归宗应更新总谱原人物，不能新建重复人物。
                 target = mount;
             } else {
-                target = personRepository.findByPublicationIdAndPersonId(masterPubId, source.getPersonId())
-                        .orElseGet(() -> {
-                            Person created = new Person();
-                            created.setPublicationId(masterPubId);
-                            created.setPersonId(source.getPersonId());
-                            return created;
-                        });
+                Optional<Person> existingTarget = personRepository.findByPublicationIdAndPersonId(masterPubId, source.getPersonId());
+                if (existingTarget.isPresent() && (masterSubtreePersonIds.isEmpty() || masterSubtreePersonIds.contains(existingTarget.get().getId()))) {
+                    target = existingTarget.get();
+                } else {
+                    String targetPersonId = existingTarget.isEmpty()
+                            ? source.getPersonId()
+                            : allocateUniqueSyncId("sync_" + branch.getId() + "_" + source.getPersonId(),
+                                    candidate -> personRepository.findByPublicationIdAndPersonId(masterPubId, candidate).isPresent());
+                    Person created = new Person();
+                    created.setPublicationId(masterPubId);
+                    created.setPersonId(targetPersonId);
+                    target = created;
+                }
             }
+            resolvedPersonIds.put(source.getPersonId(), target.getPersonId());
             copyPersonProfile(source, target);
-            // 家族 ID 同样来自总谱，保持原引用，避免破坏总谱已有关系。
-            target.setPrimaryParentFamilyId(source.getPrimaryParentFamilyId());
             if (!source.getId().equals(branchRoot.getId())) {
+                target.setPrimaryParentFamilyId(source.getPrimaryParentFamilyId());
                 target.setIsMountPoint(Boolean.TRUE.equals(source.getIsMountPoint()));
                 target.setTargetPublicationId(source.getTargetPublicationId());
                 target.setTargetRootPersonId(source.getTargetRootPersonId());
@@ -342,16 +358,27 @@ public class BranchStewardshipService {
             syncedPersonIds.put(source.getId(), target.getId());
         }
 
+        Map<String, String> resolvedFamilyIds = new HashMap<>();
+        Set<Long> syncedFamilyDbIds = new HashSet<>();
         for (Family source : sourceFamilies) {
-            Family target = familyRepository.findByPublicationIdAndFamilyId(masterPubId, source.getFamilyId())
-                    .orElseGet(() -> {
-                        Family created = new Family();
-                        created.setPublicationId(masterPubId);
-                        created.setFamilyId(source.getFamilyId());
-                        return created;
-                    });
+            Optional<Family> existingFamily = familyRepository.findByPublicationIdAndFamilyId(masterPubId, source.getFamilyId());
+            Family target;
+            if (existingFamily.isPresent() && (masterSubtreeFamilyIds.isEmpty() || masterSubtreeFamilyIds.contains(existingFamily.get().getId()))) {
+                target = existingFamily.get();
+            } else {
+                String targetFamilyId = existingFamily.isEmpty()
+                        ? source.getFamilyId()
+                        : allocateUniqueSyncId("sync_" + branch.getId() + "_" + source.getFamilyId(),
+                                candidate -> familyRepository.findByPublicationIdAndFamilyId(masterPubId, candidate).isPresent());
+                Family created = new Family();
+                created.setPublicationId(masterPubId);
+                created.setFamilyId(targetFamilyId);
+                target = created;
+            }
+            resolvedFamilyIds.put(source.getFamilyId(), target.getFamilyId());
             target.setBranchMode(source.getBranchMode());
             target = familyRepository.save(target);
+            syncedFamilyDbIds.add(target.getId());
             familyMemberRepository.deleteByFamilyDbId(target.getId());
             for (FamilyMember sourceMember : sourceMembers.getOrDefault(source.getId(), List.of())) {
                 FamilyMember targetMember = new FamilyMember();
@@ -361,6 +388,36 @@ public class BranchStewardshipService {
                 targetMember.setRelationType(sourceMember.getRelationType());
                 targetMember.setSortOrder(sourceMember.getSortOrder());
                 familyMemberRepository.save(targetMember);
+            }
+        }
+
+        // 修正新生成或重映射的 primaryParentFamilyId
+        for (Person source : sourcePeople) {
+            if (!source.getId().equals(branchRoot.getId()) && source.getPrimaryParentFamilyId() != null) {
+                String mappedFamilyId = resolvedFamilyIds.get(source.getPrimaryParentFamilyId());
+                Long targetDbId = syncedPersonIds.get(source.getId());
+                if (targetDbId != null) {
+                    personRepository.findById(targetDbId).ifPresent(p -> {
+                        if (!Objects.equals(p.getPrimaryParentFamilyId(), mappedFamilyId)) {
+                            p.setPrimaryParentFamilyId(mappedFamilyId);
+                            personRepository.save(p);
+                        }
+                    });
+                }
+            }
+        }
+
+        // 清理总谱子树中已被支系删除的家庭与人物
+        Set<Long> syncedTargetPersonDbIds = new HashSet<>(syncedPersonIds.values());
+        for (Long oldFamilyDbId : masterSubtreeFamilyIds) {
+            if (!syncedFamilyDbIds.contains(oldFamilyDbId)) {
+                familyMemberRepository.deleteByFamilyDbId(oldFamilyDbId);
+                familyRepository.deleteById(oldFamilyDbId);
+            }
+        }
+        for (Long oldPersonDbId : masterSubtreePersonIds) {
+            if (!oldPersonDbId.equals(mount.getId()) && !syncedTargetPersonDbIds.contains(oldPersonDbId)) {
+                personRepository.deleteById(oldPersonDbId);
             }
         }
 
@@ -413,10 +470,22 @@ public class BranchStewardshipService {
         BranchSyncRequest req = syncRequestRepository.findById(reqId)
                 .filter(item -> masterPubId.equals(item.getMasterPublicationId()))
                 .orElseThrow(() -> new NotFoundException("同步申请不存在"));
+        if (!"PENDING".equals(req.getStatus())) {
+            throw new ConflictException("该同步申请已处理");
+        }
         req.setStatus("REJECTED");
         req.setReviewedByUserId(reviewer.getUserId());
         req = syncRequestRepository.save(req);
         return toSyncMap(req);
+    }
+
+    private String allocateUniqueSyncId(String baseId, java.util.function.Predicate<String> exists) {
+        String candidate = baseId;
+        int suffix = 2;
+        while (exists.test(candidate)) {
+            candidate = baseId + "_" + suffix++;
+        }
+        return candidate;
     }
 
     private void grantAccess(Long publicationId, Long userId, String role, Long createdBy) {

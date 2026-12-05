@@ -144,6 +144,8 @@ function calculateLayoutInWorker(
   })
 }
 
+let dirtyBeforeBaselineReady = false
+
 function clearBaselineInit() {
   if (baselineInitTimeout) {
     clearTimeout(baselineInitTimeout)
@@ -171,7 +173,9 @@ function initializeLargeStateAfterPaint(
     const revision = serverRevision.value ?? publication.revision
     const zoom = settings.zoom
     const selectedPersonId = pub.selectedPersonId.value
-    lastSyncedSignature.value = signature
+    const editedBeforeBaseline = dirtyBeforeBaselineReady
+    dirtyBeforeBaselineReady = false
+    lastSyncedSignature.value = editedBeforeBaseline ? '' : signature
     history.initializeHistoryBaseline({
       trackedStateSerialized: signature,
       createSnapshot: () => {
@@ -184,9 +188,16 @@ function initializeLargeStateAfterPaint(
       },
     })
     baselineReady.value = true
-    if (serverPublicationId.value && serializeTrackedState(pub.publication, pub.settings) !== signature) {
+    if (
+      !isReadOnly.value &&
+      serverPublicationId.value &&
+      (editedBeforeBaseline || serializeTrackedState(pub.publication, pub.settings) !== signature)
+    ) {
       syncStatus.value = 'pending'
       scheduleAutosave()
+      if (editedBeforeBaseline) {
+        history.scheduleHistoryCommit()
+      }
     }
     await detectViewerPerson()
     markOpenPerformance('background-init-end')
@@ -239,13 +250,18 @@ watch(
     () => pub.settings.paddingY,
   ],
   () => {
-    if (!baselineReady.value) return
+    if (!baselineReady.value) {
+      if (!loading.value && serverPublicationId.value && !isReadOnly.value) {
+        dirtyBeforeBaselineReady = true
+      }
+      return
+    }
+    if (isReadOnly.value) return
     // ponytail: defer the O(n) signature until the debounced history/save boundary.
     history.scheduleHistoryCommit()
     if (!serverPublicationId.value || loading.value || syncStatus.value === 'conflict') return
 
-    syncStatus.value = 'pending'
-    scheduleAutosave()
+    markDirty()
   },
   { deep: true, flush: 'post' },
 )
@@ -337,6 +353,7 @@ async function load(force = false) {
   stopLayoutWorker()
   loading.value = true
   baselineReady.value = false
+  dirtyBeforeBaselineReady = false
   clearScheduledSave()
   clearBaselineInit()
   resetLoadingProgress()

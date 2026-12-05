@@ -257,9 +257,10 @@ export function buildEmbeddedScript(dataJson: string, isEncrypted: boolean, defa
     }
 
     function focusPersonCard(personId) {
-      var card = camera.querySelector('[data-person-id="' + personId + '"]');
-      if (!card) return;
       try {
+        var safeId = String(personId).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"');
+        var card = camera.querySelector('[data-person-id="' + safeId + '"]');
+        if (!card) return;
         var bbox = card.getBBox();
         var cardCenterX = bbox.x + bbox.width / 2;
         var cardCenterY = bbox.y + bbox.height / 2;

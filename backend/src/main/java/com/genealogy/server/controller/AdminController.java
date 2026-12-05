@@ -8,6 +8,7 @@ import com.genealogy.server.dto.ConsistencyReport;
 import com.genealogy.server.dto.CreateUserRequest;
 import com.genealogy.server.dto.ResetPasswordRequest;
 import com.genealogy.server.exception.BadRequestException;
+import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.model.User;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BackupService;
@@ -107,6 +108,9 @@ public class AdminController {
     public ApiResponse<User> createUser(@Valid @RequestBody CreateUserRequest body, HttpServletRequest request) {
         String username = currentUserResolver.authenticatedUsername(request);
         String role = body.getRole() != null ? body.getRole() : "USER";
+        if ("ADMIN".equalsIgnoreCase(role) && !userService.isSuperAdmin(username)) {
+            throw new ForbiddenException("只有超级管理员可以创建管理员账号");
+        }
         User user = userService.createUser(body.getUsername(), body.getPassword(), body.getNickname(), role);
         user.setPassword(null);
 
@@ -123,12 +127,16 @@ public class AdminController {
     public ApiResponse<Void> deleteUser(@Parameter(description = "用户ID") @PathVariable @Positive(message = "用户 ID 必须为正数") Long id, HttpServletRequest request) {
         String username = currentUserResolver.authenticatedUsername(request);
 
-        User user = userService.findById(id).orElse(null);
-        auditLogService.record(username, "ADMIN_DELETE_USER",
-                "删除用户 #" + id + (user != null ? "「" + user.getUsername() + "」" : ""),
-                "user", id);
-
+        User target = userService.findById(id).orElse(null);
+        if (target != null && !userService.isSuperAdmin(username)) {
+            if ("ADMIN".equals(target.getRole()) || username.equals(target.getUsername())) {
+                throw new ForbiddenException("无权删除管理员或当前登录账号");
+            }
+        }
         userService.deleteUser(id);
+        auditLogService.record(username, "ADMIN_DELETE_USER",
+                "删除用户 #" + id + (target != null ? "「" + target.getUsername() + "」" : ""),
+                "user", id);
         return ApiResponse.success("用户已删除", null);
     }
 
@@ -138,6 +146,10 @@ public class AdminController {
     public ApiResponse<Void> resetPassword(@Parameter(description = "用户ID") @PathVariable @Positive(message = "用户 ID 必须为正数") Long id, @Valid @RequestBody ResetPasswordRequest body, HttpServletRequest request) {
         String username = currentUserResolver.authenticatedUsername(request);
 
+        User target = userService.findById(id).orElse(null);
+        if (target != null && "ADMIN".equals(target.getRole()) && !userService.isSuperAdmin(username)) {
+            throw new ForbiddenException("只有超级管理员可以重置管理员密码");
+        }
         userService.resetPassword(id, body.getNewPassword());
         auditLogService.record(username, "ADMIN_RESET_PASSWORD",
                 "重置用户 #" + id + " 的密码",
@@ -174,6 +186,14 @@ public class AdminController {
         }
         if (ids.stream().distinct().count() != ids.size()) {
             return ApiResponse.error(400, "用户 ID 不能重复");
+        }
+        if (!userService.isSuperAdmin(username)) {
+            for (Long id : ids) {
+                User target = userService.findById(id).orElse(null);
+                if (target != null && ("ADMIN".equals(target.getRole()) || username.equals(target.getUsername()))) {
+                    throw new ForbiddenException("无权批量删除管理员或当前登录账号");
+                }
+            }
         }
         int deleted = userService.batchDeleteUsers(ids);
         auditLogService.record(username, "ADMIN_BATCH_DELETE_USERS",

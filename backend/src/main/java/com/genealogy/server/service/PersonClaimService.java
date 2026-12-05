@@ -114,9 +114,10 @@ public class PersonClaimService {
 
         ensureViewerAccess(publicationId, userId);
 
-        invite.setUsedByUserId(userId);
-        invite.setUsedAt(LocalDateTime.now());
-        inviteRepository.save(invite);
+        int marked = inviteRepository.markUsedIfUnused(invite.getId(), userId, LocalDateTime.now());
+        if (marked != 1) {
+            throw new ConflictException("该认领码已被使用或已过期");
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("claimId", claim.getId());
@@ -163,7 +164,7 @@ public class PersonClaimService {
         }
 
         return claims.stream()
-                .sorted(Comparator.comparing(PersonClaim::getCreatedAt).reversed())
+                .sorted(Comparator.comparing(PersonClaim::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
                 .map(claim -> toClaimMap(claim, personNames.getOrDefault(claim.getPersonDbId(), "未知"), users.get(claim.getUserId())))
                 .toList();
     }
@@ -173,6 +174,9 @@ public class PersonClaimService {
         PersonClaim claim = claimRepository.findById(claimId)
                 .filter(c -> publicationId.equals(c.getPublicationId()))
                 .orElseThrow(() -> new NotFoundException("认领申请不存在"));
+        if (!"PENDING".equals(claim.getStatus())) {
+            throw new ConflictException("该认领申请已处理");
+        }
 
         Optional<PersonClaim> active = claimRepository
                 .findByPublicationIdAndPersonDbIdAndStatus(publicationId, claim.getPersonDbId(), "ACTIVE");
@@ -199,10 +203,15 @@ public class PersonClaimService {
         claim.setReviewedBy(reviewerUserId);
         claimRepository.save(claim);
 
-        // 仅清理本族谱内的 VIEWER 权限，绝不误删 User 本身或其在其他族谱的权限
-        accessRepository.findByPublicationIdAndUserId(publicationId, claim.getUserId())
-                .filter(access -> "VIEWER".equals(access.getRole()))
-                .ifPresent(accessRepository::delete);
+        // 仅当用户在本族谱不再持有其他有效认领时，才清理 VIEWER 权限
+        boolean hasOtherActiveClaim = !claimRepository
+                .findAllByPublicationIdAndUserIdAndStatus(publicationId, claim.getUserId(), "ACTIVE")
+                .isEmpty();
+        if (!hasOtherActiveClaim) {
+            accessRepository.findByPublicationIdAndUserId(publicationId, claim.getUserId())
+                    .filter(access -> "VIEWER".equals(access.getRole()))
+                    .ifPresent(accessRepository::delete);
+        }
     }
 
     /**
@@ -210,19 +219,21 @@ public class PersonClaimService {
      * 本人 + 配偶 + 父母 + 子女；若直系亲属已有他人独立 ACTIVE 认领，则排除该亲属以防越权。
      */
     public Set<Long> getAllowedReviewPersonIds(Long publicationId, Long userId) {
-        Optional<PersonClaim> selfClaim = claimRepository
-                .findByPublicationIdAndUserIdAndStatus(publicationId, userId, "ACTIVE");
-        if (selfClaim.isEmpty()) {
+        List<PersonClaim> selfClaims = claimRepository
+                .findAllByPublicationIdAndUserIdAndStatus(publicationId, userId, "ACTIVE");
+        if (selfClaims.isEmpty()) {
             return Set.of();
         }
-        Long selfPersonDbId = selfClaim.get().getPersonDbId();
+        Set<Long> selfPersonDbIds = new LinkedHashSet<>();
         Set<Long> familyScope = new LinkedHashSet<>();
-        familyScope.add(selfPersonDbId);
-
-        List<FamilyMember> selfMemberships = familyMemberRepository.findByPersonDbId(selfPersonDbId);
         Set<Long> relatedFamilyIds = new LinkedHashSet<>();
-        for (FamilyMember fm : selfMemberships) {
-            relatedFamilyIds.add(fm.getFamilyDbId());
+        for (PersonClaim selfClaim : selfClaims) {
+            Long selfPersonDbId = selfClaim.getPersonDbId();
+            selfPersonDbIds.add(selfPersonDbId);
+            familyScope.add(selfPersonDbId);
+            for (FamilyMember fm : familyMemberRepository.findByPersonDbId(selfPersonDbId)) {
+                relatedFamilyIds.add(fm.getFamilyDbId());
+            }
         }
         if (!relatedFamilyIds.isEmpty()) {
             List<FamilyMember> peers = familyMemberRepository
@@ -234,7 +245,7 @@ public class PersonClaimService {
 
         List<PersonClaim> activeClaims = claimRepository.findByPublicationIdAndStatus(publicationId, "ACTIVE");
         for (PersonClaim other : activeClaims) {
-            if (!other.getUserId().equals(userId) && !other.getPersonDbId().equals(selfPersonDbId)) {
+            if (!other.getUserId().equals(userId) && !selfPersonDbIds.contains(other.getPersonDbId())) {
                 familyScope.remove(other.getPersonDbId());
             }
         }

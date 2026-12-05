@@ -12,6 +12,7 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
+import com.genealogy.server.service.PublicationViewProjector;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +56,9 @@ class PhotoControllerAccessTest {
 
     @MockBean
     private PublicationAuthorizationService authorizationService;
+
+    @MockBean
+    private PublicationViewProjector viewProjector;
 
     @Test
     void getPhotoShouldRequireLogin() throws Exception {

@@ -12,6 +12,7 @@ public interface PersonClaimRepository extends JpaRepository<PersonClaim, Long> 
     List<PersonClaim> findByPublicationIdAndStatus(Long publicationId, String status);
     Optional<PersonClaim> findByPublicationIdAndPersonDbIdAndStatus(Long publicationId, Long personDbId, String status);
     Optional<PersonClaim> findByPublicationIdAndUserIdAndStatus(Long publicationId, Long userId, String status);
+    List<PersonClaim> findAllByPublicationIdAndUserIdAndStatus(Long publicationId, Long userId, String status);
     Optional<PersonClaim> findByPublicationIdAndPersonDbIdAndUserIdAndStatus(Long publicationId, Long personDbId, Long userId, String status);
     Optional<PersonClaim> findFirstByUserIdAndStatusOrderByUpdatedAtDesc(Long userId, String status);
     List<PersonClaim> findByUserIdInAndStatus(Collection<Long> userIds, String status);

@@ -58,6 +58,32 @@ public class RefreshTokenService {
     }
 
     /**
+     * Atomically consume (validate and revoke) a raw refresh token for rotation.
+     * Detects reuse of already-revoked tokens and revokes all tokens for that user.
+     */
+    @Transactional
+    public Optional<Long> consumeRefreshToken(String rawToken) {
+        String hash = HashUtils.sha256Hex(rawToken);
+        Optional<RefreshToken> tokenOpt = repository.findByTokenHash(hash);
+        if (tokenOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        RefreshToken rt = tokenOpt.get();
+        if (rt.isRevoked()) {
+            repository.revokeAllByUserId(rt.getUserId());
+            return Optional.empty();
+        }
+        if (!rt.getExpiresAt().isAfter(Instant.now())) {
+            return Optional.empty();
+        }
+        int updated = repository.revokeIfActive(hash, Instant.now());
+        if (updated != 1) {
+            return Optional.empty();
+        }
+        return Optional.of(rt.getUserId());
+    }
+
+    /**
      * Revoke a specific refresh token (used during logout / rotation).
      */
     @Transactional

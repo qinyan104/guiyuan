@@ -107,8 +107,12 @@ public final class GedcomRecord {
         String wifeId;
         final List<String> childrenIds = new ArrayList<>();
         String note;
+        StringBuilder noteBuilder;
 
         public GedcomFamily build() {
+            if (noteBuilder != null) {
+                note = noteBuilder.toString();
+            }
             return new GedcomFamily(id, husbandId, wifeId, childrenIds, note);
         }
     }

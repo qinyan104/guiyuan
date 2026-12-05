@@ -45,7 +45,8 @@ public class ShareLinkService {
                                                 boolean allowExport,
                                                 Map<String, Object> redactionProfile,
                                                 Duration ttl) {
-        long activeCount = shareLinkRepository.countByPublicationIdAndStatus(publicationId, "ACTIVE");
+        long activeCount = shareLinkRepository.countByPublicationIdAndStatusAndExpiresAtAfter(
+                publicationId, "ACTIVE", LocalDateTime.now());
         if (activeCount >= MAX_ACTIVE_PER_PUB) {
             throw new BadRequestException("该族谱的分享链接数量已达上限（" + MAX_ACTIVE_PER_PUB + " 条）");
         }
@@ -91,6 +92,9 @@ public class ShareLinkService {
      * Validate a plaintext token. Returns the share link entity or throws 404/410.
      */
     public PublicationShareLink validateToken(String plaintextToken) {
+        if (plaintextToken == null || plaintextToken.isBlank()) {
+            throw new NotFoundException("分享链接不存在");
+        }
         String tokenHash = HashUtils.sha256Hex(plaintextToken);
         PublicationShareLink link = shareLinkRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new NotFoundException("分享链接不存在"));

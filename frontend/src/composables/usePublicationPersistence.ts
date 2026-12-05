@@ -58,6 +58,10 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
 
   function markDirty() {
     if (!options.baselineReady.value || !options.serverPublicationId.value || syncStatus.value === 'conflict') return
+    if (syncStatus.value === 'syncing') {
+      saveRequestedWhileSyncing = true
+      return
+    }
     syncStatus.value = 'pending'
     scheduleAutosave()
   }
@@ -135,6 +139,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
         throw new Error(conflict.message, { cause: err })
       }
 
+      saveRequestedWhileSyncing = false
       syncStatus.value = 'error'
       const recoverySaved = saveRecoverySnapshot('服务器同步失败时保存的本地恢复副本')
       options.feedback.setError(

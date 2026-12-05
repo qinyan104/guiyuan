@@ -56,9 +56,13 @@ public class JwtService {
     }
 
     public String generateAccessToken(String username, String role) {
+        return generateAccessToken(username, role, 0);
+    }
+
+    public String generateAccessToken(String username, String role, int tokenVersion) {
         return Jwts.builder()
                 .subject(username)
-                .claims(Map.of("role", role))
+                .claims(Map.of("role", role, "tv", tokenVersion))
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + accessTokenTtl))
                 .signWith(signingKey)
@@ -71,6 +75,11 @@ public class JwtService {
 
     public String extractRole(String token) {
         return extractClaims(token).get("role", String.class);
+    }
+
+    public Integer extractTokenVersion(String token) {
+        Number version = extractClaims(token).get("tv", Number.class);
+        return version != null ? version.intValue() : null;
     }
 
     public boolean isTokenValid(String token) {

@@ -58,7 +58,7 @@ public class PublicationViewProjector {
         String noteRule = getRule(profile, "note", "hideLivingSensitive", "LIVING");
         String photoRule = getRule(profile, "photo", null, "NONE");
         
-        boolean photoProxy = (Boolean) profile.getOrDefault("photoProxy", true);
+        boolean photoProxy = !Boolean.FALSE.equals(profile.get("photoProxy"));
 
         Map<String, Object> result = new LinkedHashMap<>(fullData);
         Map<String, Object> publication = new LinkedHashMap<>((Map<String, Object>) fullData.get("publication"));
@@ -153,7 +153,8 @@ public class PublicationViewProjector {
             return DEFAULT_REDACTION_PROFILE;
         }
         try {
-            return objectMapper.readValue(json, new TypeReference<>() {});
+            Map<String, Object> parsed = objectMapper.readValue(json, new TypeReference<>() {});
+            return parsed != null ? parsed : DEFAULT_REDACTION_PROFILE;
         } catch (JsonProcessingException e) {
             return DEFAULT_REDACTION_PROFILE;
         }

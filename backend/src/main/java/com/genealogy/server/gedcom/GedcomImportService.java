@@ -170,13 +170,20 @@ public class GedcomImportService {
                 default -> "unknown";
             };
 
+            boolean isDeceased = gp.deceased() || (gp.deathDate() != null && !gp.deathDate().isBlank());
+            String deathDate = gp.deathDate();
+            if (isDeceased && (deathDate == null || deathDate.isBlank())) {
+                deathDate = "不详";
+            }
+            String personName = (gp.name() != null && !gp.name().isBlank()) ? gp.name() : "未命名";
+
             people.put(personId, new Person(
                 personId,
-                gp.name(),
+                personName,
                 gender,
                 gp.birthDate(),
-                gp.deathDate(),
-                gp.deceased() || (gp.deathDate() != null && !gp.deathDate().isBlank()),
+                deathDate,
+                isDeceased,
                 null, // age
                 gp.titleName(),
                 gp.clan(),
@@ -287,16 +294,16 @@ public class GedcomImportService {
      * 数据校验
      */
     private void validate(PublicationData data) {
-        // 构建 childToParent 映射用于循环检测
-        Map<String, String> childToParent = new HashMap<>();
+        // 构建 childToParents 映射用于多父母循环检测
+        Map<String, List<String>> childToParents = new HashMap<>();
         for (FamilyUnit fam : data.families().values()) {
             if (!fam.adults().isEmpty()) {
                 for (String childId : fam.children()) {
-                    childToParent.putIfAbsent(childId, fam.adults().get(0));
+                    childToParents.computeIfAbsent(childId, ignored -> new ArrayList<>()).addAll(fam.adults());
                 }
             }
         }
-        DataValidationService.checkCircularAncestry(childToParent);
+        DataValidationService.checkCircularAncestryMultiParent(childToParents);
 
         // 校验每个人物的日期
         for (Person person : data.people().values()) {

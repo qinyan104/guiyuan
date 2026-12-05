@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -109,13 +110,17 @@ public class PublicationPersonWriter {
 
                 if (personData.containsKey("avatarUrl")) {
                     String avatarUrl = (String) personData.get("avatarUrl");
-                    String currentAvatarUrl = entity.getPhotoId() == null ? null : "/api/photos/" + entity.getPhotoId();
-                    if (avatarUrl != null && !avatarUrl.equals(currentAvatarUrl)) {
-                        Long photoId = photoService.handlePersonAvatar(
-                                entity.getId(), avatarUrl, cloneReferencedPhotos);
-                        if (photoId != null) {
-                            entity.setPhotoId(photoId);
-                            personRepository.save(entity);
+                    if (avatarUrl == null || avatarUrl.isBlank()) {
+                        entity.setPhotoId(null);
+                    } else {
+                        String currentAvatarUrl = entity.getPhotoId() == null ? null : "/api/photos/" + entity.getPhotoId();
+                        if (!avatarUrl.equals(currentAvatarUrl)) {
+                            Long photoId = photoService.handlePersonAvatar(
+                                    entity.getId(), avatarUrl, cloneReferencedPhotos);
+                            if (photoId != null) {
+                                entity.setPhotoId(photoId);
+                                personRepository.save(entity);
+                            }
                         }
                     }
                 }
@@ -257,11 +262,18 @@ public class PublicationPersonWriter {
         for (Map.Entry<String, Object> entry : families.entrySet()) {
             String familyId = entry.getKey();
             Map<String, Object> familyData = (Map<String, Object>) entry.getValue();
-            List<String> adults = (List<String>) familyData.getOrDefault("adults", List.of());
-            List<String> children = (List<String>) familyData.getOrDefault("children", List.of());
+            List<String> adults = familyData.get("adults") instanceof List<?> rawAdults
+                    ? rawAdults.stream().filter(Objects::nonNull).map(String::valueOf).toList()
+                    : List.of();
+            List<String> children = familyData.get("children") instanceof List<?> rawChildren
+                    ? rawChildren.stream().filter(Objects::nonNull).map(String::valueOf).toList()
+                    : List.of();
 
             Set<String> seenAdults = new HashSet<>();
             for (String adultId : adults) {
+                if (people != null && !people.containsKey(adultId)) {
+                    errors.add("家庭 " + familyId + " 引用了不存在的父母 " + adultId);
+                }
                 if (!seenAdults.add(adultId)) {
                     errors.add("家庭 " + familyId + " 中父母 " + adultId + " 重复出现");
                 }
@@ -269,6 +281,9 @@ public class PublicationPersonWriter {
 
             Set<String> seenChildren = new HashSet<>();
             for (String childId : children) {
+                if (people != null && !people.containsKey(childId)) {
+                    errors.add("家庭 " + familyId + " 引用了不存在的子女 " + childId);
+                }
                 if (!seenChildren.add(childId)) {
                     errors.add("家庭 " + familyId + " 中子女 " + childId + " 重复出现");
                 }

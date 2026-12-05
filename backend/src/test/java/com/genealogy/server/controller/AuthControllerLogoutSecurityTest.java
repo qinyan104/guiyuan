@@ -93,11 +93,11 @@ class AuthControllerLogoutSecurityTest {
         user.setUsername("alice");
         user.setRole("ADMIN");
 
-        when(refreshTokenService.validateRefreshToken("refresh-123")).thenReturn(Optional.of(7L));
+        when(refreshTokenService.consumeRefreshToken("refresh-123")).thenReturn(Optional.of(7L));
         when(userService.findById(7L)).thenReturn(Optional.of(user));
         when(userService.isAuthenticationAllowed(7L)).thenReturn(true);
         when(refreshTokenService.createRefreshToken(7L)).thenReturn("refresh-456");
-        when(jwtService.generateAccessToken("alice", "ADMIN")).thenReturn("access-456");
+        when(jwtService.generateAccessToken("alice", "ADMIN", 0)).thenReturn("access-456");
 
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new Cookie("refresh_token", "refresh-123")))
@@ -108,7 +108,7 @@ class AuthControllerLogoutSecurityTest {
                 .andExpect(jsonPath("$.data.role").value("ADMIN"))
                 .andExpect(header().stringValues("Set-Cookie", hasItem(containsString("refresh_token=refresh-456; Path=/api;"))));
 
-        verify(refreshTokenService).revokeRefreshToken("refresh-123");
+        verify(refreshTokenService).consumeRefreshToken("refresh-123");
         verify(refreshTokenService).createRefreshToken(7L);
     }
 }

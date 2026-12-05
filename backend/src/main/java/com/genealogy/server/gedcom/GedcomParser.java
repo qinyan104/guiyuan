@@ -169,7 +169,9 @@ public class GedcomParser {
                 String charsetValue = head.substring(valueStart, valueEnd).trim().toUpperCase();
                 return switch (charsetValue) {
                     case "UTF-8", "UTF8" -> StandardCharsets.UTF_8;
-                    case "ASCII" -> StandardCharsets.US_ASCII;
+                    case "ASCII", "ANSEL" -> StandardCharsets.US_ASCII;
+                    case "UNICODE" -> StandardCharsets.UTF_16;
+                    case "GBK", "GB2312", "GB18030" -> java.nio.charset.Charset.forName("GB18030");
                     default -> StandardCharsets.UTF_8;
                 };
             }
@@ -182,28 +184,43 @@ public class GedcomParser {
      */
     private GedcomLine parseLine(String line, int lineNum) throws GedcomParseException {
         if (line.startsWith("//") || line.startsWith("#")) return null;
-        String[] parts = line.split("\\s+", 4);
-        if (parts.length < 2) return null;
+        int len = line.length();
+        int i = 0;
+        while (i < len && !Character.isWhitespace(line.charAt(i))) i++;
+        if (i == 0 || i >= len) return null;
 
         int level;
         try {
-            level = Integer.parseInt(parts[0]);
+            level = Integer.parseInt(line.substring(0, i));
         } catch (NumberFormatException e) {
-            throw new GedcomParseException("无效的层级号: " + parts[0]);
+            throw new GedcomParseException("无效的层级号: " + line.substring(0, i));
         }
+
+        while (i < len && Character.isWhitespace(line.charAt(i))) i++;
+        if (i >= len) return null;
+        int secondStart = i;
+        while (i < len && !Character.isWhitespace(line.charAt(i))) i++;
+        String second = line.substring(secondStart, i);
 
         String id = null;
         String tag;
         String value = null;
 
-        if (parts.length >= 3 && parts[1].startsWith("@") && parts[1].endsWith("@")) {
-            id = parts[1];
-            tag = parts[2];
-            if (parts.length >= 4) value = parts[3];
+        if (second.startsWith("@") && second.endsWith("@")) {
+            id = second;
+            while (i < len && Character.isWhitespace(line.charAt(i))) i++;
+            if (i >= len) return null;
+            int tagStart = i;
+            while (i < len && !Character.isWhitespace(line.charAt(i))) i++;
+            tag = line.substring(tagStart, i);
+            if (i < len) {
+                // 仅跳过标签后单个分隔空白，保留值内部的所有空格
+                value = line.substring(i + 1);
+            }
         } else {
-            tag = parts[1];
-            if (parts.length >= 3) {
-                value = parts.length >= 4 ? parts[2] + " " + parts[3] : parts[2];
+            tag = second;
+            if (i < len) {
+                value = line.substring(i + 1);
             }
         }
 
@@ -242,7 +259,7 @@ public class GedcomParser {
                 }
                 case "NOTE" -> {
                     person.note = value;
-                    person.noteBuilder = (value != null) ? new StringBuilder(value) : null;
+                    person.noteBuilder = new StringBuilder(value != null ? value : "");
                     yield person.noteBuilder;
                 }
                 case "TITL" -> {
@@ -304,7 +321,8 @@ public class GedcomParser {
             }
             case "NOTE" -> {
                 family.note = line.value;
-                yield (line.value != null) ? new StringBuilder(line.value) : null;
+                family.noteBuilder = new StringBuilder(line.value != null ? line.value : "");
+                yield family.noteBuilder;
             }
             default -> null;
         };

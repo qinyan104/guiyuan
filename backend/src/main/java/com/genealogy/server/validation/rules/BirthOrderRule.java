@@ -30,8 +30,10 @@ public class BirthOrderRule implements ValidationRule {
                 if (child == null) continue;
                 var year = child.resolvedBirthYear();
                 if (year.isEmpty() || prevYear == null) {
-                    if (year.isPresent()) prevYear = year.get();
-                    prevChildName = child.name();
+                    if (year.isPresent()) {
+                        prevYear = year.get();
+                        prevChildName = child.name();
+                    }
                     continue;
                 }
                 if (year.get() < prevYear) {

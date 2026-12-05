@@ -176,19 +176,27 @@ public class GenealogyGraph {
 
             // parent → children
             for (String adultId : adults) {
-                parentToChildren.computeIfAbsent(adultId, k -> new ArrayList<>()).addAll(children);
+                List<String> list = parentToChildren.computeIfAbsent(adultId, k -> new ArrayList<>());
+                for (String childId : children) {
+                    if (!list.contains(childId)) list.add(childId);
+                }
             }
 
             // child → parents
             for (String childId : children) {
-                childToParents.computeIfAbsent(childId, k -> new ArrayList<>()).addAll(adults);
+                List<String> list = childToParents.computeIfAbsent(childId, k -> new ArrayList<>());
+                for (String adultId : adults) {
+                    if (!list.contains(adultId)) list.add(adultId);
+                }
             }
 
             // spouses（同一家庭的成年人互为配偶）
             for (int i = 0; i < adults.size(); i++) {
                 for (int j = i + 1; j < adults.size(); j++) {
-                    spouseMap.computeIfAbsent(adults.get(i), k -> new ArrayList<>()).add(adults.get(j));
-                    spouseMap.computeIfAbsent(adults.get(j), k -> new ArrayList<>()).add(adults.get(i));
+                    List<String> s1 = spouseMap.computeIfAbsent(adults.get(i), k -> new ArrayList<>());
+                    if (!s1.contains(adults.get(j))) s1.add(adults.get(j));
+                    List<String> s2 = spouseMap.computeIfAbsent(adults.get(j), k -> new ArrayList<>());
+                    if (!s2.contains(adults.get(i))) s2.add(adults.get(i));
                 }
             }
         }
@@ -211,15 +219,18 @@ public class GenealogyGraph {
             }
         }
 
-        // 如果所有人物都有父母（循环引用？），给第一个未标记的分配世代 0
-        if (queue.isEmpty() && !allPersonIds.isEmpty()) {
-            String first = allPersonIds.iterator().next();
-            generationMap.put(first, 0);
-            queue.add(first);
-        }
-
-        // BFS
-        while (!queue.isEmpty()) {
+        // BFS（含孤立环形连通分量的兜底遍历）
+        while (!queue.isEmpty() || generationMap.size() < allPersonIds.size()) {
+            if (queue.isEmpty()) {
+                for (String pid : allPersonIds) {
+                    if (!generationMap.containsKey(pid)) {
+                        generationMap.put(pid, 0);
+                        queue.add(pid);
+                        break;
+                    }
+                }
+            }
+            if (queue.isEmpty()) break;
             String current = queue.poll();
             int currentGen = generationMap.get(current);
 
@@ -229,11 +240,6 @@ public class GenealogyGraph {
                     queue.add(childId);
                 }
             }
-        }
-
-        // 给任何仍未标记的人物分配世代 0（孤儿人物）
-        for (String pid : allPersonIds) {
-            generationMap.putIfAbsent(pid, 0);
         }
     }
 }

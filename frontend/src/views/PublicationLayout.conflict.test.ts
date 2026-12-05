@@ -35,6 +35,7 @@ function getLayoutVm(wrapper: { vm: unknown }): PublicationLayoutVm {
 const mockPublicationData: PublicationLoadResult = {
   id: 7,
   revision: 5,
+  accessRole: 'OWNER',
   publication: {
     title: 'Test',
     subtitle: '',

@@ -61,7 +61,7 @@ public class BranchMergeService {
         Long targetPubId = mountPoint.getTargetPublicationId();
         authorizationService.require(subject, targetPubId, AccessPermission.READ_FULL);
 
-        String idPrefix = "merged_" + targetPubId + "_";
+        String idPrefix = resolveMergePrefix(masterPubId, targetPubId, mountPoint.getId());
 
         if (mountPoint.getTargetRootPersonId() == null) {
             throw new BadRequestException("请先选择目标族谱中的合并人物");
@@ -110,16 +110,20 @@ public class BranchMergeService {
         Map<String, Long> mergedPersonDbIds = new HashMap<>();
         mergedPersonDbIds.put(rootPerson.getPersonId(), mountPoint.getId());
 
+        Set<String> mergedFamilyIds = targetFamilies.stream()
+                .map(Family::getFamilyId)
+                .collect(java.util.stream.Collectors.toSet());
+
         copyProfile(rootPerson, mountPoint);
-        if (rootPerson.getPrimaryParentFamilyId() != null) {
-            mountPoint.setPrimaryParentFamilyId(idPrefix + rootPerson.getPrimaryParentFamilyId());
-        }
+        // mountPoint 保留总谱中原有的 primaryParentFamilyId，不被支系外部家庭覆盖
         if (rootPerson.getPhotoId() != null) {
             Photo clonedPhoto = photoService.clonePhotoForPerson(rootPerson.getPhotoId(), mountPoint.getId());
             if (clonedPhoto == null) {
                 throw new BadRequestException("根人物照片不存在，无法合并支系");
             }
             mountPoint.setPhotoId(clonedPhoto.getId());
+        } else {
+            mountPoint.setPhotoId(null);
         }
         personRepository.save(mountPoint);
 
@@ -144,8 +148,11 @@ public class BranchMergeService {
             mergedPerson.setClan(sourcePerson.getClan());
             mergedPerson.setNote(sourcePerson.getNote());
             mergedPerson.setHighlightRole(sourcePerson.getHighlightRole());
-            mergedPerson.setPrimaryParentFamilyId(sourcePerson.getPrimaryParentFamilyId() == null ? null
-                    : idPrefix + sourcePerson.getPrimaryParentFamilyId());
+            String sourcePrimaryFamilyId = sourcePerson.getPrimaryParentFamilyId();
+            mergedPerson.setPrimaryParentFamilyId(
+                    sourcePrimaryFamilyId != null && mergedFamilyIds.contains(sourcePrimaryFamilyId)
+                            ? idPrefix + sourcePrimaryFamilyId
+                            : null);
             mergedPerson.setIsMountPoint(Boolean.TRUE.equals(sourcePerson.getIsMountPoint()));
             mergedPerson.setTargetPublicationId(sourcePerson.getTargetPublicationId());
             mergedPerson.setTargetRootPersonId(sourcePerson.getTargetRootPersonId());
@@ -154,10 +161,11 @@ public class BranchMergeService {
 
             if (sourcePerson.getPhotoId() != null) {
                 Photo clonedPhoto = photoService.clonePhotoForPerson(sourcePerson.getPhotoId(), mergedPerson.getId());
-                if (clonedPhoto != null) {
-                    mergedPerson.setPhotoId(clonedPhoto.getId());
-                    mergedPerson = personRepository.save(mergedPerson);
+                if (clonedPhoto == null) {
+                    throw new BadRequestException("人物照片不存在，无法合并支系");
                 }
+                mergedPerson.setPhotoId(clonedPhoto.getId());
+                mergedPerson = personRepository.save(mergedPerson);
             }
 
             mergedPersonDbIds.put(sourcePerson.getPersonId(), mergedPerson.getId());
@@ -193,6 +201,35 @@ public class BranchMergeService {
         mountPoint.setTargetPublicationId(null);
         mountPoint.setTargetRootPersonId(null);
         personRepository.save(mountPoint);
+    }
+
+    private String resolveMergePrefix(Long masterPubId, Long targetPubId, Long mountPointDbId) {
+        String basePrefix = "merged_" + targetPubId + "_";
+        List<Person> existingPeople = personRepository.findByPublicationId(masterPubId);
+        List<Family> existingFamilies = familyRepository.findByPublicationId(masterPubId);
+        if (!hasPrefix(existingPeople, existingFamilies, basePrefix)) {
+            return basePrefix;
+        }
+        String candidate = "merged_" + targetPubId + "_" + mountPointDbId + "_";
+        int suffix = 2;
+        while (hasPrefix(existingPeople, existingFamilies, candidate)) {
+            candidate = "merged_" + targetPubId + "_" + mountPointDbId + "_" + suffix++ + "_";
+        }
+        return candidate;
+    }
+
+    private boolean hasPrefix(List<Person> people, List<Family> families, String prefix) {
+        for (Person p : people) {
+            if (p.getPersonId() != null && p.getPersonId().startsWith(prefix)) {
+                return true;
+            }
+        }
+        for (Family f : families) {
+            if (f.getFamilyId() != null && f.getFamilyId().startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void copyProfile(Person source, Person target) {

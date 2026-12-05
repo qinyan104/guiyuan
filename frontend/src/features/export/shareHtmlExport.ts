@@ -171,7 +171,7 @@ export async function generateShareHtml(options: ShareHtmlOptions): Promise<stri
   const script = buildEmbeddedScript(dataJson, isEncrypted, activeTheme)
 
   const html = buildHtmlTemplate({
-    title: publication.title.trim() || '未命名',
+    title: (publication.title ?? '').trim() || '未命名',
     themeCss,
     infoHeader,
     statsHtml,

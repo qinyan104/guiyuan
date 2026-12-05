@@ -4,13 +4,16 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.dto.ApiResponse;
+import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.util.UploadContentValidator;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Photo;
+import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
+import com.genealogy.server.service.PublicationViewProjector;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @RestController
@@ -48,15 +52,18 @@ public class PhotoController {
     private final PersonRepository personRepository;
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAuthorizationService authorizationService;
+    private final PublicationViewProjector viewProjector;
     private final long maxPhotoSizeBytes;
 
     public PhotoController(PhotoRepository photoRepository, PersonRepository personRepository,
                            CurrentUserResolver currentUserResolver, PublicationAuthorizationService authorizationService,
+                           PublicationViewProjector viewProjector,
                            @Value("${app.photo.max-file-size-bytes:10485760}") long maxPhotoSizeBytes) {
         this.photoRepository = photoRepository;
         this.personRepository = personRepository;
         this.currentUserResolver = currentUserResolver;
         this.authorizationService = authorizationService;
+        this.viewProjector = viewProjector;
         this.maxPhotoSizeBytes = maxPhotoSizeBytes;
     }
 
@@ -75,6 +82,9 @@ public class PhotoController {
             return ApiResponse.error("图片大小不能超过 " + formatMegabytes(maxPhotoSizeBytes));
         }
 
+        UserSubject subject = currentUserResolver.requireSubject(request);
+        authorizationService.require(subject, publicationId, AccessPermission.EDIT);
+
         byte[] content = file.getBytes();
         if (!UploadContentValidator.hasExpectedSignature(content, contentType)) {
             return ApiResponse.error("文件内容与声明的格式不一致");
@@ -83,9 +93,6 @@ public class PhotoController {
             return ApiResponse.error("图片内容无效或尺寸超出限制");
         }
 
-        UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, publicationId, AccessPermission.EDIT);
-
         Person person = personRepository.findByPublicationIdAndPersonId(publicationId, personId)
                 .orElseThrow(() -> new NotFoundException("人物不存在"));
 
@@ -93,7 +100,7 @@ public class PhotoController {
 
         Photo photo = new Photo();
         photo.setPersonDbId(person.getId());
-        photo.setData(file.getBytes());
+        photo.setData(content);
         photo.setMimeType(contentType);
         photo = photoRepository.save(photo);
 
@@ -106,6 +113,8 @@ public class PhotoController {
     @Operation(summary = "获取照片", description = "根据ID获取照片数据")
     @GetMapping("/{id}")
     public ResponseEntity<byte[]> get(@Parameter(description = "照片ID") @PathVariable @Positive(message = "照片 ID 必须为正数") Long id, HttpServletRequest request) {
+        UserSubject subject = currentUserResolver.requireSubject(request);
+
         Photo photo = photoRepository.findById(id).orElse(null);
         if (photo == null) {
             return ResponseEntity.notFound().build();
@@ -116,8 +125,12 @@ public class PhotoController {
             return ResponseEntity.notFound().build();
         }
 
-        UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, person.getPublicationId(), AccessPermission.READ_FULL);
+        Optional<PublicationAccess> access = authorizationService.getAccess(subject.getUserId(), person.getPublicationId());
+        if (access.isPresent() && "VIEWER".equals(access.get().getRole())
+                && !viewProjector.canExposePhoto(access.get().getRedactionProfile(), person.getDeceased())) {
+            throw new ForbiddenException("无权访问该照片");
+        }
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, photo.getMimeType())
@@ -128,12 +141,13 @@ public class PhotoController {
     @DeleteMapping("/{id}")
     @Transactional
     public ApiResponse<Void> delete(@Parameter(description = "照片ID") @PathVariable @Positive(message = "照片 ID 必须为正数") Long id, HttpServletRequest request) {
+        UserSubject subject = currentUserResolver.requireSubject(request);
+
         Photo photo = photoRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("照片不存在"));
         Person person = personRepository.findById(photo.getPersonDbId())
                 .orElseThrow(() -> new NotFoundException("关联人物不存在"));
 
-        UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, person.getPublicationId(), AccessPermission.EDIT);
 
         if (id.equals(person.getPhotoId())) {
