@@ -16,6 +16,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +39,7 @@ class PhotoServiceTest {
     @Test
     void apiPhotoUrlOwnedByAnotherPerson_isClonedInsteadOfReassigned() {
         Photo ownedByOther = photo(100L, OTHER_PERSON_DB_ID);
+        when(photoRepository.findPersonDbIdById(100L)).thenReturn(Optional.of(OTHER_PERSON_DB_ID));
         when(photoRepository.findById(100L)).thenReturn(Optional.of(ownedByOther));
         when(photoRepository.save(any(Photo.class))).thenAnswer(invocation -> {
             Photo saved = invocation.getArgument(0);
@@ -59,26 +61,23 @@ class PhotoServiceTest {
 
     @Test
     void apiPhotoUrlOwnedBySamePerson_isReassignedInPlace() {
-        Photo ownedBySelf = photo(100L, PERSON_DB_ID);
-        when(photoRepository.findById(100L)).thenReturn(Optional.of(ownedBySelf));
-        when(photoRepository.save(any(Photo.class))).thenReturn(ownedBySelf);
+        when(photoRepository.findPersonDbIdById(100L)).thenReturn(Optional.of(PERSON_DB_ID));
 
         Long result = service.handlePersonAvatar(PERSON_DB_ID, "/api/photos/100", false);
 
         assertThat(result).isEqualTo(100L);
-        verify(photoRepository).save(ownedBySelf);
+        verify(photoRepository, never()).save(any());
     }
 
     @Test
     void apiPhotoUrlWithoutOwner_isReassignedInPlace() {
-        Photo unassigned = photo(100L, null);
-        when(photoRepository.findById(100L)).thenReturn(Optional.of(unassigned));
-        when(photoRepository.save(any(Photo.class))).thenReturn(unassigned);
+        when(photoRepository.findPersonDbIdById(100L)).thenReturn(Optional.empty());
+        when(photoRepository.existsById(100L)).thenReturn(true);
 
         Long result = service.handlePersonAvatar(PERSON_DB_ID, "/api/photos/100", false);
 
         assertThat(result).isEqualTo(100L);
-        assertThat(unassigned.getPersonDbId()).isEqualTo(PERSON_DB_ID);
+        verify(photoRepository).updatePersonDbId(100L, PERSON_DB_ID);
     }
 
     @Test

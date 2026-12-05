@@ -90,9 +90,14 @@ public class BranchMergeService {
         Map<Long, Person> referencedPeople = new LinkedHashMap<>();
         referencedPeople.put(rootPerson.getId(), rootPerson);
         Map<Long, List<FamilyMember>> sourceMembers = new HashMap<>();
+        if (!targetFamilies.isEmpty()) {
+            List<Long> targetFamilyIds = targetFamilies.stream().map(Family::getId).toList();
+            for (FamilyMember member : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(targetFamilyIds)) {
+                sourceMembers.computeIfAbsent(member.getFamilyDbId(), ignored -> new ArrayList<>()).add(member);
+            }
+        }
         for (Family targetFamily : targetFamilies) {
-            List<FamilyMember> members = familyMemberRepository.findByFamilyDbIdOrderBySortOrder(targetFamily.getId());
-            sourceMembers.put(targetFamily.getId(), members);
+            List<FamilyMember> members = sourceMembers.getOrDefault(targetFamily.getId(), List.of());
             for (FamilyMember member : members) {
                 Person memberPerson = sourcePeopleByDbId.get(member.getPersonDbId());
                 if (memberPerson == null) {
@@ -172,6 +177,7 @@ public class BranchMergeService {
         }
 
         // Clone collected families
+        List<FamilyMember> allMergedMembers = new ArrayList<>();
         for (Family sourceFamily : targetFamilies) {
             Family mergedFamily = new Family();
             mergedFamily.setPublicationId(masterPubId);
@@ -193,8 +199,11 @@ public class BranchMergeService {
                 mergedMember.setRole(sourceMember.getRole());
                 mergedMember.setRelationType(sourceMember.getRelationType());
                 mergedMember.setSortOrder(sourceMember.getSortOrder());
-                familyMemberRepository.save(mergedMember);
+                allMergedMembers.add(mergedMember);
             }
+        }
+        if (!allMergedMembers.isEmpty()) {
+            familyMemberRepository.saveAll(allMergedMembers);
         }
 
         mountPoint.setIsMountPoint(false);

@@ -159,8 +159,9 @@ public class PersonClaimService {
             personNames.put(p.getId(), p.getName());
         }
         Map<Long, User> users = new HashMap<>();
-        for (PersonClaim claim : claims) {
-            users.computeIfAbsent(claim.getUserId(), id -> userRepository.findById(id).orElse(null));
+        Set<Long> userIds = claims.stream().map(PersonClaim::getUserId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        if (!userIds.isEmpty()) {
+            userRepository.findAllById(userIds).forEach(u -> users.put(u.getId(), u));
         }
 
         return claims.stream()
@@ -231,7 +232,9 @@ public class PersonClaimService {
             Long selfPersonDbId = selfClaim.getPersonDbId();
             selfPersonDbIds.add(selfPersonDbId);
             familyScope.add(selfPersonDbId);
-            for (FamilyMember fm : familyMemberRepository.findByPersonDbId(selfPersonDbId)) {
+        }
+        if (!selfPersonDbIds.isEmpty()) {
+            for (FamilyMember fm : familyMemberRepository.findByPersonDbIdIn(selfPersonDbIds)) {
                 relatedFamilyIds.add(fm.getFamilyDbId());
             }
         }

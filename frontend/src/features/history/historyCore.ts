@@ -46,7 +46,12 @@ export function inferHistoryLabel(
     return pendingLabel
   }
 
-  if (JSON.stringify(previousSnapshot.publication) !== JSON.stringify(currentSnapshot.publication)) {
+  // settings 是扁平小对象，O(1) 对比即可避免对整棵家谱做两次全量 JSON.stringify
+  const settingsChanged =
+    JSON.stringify({ ...previousSnapshot.settings, zoom: undefined }) !==
+    JSON.stringify({ ...currentSnapshot.settings, zoom: undefined })
+
+  if (!settingsChanged) {
     const person =
       currentSnapshot.publication.people[currentSnapshot.selectedPersonId] ??
       previousSnapshot.publication.people[previousSnapshot.selectedPersonId]

@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Optional;
 
 @Service
 public class PhotoService {
@@ -119,19 +120,23 @@ public class PhotoService {
             return clonedPhoto != null ? clonedPhoto.getId() : null;
         }
 
-        Photo referenced = photoRepository.findById(photoId).orElse(null);
-        if (referenced == null) {
-            log.warn("Source photo {} was not found for person {}", photoId, personDbId);
-            return null;
+        Optional<Long> existingOwnerOpt = photoRepository.findPersonDbIdById(photoId);
+        if (existingOwnerOpt.isEmpty()) {
+            // Fallback for unit tests or nullable personDbId: check existence without loading BLOB if possible
+            if (!photoRepository.existsById(photoId)) {
+                log.warn("Source photo {} was not found for person {}", photoId, personDbId);
+                return null;
+            }
+            photoRepository.updatePersonDbId(photoId, personDbId);
+            return photoId;
         }
-        if (referenced.getPersonDbId() != null && !referenced.getPersonDbId().equals(personDbId)) {
+        Long existingOwner = existingOwnerOpt.get();
+        if (!existingOwner.equals(personDbId)) {
             // 引用的是别人（或另一个族谱）的照片：克隆一份，避免把原照片改绑走导致对方丢图。
             Photo clonedPhoto = clonePhotoForPerson(photoId, personDbId);
             return clonedPhoto != null ? clonedPhoto.getId() : null;
         }
 
-        referenced.setPersonDbId(personDbId);
-        photoRepository.save(referenced);
         return photoId;
     }
 

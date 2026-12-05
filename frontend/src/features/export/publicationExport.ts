@@ -534,38 +534,65 @@ export async function createStandalonePublicationSvg(options: CreateStandaloneSv
   // 卡片把显示用的租用地址（blob:）写在 href 上，同时用 data-original-photo-url 保留
   // 原始资源地址；导出必须以原始地址为准，否则会内嵌一个已失效的 blob。
   // 该属性由 PersonCardSvg.vue 写入，缺失时回退到 href/xlink:href。
-  await Promise.all(
-    images.map(async img => {
-      const href =
-        img.getAttribute('data-original-photo-url') || img.getAttribute('href') || img.getAttribute('xlink:href')
-      img.removeAttribute('data-original-photo-url')
-      if (!href || !isSafeExportImageUrl(href)) {
-        throw new Error(`导出图片地址不安全：${href || '空地址'}`)
-      }
+  const EXPORT_IMAGE_CONCURRENCY = 6
+  const embeddedCache = new Map<string, Promise<string>>()
+  const embedTasks: Array<() => Promise<void>> = []
 
-      if (href.startsWith('data:')) {
-        setImageHref(img, href)
-        return
-      }
-
-      if (!shouldEmbedImages) {
-        setImageHref(img, absolutizeExportResourceUrl(href, options.resourceBaseUrl))
-        return
-      }
-
+  const loadBase64 = (href: string): Promise<string> => {
+    const cached = embeddedCache.get(href)
+    if (cached) return cached
+    const promise = (async () => {
       try {
         const blob = await fetchBinaryResource(href)
         const reader = new FileReader()
-        const base64 = await new Promise<string>(resolve => {
+        return await new Promise<string>(resolve => {
           reader.onloadend = () => resolve(reader.result as string)
           reader.readAsDataURL(blob)
         })
-        setImageHref(img, base64)
       } catch (err) {
         throw new Error(`导出图片嵌入失败：${href}`, { cause: err })
       }
-    }),
-  )
+    })()
+    embeddedCache.set(href, promise)
+    return promise
+  }
+
+  for (const img of images) {
+    const href =
+      img.getAttribute('data-original-photo-url') || img.getAttribute('href') || img.getAttribute('xlink:href')
+    img.removeAttribute('data-original-photo-url')
+    if (!href || !isSafeExportImageUrl(href)) {
+      throw new Error(`导出图片地址不安全：${href || '空地址'}`)
+    }
+
+    if (href.startsWith('data:')) {
+      setImageHref(img, href)
+      continue
+    }
+
+    if (!shouldEmbedImages) {
+      setImageHref(img, absolutizeExportResourceUrl(href, options.resourceBaseUrl))
+      continue
+    }
+
+    embedTasks.push(async () => {
+      const base64 = await loadBase64(href)
+      setImageHref(img, base64)
+    })
+  }
+
+  if (embedTasks.length > 0) {
+    let cursor = 0
+    const workerCount = Math.min(EXPORT_IMAGE_CONCURRENCY, embedTasks.length)
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < embedTasks.length) {
+          const task = embedTasks[cursor++]
+          await task()
+        }
+      }),
+    )
+  }
 
   if (options.pdfFriendly) {
     stripPdfUnsupportedFilters(svg)

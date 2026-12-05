@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Positive;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @Validated
@@ -96,7 +98,7 @@ public class PhotoController {
         Person person = personRepository.findByPublicationIdAndPersonId(publicationId, personId)
                 .orElseThrow(() -> new NotFoundException("人物不存在"));
 
-        photoRepository.findByPersonDbId(person.getId()).ifPresent(photoRepository::delete);
+        photoRepository.deleteByPersonDbId(person.getId());
 
         Photo photo = new Photo();
         photo.setPersonDbId(person.getId());
@@ -133,6 +135,8 @@ public class PhotoController {
         }
 
         return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                .eTag("\"" + photo.getId() + "\"")
                 .header(HttpHeaders.CONTENT_TYPE, photo.getMimeType())
                 .body(photo.getData());
     }

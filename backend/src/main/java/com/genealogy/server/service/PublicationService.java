@@ -192,10 +192,7 @@ public class PublicationService {
         }
         shareLinkRepository.deleteByPublicationId(publicationId);
         publicationAccessRepository.deleteByPublicationId(publicationId);
-        List<Family> families = familyRepository.findByPublicationId(publicationId);
-        for (Family family : families) {
-            familyMemberRepository.deleteByFamilyDbId(family.getId());
-        }
+        familyMemberRepository.deleteByPublicationId(publicationId);
         familyRepository.deleteByPublicationId(publicationId);
         personRepository.deleteByPublicationId(publicationId);
         publicationRepository.deleteById(publicationId);
@@ -290,10 +287,9 @@ public class PublicationService {
 
         if (person.getPhotoId() != null) {
             final Long personDbId = person.getId();
-            photoRepository.findById(person.getPhotoId()).ifPresent(photo -> {
-                if (!personDbId.equals(photo.getPersonDbId())) {
-                    photo.setPersonDbId(personDbId);
-                    photoRepository.save(photo);
+            photoRepository.findPersonDbIdById(person.getPhotoId()).ifPresent(ownerId -> {
+                if (!personDbId.equals(ownerId)) {
+                    photoRepository.updatePersonDbId(person.getPhotoId(), personDbId);
                 }
             });
         }

@@ -124,7 +124,7 @@ public class PublicationTreeLoader {
                                Map<String, Map<String, Object>> allPeople,
                                Map<String, Map<String, Object>> allFamilies,
                                Set<LoadKey> loaded,
-                               Map<Long, Optional<String>> publicationTitleCache,
+                               Map<Long, Optional<Publication>> publicationCache,
                                AccessSubject subject,
                                boolean expandMounts) {
         if (currentDepth > maxDepth || !loaded.add(new LoadKey(publicationId, rootPersonDbId, idPrefix))) {
@@ -184,9 +184,9 @@ public class PublicationTreeLoader {
                 if (person.getTargetPublicationId() != null) {
                     Map<String, Object> target = new LinkedHashMap<>();
                     target.put("publicationId", person.getTargetPublicationId());
-                    publicationTitleCache
-                            .computeIfAbsent(person.getTargetPublicationId(), this::loadPublicationTitle)
-                            .ifPresent(title -> target.put("publicationTitle", title));
+                    Optional<Publication> targetPub = publicationCache
+                            .computeIfAbsent(person.getTargetPublicationId(), publicationRepository::findById);
+                    targetPub.ifPresent(pub -> target.put("publicationTitle", pub.getTitle()));
                     if (person.getTargetRootPersonId() != null) {
                         target.put("rootPersonId", person.getTargetRootPersonId());
                     }
@@ -197,12 +197,11 @@ public class PublicationTreeLoader {
                         if (!expandMounts) {
                             Map<String, Object> summary = new LinkedHashMap<>();
                             summary.put("publicationId", person.getTargetPublicationId());
-                            publicationTitleCache
-                                    .computeIfAbsent(person.getTargetPublicationId(), this::loadPublicationTitle)
-                                    .ifPresent(title -> summary.put("publicationTitle", title));
+                            targetPub.ifPresent(pub -> {
+                                summary.put("publicationTitle", pub.getTitle());
+                                summary.put("latestRevision", pub.getRevision());
+                            });
                             summary.put("personCount", personRepository.countByPublicationId(person.getTargetPublicationId()));
-                            publicationRepository.findById(person.getTargetPublicationId())
-                                    .ifPresent(pub -> summary.put("latestRevision", pub.getRevision()));
                             target.put("mountSummary", summary);
                         }
                         personJson.put("mountPointTarget", target);
@@ -210,7 +209,7 @@ public class PublicationTreeLoader {
                         if (expandMounts) {
                             // Recursive load only after checking the caller's access to the target publication.
                             String nextPrefix = idPrefix + "branch_" + person.getTargetPublicationId() + "_";
-                            loadRecursive(person.getTargetPublicationId(), person.getTargetRootPersonId(), currentDepth + 1, maxDepth, nextPrefix, allPeople, allFamilies, loaded, publicationTitleCache, subject, true);
+                            loadRecursive(person.getTargetPublicationId(), person.getTargetRootPersonId(), currentDepth + 1, maxDepth, nextPrefix, allPeople, allFamilies, loaded, publicationCache, subject, true);
                         }
                     }
                 }

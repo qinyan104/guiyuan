@@ -473,8 +473,18 @@ function resolvePerson(personId: string): Person {
 
 const CARD_TO_SCREEN_RATIO = 1
 
+const cardByPersonId = computed(() => {
+  const map = new Map<string, (typeof props.layout.cards)[number]>()
+  for (const card of props.layout.cards) {
+    if (!map.has(card.personId)) {
+      map.set(card.personId, card)
+    }
+  }
+  return map
+})
+
 function getCardScreenPosition(personId: string) {
-  const card = props.layout.cards.find(item => item.personId === personId)
+  const card = cardByPersonId.value.get(personId)
   if (!card) return null
   return {
     x: (card.x + card.width / 2) * localZoom * CARD_TO_SCREEN_RATIO + localPanX,
@@ -483,7 +493,7 @@ function getCardScreenPosition(personId: string) {
 }
 
 function revealPerson(personId: string, options: RevealPersonOptions = {}) {
-  const card = props.layout.cards.find(item => item.personId === personId)
+  const card = cardByPersonId.value.get(personId)
   if (!card || !viewportRef.value) return false
 
   const result = calculateRevealPan({

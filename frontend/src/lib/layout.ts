@@ -62,12 +62,37 @@ function buildAdultFamilyMap(families: Record<string, FamilyUnit>): Map<string, 
   return map
 }
 
-function resolvePrimaryParentFamilyId(personId: string, data: PublicationData): string | undefined {
+function buildChildFamiliesMap(families: Record<string, FamilyUnit>): {
+  childPersonIds: Set<string>
+  childFamiliesMap: Map<string, FamilyUnit[]>
+} {
+  const childPersonIds = new Set<string>()
+  const childFamiliesMap = new Map<string, FamilyUnit[]>()
+  for (const family of Object.values(families)) {
+    for (const childId of family.children) {
+      childPersonIds.add(childId)
+      const list = childFamiliesMap.get(childId)
+      if (list) {
+        list.push(family)
+      } else {
+        childFamiliesMap.set(childId, [family])
+      }
+    }
+  }
+  return { childPersonIds, childFamiliesMap }
+}
+
+function resolvePrimaryParentFamilyId(
+  personId: string,
+  data: PublicationData,
+  childFamiliesMap?: Map<string, FamilyUnit[]>,
+): string | undefined {
   const explicit = data.people[personId]?.primaryParentFamilyId
   if (explicit && data.families[explicit]?.children.includes(personId)) {
     return explicit
   }
-  const childFamilies = Object.values(data.families).filter(family => family.children.includes(personId))
+  const childFamilies =
+    childFamiliesMap?.get(personId) ?? Object.values(data.families).filter(family => family.children.includes(personId))
   const bioFamily = childFamilies.find(
     family => !family.childRelations?.[personId] || family.childRelations[personId] === 'biological',
   )
@@ -79,10 +104,11 @@ function resolveChildRelationBadge(
   familyId: string,
   data: PublicationData,
   isPrimary: boolean,
+  childFamiliesMap?: Map<string, FamilyUnit[]>,
 ): string | undefined {
   const currentType = data.families[familyId]?.childRelations?.[childId]
   if (!isPrimary) {
-    const primaryId = resolvePrimaryParentFamilyId(childId, data)
+    const primaryId = resolvePrimaryParentFamilyId(childId, data, childFamiliesMap)
     const primaryType = primaryId ? data.families[primaryId]?.childRelations?.[childId] : undefined
     return primaryType === 'adoptive' || primaryType === 'co_heir' ? '出嗣' : '另系'
   }
@@ -97,6 +123,7 @@ function buildTreeNode(
   data: PublicationData,
   adultFamilyMap: Map<string, string>,
   childPersonIds: ReadonlySet<string>,
+  childFamiliesMap: Map<string, FamilyUnit[]>,
   visited = new Set<string>(),
   entryPersonId?: string,
   outMarriageEntryPersonId?: string,
@@ -131,8 +158,8 @@ function buildTreeNode(
   visited.add(familyId)
 
   const children = family.children.map(childId => {
-    const isPrimary = resolvePrimaryParentFamilyId(childId, data) === familyId
-    const relationBadge = resolveChildRelationBadge(childId, familyId, data, isPrimary)
+    const isPrimary = resolvePrimaryParentFamilyId(childId, data, childFamiliesMap) === familyId
+    const relationBadge = resolveChildRelationBadge(childId, familyId, data, isPrimary, childFamiliesMap)
     const childFamilyId = isPrimary ? adultFamilyMap.get(childId) : undefined
     if (childFamilyId && !visited.has(childFamilyId) && !globalVisited.has(childFamilyId)) {
       const branchMode = resolveFamilyBranchMode(data, childFamilyId, childPersonIds)
@@ -142,6 +169,7 @@ function buildTreeNode(
           data,
           adultFamilyMap,
           childPersonIds,
+          childFamiliesMap,
           visited,
           childId,
           childId,
@@ -157,6 +185,7 @@ function buildTreeNode(
         data,
         adultFamilyMap,
         childPersonIds,
+        childFamiliesMap,
         visited,
         childId,
         undefined,
@@ -497,9 +526,9 @@ export function layoutPublication(data: PublicationData, settings: PublicationSe
   const cards: PositionedCard[] = []
   const lines: LineSegment[] = []
   const adultFamilyMap = buildAdultFamilyMap(data.families)
-  const childPersonIds = new Set(Object.values(data.families).flatMap(family => family.children))
+  const { childPersonIds, childFamiliesMap } = buildChildFamiliesMap(data.families)
   const rootFamilyId = data.families[data.focusFamilyId] ? data.focusFamilyId : Object.keys(data.families)[0]
-  const tree = buildTreeNode(rootFamilyId, data, adultFamilyMap, childPersonIds)
+  const tree = buildTreeNode(rootFamilyId, data, adultFamilyMap, childPersonIds, childFamiliesMap)
 
   let width: number
   let height: number

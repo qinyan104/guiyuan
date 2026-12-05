@@ -79,12 +79,16 @@ public class BranchStewardshipService {
         }
 
         BranchMergeService.SubtreeResult subtree = branchMergeService.collectSubtreeIds(masterPubId, rootPerson.getId());
-        List<Person> sourcePersons = personRepository.findByPublicationId(masterPubId).stream()
-                .filter(p -> subtree.personDbIds().contains(p.getId()))
-                .toList();
-        List<Family> sourceFamilies = familyRepository.findByPublicationId(masterPubId).stream()
-                .filter(f -> subtree.familyDbIds().contains(f.getId()))
-                .toList();
+        List<Person> sourcePersons = subtree.personDbIds().isEmpty()
+                ? List.of()
+                : personRepository.findAllById(subtree.personDbIds()).stream()
+                    .filter(p -> masterPubId.equals(p.getPublicationId()))
+                    .toList();
+        List<Family> sourceFamilies = subtree.familyDbIds().isEmpty()
+                ? List.of()
+                : familyRepository.findAllById(subtree.familyDbIds()).stream()
+                    .filter(f -> masterPubId.equals(f.getPublicationId()))
+                    .toList();
 
         Publication branch = new Publication();
         branch.setUserId(operator.getUserId());
@@ -114,7 +118,16 @@ public class BranchStewardshipService {
             }
         }
 
+        Map<Long, List<FamilyMember>> sourceMembersByFamily = new HashMap<>();
+        if (!sourceFamilies.isEmpty()) {
+            List<Long> sourceFamilyIds = sourceFamilies.stream().map(Family::getId).toList();
+            for (FamilyMember m : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(sourceFamilyIds)) {
+                sourceMembersByFamily.computeIfAbsent(m.getFamilyDbId(), ignored -> new ArrayList<>()).add(m);
+            }
+        }
+
         String focusFamilyId = null;
+        List<FamilyMember> membersToSave = new ArrayList<>();
         for (Family srcFam : sourceFamilies) {
             Family copyFam = new Family();
             copyFam.setPublicationId(branch.getId());
@@ -122,7 +135,7 @@ public class BranchStewardshipService {
             copyFam.setBranchMode(srcFam.getBranchMode());
             copyFam = familyRepository.save(copyFam);
 
-            List<FamilyMember> members = familyMemberRepository.findByFamilyDbIdOrderBySortOrder(srcFam.getId());
+            List<FamilyMember> members = sourceMembersByFamily.getOrDefault(srcFam.getId(), List.of());
             for (FamilyMember m : members) {
                 Long mappedPersonDbId = personDbIdMap.get(m.getPersonDbId());
                 if (mappedPersonDbId == null) {
@@ -134,7 +147,7 @@ public class BranchStewardshipService {
                 copyMember.setRole(m.getRole());
                 copyMember.setRelationType(m.getRelationType());
                 copyMember.setSortOrder(m.getSortOrder());
-                familyMemberRepository.save(copyMember);
+                membersToSave.add(copyMember);
                 if (focusFamilyId == null && "adult".equals(m.getRole()) && mappedPersonDbId.equals(newRootPersonDbId)) {
                     focusFamilyId = copyFam.getFamilyId();
                 }
@@ -142,6 +155,9 @@ public class BranchStewardshipService {
             if (focusFamilyId == null) {
                 focusFamilyId = copyFam.getFamilyId();
             }
+        }
+        if (!membersToSave.isEmpty()) {
+            familyMemberRepository.saveAll(membersToSave);
         }
         if (focusFamilyId != null) {
             branch.setFocusFamilyId(focusFamilyId);

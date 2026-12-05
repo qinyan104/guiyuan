@@ -57,14 +57,22 @@ public class ReviewService {
 
         Map<Long, String> personNames = new HashMap<>();
         Map<Long, String> userNames = new HashMap<>();
+        if (!requests.isEmpty()) {
+            Set<Long> personIds = requests.stream().map(ChangeRequest::getPersonDbId).filter(Objects::nonNull).collect(Collectors.toSet());
+            if (!personIds.isEmpty()) {
+                personRepository.findAllById(personIds).forEach(p -> personNames.put(p.getId(), p.getName()));
+            }
+            Set<Long> userIds = requests.stream().map(ChangeRequest::getSubmittedBy).filter(Objects::nonNull).collect(Collectors.toSet());
+            if (!userIds.isEmpty()) {
+                userRepository.findAllById(userIds).forEach(u -> userNames.put(u.getId(), u.getUsername()));
+            }
+        }
 
         return requests.stream()
                 .sorted(Comparator.comparing(ChangeRequest::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
                 .map(cr -> {
-                    String personName = personNames.computeIfAbsent(cr.getPersonDbId(),
-                            id -> personRepository.findById(id).map(Person::getName).orElse("未知"));
-                    String submitterName = userNames.computeIfAbsent(cr.getSubmittedBy(),
-                            id -> userRepository.findById(id).map(User::getUsername).orElse("未知"));
+                    String personName = personNames.getOrDefault(cr.getPersonDbId(), "未知");
+                    String submitterName = userNames.getOrDefault(cr.getSubmittedBy(), "未知");
 
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("id", cr.getId());

@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -103,10 +104,10 @@ class ReviewServiceTest {
         cr2.setCreatedAt(LocalDateTime.of(2024, 1, 1, 10, 0));
         when(changeRequestRepository.findByPublicationIdAndStatus(1L, "pending"))
                 .thenReturn(Arrays.asList(cr1, cr2));
-        when(personRepository.findById(10L)).thenReturn(Optional.of(makePerson(10L, "张三")));
-        when(personRepository.findById(11L)).thenReturn(Optional.of(makePerson(11L, "李四")));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(makeUser(1L, "alice")));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(makeUser(2L, "bob")));
+        when(personRepository.findAllById(Set.of(10L, 11L)))
+                .thenReturn(Arrays.asList(makePerson(10L, "张三"), makePerson(11L, "李四")));
+        when(userRepository.findAllById(Set.of(1L, 2L)))
+                .thenReturn(Arrays.asList(makeUser(1L, "alice"), makeUser(2L, "bob")));
 
         List<Map<String, Object>> results = reviewService.listReviews(1L, "pending");
 
@@ -149,8 +150,8 @@ class ReviewServiceTest {
         ChangeRequest cr = makeChangeRequest(1L, 99L, "name", "old", "new", "pending", 1L);
         when(changeRequestRepository.findByPublicationId(1L))
                 .thenReturn(Arrays.asList(cr));
-        when(personRepository.findById(99L)).thenReturn(Optional.empty());
-        when(userRepository.findById(1L)).thenReturn(Optional.of(makeUser(1L, "alice")));
+        when(personRepository.findAllById(Set.of(99L))).thenReturn(Collections.emptyList());
+        when(userRepository.findAllById(Set.of(1L))).thenReturn(List.of(makeUser(1L, "alice")));
 
         List<Map<String, Object>> results = reviewService.listReviews(1L, null);
 
@@ -163,8 +164,8 @@ class ReviewServiceTest {
         ChangeRequest cr = makeChangeRequest(1L, 10L, "name", "old", "new", "pending", 99L);
         when(changeRequestRepository.findByPublicationId(1L))
                 .thenReturn(Arrays.asList(cr));
-        when(personRepository.findById(10L)).thenReturn(Optional.of(makePerson(10L, "张三")));
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+        when(personRepository.findAllById(Set.of(10L))).thenReturn(List.of(makePerson(10L, "张三")));
+        when(userRepository.findAllById(Set.of(99L))).thenReturn(Collections.emptyList());
 
         List<Map<String, Object>> results = reviewService.listReviews(1L, null);
 
@@ -180,8 +181,8 @@ class ReviewServiceTest {
         cr2.setCreatedAt(LocalDateTime.of(2024, 6, 1, 10, 0));
         when(changeRequestRepository.findByPublicationId(1L))
                 .thenReturn(Arrays.asList(cr1, cr2));
-        when(personRepository.findById(10L)).thenReturn(Optional.of(makePerson(10L, "张三")));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(makeUser(1L, "alice")));
+        when(personRepository.findAllById(Set.of(10L))).thenReturn(List.of(makePerson(10L, "张三")));
+        when(userRepository.findAllById(Set.of(1L))).thenReturn(List.of(makeUser(1L, "alice")));
 
         List<Map<String, Object>> results = reviewService.listReviews(1L, null);
 
@@ -470,8 +471,8 @@ class ReviewServiceTest {
         cr.setReviewedBy(null);
         cr.setRejectReason(null);
         when(changeRequestRepository.findByPublicationId(1L)).thenReturn(Arrays.asList(cr));
-        when(personRepository.findById(10L)).thenReturn(Optional.of(makePerson(10L, "张三")));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(makeUser(1L, "alice")));
+        when(personRepository.findAllById(Set.of(10L))).thenReturn(List.of(makePerson(10L, "张三")));
+        when(userRepository.findAllById(Set.of(1L))).thenReturn(List.of(makeUser(1L, "alice")));
 
         List<Map<String, Object>> results = reviewService.listReviews(1L, null);
 
