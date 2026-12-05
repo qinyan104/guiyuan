@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, toRef } from 'vue'
+import { useFocusTrap } from '../composables/useFocusTrap'
 import { getPublication } from '../api/publication'
 import { getUserErrorMessage } from '../api/http'
 import { defaultSettings } from '../data/sampleFamily'
@@ -86,6 +87,10 @@ function onCancel() {
   emit('update:modelValue', false)
 }
 
+const dialogRef = ref<HTMLElement | null>(null)
+const visibleRef = toRef(props, 'modelValue')
+useFocusTrap(dialogRef, visibleRef, onCancel)
+
 onMounted(() => {
   if (props.modelValue) {
     loadData()
@@ -95,8 +100,8 @@ onMounted(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="modelValue" class="selector-overlay" @click.self="onCancel">
-      <div class="selector-dialog">
+    <div v-if="modelValue" class="selector-overlay" role="dialog" aria-modal="true" aria-label="选择对应人物" @click.self="onCancel">
+      <div ref="dialogRef" class="selector-dialog" tabindex="-1">
         <header class="selector-header">
           <div class="header-main">
             <h3>选择对应人物</h3>
@@ -165,15 +170,15 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--color-neutral-10) 60%, transparent);
-  backdrop-filter: blur(4px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
 }
 
 .selector-dialog {
   background: var(--bg-panel-strong, var(--color-neutral-1));
   width: 90vw;
   height: 90vh;
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -196,21 +201,21 @@ onMounted(() => {
 
 .header-main h3 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 17.5px;
   color: var(--text-main, var(--color-neutral-9));
 }
 
 .pub-title {
-  font-size: 0.9rem;
+  font-size: 12.6px;
   color: var(--text-soft, var(--color-neutral-6));
   background: var(--bg-paper, var(--color-neutral-2));
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .header-hint {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 11.9px;
   color: var(--text-sub, var(--color-neutral-7));
 }
 
@@ -261,7 +266,7 @@ onMounted(() => {
 }
 
 .selection-status {
-  font-size: 0.95rem;
+  font-size: 13.3px;
   color: var(--text-sub, var(--color-neutral-7));
 }
 
@@ -277,10 +282,10 @@ onMounted(() => {
 
 .action-btn {
   padding: 10px 24px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--duration-normal);
   border: 1px solid var(--line-soft, transparent);
 }
 
@@ -313,7 +318,7 @@ onMounted(() => {
   background: var(--accent-signal, #8b4513);
   color: #fff;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 </style>

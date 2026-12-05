@@ -35,29 +35,29 @@ const initial = computed(() => (props.name.trim() || '总').charAt(0).toUpperCas
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--color-neutral-6, #8C8473);
-  color: var(--color-text-on-accent, #ffffff);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: var(--color-text-on-accent);
+  box-shadow: var(--shadow-float);
   border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 .user-avatar.sm {
   width: 28px;
   height: 28px;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   font-weight: 700;
 }
 
 .user-avatar.md {
   width: 42px;
   height: 42px;
-  font-size: var(--text-copy-16, 16px);
+  font-size: var(--text-copy-16);
   font-weight: 600;
 }
 
 .user-avatar.lg {
   width: 112px;
   height: 112px;
-  font-size: var(--text-display-36, 36px);
+  font-size: var(--text-display-36);
   font-weight: 700;
 }
 

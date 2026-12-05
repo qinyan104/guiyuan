@@ -63,12 +63,12 @@ async function handleRedeem() {
 
 .claims-header h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--text-title-20);
 }
 
 .back-btn {
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   cursor: pointer;
@@ -83,14 +83,14 @@ async function handleRedeem() {
 .redeem-input {
   flex: 1;
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
 }
 
 .redeem-btn {
   padding: 8px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-accent);
   background: var(--color-accent-muted);
   color: var(--color-accent);
@@ -99,11 +99,11 @@ async function handleRedeem() {
 
 .feedback-ok {
   color: var(--color-accent);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
 }
 
 .feedback-err {
   color: var(--color-error);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
 }
 </style>

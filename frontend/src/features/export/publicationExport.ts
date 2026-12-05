@@ -1102,7 +1102,7 @@ async function optimizeSvgImagesForPdf(svgElement: SVGSVGElement): Promise<void>
   for (const node of imageNodes) {
     const href =
       node.getAttribute('href') || node.getAttributeNS(XLINK_NAMESPACE, 'href') || node.getAttribute('xlink:href')
-    if (!href || !href.startsWith('data:image/') || href.startsWith('data:image/svg+xml')) {
+    if (!href?.startsWith('data:image/') || href.startsWith('data:image/svg+xml')) {
       continue
     }
     const isWebp = href.startsWith('data:image/webp')

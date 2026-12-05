@@ -24,15 +24,15 @@ defineProps<{ visible: boolean }>()
 </template>
 
 <style scoped>
-.slide-enter-active, .slide-leave-active { transition: all 0.25s ease; overflow: hidden; }
+.slide-enter-active, .slide-leave-active { transition: all var(--duration-normal) ease; overflow: hidden; }
 .slide-enter-from, .slide-leave-to { opacity: 0; max-height: 0; margin-bottom: 0; }
 .slide-enter-to, .slide-leave-from { opacity: 1; max-height: 200px; }
 .role-guidance { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-.role-card { padding: 10px 12px; background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: 10px; font-size: 12px; color: var(--color-neutral-6); line-height: 1.5; }
+.role-card { padding: 10px 12px; background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); font-size: var(--text-label-12); color: var(--color-neutral-6); line-height: 1.5; }
 .role-card p { margin: 4px 0 0; }
-.role-card-header { display: flex; align-items: center; gap: 6px; color: var(--color-neutral-9); font-size: 13px; }
+.role-card-header { display: flex; align-items: center; gap: 6px; color: var(--color-neutral-9); font-size: var(--text-copy-13); }
 .role-badge-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .role-badge-dot.editor { background: var(--color-accent); }
 .role-badge-dot.viewer { background: var(--color-success); }
-@media (max-width: 560px) { .role-guidance { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .role-guidance { grid-template-columns: 1fr; } }
 </style>

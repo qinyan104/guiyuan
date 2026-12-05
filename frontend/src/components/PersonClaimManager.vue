@@ -208,13 +208,13 @@ onMounted(() => {
 
 .claim-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 600;
 }
 
 .claim-sub {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
 }
 
@@ -232,21 +232,21 @@ onMounted(() => {
 .claim-input {
   flex: 1;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
 }
 
 .claim-invite-banner {
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-accent-muted);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
 }
 
 .claim-error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-error);
 }
 
@@ -271,19 +271,19 @@ onMounted(() => {
   gap: 12px;
   padding: 8px 10px;
   border: 1px solid var(--color-card-stroke);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .claim-item-main {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
 }
 
 .claim-meta,
 .claim-note {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
 }
 
@@ -296,14 +296,14 @@ onMounted(() => {
 .claim-status {
   font-size: 11px;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--color-neutral-2);
 }
 
 .claim-btn {
-  font-size: 12px;
-  padding: 5px 10px;
-  border-radius: 6px;
+  font-size: var(--text-label-12);
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   cursor: pointer;

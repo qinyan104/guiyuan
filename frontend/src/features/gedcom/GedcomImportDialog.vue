@@ -277,8 +277,9 @@ function handleClose() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-overlay);
-  backdrop-filter: blur(4px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
 }
 
 .gedcom-dialog {
@@ -289,7 +290,7 @@ function handleClose() {
   background: var(--color-neutral-1);
   border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
   border-radius: var(--radius-lg);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-modal);
 }
 
 .gedcom-dialog__header {
@@ -302,7 +303,7 @@ function handleClose() {
 
 .gedcom-dialog__header h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-title-18);
   font-weight: 700;
   color: var(--text-main, #241a10);
 }
@@ -315,11 +316,11 @@ function handleClose() {
   justify-content: center;
   background: none;
   border: none;
-  border-radius: 6px;
-  font-size: 20px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-title-20);
   color: var(--text-soft, #8a6845);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
 }
 
 .close-btn:hover {
@@ -338,9 +339,9 @@ function handleClose() {
   justify-content: center;
   padding: 40px 24px;
   border: 2px dashed var(--border-color, rgba(111, 89, 67, 0.25));
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--duration-normal);
   text-align: center;
 }
 
@@ -357,14 +358,14 @@ function handleClose() {
 
 .drop-zone__text {
   margin: 0 0 8px;
-  font-size: 15px;
+  font-size: var(--text-copy-15);
   font-weight: 600;
   color: var(--text-main, #241a10);
 }
 
 .drop-zone__hint {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   color: var(--text-soft, #8a6845);
 }
 
@@ -381,16 +382,16 @@ function handleClose() {
   gap: 12px;
   padding: 14px 16px;
   background: rgba(0, 0, 0, 0.03);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .file-info__icon {
-  font-size: 28px;
+  font-size: var(--text-title-28);
 }
 
 .file-info__name {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 600;
   color: var(--text-main, #241a10);
   word-break: break-all;
@@ -398,7 +399,7 @@ function handleClose() {
 
 .file-info__size {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--text-soft, #8a6845);
 }
 
@@ -407,8 +408,8 @@ function handleClose() {
   padding: 6px 12px;
   background: none;
   border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-copy-13);
   color: var(--text-soft, #8a6845);
   cursor: pointer;
 }
@@ -431,9 +432,9 @@ function handleClose() {
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--border-color, rgba(111, 89, 67, 0.15));
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: border-color var(--duration-fast);
 }
 
 .mode-option:hover {
@@ -446,7 +447,7 @@ function handleClose() {
 }
 
 .mode-option input[type="radio"] {
-  margin-top: 3px;
+  margin-top: 4px;
   accent-color: var(--color-accent);
 }
 
@@ -457,12 +458,12 @@ function handleClose() {
 }
 
 .mode-option__label strong {
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   color: var(--text-main, #241a10);
 }
 
 .mode-option__label small {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--text-soft, #8a6845);
 }
 
@@ -474,8 +475,8 @@ function handleClose() {
   padding: 10px 14px;
   background: rgba(220, 53, 69, 0.08);
   border: 1px solid rgba(220, 53, 69, 0.2);
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-copy-13);
   color: #a71d2a;
 }
 
@@ -489,12 +490,12 @@ function handleClose() {
   padding: 12px;
   background: var(--color-accent);
   border: none;
-  border-radius: 8px;
-  font-size: 15px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-copy-15);
   font-weight: 600;
   color: white;
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity var(--duration-fast);
 }
 
 .import-btn:hover:not(:disabled) {
@@ -520,12 +521,12 @@ function handleClose() {
 }
 
 .result-icon {
-  font-size: 24px;
+  font-size: var(--text-title-24);
 }
 
 .result-header h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-title-18);
   color: var(--text-main, #241a10);
 }
 
@@ -540,17 +541,17 @@ function handleClose() {
   align-items: center;
   padding: 16px 24px;
   background: rgba(0, 0, 0, 0.03);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .stat__value {
-  font-size: 28px;
+  font-size: var(--text-title-28);
   font-weight: 700;
   color: var(--color-accent);
 }
 
 .stat__label {
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   color: var(--text-soft, #8a6845);
 }
 
@@ -559,20 +560,20 @@ function handleClose() {
   padding: 12px 14px;
   background: rgba(255, 193, 7, 0.08);
   border: 1px solid rgba(255, 193, 7, 0.2);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .warnings__title {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 600;
   color: #856404;
 }
 
 .warnings__list {
   margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
+  padding-left: 20px;
+  font-size: var(--text-label-12);
   color: #856404;
   line-height: 1.6;
 }
@@ -588,8 +589,8 @@ function handleClose() {
   padding: 10px 16px;
   background: var(--color-accent);
   border: none;
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-copy-14);
   font-weight: 600;
   color: white;
   cursor: pointer;
@@ -603,8 +604,8 @@ function handleClose() {
   padding: 10px 16px;
   background: none;
   border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-copy-14);
   color: var(--text-soft, #8a6845);
   cursor: pointer;
 }
@@ -617,7 +618,7 @@ function handleClose() {
 /* 过渡动画 */
 .dialog-fade-enter-active,
 .dialog-fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity var(--duration-normal) ease;
 }
 
 .dialog-fade-enter-from,

@@ -4,6 +4,8 @@ import { listLogs, type AuditLogEntry } from '../api/audit'
 import { useLexiconStore } from '../stores/lexicon'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseButton from '../components/BaseButton.vue'
 import { useToast } from '../composables/useToast'
 
 interface ActionMeta {
@@ -358,16 +360,22 @@ function handleExportJson() {
       </div>
 
       <!-- Empty State -->
-      <div v-else-if="filteredLogs.length === 0 && !errorMsg" class="bento-card panel-glass empty-state">
-        <div class="empty-icon">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
-        </div>
-        <p class="empty-title">{{ searchQuery || activeCategory !== 'all' ? '未找到符合条件的纪事' : '暂无任何操作纪事' }}</p>
-        <p class="empty-desc">{{ searchQuery ? '请尝试更换检索关键词或切换分类' : '系统操作日志将自动留痕于此' }}</p>
-        <button v-if="searchQuery || activeCategory !== 'all'" class="btn btn--sm" style="margin-top: 14px;" @click="searchQuery = ''; activeCategory = 'all'">
+      <BaseEmptyState
+        v-else-if="filteredLogs.length === 0 && !errorMsg"
+        icon="clock"
+        size="lg"
+        :title="searchQuery || activeCategory !== 'all' ? '未找到符合条件的纪事' : '暂无任何操作纪事'"
+        :description="searchQuery ? '请尝试更换检索关键词或切换分类' : '系统操作日志将自动留痕于此'"
+      >
+        <BaseButton
+          v-if="searchQuery || activeCategory !== 'all'"
+          variant="secondary"
+          size="sm"
+          @click="searchQuery = ''; activeCategory = 'all'"
+        >
           清空所有检索
-        </button>
-      </div>
+        </BaseButton>
+      </BaseEmptyState>
 
       <!-- Chronicle Layout -->
       <div v-else-if="filteredLogs.length > 0" class="bento-card panel-glass chronicle-card">
@@ -468,12 +476,12 @@ function handleExportJson() {
   padding: 8px 14px;
   background: var(--color-card-fill);
   border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-whisper);
   min-width: 280px;
   flex: 1;
   max-width: 440px;
-  transition: all var(--duration-fast, 180ms) var(--ease-breath);
+  transition: all var(--duration-fast) var(--ease-breath);
 }
 
 .search-bar:focus-within {
@@ -490,7 +498,7 @@ function handleExportJson() {
   flex: 1;
   border: none !important;
   background: transparent !important;
-  font-size: var(--text-copy-14, 14px);
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-10);
   outline: none !important;
   box-shadow: none !important;
@@ -525,7 +533,7 @@ function handleExportJson() {
   align-items: center;
   justify-content: center;
   line-height: 1;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .search-clear:hover {
@@ -537,9 +545,9 @@ function handleExportJson() {
 .glass-tabs {
   display: flex;
   gap: 6px;
-  padding: 5px;
+  padding: 4px;
   background: var(--color-neutral-1);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--color-neutral-4);
   overflow-x: auto;
   max-width: 100%;
@@ -552,13 +560,13 @@ function handleExportJson() {
   padding: 6px 12px;
   background: transparent;
   border: none;
-  border-radius: var(--radius-md, 8px);
-  font-size: var(--text-copy-14, 13px);
+  border-radius: var(--radius-md);
+  font-size: var(--text-copy-14);
   font-weight: 500;
   color: var(--color-neutral-7);
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .glass-tab:hover {
@@ -572,7 +580,7 @@ function handleExportJson() {
 }
 
 .tab-count {
-  padding: 1px 7px;
+  padding: 1px 8px;
   background: var(--color-neutral-3);
   border-radius: 999px;
   font-size: 11px;
@@ -582,7 +590,7 @@ function handleExportJson() {
 
 .glass-tab.is-active .tab-count {
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
 }
 
 /* ── Filter Feedback Row ── */
@@ -590,7 +598,7 @@ function handleExportJson() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   padding: 2px 4px;
 }
@@ -600,7 +608,7 @@ function handleExportJson() {
   border: none;
   color: var(--color-accent);
   cursor: pointer;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   padding: 0;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -608,7 +616,7 @@ function handleExportJson() {
 
 /* ── Notice & Bento ── */
 .bento-card {
-  border-radius: 20px;
+  border-radius: var(--radius-xl);
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
   box-shadow: var(--shadow-whisper);
@@ -623,12 +631,11 @@ function handleExportJson() {
   color: #b45309;
   font-weight: 500;
   padding: 16px 20px;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
 }
 
 /* ── Empty & Loading States ── */
-.loading-state,
-.empty-state {
+.loading-state {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -637,25 +644,6 @@ function handleExportJson() {
   text-align: center;
   color: var(--color-neutral-6);
   gap: 12px;
-}
-
-.empty-icon {
-  color: var(--color-neutral-4);
-  margin-bottom: 4px;
-}
-
-.empty-title {
-  font-family: var(--font-serif);
-  font-size: var(--text-title-18, 18px);
-  font-weight: 500;
-  color: var(--color-neutral-8);
-  margin: 0;
-}
-
-.empty-desc {
-  font-size: var(--text-copy-14, 14px);
-  color: var(--color-neutral-5);
-  margin: 0;
 }
 
 .spinner {
@@ -711,7 +699,7 @@ function handleExportJson() {
 }
 
 .day-header.is-today {
-  background: var(--color-accent-muted, rgba(184, 51, 42, 0.08));
+  background: var(--color-accent-muted);
   border-color: rgba(184, 51, 42, 0.25);
   color: var(--color-accent);
 }
@@ -766,7 +754,7 @@ function handleExportJson() {
   display: flex;
   align-items: flex-start;
   padding: 10px 0;
-  transition: transform var(--duration-fast, 150ms) var(--ease-breath);
+  transition: transform var(--duration-fast) var(--ease-breath);
 }
 
 .chronicle-row:hover {
@@ -776,7 +764,7 @@ function handleExportJson() {
 .chronicle-time {
   width: 50px;
   text-align: right;
-  padding-right: 18px;
+  padding-right: 20px;
   padding-top: 2px;
   flex-shrink: 0;
 }
@@ -799,7 +787,7 @@ function handleExportJson() {
   background: var(--color-neutral-6);
   box-shadow: 0 0 0 3px var(--color-panel-bg);
   z-index: 1;
-  transition: transform var(--duration-fast, 150ms) var(--ease-breath);
+  transition: transform var(--duration-fast) var(--ease-breath);
 }
 
 .chronicle-row:hover .chronicle-node {
@@ -855,7 +843,7 @@ function handleExportJson() {
 }
 
 .action-badge.primary {
-  background: var(--color-accent-muted, rgba(184, 51, 42, 0.08));
+  background: var(--color-accent-muted);
   color: var(--color-accent);
 }
 .action-badge.success {
@@ -891,8 +879,8 @@ function handleExportJson() {
   align-items: flex-start;
   gap: 6px;
   padding: 4px 10px;
-  background: var(--color-neutral-2, rgba(0, 0, 0, 0.02));
-  border-radius: 6px;
+  background: var(--color-neutral-2);
+  border-radius: var(--radius-md);
   border: 1px dashed var(--color-neutral-4);
   width: fit-content;
   max-width: 100%;
@@ -918,7 +906,7 @@ function handleExportJson() {
   justify-content: center;
   padding-top: 24px;
   margin-top: 12px;
-  border-top: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.06));
+  border-top: 1px solid var(--color-card-stroke);
 }
 
 .load-more-btn {

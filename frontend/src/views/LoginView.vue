@@ -115,7 +115,7 @@ function switchToLogin() {
   position: absolute;
   top: 18px;
   right: 18px;
-  z-index: 100;
+  z-index: var(--z-popover);
   display: flex;
   justify-content: flex-end;
   padding: 8px 14px;
@@ -132,14 +132,14 @@ function switchToLogin() {
   top: 18px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 95;
+  z-index: var(--z-popover);
   display: inline-flex;
   align-items: center;
   gap: 10px;
   max-width: min(640px, calc(100vw - 140px));
   padding: 8px 16px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   background: var(--color-card-fill);
   color: var(--color-neutral-8);
   border: 1px solid var(--color-neutral-4);
@@ -147,8 +147,8 @@ function switchToLogin() {
 }
 
 .claim-context-banner.is-error {
-  border-color: var(--color-danger, #c53030);
-  color: var(--color-danger, #c53030);
+  border-color: var(--color-error, #c53030);
+  color: var(--color-error, #c53030);
 }
 
 .claim-continue-btn {
@@ -172,8 +172,8 @@ function switchToLogin() {
 /* 登录 ↔ 注册方向性平滑交叉滑入（等高卡片，纯 GPU translate3d + opacity） */
 .auth-forward-enter-active,
 .auth-backward-enter-active {
-  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-              transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity var(--duration-slow) cubic-bezier(0.22, 1, 0.36, 1),
+              transform var(--duration-slow) cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity, transform;
 }
 
@@ -184,8 +184,8 @@ function switchToLogin() {
   left: 0;
   right: 0;
   pointer-events: none;
-  transition: opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--duration-normal) cubic-bezier(0.4, 0, 0.2, 1),
+              transform var(--duration-normal) cubic-bezier(0.4, 0, 0.2, 1);
   will-change: opacity, transform;
 }
 
@@ -214,7 +214,7 @@ function switchToLogin() {
   .auth-forward-leave-active,
   .auth-backward-enter-active,
   .auth-backward-leave-active {
-    transition: opacity 0.15s linear;
+    transition: opacity var(--duration-fast) linear;
   }
 
   .auth-forward-enter-from,
@@ -227,7 +227,7 @@ function switchToLogin() {
 
 @media (max-width: 640px) {
   .auth-page {
-    padding: 56px 12px 16px;
+    padding: 64px 12px 16px;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;

@@ -116,7 +116,7 @@ onUnmounted(() => {
 
 .slide-enter-active,
 .slide-leave-active {
-  transition: all 0.25s ease;
+  transition: all var(--duration-normal) ease;
   overflow: hidden;
 }
 
@@ -142,7 +142,7 @@ onUnmounted(() => {
   border-radius: var(--radius-md);
   background: var(--color-error-muted);
   color: var(--color-error);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
 }
 
 .error-strip span {
@@ -157,7 +157,7 @@ onUnmounted(() => {
   background: transparent;
   color: currentColor;
   cursor: pointer;
-  font-size: 16px;
+  font-size: var(--text-copy-16);
   line-height: 1;
 }
 

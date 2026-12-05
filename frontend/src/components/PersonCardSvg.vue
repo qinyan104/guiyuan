@@ -382,8 +382,8 @@ function handleMouseLeave() {
           fontSize: `${compactNameFontSize}px`,
           fontWeight: selected ? 600 : 500,
           fontFamily: 'var(--font-serif)',
-          fill: selected ? 'var(--color-accent, #c43a31)' : compactNameColor,
-          transition: 'fill 0.2s ease, font-weight 0.2s ease'
+          fill: selected ? 'var(--color-accent)' : compactNameColor,
+          transition: 'fill var(--duration-normal) ease, font-weight var(--duration-normal) ease'
         }"
       >
         <tspan
@@ -406,7 +406,7 @@ function handleMouseLeave() {
         :style="{
           fontSize: `${9 * settings.fontScale}px`,
           fontFamily: 'var(--font-sans)',
-          fill: 'var(--color-accent, #c43a31)',
+          fill: 'var(--color-accent)',
           opacity: 0.85
         }"
       >

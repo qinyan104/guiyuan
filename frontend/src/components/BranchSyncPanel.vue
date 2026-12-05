@@ -279,9 +279,9 @@ onMounted(async () => {
 .branch-sync-panel {
   margin-top: 16px;
   padding: 14px;
-  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.1));
-  border-radius: 8px;
-  background: var(--color-card-fill, #fff);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
+  background: var(--color-card-fill);
 }
 
 .branch-sync-panel__header {
@@ -294,8 +294,8 @@ onMounted(async () => {
 
 .branch-sync-panel__eyebrow {
   margin: 0 0 2px;
-  color: var(--color-accent, #b64234);
-  font-size: 10px;
+  color: var(--color-accent);
+  font-size: var(--text-caption-10);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -303,7 +303,7 @@ onMounted(async () => {
 
 .branch-sync-panel__header h4 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 600;
 }
 
@@ -311,22 +311,22 @@ onMounted(async () => {
   display: flex;
   gap: 4px;
   padding: 2px;
-  border-radius: 6px;
-  background: var(--color-neutral-3, #f0efeb);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-3);
 }
 
 .branch-sync-tabs button {
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-neutral-7, #686761);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   padding: 4px 10px;
 }
 
 .branch-sync-tabs button.is-active {
-  background: var(--color-card-fill, #fff);
+  background: var(--color-card-fill);
   color: var(--color-neutral-10, #24231f);
   font-weight: 600;
 }
@@ -341,31 +341,31 @@ onMounted(async () => {
 .branch-sync-hint {
   margin: 0;
   color: var(--color-neutral-7, #686761);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   line-height: 1.6;
 }
 
 .branch-sync-hint--warn {
-  color: var(--color-accent, #b64234);
+  color: var(--color-accent);
 }
 
 .branch-sync-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-7, #686761);
 }
 
 .branch-sync-field textarea,
 .branch-sync-field select {
   width: 100%;
-  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.12));
-  border-radius: 6px;
-  background: var(--color-neutral-1, #fff);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-1);
   color: var(--color-neutral-9, #35342f);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   padding: 8px 10px;
   resize: vertical;
 }
@@ -379,19 +379,19 @@ onMounted(async () => {
 }
 
 .branch-sync-button {
-  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.12));
-  border-radius: 6px;
-  background: var(--color-neutral-1, #fff);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-1);
   color: var(--color-neutral-9, #35342f);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 600;
-  padding: 7px 12px;
+  padding: 8px 12px;
 }
 
 .branch-sync-button--primary {
-  border-color: var(--color-accent, #b64234);
-  background: var(--color-accent, #b64234);
+  border-color: var(--color-accent);
+  background: var(--color-accent);
   color: #fff;
 }
 
@@ -419,8 +419,8 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 10px;
-  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.08));
-  border-radius: 6px;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
   flex-wrap: wrap;
 }
 
@@ -433,14 +433,14 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 600;
   flex-wrap: wrap;
 }
 
 .branch-sync-status {
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--text-caption-10);
   padding: 2px 8px;
 }
 
@@ -462,7 +462,7 @@ onMounted(async () => {
 .branch-sync-item__summary {
   margin: 6px 0 0;
   color: var(--color-neutral-8, #4b4943);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   line-height: 1.6;
 }
 

@@ -803,7 +803,7 @@ function resetView() {
         >
           <defs>
             <filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--color-shadow, #6d4f31)" :flood-opacity="settings.cardShadowOpacity / 100" />
+              <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--color-neutral-8, #6d4f31)" :flood-opacity="settings.cardShadowOpacity / 100" />
             </filter>
             <!-- Ou Grid Pattern -->
             <pattern v-if="isOu" id="ou-grid" width="40" height="40" patternUnits="userSpaceOnUse">
@@ -901,7 +901,7 @@ function resetView() {
 .publication-stage {
   position: relative;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   filter: var(--filter-paper);
   transform-origin: center;
 }
@@ -929,7 +929,7 @@ function resetView() {
   stroke-linecap: butt;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 960px) {
   .canvas-viewport {
     min-height: calc(100vh - 152px);
   }

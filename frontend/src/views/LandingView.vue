@@ -283,7 +283,7 @@ onMounted(() => {
 }
 
 .nav-cta {
-  padding: 6px 18px;
+  padding: 6px 20px;
   border-radius: var(--radius-md);
   background: var(--color-neutral-9);
   color: var(--color-neutral-1);
@@ -347,7 +347,7 @@ onMounted(() => {
   color: var(--color-neutral-8);
   line-height: 2.2;
   font-weight: 300;
-  margin-bottom: 56px;
+  margin-bottom: 64px;
 }
 
 .hero-quote em {
@@ -364,7 +364,7 @@ onMounted(() => {
   color: var(--color-neutral-10);
   line-height: 1.15;
   letter-spacing: 0.05em;
-  margin-bottom: 56px;
+  margin-bottom: 64px;
 }
 
 .hero h1 em {
@@ -490,7 +490,7 @@ onMounted(() => {
 
 .bento-num {
   font-family: var(--font-serif);
-  font-size: 48px;
+  font-size: var(--text-display-48);
   font-weight: 500;
   color: var(--color-neutral-4);
   position: absolute;
@@ -546,7 +546,7 @@ onMounted(() => {
 
 .shot {
   margin-top: 48px;
-  border-radius: var(--radius-2xl, 20px);
+  border-radius: var(--radius-2xl);
   overflow: hidden;
   border: 1px solid var(--color-card-stroke);
   background: var(--color-card-fill);
@@ -694,15 +694,15 @@ onMounted(() => {
 }
 
 .rv-d2 {
-  transition-delay: 200ms;
+  transition-delay: var(--duration-normal);
 }
 
 .rv-d3 {
-  transition-delay: 300ms;
+  transition-delay: var(--duration-slow);
 }
 
 /* ── 响应式适配 ── */
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .bento {
     grid-template-columns: 1fr 1fr;
   }
@@ -726,7 +726,7 @@ onMounted(() => {
     gap: 32px;
   }
   .hero {
-    padding: 100px var(--radius-lg) 60px;
+    padding: 100px var(--radius-lg) 64px;
   }
   .hero-quote {
     font-size: var(--text-copy-15);

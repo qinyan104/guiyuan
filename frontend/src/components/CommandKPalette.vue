@@ -284,6 +284,7 @@ onUnmounted(() => {
         aria-modal="true"
         aria-label="全局指令面板"
         @click.self="isOpen = false"
+        @keydown.escape="isOpen = false"
       >
         <div class="command-palette-card">
           <!-- Search Header -->
@@ -353,27 +354,27 @@ onUnmounted(() => {
 .command-modal-overlay {
   position: fixed;
   inset: 0;
-  background: var(--color-overlay, rgba(15, 23, 42, 0.4));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  z-index: 9999;
+  z-index: var(--z-critical);
   padding-top: 12vh;
 }
 
 .command-palette-card {
   width: 100%;
   max-width: 620px;
-  background: var(--color-panel-bg, #ffffff);
-  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.1));
-  border-radius: var(--radius-2xl, 20px);
+  background: var(--color-panel-bg);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-2xl);
   box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.22), var(--shadow-whisper);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: popIn var(--duration-normal) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes popIn {
@@ -385,8 +386,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.08));
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--color-card-stroke);
 }
 
 .search-icon {
@@ -399,7 +400,7 @@ onUnmounted(() => {
   border: none;
   background: transparent;
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--text-copy-16);
   color: var(--color-neutral-10);
   outline: none;
 }
@@ -410,10 +411,10 @@ onUnmounted(() => {
 
 .esc-badge {
   font-size: 11px;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
-  padding: 3px 7px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
   background: var(--color-neutral-3);
   color: var(--color-neutral-7);
   border: 1px solid var(--color-card-stroke);
@@ -429,7 +430,7 @@ onUnmounted(() => {
 .command-status {
   padding: 24px 20px;
   text-align: center;
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-6);
   display: flex;
   align-items: center;
@@ -438,30 +439,30 @@ onUnmounted(() => {
 }
 
 .command-status--error {
-  color: var(--color-danger, #b91c1c);
+  color: var(--color-error, #b91c1c);
 }
 
 .command-retry {
-  border: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.12));
-  background: var(--color-neutral-2, #f4f4f5);
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-neutral-2);
   color: var(--color-neutral-8);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 600;
   padding: 4px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .command-retry:hover {
-  background: var(--color-accent-muted, rgba(37, 99, 235, 0.08));
+  background: var(--color-accent-muted);
   color: var(--color-accent);
 }
 
 .command-empty {
   padding: 32px 20px;
   text-align: center;
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-6);
 }
 
@@ -470,20 +471,20 @@ onUnmounted(() => {
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .command-item.selected {
-  background: var(--color-accent-muted, rgba(37, 99, 235, 0.08));
+  background: var(--color-accent-muted);
   color: var(--color-accent);
 }
 
 .item-icon {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-neutral-3);
   color: var(--color-neutral-7);
   display: flex;
@@ -494,7 +495,7 @@ onUnmounted(() => {
 
 .command-item.selected .item-icon {
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #ffffff);
+  color: var(--color-text-on-accent);
 }
 
 .item-text {
@@ -503,7 +504,7 @@ onUnmounted(() => {
 }
 
 .item-title {
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 600;
   color: var(--color-neutral-10);
   margin-bottom: 2px;
@@ -513,7 +514,7 @@ onUnmounted(() => {
 }
 
 .item-subtitle {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   white-space: nowrap;
   overflow: hidden;
@@ -521,7 +522,7 @@ onUnmounted(() => {
 }
 
 .item-enter-hint {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-accent);
   font-weight: 600;
   display: flex;
@@ -531,8 +532,8 @@ onUnmounted(() => {
 
 .command-footer {
   padding: 10px 20px;
-  border-top: 1px solid var(--color-card-stroke, rgba(0, 0, 0, 0.08));
-  background: var(--color-neutral-1, rgba(0, 0, 0, 0.02));
+  border-top: 1px solid var(--color-card-stroke);
+  background: var(--color-neutral-1);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -544,11 +545,11 @@ onUnmounted(() => {
 }
 
 .key-hint b {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
   background: var(--color-neutral-3);
-  padding: 1px 5px;
-  border-radius: 4px;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-neutral-8);
 }
 </style>

@@ -255,17 +255,17 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 6px;
   width: 100%;
-  padding: 7px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--color-neutral-4);
   border-radius: var(--radius-md);
   background: var(--color-neutral-2);
   color: var(--color-neutral-9);
   font: inherit;
-  font-size: var(--text-copy-14, 14px);
+  font-size: var(--text-copy-14);
   cursor: pointer;
-  transition: border-color var(--duration-fast, 150ms) var(--ease-breath),
-              box-shadow var(--duration-fast, 150ms) var(--ease-breath),
-              background var(--duration-fast, 150ms) var(--ease-breath);
+  transition: border-color var(--duration-fast) var(--ease-breath),
+              box-shadow var(--duration-fast) var(--ease-breath),
+              background var(--duration-fast) var(--ease-breath);
   text-align: left;
   white-space: nowrap;
   user-select: none;
@@ -292,7 +292,7 @@ onUnmounted(() => {
 
 .app-select__arrow {
   flex-shrink: 0;
-  transition: transform var(--duration-fast, 150ms) var(--ease-breath);
+  transition: transform var(--duration-fast) var(--ease-breath);
 }
 .app-select.open .app-select__arrow {
   transform: rotate(180deg);
@@ -300,7 +300,7 @@ onUnmounted(() => {
 
 /* ---------- disabled ---------- */
 .app-select.disabled .app-select__trigger {
-  opacity: var(--opacity-disabled, 0.45);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -309,13 +309,13 @@ onUnmounted(() => {
 /* compact — for toolbars */
 .app-select.compact .app-select__trigger {
   padding: 4px 10px;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
 }
 
 /* inline — for table/card role selects */
 .app-select.inline .app-select__trigger {
-  padding: 3px 6px;
-  font-size: var(--text-copy-13, 13px);
+  padding: 4px 6px;
+  font-size: var(--text-copy-13);
   border-color: transparent;
   background: transparent;
 }
@@ -331,7 +331,7 @@ onUnmounted(() => {
 /* privacy — for privacy grid */
 .app-select.privacy .app-select__trigger {
   padding: 4px 8px;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   min-width: 90px;
 }
 </style>
@@ -340,7 +340,7 @@ onUnmounted(() => {
 <style>
 /* ---------- dropdown panel (teleported to body) ---------- */
 .app-select__dropdown {
-  z-index: calc(var(--z-modal, 2000) + 1);
+  z-index: calc(var(--z-modal) + 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -362,9 +362,9 @@ onUnmounted(() => {
   width: 100%;
   box-sizing: border-box;
   padding: 6px 10px;
-  font-size: var(--text-copy-13, 13px);
+  font-size: var(--text-copy-13);
   border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: var(--color-neutral-1);
   color: var(--color-neutral-9);
   outline: none;
@@ -380,7 +380,7 @@ onUnmounted(() => {
 .app-select__empty {
   padding: 12px;
   text-align: center;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
 }
 .app-select__list::-webkit-scrollbar {
@@ -391,7 +391,7 @@ onUnmounted(() => {
 }
 .app-select__list::-webkit-scrollbar-thumb {
   background: var(--color-neutral-4);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .app-select__option {
@@ -400,11 +400,11 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--color-neutral-9);
-  font-size: var(--text-copy-13, 13px);
-  transition: background var(--duration-fast, 150ms) var(--ease-breath);
+  font-size: var(--text-copy-13);
+  transition: background var(--duration-fast) var(--ease-breath);
   white-space: nowrap;
   user-select: none;
 }
@@ -415,7 +415,7 @@ onUnmounted(() => {
   border-radius: 50%;
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--duration-fast);
 }
 .app-select__option:hover,
 .app-select__option.highlighted {
@@ -436,21 +436,21 @@ onUnmounted(() => {
   box-shadow: inset 0 0 0 1.5px var(--color-panel-bg);
 }
 .app-select__option.disabled {
-  opacity: var(--opacity-disabled, 0.45);
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
 /* variant option density */
 .app-select__dropdown.compact .app-select__option,
 .app-select__dropdown.privacy .app-select__option {
-  padding: 5px 10px;
-  font-size: var(--text-label-12, 12px);
+  padding: 4px 10px;
+  font-size: var(--text-label-12);
 }
 
 /* ---------- transition ---------- */
 .app-select-drop-enter-active,
 .app-select-drop-leave-active {
-  transition: opacity var(--duration-fast, 150ms) var(--ease-breath), transform var(--duration-fast, 150ms) var(--ease-breath);
+  transition: opacity var(--duration-fast) var(--ease-breath), transform var(--duration-fast) var(--ease-breath);
 }
 .app-select-drop-enter-from,
 .app-select-drop-leave-to {

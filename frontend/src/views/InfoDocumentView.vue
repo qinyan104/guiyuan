@@ -110,7 +110,7 @@ const content = computed(() => {
   width: min(760px, 100%);
   margin: 0 auto;
   padding: 32px;
-  border-radius: 28px;
+  border-radius: var(--radius-2xl);
   border: 1px solid rgba(20, 19, 18, 0.08);
   background: rgba(249, 248, 245, 0.88);
   box-shadow: 0 24px 48px rgba(20, 19, 18, 0.08);
@@ -145,7 +145,7 @@ const content = computed(() => {
 
 .doc-shell h1 {
   margin-bottom: 14px;
-  font-size: clamp(2.4rem, 6vw, 4rem);
+  font-size: clamp(33.6px, 6vw, 56px);
   line-height: 0.98;
   letter-spacing: -0.04em;
 }
@@ -159,7 +159,7 @@ const content = computed(() => {
 
 .doc-section {
   margin-top: 28px;
-  padding-top: 22px;
+  padding-top: 24px;
   border-top: 1px solid rgba(20, 19, 18, 0.08);
 }
 
@@ -172,7 +172,7 @@ const content = computed(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 34px;
+  margin-top: 32px;
 }
 
 .doc-button {
@@ -180,7 +180,7 @@ const content = computed(() => {
   align-items: center;
   justify-content: center;
   min-height: 46px;
-  padding: 0 18px;
+  padding: 0 20px;
   border-radius: 999px;
   border: 1px solid rgba(20, 19, 18, 0.08);
   background: rgba(255, 255, 255, 0.56);
@@ -199,8 +199,8 @@ const content = computed(() => {
   }
 
   .doc-shell {
-    padding: 24px 18px;
-    border-radius: 22px;
+    padding: 24px 20px;
+    border-radius: var(--radius-xl);
   }
 
   .doc-actions > * {

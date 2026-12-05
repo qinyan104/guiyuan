@@ -33,6 +33,15 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'e2e/**'],
+    // Node 脚本（设计系统校验等）使用 Node 全局变量
+    files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  {
+    ignores: ['dist/**', 'node_modules/**', 'e2e/**', 'coverage/**'],
   },
 ]

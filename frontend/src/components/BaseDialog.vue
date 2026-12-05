@@ -101,9 +101,9 @@ watch(
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--color-overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
 }
 
 .base-dialog {
@@ -143,7 +143,7 @@ watch(
   border: none;
   background: none;
   color: var(--color-neutral-6);
-  font-size: 20px;
+  font-size: var(--text-title-20);
   cursor: pointer;
   border-radius: var(--radius-sm);
   transition: background var(--duration-fast) var(--ease-breath),

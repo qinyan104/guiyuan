@@ -430,7 +430,7 @@ const passwordStrength = computed(() => {
 
   if (score <= 1) return { level: 'weak', label: '弱', color: 'var(--color-error, #d9383a)', percent: 25 }
   if (score <= 2) return { level: 'fair', label: '一般', color: 'var(--color-warning, #e67e22)', percent: 50 }
-  if (score <= 3) return { level: 'medium', label: '中等', color: 'var(--color-caution, #2e7d32)', percent: 75 }
+  if (score <= 3) return { level: 'medium', label: '中等', color: 'var(--color-warning, #2e7d32)', percent: 75 }
   return { level: 'strong', label: '强', color: 'var(--color-success, #1b8a4b)', percent: 100 }
 })
 
@@ -461,8 +461,8 @@ function emitExportPdf() {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: var(--z-modal, 1000);
-  animation: fadeIn 0.18s ease-out;
+  z-index: var(--z-modal);
+  animation: fadeIn var(--duration-fast) ease-out;
 }
 
 .export-dialog {
@@ -471,11 +471,11 @@ function emitExportPdf() {
   max-width: 490px;
   margin: 16px;
   padding: 24px 28px 28px;
-  background: var(--bg-paper-raised, #fcfbfa);
+  background: var(--color-neutral-1);
   border: 1px solid var(--line-soft, rgba(122, 95, 65, 0.16));
-  border-radius: 12px;
-  box-shadow: var(--shadow-modal, 0 16px 36px rgba(24, 18, 12, 0.14));
-  animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  animation: slideUp var(--duration-normal) cubic-bezier(0.16, 1, 0.3, 1);
   box-sizing: border-box;
 }
 
@@ -495,8 +495,8 @@ function emitExportPdf() {
 
 .dialog-header__title {
   margin: 0;
-  font-family: var(--font-serif, "Noto Serif SC", serif);
-  font-size: 1.15rem;
+  font-family: var(--font-serif);
+  font-size: 16.1px;
   font-weight: 600;
   color: var(--text-main, #241a10);
   letter-spacing: 0.02em;
@@ -504,7 +504,7 @@ function emitExportPdf() {
 
 .dialog-header__desc {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 11.2px;
   color: var(--text-soft, #8f8878);
   line-height: 1.4;
 }
@@ -512,7 +512,7 @@ function emitExportPdf() {
 .close-btn {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-soft, #8f8878);
@@ -520,15 +520,15 @@ function emitExportPdf() {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   flex-shrink: 0;
   margin-top: -2px;
   margin-right: -4px;
 }
 
 .close-btn:hover {
-  background: var(--fill-subtle, rgba(0, 0, 0, 0.05));
-  border-color: var(--line-subtle, rgba(122, 95, 65, 0.1));
+  background: var(--color-neutral-3);
+  border-color: var(--color-card-stroke);
   color: var(--text-main, #241a10);
 }
 
@@ -536,10 +536,10 @@ function emitExportPdf() {
   display: flex;
   gap: 4px;
   margin-bottom: 20px;
-  background: var(--fill-subtle, rgba(0, 0, 0, 0.035));
-  border: 1px solid var(--line-subtle, rgba(122, 95, 65, 0.08));
-  border-radius: 10px;
-  padding: 3px;
+  background: var(--color-neutral-3);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
+  padding: 4px;
 }
 
 .tab-btn {
@@ -551,12 +551,12 @@ function emitExportPdf() {
   padding: 8px 12px;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-sub, #6b5e52);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   white-space: nowrap;
 }
 
@@ -575,23 +575,23 @@ function emitExportPdf() {
 .tab-btn.active {
   background: var(--bg-paper, #ffffff);
   color: var(--text-main, #241a10);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-float);
   font-weight: 600;
 }
 
 .tab-btn.active .tab-btn__icon {
   opacity: 1;
-  stroke: var(--color-accent, #724f2e);
+  stroke: var(--color-accent);
 }
 
 .tab-content {
-  animation: fadeIn 0.15s ease-out;
+  animation: fadeIn var(--duration-fast) ease-out;
 }
 
 .format-card {
-  background: var(--fill-subtlest, rgba(122, 95, 65, 0.04));
-  border: 1px solid var(--line-subtle, rgba(122, 95, 65, 0.1));
-  border-radius: 10px;
+  background: var(--color-neutral-2);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
   padding: 14px 16px;
   margin-bottom: 20px;
 }
@@ -606,16 +606,16 @@ function emitExportPdf() {
 .format-tag {
   font-size: 11px;
   font-weight: 500;
-  padding: 2px 7px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-paper, #ffffff);
-  border: 1px solid var(--line-subtle, rgba(122, 95, 65, 0.12));
+  border: 1px solid var(--color-card-stroke);
   color: var(--text-sub, #6b5e52);
 }
 
 .description {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 11.48px;
   color: var(--text-sub, #6b5e52);
   line-height: 1.6;
 }
@@ -624,15 +624,15 @@ function emitExportPdf() {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  background: var(--color-accent-muted, rgba(198, 60, 46, 0.06));
-  border: 1px solid var(--color-accent-subtle, rgba(198, 60, 46, 0.18));
-  border-radius: 9px;
+  background: var(--color-accent-muted);
+  border: 1px solid var(--color-accent-muted);
+  border-radius: var(--radius-md);
   padding: 10px 12px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .scale-warning-icon {
-  color: var(--color-accent, #C63C2E);
+  color: var(--color-accent);
   flex-shrink: 0;
   margin-top: 1px;
 }
@@ -640,7 +640,7 @@ function emitExportPdf() {
 .scale-warning-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .scale-warning-title {
@@ -657,7 +657,7 @@ function emitExportPdf() {
 }
 
 .scale-warning-desc strong {
-  color: var(--color-accent, #C63C2E);
+  color: var(--color-accent);
 }
 
 .quality-grid {
@@ -672,11 +672,11 @@ function emitExportPdf() {
   gap: 4px;
   padding: 10px 12px;
   background: var(--bg-paper, #ffffff);
-  border: 1px solid var(--line-subtle, rgba(122, 95, 65, 0.14));
-  border-radius: 8px;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
   cursor: pointer;
   text-align: left;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   outline: none;
   font-family: inherit;
 }
@@ -687,9 +687,9 @@ function emitExportPdf() {
 }
 
 .quality-card--active {
-  border-color: var(--color-accent, #C63C2E);
+  border-color: var(--color-accent);
   background: var(--bg-paper, #ffffff);
-  box-shadow: 0 0 0 2px var(--color-accent-muted, rgba(198, 60, 46, 0.12));
+  box-shadow: 0 0 0 2px var(--color-accent-muted);
 }
 
 .quality-card__header {
@@ -705,16 +705,16 @@ function emitExportPdf() {
 }
 
 .quality-card--active .quality-card__title {
-  color: var(--color-accent, #C63C2E);
+  color: var(--color-accent);
 }
 
 .quality-card__badge {
   font-size: 10px;
   font-weight: 600;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--color-accent-muted, rgba(198, 60, 46, 0.08));
-  color: var(--color-accent, #C63C2E);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-muted);
+  color: var(--color-accent);
 }
 
 .quality-card__desc {
@@ -756,10 +756,10 @@ function emitExportPdf() {
   gap: 6px;
   padding: 8px 4px 6px;
   background: var(--bg-paper, #ffffff);
-  border: 1px solid var(--line-subtle, rgba(122, 95, 65, 0.14));
-  border-radius: 8px;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: all var(--duration-fast) ease;
   outline: none;
   font-family: inherit;
 }
@@ -770,14 +770,14 @@ function emitExportPdf() {
 }
 
 .theme-pill-btn--active {
-  border-color: var(--color-accent, #C63C2E);
-  box-shadow: 0 0 0 2px var(--color-accent-muted, rgba(198, 60, 46, 0.15));
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-muted);
 }
 
 .theme-pill-swatch {
   width: 32px;
   height: 20px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(0, 0, 0, 0.08);
   display: flex;
   align-items: center;
@@ -794,8 +794,8 @@ function emitExportPdf() {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding-right: 3px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  padding-right: 4px;
+  box-shadow: var(--shadow-float);
 }
 
 .theme-pill-accent {
@@ -815,7 +815,7 @@ function emitExportPdf() {
 
 .theme-pill-btn--active .theme-pill-name {
   font-weight: 600;
-  color: var(--color-accent, #C63C2E);
+  color: var(--color-accent);
 }
 
 .share-password-wrapper {
@@ -835,24 +835,24 @@ function emitExportPdf() {
 
 .share-password-input {
   width: 100%;
-  padding: 10px 14px 10px 36px;
-  border-radius: 8px;
+  padding: 10px 14px 10px 40px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line-soft, rgba(122, 95, 65, 0.18));
   background: var(--bg-paper, #ffffff);
   color: var(--text-main, #241a10);
-  font-size: 0.85rem;
+  font-size: 11.9px;
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
   box-sizing: border-box;
 }
 
 .share-password-input:focus {
-  border-color: var(--color-accent, #724f2e);
+  border-color: var(--color-accent);
   box-shadow: 0 0 0 3px rgba(114, 79, 46, 0.1);
 }
 
 .field-hint {
-  font-size: 0.75rem;
+  font-size: 10.5px;
   color: var(--text-soft, #8f8878);
   margin-top: 6px;
   margin-bottom: 0;
@@ -870,18 +870,18 @@ function emitExportPdf() {
   flex: 1;
   height: 4px;
   border-radius: 999px;
-  background: var(--fill-subtle, rgba(0, 0, 0, 0.08));
+  background: var(--color-neutral-3);
   overflow: hidden;
 }
 
 .strength-fill {
   height: 100%;
   border-radius: 999px;
-  transition: width 0.3s ease, background-color 0.3s ease;
+  transition: width var(--duration-slow) ease, background-color var(--duration-slow) ease;
 }
 
 .strength-label {
-  font-size: 0.72rem;
+  font-size: 10.08px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -892,8 +892,8 @@ function emitExportPdf() {
 
 .btn {
   width: 100%;
-  padding: 11px 20px;
-  border-radius: 9px;
+  padding: 12px 20px;
+  border-radius: var(--radius-md);
   font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
@@ -902,7 +902,7 @@ function emitExportPdf() {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: transform 120ms ease, box-shadow 150ms ease, opacity 150ms ease, background 150ms ease;
+  transition: transform var(--duration-fast) ease, box-shadow var(--duration-fast) ease, opacity var(--duration-fast) ease, background var(--duration-fast) ease;
   box-sizing: border-box;
 }
 
@@ -919,12 +919,12 @@ function emitExportPdf() {
 .btn--primary {
   background: var(--btn-primary-bg, #241a10);
   color: var(--btn-primary-color, #fff8ee);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-float);
 }
 
 .btn--primary:hover:not(:disabled) {
   opacity: 0.93;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-float);
 }
 
 .btn--primary:disabled {

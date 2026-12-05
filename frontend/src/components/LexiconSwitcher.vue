@@ -35,7 +35,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="theme-switcher">
-    <button class="action-btn" type="button" title="切换语境风格" @click="toggle">
+    <button class="action-btn" type="button" title="切换语境风格" aria-label="切换语境风格" @click="toggle">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
       </svg>
@@ -114,13 +114,13 @@ onBeforeUnmount(() => {
   right: 0;
   width: 260px;
   padding: 8px;
-  border-radius: 20px;
-  background: var(--glass-panel-bg, rgba(255, 255, 255, 0.85));
+  border-radius: var(--radius-xl);
+  background: var(--color-panel-glass-bg);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--glass-border-highlight, rgba(255, 255, 255, 0.8));
   box-shadow: var(--shadow-whisper), var(--shadow-ring);
-  z-index: 9999;
+  z-index: var(--z-critical);
   transform-origin: top right;
 }
 
@@ -135,7 +135,7 @@ onBeforeUnmount(() => {
 }
 
 .dropdown-title {
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   font-weight: 600;
 }
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -171,7 +171,7 @@ onBeforeUnmount(() => {
 }
 
 .theme-item.is-active {
-  background: var(--color-accent-subtle, rgba(198, 60, 46, 0.08));
+  background: var(--color-accent-muted);
   border-color: var(--color-accent);
 }
 
@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
 
 .theme-title-group {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   background: var(--color-neutral-3);
@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
 }
 
 .theme-name {
-  font-size: var(--text-copy-13, 13px);
+  font-size: var(--text-copy-13);
   font-weight: 500;
   color: var(--color-neutral-9);
   line-height: 1.4;
@@ -222,7 +222,7 @@ onBeforeUnmount(() => {
 }
 
 .theme-desc {
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   line-height: 1.4;
   letter-spacing: 0.01em;
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
 }
 
 .check-icon {
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 700;
   color: var(--color-accent);
   margin-left: 8px;

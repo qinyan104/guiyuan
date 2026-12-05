@@ -36,19 +36,19 @@ const { toast } = useToast()
 
 .toast.success {
   background: var(--color-success-muted);
-  color: var(--color-success-text, #065f46);
-  border: 1px solid var(--color-success-border, #a7f3d0);
+  color: var(--color-success-text);
+  border: 1px solid var(--color-success-border);
 }
 
 .toast.error {
   background: var(--color-error-muted);
-  color: var(--color-error-text, #991b1b);
-  border: 1px solid var(--color-error-border, #fecaca);
+  color: var(--color-error-text);
+  border: 1px solid var(--color-error-border);
 }
 
 .toast-fade-enter-active,
 .toast-fade-leave-active {
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity var(--duration-slow) ease, transform var(--duration-slow) ease;
 }
 
 .toast-fade-enter-from,

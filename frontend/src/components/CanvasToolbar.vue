@@ -63,21 +63,21 @@ defineEmits<{
 </template>
 
 <style scoped>
-.tool-icon { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; transition: opacity 150ms ease; }
+.tool-icon { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; transition: opacity var(--duration-fast) ease; }
 .floating-toolbar { position: absolute; z-index: 25; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .floating-toolbar--left { top: 16px; left: 16px; max-width: calc(100% - 32px); }
-.tool-group { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 14px; background: var(--color-panel-bg); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--color-card-stroke); box-shadow: var(--shadow-whisper, 0 4px 20px rgba(0, 0, 0, 0.08)); }
-.tool-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--color-neutral-7); font-family: var(--font-sans); font-size: 12px; font-weight: 600; cursor: pointer; transition: all var(--duration-fast, 150ms) var(--ease-breath); white-space: nowrap; }
+.tool-group { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--radius-lg); background: var(--color-panel-bg); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--color-card-stroke); box-shadow: var(--shadow-whisper); }
+.tool-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: var(--radius-md); border: 1px solid transparent; background: transparent; color: var(--color-neutral-7); font-family: var(--font-sans); font-size: var(--text-label-12); font-weight: 600; cursor: pointer; transition: all var(--duration-fast) var(--ease-breath); white-space: nowrap; }
 .tool-btn:hover:not(:disabled) { background: var(--color-neutral-3); color: var(--color-neutral-9); transform: translateY(-1px); }
 .tool-btn:active:not(:disabled) { transform: translateY(0) scale(0.98); }
 .tool-btn:disabled { cursor: not-allowed; opacity: var(--opacity-disabled); }
 .tool-btn--icon-only { width: 34px; padding: 0; justify-content: center; }
 .tool-btn--quiet { background: transparent; }
 .tool-btn--panel { background: var(--color-neutral-2); border-color: var(--color-card-stroke); }
-.tool-btn--active, .tool-btn--panel.tool-btn--active { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent, #ffffff); box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 28%, transparent); }
+.tool-btn--active, .tool-btn--panel.tool-btn--active { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 28%, transparent); }
 .tool-btn--active .tool-icon { opacity: 1; }
 .tool-btn--main-branch { color: var(--color-warning); }
 .toolbar-divider { width: 1px; height: 24px; background: var(--color-card-stroke); opacity: 0.7; }
 .tool-btn:focus-visible { outline: 3px solid var(--color-accent-muted); outline-offset: 2px; }
-@media (max-width: 980px) { .floating-toolbar--left { left: 12px; right: 12px; max-width: none; } }
+@media (max-width: 960px) { .floating-toolbar--left { left: 12px; right: 12px; max-width: none; } }
 </style>

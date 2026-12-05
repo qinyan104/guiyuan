@@ -149,7 +149,7 @@ defineEmits<{
 
 .hp-panel-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-copy-16);
   font-weight: 600;
   color: var(--color-neutral-10);
   line-height: 1.3;
@@ -182,7 +182,7 @@ defineEmits<{
   justify-content: space-between;
   padding: 8px 10px;
   margin-bottom: 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: rgba(250, 247, 242, 0.86);
   border: 1px solid var(--color-card-stroke);
   flex-shrink: 0;
@@ -200,14 +200,14 @@ defineEmits<{
   gap: 4px;
   font-size: 11px;
   color: var(--color-neutral-6);
-  padding: 2px 7px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-md);
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
 }
 
 .hp-count-pill strong {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 700;
   color: var(--color-neutral-8);
   font-variant-numeric: tabular-nums;
@@ -230,12 +230,12 @@ defineEmits<{
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   color: var(--color-neutral-7);
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .hp-icon-btn svg {
@@ -272,8 +272,8 @@ defineEmits<{
   display: flex;
   gap: 10px;
   padding: 4px 6px;
-  border-radius: 8px;
-  transition: background var(--duration-fast, 150ms);
+  border-radius: var(--radius-md);
+  transition: background var(--duration-fast);
 }
 
 .hp-entry:hover {
@@ -294,7 +294,7 @@ defineEmits<{
   align-items: center;
   flex-shrink: 0;
   width: 12px;
-  padding-top: 5px;
+  padding-top: 4px;
 }
 
 .hp-dot {
@@ -317,7 +317,7 @@ defineEmits<{
   flex: 1;
   min-height: 16px;
   background: var(--color-card-stroke);
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 .hp-entry__body {
@@ -343,8 +343,8 @@ defineEmits<{
   font-weight: 600;
   color: var(--color-accent);
   background: var(--color-accent-muted);
-  padding: 0.5px 5px;
-  border-radius: 4px;
+  padding: 0.5px 4px;
+  border-radius: var(--radius-sm);
 }
 
 .hp-entry__label {
@@ -385,7 +385,7 @@ defineEmits<{
 
 .hp-empty p {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 600;
   color: var(--color-neutral-8);
 }
@@ -409,7 +409,7 @@ defineEmits<{
 
 .hp-list::-webkit-scrollbar-thumb {
   background: var(--color-neutral-4);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .hp-list::-webkit-scrollbar-thumb:hover {
@@ -429,7 +429,7 @@ defineEmits<{
   transform: translateY(-12px) scale(0.97);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 960px) {
   .history-panel {
     top: 68px;
     bottom: 12px;

@@ -81,9 +81,9 @@ useFocusTrap(dialogRef, openRef, closeDialog)
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--color-overlay);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
 }
 
 .validation-dialog-window {
@@ -119,7 +119,7 @@ useFocusTrap(dialogRef, openRef, closeDialog)
   margin: 0;
   color: var(--color-neutral-10);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: var(--text-copy-16);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -127,7 +127,7 @@ useFocusTrap(dialogRef, openRef, closeDialog)
 .validation-dialog-subtitle {
   margin: 0;
   color: var(--color-neutral-6);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   line-height: 1.4;
 }
 
@@ -163,7 +163,7 @@ useFocusTrap(dialogRef, openRef, closeDialog)
 }
 
 .validation-dialog-body :deep(.validation-panel) {
-  padding: 18px 20px 20px;
+  padding: 20px 20px 20px;
 }
 
 .validation-dialog-body :deep(.vp-findings) {
@@ -194,7 +194,7 @@ useFocusTrap(dialogRef, openRef, closeDialog)
   transform: translateY(8px);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .validation-dialog-overlay {
     padding: 12px;
   }
@@ -205,11 +205,11 @@ useFocusTrap(dialogRef, openRef, closeDialog)
   }
 
   .validation-dialog-header {
-    padding: 18px 18px 12px;
+    padding: 20px 20px 12px;
   }
 
   .validation-dialog-body :deep(.validation-panel) {
-    padding: 16px 18px 18px;
+    padding: 16px 20px 20px;
   }
 }
 

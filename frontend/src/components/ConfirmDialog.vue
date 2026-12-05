@@ -13,6 +13,7 @@
  *   - cancelLabel: 取消按钮文字（默认 "取消"）
  */
 import { ref, toRef, watch } from 'vue'
+import AppIcon from './AppIcon.vue'
 import { useFocusTrap } from '../composables/useFocusTrap'
 
 const props = defineProps<{
@@ -72,14 +73,10 @@ watch(
           }"
         >
           <div v-if="tone === 'danger'" class="confirm-icon confirm-icon--danger">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-              <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
+            <AppIcon name="alert-circle" :size="28" :stroke-width="1.5" />
           </div>
           <div v-else-if="tone === 'warning'" class="confirm-icon confirm-icon--warning">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
+            <AppIcon name="alert-triangle" :size="28" :stroke-width="1.5" />
           </div>
           <h3 class="confirm-title">{{ title }}</h3>
           <p class="confirm-message">{{ message }}</p>
@@ -114,9 +111,9 @@ watch(
   position: fixed;
   inset: 0;
   z-index: var(--z-critical);
-  background: var(--color-overlay);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -126,7 +123,7 @@ watch(
 .confirm-dialog {
   width: 100%;
   max-width: 400px;
-  background: var(--color-panel-glass-bg, var(--color-panel-bg));
+  background: var(--color-panel-glass-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--color-card-stroke);
