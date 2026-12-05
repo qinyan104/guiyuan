@@ -80,8 +80,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         if (ipAttempts.size() >= MAX_TRACKED_IPS) {
             ipAttempts.entrySet().stream().findAny().ifPresent(entry -> ipAttempts.remove(entry.getKey(), entry.getValue()));
         }
-        List<Instant> attempts = ipAttempts.computeIfAbsent(ip, k -> new java.util.ArrayList<>());
-        synchronized (attempts) {
+        ipAttempts.compute(ip, (k, existing) -> {
+            List<Instant> attempts = existing != null ? existing : new java.util.ArrayList<>();
             attempts.removeIf(t -> t.plusMillis(WINDOW_MS).isBefore(now));
             attempts.add(now);
             if (attempts.size() >= IP_LIMIT) {
@@ -89,10 +89,10 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                     ipBlocked.keySet().stream().findAny().ifPresent(ipBlocked::remove);
                 }
                 ipBlocked.put(ip, now.plusMillis(BLOCK_MS));
-                attempts.clear();
-                ipAttempts.remove(ip, attempts);
+                return null;
             }
-        }
+            return attempts;
+        });
     }
 
     private void writeRateLimitResponse(HttpServletResponse response, Instant blockExpiry) throws IOException {

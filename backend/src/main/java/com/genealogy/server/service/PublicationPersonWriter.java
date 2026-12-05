@@ -192,7 +192,8 @@ public class PublicationPersonWriter {
         }
         for (int i = 0; i < ids.size(); i++) {
             Object rawId = ids.get(i);
-            Long personDbId = personIdToDbId.get(rawId);
+            String memberId = rawId != null ? String.valueOf(rawId).trim() : null;
+            Long personDbId = memberId != null && !memberId.isEmpty() ? personIdToDbId.get(memberId) : null;
             if (personDbId == null) {
                 continue;
             }
@@ -200,7 +201,7 @@ public class PublicationPersonWriter {
             member.setFamilyDbId(familyDbId);
             member.setPersonDbId(personDbId);
             member.setRole(role);
-            String relationType = rawId != null ? relations.get(String.valueOf(rawId)) : null;
+            String relationType = relations.get(memberId);
             member.setRelationType(relationType != null && !relationType.isBlank() ? relationType.trim() : null);
             member.setSortOrder(i);
             target.add(member);
@@ -350,6 +351,9 @@ public class PublicationPersonWriter {
         }
 
         if (isMountPoint) {
+            if (targetPublicationId == null || targetRootPersonId == null) {
+                throw new BadRequestException("挂载点必须提供有效的目标族谱 ID 和目标根人物 ID");
+            }
             entity.setTargetPublicationId(targetPublicationId);
             entity.setTargetRootPersonId(targetRootPersonId);
         } else {

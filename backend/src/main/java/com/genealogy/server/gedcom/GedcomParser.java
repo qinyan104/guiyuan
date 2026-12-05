@@ -41,6 +41,8 @@ public class GedcomParser {
 
         String line;
         int lineNum = 0;
+        java.util.Set<String> seenPersonIds = new java.util.HashSet<>();
+        java.util.Set<String> seenFamilyIds = new java.util.HashSet<>();
 
         while ((line = reader.readLine()) != null) {
             lineNum++;
@@ -82,14 +84,29 @@ public class GedcomParser {
                 level1Context = null;
 
                 if ("HEAD".equals(parsed.tag) || "TRLR".equals(parsed.tag)) {
-                    if ("TRLR".equals(parsed.tag)) break;
+                    if ("TRLR".equals(parsed.tag)) {
+                        String trailing;
+                        while ((trailing = reader.readLine()) != null) {
+                            if (!trailing.trim().isEmpty()) {
+                                result.warnings().add("第 " + lineNum + " 行 0 TRLR 之后仍有未解析数据，已截断");
+                                break;
+                            }
+                        }
+                        break;
+                    }
                     continue;
                 }
 
                 if ("INDI".equals(parsed.tag) && parsed.id != null) {
+                    if (!seenPersonIds.add(parsed.id)) {
+                        result.warnings().add("第 " + lineNum + " 行存在重复人物 ID @" + parsed.id + "@，可能导致关系覆盖");
+                    }
                     currentPerson = new PersonBuilder();
                     currentPerson.id = parsed.id;
                 } else if ("FAM".equals(parsed.tag) && parsed.id != null) {
+                    if (!seenFamilyIds.add(parsed.id)) {
+                        result.warnings().add("第 " + lineNum + " 行存在重复家庭 ID @" + parsed.id + "@");
+                    }
                     currentFamily = new FamilyBuilder();
                     currentFamily.id = parsed.id;
                 }

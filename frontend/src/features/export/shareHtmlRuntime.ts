@@ -415,6 +415,9 @@ export function buildEmbeddedScript(dataJson: string, isEncrypted: boolean, defa
     };
 
     function applyTheme(themeId) {
+      if (!THEME_NAMES[themeId]) {
+        themeId = THEME_NAMES[initialTheme] ? initialTheme : 'paper';
+      }
       document.documentElement.setAttribute('data-theme', themeId);
       var svg = document.querySelector('#tree-camera svg');
       if (svg) {

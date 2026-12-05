@@ -168,6 +168,8 @@ public class BranchStewardshipService {
         rootPerson.setTargetPublicationId(branch.getId());
         rootPerson.setTargetRootPersonId(newRootPersonDbId);
         personRepository.save(rootPerson);
+        master.setUpdatedAt(java.time.LocalDateTime.now());
+        publicationRepository.save(master);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("branchPublicationId", branch.getId());
@@ -257,6 +259,9 @@ public class BranchStewardshipService {
                 || !branchPubId.equals(mountPerson.getTargetPublicationId())
                 || mountPerson.getTargetRootPersonId() == null) {
             throw new BadRequestException("总谱节点未有效挂载当前支谱");
+        }
+        if (mountPerson.getId() != null) {
+            personRepository.findByIdForUpdate(mountPerson.getId());
         }
         String resolvedMountPersonId = mountPerson.getPersonId();
         long targetRevision = branch.getRevision() != null ? branch.getRevision() : 0L;

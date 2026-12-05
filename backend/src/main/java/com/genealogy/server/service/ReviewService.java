@@ -233,9 +233,12 @@ public class ReviewService {
     }
 
     private ChangeRequest findRequest(Long publicationId, Long requestId) {
-        return (publicationId == null
-                ? changeRequestRepository.findById(requestId)
-                : changeRequestRepository.findByIdAndPublicationId(requestId, publicationId))
+        ChangeRequest cr = (publicationId == null
+                ? changeRequestRepository.findByIdForUpdate(requestId).or(() -> changeRequestRepository.findById(requestId))
+                : changeRequestRepository.findByIdForUpdate(requestId)
+                        .filter(found -> publicationId.equals(found.getPublicationId()))
+                        .or(() -> changeRequestRepository.findByIdAndPublicationId(requestId, publicationId)))
                 .orElseThrow(() -> new NotFoundException("审批记录不存在"));
+        return cr;
     }
 }

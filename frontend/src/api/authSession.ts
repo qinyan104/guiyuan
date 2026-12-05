@@ -1,4 +1,4 @@
-import http, { unwrapApiResponse } from './http'
+import http, { unwrapApiResponse, type RefreshAuthPayload } from './http'
 import type { ApiResponse } from '../types/api'
 import { clearSession, getAccessToken, setAccessToken, setRole, setUsername } from './tokenStore'
 
@@ -21,12 +21,20 @@ export function applyAuthenticatedSession(payload: AuthPayload): void {
 }
 
 export async function refreshAuthenticatedSession(): Promise<boolean> {
-  const payload = await unwrapApiResponse(http.post<ApiResponse<AuthPayload>>('/auth/refresh'))
+  const sharedRefresh = (http as { __sharedRefresh?: () => Promise<RefreshAuthPayload> }).__sharedRefresh
+  const payload: RefreshAuthPayload =
+    typeof sharedRefresh === 'function'
+      ? await sharedRefresh()
+      : await unwrapApiResponse(http.post<ApiResponse<AuthPayload>>('/auth/refresh'))
   if (!payload?.token || !payload?.username) {
     throw new Error('刷新登录状态失败')
   }
 
-  applyAuthenticatedSession(payload)
+  applyAuthenticatedSession({
+    token: payload.token,
+    username: payload.username,
+    role: payload.role,
+  })
   return true
 }
 

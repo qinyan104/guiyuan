@@ -32,22 +32,37 @@ public class DataValidationService {
     }
 
     private static java.util.Optional<Integer> extractStructuredYear(Object value) {
+        if (value == null) {
+            return java.util.Optional.empty();
+        }
         if (value instanceof Number n) {
+            double d = n.doubleValue();
+            if (!Double.isFinite(d) || d < -9999 || d > 99999) {
+                throw new BadRequestException("年份数值超出有效范围");
+            }
             return java.util.Optional.of(n.intValue());
         }
         if (value instanceof String s && !s.isBlank()) {
             try {
                 return java.util.Optional.of(Integer.parseInt(s.trim()));
-            } catch (NumberFormatException ignored) {
-                return java.util.Optional.empty();
+            } catch (NumberFormatException e) {
+                throw new BadRequestException("年份格式无效: " + s);
             }
         }
         return java.util.Optional.empty();
     }
 
     public static void validatePersonLifeStatus(Map<String, Object> person) {
-        Boolean deceased = (Boolean) person.get("deceased");
-        String death = (String) person.get("death");
+        Object rawDeceased = person.get("deceased");
+        if (rawDeceased != null && !(rawDeceased instanceof Boolean)) {
+            throw new BadRequestException("deceased 必须是布尔值");
+        }
+        Object rawDeath = person.get("death");
+        if (rawDeath != null && !(rawDeath instanceof String)) {
+            throw new BadRequestException("death 必须是字符串");
+        }
+        Boolean deceased = (Boolean) rawDeceased;
+        String death = (String) rawDeath;
         if (Boolean.TRUE.equals(deceased) && (death == null || death.isBlank())) {
             throw new BadRequestException("已故人物必须填写去世日期");
         }
@@ -76,7 +91,7 @@ public class DataValidationService {
                     throw new BadRequestException(
                         "检测到循环祖先引用：人物 " + startId + " 的祖先链中包含自身");
                 }
-                if (!visited.add(current) || visited.size() >= 200) {
+                if (!visited.add(current)) {
                     continue;
                 }
                 for (String nextParent : childToParents.getOrDefault(current, List.of())) {

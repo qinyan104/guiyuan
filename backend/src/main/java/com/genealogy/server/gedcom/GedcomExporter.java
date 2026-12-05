@@ -164,6 +164,9 @@ public class GedcomExporter {
         // Trailer
         w.println("0 TRLR");
         w.flush();
+        if (w.checkError()) {
+            throw new IllegalStateException("GEDCOM 导出写入输出流失败");
+        }
     }
 
     private String sanitizeSingleLine(String value) {

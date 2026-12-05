@@ -365,7 +365,9 @@ async function load(force = false) {
       if (myGeneration === loadGeneration) reportDownloadProgress(event)
     })
     if (myGeneration !== loadGeneration) return
-    currentAccessRole.value = await resolveAccessRole(targetId, result.accessRole)
+    const resolvedRole = await resolveAccessRole(targetId, result.accessRole)
+    if (myGeneration !== loadGeneration) return
+    currentAccessRole.value = resolvedRole
     markOpenPerformance('response-received')
 
     loadingProgress.value = 70
@@ -484,7 +486,7 @@ async function reloadFromServerAfterConflict() {
 }
 
 function isSynced() {
-  return syncStatus.value === 'saved'
+  return syncStatus.value === 'saved' && !dirtyBeforeBaselineReady
 }
 
 async function confirmLeaveWithUnsavedChanges() {
@@ -502,7 +504,7 @@ async function confirmLeaveWithUnsavedChanges() {
 }
 
 function protectBrowserLeave(event: BeforeUnloadEvent) {
-  if (syncStatus.value === 'saved') return
+  if (isSynced()) return
   saveRecoverySnapshot('关闭页面前保存的本地恢复副本')
   event.preventDefault()
   event.returnValue = ''

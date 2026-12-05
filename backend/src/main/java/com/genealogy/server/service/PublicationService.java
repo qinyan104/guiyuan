@@ -227,12 +227,10 @@ public class PublicationService {
             person.setDeath((String) data.get("death"));
         }
         if (data.containsKey("birthYear")) {
-            Object v = data.get("birthYear");
-            person.setBirthYear(v instanceof Number n ? n.intValue() : null);
+            person.setBirthYear(parseOptionalYear(data.get("birthYear"), "birthYear"));
         }
         if (data.containsKey("deathYear")) {
-            Object v = data.get("deathYear");
-            person.setDeathYear(v instanceof Number n ? n.intValue() : null);
+            person.setDeathYear(parseOptionalYear(data.get("deathYear"), "deathYear"));
         }
         if (data.containsKey("birthCalendar")) {
             person.setBirthCalendar((String) data.get("birthCalendar"));
@@ -353,5 +351,29 @@ public class PublicationService {
 
     public BranchMergeService.SubtreeResult collectSubtreeIds(Long rootPersonDbId) {
         return branchMergeService.collectSubtreeIds(rootPersonDbId);
+    }
+
+    private Integer parseOptionalYear(Object value, String fieldName) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number n) {
+            double d = n.doubleValue();
+            if (!Double.isFinite(d) || d < -9999 || d > 99999) {
+                throw new BadRequestException(fieldName + " 数值超出有效范围");
+            }
+            return n.intValue();
+        }
+        if (value instanceof String s) {
+            if (s.isBlank()) {
+                return null;
+            }
+            try {
+                return Integer.parseInt(s.trim());
+            } catch (NumberFormatException e) {
+                throw new BadRequestException(fieldName + " 必须是有效整数");
+            }
+        }
+        throw new BadRequestException(fieldName + " 必须是有效整数");
     }
 }

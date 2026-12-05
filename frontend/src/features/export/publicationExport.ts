@@ -545,8 +545,15 @@ export async function createStandalonePublicationSvg(options: CreateStandaloneSv
       try {
         const blob = await fetchBinaryResource(href)
         const reader = new FileReader()
-        return await new Promise<string>(resolve => {
-          reader.onloadend = () => resolve(reader.result as string)
+        return await new Promise<string>((resolve, reject) => {
+          reader.onerror = () => reject(reader.error ?? new Error('读取图片数据失败'))
+          reader.onloadend = () => {
+            if (typeof reader.result === 'string' && reader.result.length > 0) {
+              resolve(reader.result)
+            } else {
+              reject(reader.error ?? new Error('读取图片数据失败'))
+            }
+          }
           reader.readAsDataURL(blob)
         })
       } catch (err) {
@@ -666,6 +673,9 @@ export function getRasterExportSize(
   maxSide = MAX_RASTER_SIDE,
   maxPixels = MAX_RASTER_PIXELS,
 ): RasterExportSize {
+  if (!Number.isFinite(layout.width) || !Number.isFinite(layout.height) || !Number.isFinite(pixelRatio)) {
+    throw new Error('导出画布尺寸或像素比无效')
+  }
   const width = Math.max(1, layout.width)
   const height = Math.max(1, layout.height)
   const ratio = Math.min(pixelRatio, maxSide / width, maxSide / height, Math.sqrt(maxPixels / (width * height)))

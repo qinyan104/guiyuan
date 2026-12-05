@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { listReviews, approveReview, rejectReview, batchReview, type ReviewItem } from '../api/review'
+import { getUserErrorMessage } from '../api/http'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 
@@ -8,6 +9,7 @@ const props = defineProps<{ pubId: number }>()
 
 const reviews = ref<ReviewItem[]>([])
 const loading = ref(true)
+const errorMessage = ref('')
 const activeTab = ref<'all' | 'pending' | 'approved' | 'rejected'>('pending')
 const expandedId = ref<number | null>(null)
 
@@ -22,11 +24,13 @@ const selectedIds = ref<Set<number>>(new Set())
 
 async function loadReviews() {
   loading.value = true
+  errorMessage.value = ''
   try {
     const statusParam = activeTab.value === 'all' ? undefined : activeTab.value
     reviews.value = await listReviews(props.pubId, statusParam)
-  } catch {
+  } catch (err) {
     reviews.value = []
+    errorMessage.value = `加载审批列表失败：${getUserErrorMessage(err, '未知错误')}`
   } finally {
     loading.value = false
   }
@@ -65,25 +69,27 @@ function requestReject(id: number) {
 async function confirmApprove() {
   if (approveTargetId.value === null) return
   try {
+    errorMessage.value = ''
     await approveReview(props.pubId, approveTargetId.value)
     showApproveConfirm.value = false
     approveTargetId.value = null
     await loadReviews()
-  } catch {
-    // error
+  } catch (err) {
+    errorMessage.value = `审批通过失败：${getUserErrorMessage(err, '未知错误')}`
   }
 }
 
 async function confirmReject() {
   if (rejectTargetId.value === null || !rejectReason.value.trim()) return
   try {
+    errorMessage.value = ''
     await rejectReview(props.pubId, rejectTargetId.value, rejectReason.value.trim())
     showRejectDialog.value = false
     rejectTargetId.value = null
     rejectReason.value = ''
     await loadReviews()
-  } catch {
-    // error
+  } catch (err) {
+    errorMessage.value = `拒绝操作失败：${getUserErrorMessage(err, '未知错误')}`
   }
 }
 
@@ -107,12 +113,13 @@ async function handleBatch(action: 'approve' | 'reject') {
   const ids = Array.from(selectedIds.value)
   if (ids.length === 0) return
   try {
+    errorMessage.value = ''
     const reason = action === 'reject' ? '批量拒绝' : undefined
     await batchReview(props.pubId, ids, action, reason)
     selectedIds.value.clear()
     await loadReviews()
-  } catch {
-    // error
+  } catch (err) {
+    errorMessage.value = `批量操作失败：${getUserErrorMessage(err, '未知错误')}`
   }
 }
 
@@ -147,6 +154,7 @@ function formatTime(t: string | null) {
   <div class="admin-reviews-root">
     <div class="admin-reviews-view">
       <PoeticHeader eyebrow="族谱管理" title="审批中心" />
+      <p v-if="errorMessage" class="review-error" role="alert">{{ errorMessage }}</p>
       <div v-if="selectedIds.size > 0" class="batch-actions">
         <span class="selected-count">已选 {{ selectedIds.size }} 条</span>
         <button class="btn btn--sm btn--success" @click="handleBatch('approve')">批量通过</button>

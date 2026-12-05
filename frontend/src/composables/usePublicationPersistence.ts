@@ -52,7 +52,13 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
   function scheduleAutosave(delay = 3000) {
     clearScheduledSave()
     serverSaveTimeout = setTimeout(() => {
-      void saveToServer().catch(() => undefined)
+      void saveToServer().catch(err => {
+        if (!asPublicationConflict(err)) {
+          syncStatus.value = 'error'
+          const msg = err instanceof Error && err.message ? err.message : '未知错误'
+          options.feedback.setError(`自动保存失败: ${msg}`)
+        }
+      })
     }, delay)
   }
 
@@ -112,11 +118,20 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     try {
       options.publication.revision = options.serverRevision.value ?? 0
       const newRevision = await updatePublication(currentPublicationId, options.publication, options.settings)
+      // 防止路由切换后旧请求返回覆盖新加载族谱的修订号与同步状态
+      if (options.serverPublicationId.value !== currentPublicationId) {
+        saveRequestedWhileSyncing = false
+        return
+      }
       options.serverRevision.value = newRevision
       options.publication.revision = newRevision
       lastSyncedSignature.value = signatureAtSaveStart
       options.feedback.errorMessage.value = ''
     } catch (err) {
+      if (options.serverPublicationId.value !== currentPublicationId) {
+        saveRequestedWhileSyncing = false
+        return
+      }
       const conflict = asPublicationConflict(err)
       if (conflict) {
         const draftPublicationId = conflict.publicationId ?? currentPublicationId
@@ -152,6 +167,10 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     if (!hasUnsavedChanges) {
       clearRecoveryDraft(currentPublicationId)
       recoveryDraft.value = null
+    }
+    if (options.serverPublicationId.value !== currentPublicationId) {
+      saveRequestedWhileSyncing = false
+      return
     }
     if (saveRequestedWhileSyncing || hasUnsavedChanges) {
       saveRequestedWhileSyncing = false

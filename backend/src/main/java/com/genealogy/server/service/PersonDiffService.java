@@ -64,10 +64,29 @@ public class PersonDiffService {
 
         try {
             String json = objectMapper.writeValueAsString(personChanges);
-            if (json.length() > 500) {
+            while (json.length() > 500 && personChanges.size() > 1) {
                 personChanges.remove(personChanges.size() - 1);
                 json = objectMapper.writeValueAsString(personChanges);
-                if (json.length() > 500) return "[]";
+            }
+            if (json.length() > 500 && !personChanges.isEmpty()) {
+                // 单条人物变更超长时截断字段值预览，保留变更摘要而不静默丢弃
+                Map<String, Object> first = personChanges.get(0);
+                @SuppressWarnings("unchecked")
+                List<Map<String, String>> changes = (List<Map<String, String>>) first.get("changes");
+                if (changes != null) {
+                    for (Map<String, String> c : changes) {
+                        truncateFieldPreview(c, "old", 40);
+                        truncateFieldPreview(c, "new", 40);
+                    }
+                    if (changes.size() > 3) {
+                        first.put("changes", new ArrayList<>(changes.subList(0, 3)));
+                    }
+                }
+                json = objectMapper.writeValueAsString(personChanges);
+                if (json.length() > 500) {
+                    first.put("changes", List.of());
+                    json = objectMapper.writeValueAsString(personChanges);
+                }
             }
             return json;
         } catch (Exception e) {
@@ -121,6 +140,13 @@ public class PersonDiffService {
             return objectMapper.writeValueAsString(List.of(entry));
         } catch (Exception e) {
             return "[]";
+        }
+    }
+
+    private void truncateFieldPreview(Map<String, String> entry, String key, int maxLen) {
+        String val = entry.get(key);
+        if (val != null && val.length() > maxLen) {
+            entry.put(key, val.substring(0, maxLen) + "...");
         }
     }
 

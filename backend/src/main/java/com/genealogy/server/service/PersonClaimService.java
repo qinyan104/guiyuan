@@ -179,6 +179,11 @@ public class PersonClaimService {
             throw new ConflictException("该认领申请已处理");
         }
 
+        // 对关联人物加行锁，串行化同一人物的并发审批与邀请兑换
+        final Long personDbId = claim.getPersonDbId();
+        Optional<Person> lockedPerson = personRepository.findByIdForUpdate(personDbId)
+                .or(() -> personRepository.findById(personDbId));
+
         Optional<PersonClaim> active = claimRepository
                 .findByPublicationIdAndPersonDbIdAndStatus(publicationId, claim.getPersonDbId(), "ACTIVE");
         if (active.isPresent() && !active.get().getId().equals(claimId)) {
@@ -190,7 +195,7 @@ public class PersonClaimService {
         claim = claimRepository.save(claim);
         ensureViewerAccess(publicationId, claim.getUserId());
 
-        String personName = personRepository.findById(claim.getPersonDbId()).map(Person::getName).orElse("未知");
+        String personName = lockedPerson.map(Person::getName).orElse("未知");
         return toClaimMap(claim, personName, userRepository.findById(claim.getUserId()).orElse(null));
     }
 
@@ -257,7 +262,8 @@ public class PersonClaimService {
     }
 
     private Person requirePersonInPublication(Long publicationId, Long personDbId) {
-        Person person = personRepository.findById(personDbId)
+        Person person = personRepository.findByIdForUpdate(personDbId)
+                .or(() -> personRepository.findById(personDbId))
                 .orElseThrow(() -> new NotFoundException("人物记录不存在"));
         if (!publicationId.equals(person.getPublicationId())) {
             throw new BadRequestException("人物不属于当前族谱");

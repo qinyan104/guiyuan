@@ -66,8 +66,9 @@ async function loadPublications() {
   loading.value = true
   try {
     publications.value = await listPublications()
-  } catch {
+  } catch (err) {
     publications.value = []
+    feedback.setError('加载族谱列表失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
     loading.value = false
   }

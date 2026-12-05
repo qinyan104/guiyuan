@@ -109,6 +109,9 @@ public class ReviewController {
         if (!(action.equals("approve") || action.equals("reject"))) {
             return ApiResponse.error(400, "审核操作必须是 approve 或 reject");
         }
+        if (action.equals("reject") && (body.reason() == null || body.reason().isBlank())) {
+            return ApiResponse.error(400, "拒绝原因不能为空");
+        }
         reviewService.batchAction(pubId, body.ids(), action, subject.getUserId(), body.reason());
         return ApiResponse.success("批量操作完成", null);
     }
