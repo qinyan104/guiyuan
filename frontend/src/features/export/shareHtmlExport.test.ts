@@ -222,4 +222,15 @@ describe('shareHtmlExport helpers', () => {
     expect(doc.querySelectorAll('.theme-option')).toHaveLength(5)
     expect(html).not.toContain('<svg')
   })
+
+  it('generateShareHtml handles missing title without throwing', async () => {
+    const pubWithoutTitle = { ...samplePublication, title: undefined as unknown as string }
+    const html = await generateShareHtml({
+      publication: pubWithoutTitle,
+      settings: sampleSettings,
+      standaloneSvg: createSvgFixture(),
+    })
+
+    expect(html).toContain('未命名')
+  })
 })

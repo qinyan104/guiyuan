@@ -7,6 +7,7 @@ import com.genealogy.server.config.WebConfig;
 import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Photo;
+import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
@@ -141,5 +142,41 @@ class PhotoControllerAccessTest {
         verify(personRepository).save(personCaptor.capture());
         assertThat(personCaptor.getValue().getPhotoId()).isNull();
         verify(photoRepository).delete(photo);
+    }
+
+    @Test
+    void viewerWithPhotoRedactionShouldBeForbiddenFromPhotoEndpoint() throws Exception {
+        Photo photo = new Photo();
+        photo.setId(1L);
+        photo.setPersonDbId(10L);
+        photo.setMimeType("image/png");
+        photo.setData(new byte[]{1, 2, 3});
+
+        Person livingPerson = new Person();
+        livingPerson.setId(10L);
+        livingPerson.setPublicationId(99L);
+        livingPerson.setDeceased(false);
+
+        User viewer = new User();
+        viewer.setId(7L);
+        viewer.setUsername("viewer");
+        viewer.setRole("USER");
+
+        PublicationAccess access = new PublicationAccess();
+        access.setPublicationId(99L);
+        access.setUserId(7L);
+        access.setRole("VIEWER");
+        access.setRedactionProfile("{\"photo\":\"LIVING\"}");
+
+        when(userRepository.findByUsername("viewer")).thenReturn(Optional.of(viewer));
+        when(photoRepository.findById(1L)).thenReturn(Optional.of(photo));
+        when(personRepository.findById(10L)).thenReturn(Optional.of(livingPerson));
+        doNothing().when(authorizationService)
+                .require(any(UserSubject.class), eq(99L), eq(AccessPermission.READ_FULL));
+        when(authorizationService.getAccess(7L, 99L)).thenReturn(Optional.of(access));
+        when(viewProjector.canExposePhoto("{\"photo\":\"LIVING\"}", false)).thenReturn(false);
+
+        mockMvc.perform(get("/api/photos/1").requestAttr("currentUsername", "viewer"))
+                .andExpect(status().isForbidden());
     }
 }

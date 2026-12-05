@@ -347,4 +347,51 @@ class GedcomRoundTripTest {
         assertTrue(exported.contains("1 HUSB @I1@"));
         assertTrue(exported.contains("1 WIFE @I2@"));
     }
+
+    @Test
+    void parserPreservesEmptyNoteContFamNoteContAndMultipleSpaces() throws Exception {
+        String gedcom = """
+                0 HEAD
+                1 CHAR UTF-8
+                0 @I1@ INDI
+                1 NAME 张三
+                1 NOTE
+                2 CONT 第一行备注
+                2 CONT   保留前导与  双空格
+                0 @F1@ FAM
+                1 HUSB @I1@
+                1 NOTE
+                2 CONT 家庭备注续行
+                0 TRLR
+                """;
+
+        GedcomParser parser = new GedcomParser();
+        ParseResult result = parser.parse(new ByteArrayInputStream(gedcom.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(1, result.persons().size());
+        assertEquals("\n第一行备注\n  保留前导与  双空格", result.persons().get(0).note());
+        assertEquals(1, result.families().size());
+        assertEquals("\n家庭备注续行", result.families().get(0).note());
+    }
+
+    @Test
+    void exporterSanitizesSingleLineNewlinesAndEscapesAtAndMultiAdults() {
+        Map<String, Person> people = new LinkedHashMap<>();
+        people.put("p1", new Person("p1", "张\n三@家", "male", "1950", null, false, null, null, null, null, null, null, null, null));
+        people.put("p2", new Person("p2", "李四", "female", "1952", null, false, null, null, null, null, null, null, null, null));
+        people.put("p3", new Person("p3", "王五", "female", "1955", null, false, null, null, null, null, null, null, null, null));
+
+        Map<String, FamilyUnit> families = new LinkedHashMap<>();
+        families.put("f1", new FamilyUnit("f1", java.util.List.of("p1", "p2", "p3"), java.util.List.of(), null));
+
+        PublicationData data = new PublicationData("多配偶测试", "", "f1", people, families, null);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        exporter.export(data, output);
+        String gedcom = output.toString(StandardCharsets.UTF_8);
+
+        assertTrue(gedcom.contains("1 NAME 张 三@@家"));
+        assertTrue(gedcom.contains("1 HUSB @I1@"));
+        assertTrue(gedcom.contains("1 WIFE @I2@"));
+        assertTrue(gedcom.contains("1 WIFE @I3@"));
+    }
 }

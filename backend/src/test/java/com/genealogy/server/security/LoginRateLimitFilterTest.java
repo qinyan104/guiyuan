@@ -131,6 +131,38 @@ class LoginRateLimitFilterTest {
         assertThat(response.getStatus()).isNotEqualTo(429);
     }
 
+    @Test
+    void loginPost_404Enumeration_triggersRateLimit() throws Exception {
+        for (int i = 0; i < IP_LIMIT; i++) {
+            MockHttpServletRequest req = createLoginRequest("10.0.0.5");
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            resp.setStatus(404);
+            filter.doFilter(req, resp, new MockFilterChain());
+        }
+
+        MockHttpServletRequest blocked = createLoginRequest("10.0.0.5");
+        MockHttpServletResponse blockedResp = new MockHttpServletResponse();
+        filter.doFilter(blocked, blockedResp, new MockFilterChain());
+        assertThat(blockedResp.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void loginPost_matrixParam_stillRateLimited() throws Exception {
+        for (int i = 0; i < IP_LIMIT; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", LOGIN_PATH + ";jsessionid=abc");
+            req.setRemoteAddr("10.0.0.6");
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            resp.setStatus(400);
+            filter.doFilter(req, resp, new MockFilterChain());
+        }
+
+        MockHttpServletRequest blocked = new MockHttpServletRequest("POST", LOGIN_PATH + ";x=1");
+        blocked.setRemoteAddr("10.0.0.6");
+        MockHttpServletResponse blockedResp = new MockHttpServletResponse();
+        filter.doFilter(blocked, blockedResp, new MockFilterChain());
+        assertThat(blockedResp.getStatus()).isEqualTo(429);
+    }
+
     // --- helpers ---
 
     private void attemptFailedLogin(String ip) throws Exception {

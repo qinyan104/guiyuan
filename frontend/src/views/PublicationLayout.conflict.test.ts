@@ -332,4 +332,59 @@ describe('PublicationLayout conflict handling', () => {
 
     vi.useRealTimers()
   })
+
+  it('does not autosave when user accessRole is VIEWER', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getPublication).mockResolvedValueOnce({
+      ...structuredClone(mockPublicationData),
+      accessRole: 'VIEWER',
+    })
+
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: true } },
+    })
+
+    await waitForLoadBaseline()
+    vi.clearAllTimers()
+    vi.mocked(updatePublication).mockClear()
+
+    const publicationContext = getLayoutVm(wrapper).pub
+    publicationContext.publication.title = 'Viewer mutation attempt'
+
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(3500)
+    await flushPromises()
+
+    expect(vi.mocked(updatePublication)).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('preserves and autosaves edits made before baselineReady finishes', async () => {
+    vi.useFakeTimers()
+    vi.mocked(updatePublication).mockResolvedValue(6)
+
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: true } },
+    })
+
+    // Load finishes and hides overlay, but 1500ms deferred baseline init has not run yet
+    await flushPromises()
+
+    const publicationContext = getLayoutVm(wrapper).pub
+    publicationContext.publication.title = 'Early edit before baseline'
+    await wrapper.vm.$nextTick()
+
+    // Now baseline init runs and schedules autosave
+    await vi.advanceTimersByTimeAsync(1600)
+    await flushPromises()
+
+    // Advance past autosave debounce
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+
+    expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(updatePublication).mock.calls[0]?.[1].title).toBe('Early edit before baseline')
+
+    vi.useRealTimers()
+  })
 })
