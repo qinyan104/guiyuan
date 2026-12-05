@@ -1013,3 +1013,189 @@ export function createPrintDocument(options: CreatePrintDocumentOptions): string
 </html>
 `
 }
+
+const PDF_CJK_FONT_NAME = 'NotoSerifSC'
+const PDF_CJK_FONT_FILE = 'NotoSerifSC-Regular.ttf'
+const PDF_CJK_FONT_URL = '/fonts/NotoSerifSC-Regular.ttf'
+const PX_TO_PT = 0.75
+const MAX_PDF_PT = 14400
+
+let cachedPdfFontBase64Promise: Promise<string> | null = null
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  const chunkSize = 0x1000
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize)
+    parts.push(String.fromCharCode(...chunk))
+  }
+  return btoa(parts.join(''))
+}
+
+async function loadPdfCjkFontBase64(): Promise<string> {
+  if (!cachedPdfFontBase64Promise) {
+    cachedPdfFontBase64Promise = (async () => {
+      const response = await fetch(PDF_CJK_FONT_URL)
+      if (!response.ok) {
+        throw new Error(`加载 PDF 中文字体失败 (${response.status})`)
+      }
+      const buffer = await response.arrayBuffer()
+      return arrayBufferToBase64(buffer)
+    })().catch(err => {
+      cachedPdfFontBase64Promise = null
+      throw err
+    })
+  }
+  return cachedPdfFontBase64Promise
+}
+
+const PDF_MAX_IMAGE_DATA_URL_LENGTH = 24_000
+const PDF_MAX_IMAGE_DIMENSION = 320
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('加载 SVG 内嵌图片失败'))
+    image.src = src
+  })
+}
+
+async function compactDataUrlForPdf(dataUrl: string): Promise<string> {
+  if (typeof document === 'undefined') {
+    return dataUrl
+  }
+  const image = await loadHtmlImage(dataUrl)
+  const naturalWidth = image.naturalWidth || image.width
+  const naturalHeight = image.naturalHeight || image.height
+  if (naturalWidth <= 0 || naturalHeight <= 0) {
+    return dataUrl
+  }
+
+  const renderScaled = (maxDim: number, quality: number): string => {
+    const scale = Math.min(1, maxDim / Math.max(naturalWidth, naturalHeight))
+    const targetWidth = Math.max(1, Math.round(naturalWidth * scale))
+    const targetHeight = Math.max(1, Math.round(naturalHeight * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = targetWidth
+    canvas.height = targetHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      return dataUrl
+    }
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, targetWidth, targetHeight)
+    ctx.drawImage(image, 0, 0, targetWidth, targetHeight)
+    return canvas.toDataURL('image/jpeg', quality)
+  }
+
+  let compacted = renderScaled(PDF_MAX_IMAGE_DIMENSION, 0.82)
+  if (compacted.length > 32_000) {
+    compacted = renderScaled(200, 0.72)
+  }
+  return compacted
+}
+
+async function optimizeSvgImagesForPdf(svgElement: SVGSVGElement): Promise<void> {
+  const imageNodes = Array.from(svgElement.querySelectorAll('image'))
+  for (const node of imageNodes) {
+    const href =
+      node.getAttribute('href') || node.getAttributeNS(XLINK_NAMESPACE, 'href') || node.getAttribute('xlink:href')
+    if (!href || !href.startsWith('data:image/') || href.startsWith('data:image/svg+xml')) {
+      continue
+    }
+    const isWebp = href.startsWith('data:image/webp')
+    if (!isWebp && href.length <= PDF_MAX_IMAGE_DATA_URL_LENGTH) {
+      continue
+    }
+    try {
+      const compacted = await compactDataUrlForPdf(href)
+      node.setAttribute('href', compacted)
+      node.removeAttribute('xlink:href')
+      node.removeAttributeNS(XLINK_NAMESPACE, 'href')
+    } catch {
+      // Keep original image URL if canvas decoding is unavailable (e.g. unit test DOM).
+    }
+  }
+}
+
+export function normalizeSvgFontsForPdf(svgElement: SVGSVGElement, fontFamily = PDF_CJK_FONT_NAME): SVGSVGElement {
+  const cloned = svgElement.cloneNode(true) as SVGSVGElement
+  const textNodes = cloned.querySelectorAll('text, tspan')
+  for (const node of textNodes) {
+    node.setAttribute('font-family', fontFamily)
+    node.setAttribute('font-weight', 'normal')
+    node.setAttribute('font-style', 'normal')
+    if (node instanceof SVGElement) {
+      node.style.fontFamily = fontFamily
+      node.style.fontWeight = 'normal'
+      node.style.fontStyle = 'normal'
+    }
+  }
+  const overrideStyle = document.createElementNS(SVG_NAMESPACE, 'style')
+  overrideStyle.textContent = `text, tspan { font-family: "${fontFamily}", sans-serif !important; font-weight: normal !important; font-style: normal !important; }`
+  cloned.appendChild(overrideStyle)
+  return cloned
+}
+
+/**
+ * 将纯矢量 SVG 直接在前端转换为无损矢量 PDF Blob 并下载（不弹系统打印窗口），
+ * 通过按需加载静态中文字体 NotoSerifSC，保证导出 PDF 无限放大依然清晰且中文不乱码。
+ */
+export async function renderSvgToVectorPdfBlob(
+  svgElement: SVGSVGElement,
+  layout: Pick<PublicationLayout, 'width' | 'height'>,
+): Promise<Blob> {
+  if (!Number.isFinite(layout.width) || !Number.isFinite(layout.height) || layout.width <= 0 || layout.height <= 0) {
+    throw new Error('导出 PDF 画布尺寸无效')
+  }
+
+  const [{ jsPDF }, fontBase64] = await Promise.all([import('jspdf'), loadPdfCjkFontBase64()])
+  const globalObj = globalThis as { jspdf?: { jsPDF: typeof jsPDF } }
+  if (!globalObj.jspdf) {
+    globalObj.jspdf = { jsPDF }
+  }
+  const svg2pdfModule = await import('svg2pdf.js')
+
+  const rawWidthPt = layout.width * PX_TO_PT
+  const rawHeightPt = layout.height * PX_TO_PT
+  const scale = Math.min(1, MAX_PDF_PT / Math.max(rawWidthPt, rawHeightPt))
+  const pageWidthPt = Math.max(10, rawWidthPt * scale)
+  const pageHeightPt = Math.max(10, rawHeightPt * scale)
+
+  const doc = new jsPDF({
+    orientation: pageWidthPt >= pageHeightPt ? 'landscape' : 'portrait',
+    unit: 'pt',
+    format: [pageWidthPt, pageHeightPt],
+    compress: true,
+  })
+
+  doc.addFileToVFS(PDF_CJK_FONT_FILE, fontBase64)
+  doc.addFont(PDF_CJK_FONT_FILE, PDF_CJK_FONT_NAME, 'normal')
+  doc.setFont(PDF_CJK_FONT_NAME, 'normal')
+
+  const preparedSvg = normalizeSvgFontsForPdf(svgElement, PDF_CJK_FONT_NAME)
+  await optimizeSvgImagesForPdf(preparedSvg)
+  const svgFn =
+    typeof svg2pdfModule.svg2pdf === 'function'
+      ? svg2pdfModule.svg2pdf
+      : (svg2pdfModule as { default?: { svg2pdf?: typeof svg2pdfModule.svg2pdf } }).default?.svg2pdf
+  if (typeof svgFn === 'function') {
+    await svgFn(preparedSvg, doc, {
+      x: 0,
+      y: 0,
+      width: pageWidthPt,
+      height: pageHeightPt,
+    })
+  } else {
+    await doc.svg(preparedSvg, {
+      x: 0,
+      y: 0,
+      width: pageWidthPt,
+      height: pageHeightPt,
+    })
+  }
+
+  return doc.output('blob')
+}

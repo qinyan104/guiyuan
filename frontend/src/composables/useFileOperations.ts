@@ -4,6 +4,7 @@ import type { DraftPackage, Person, PublicationLayout } from '../types/family'
 import {
   createStandalonePublicationSvg,
   rasterizeSvgToPngBlob,
+  renderSvgToVectorPdfBlob,
   serializeSvg as serializeStandaloneSvg,
   type PngExportQuality,
 } from '../features/export/publicationExport'
@@ -76,6 +77,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
     try {
       await task()
     } catch (error) {
+      console.error('[useFileOperations] export failed:', error)
       errorMessage.value = getErrorMessage(error, fallback)
       statusMessage.value = ''
     } finally {
@@ -172,6 +174,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
   async function createCurrentStandaloneSvg(
     exportLayout: PublicationLayout = layout.value,
     theme?: ThemeMode,
+    pdfFriendly = false,
   ): Promise<SVGSVGElement | null> {
     const activeTheme = getActiveTheme(theme)
     // 方案一安全锁：导出前强制渲染全部节点，防止视口裁剪导致导出残缺
@@ -187,6 +190,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
         layout: exportLayout,
         title: (publication.title ?? '').trim() || '归元档案预览',
         theme: activeTheme,
+        pdfFriendly,
       })
     } finally {
       canvasRef.value?.releaseExportLock?.()
@@ -449,6 +453,22 @@ export function useFileOperations(deps: FileOperationsDeps) {
     })
   }
 
+  function exportPdf(options?: { theme?: ThemeMode }) {
+    const activeTheme = getActiveTheme(options?.theme)
+    return runCanvasExport('导出无损 PDF 失败。', async () => {
+      statusMessage.value = '正在生成无损矢量 PDF（首次需加载中文字体）...'
+      const standaloneSvg = await createCurrentStandaloneSvg(layout.value, activeTheme, true)
+      if (!standaloneSvg) {
+        errorMessage.value = '当前画布没有可导出的内容。'
+        statusMessage.value = ''
+        return
+      }
+      const pdfBlob = await renderSvgToVectorPdfBlob(standaloneSvg, layout.value)
+      downloadBlobFile(`${sanitizeFileName(publication.title)}.pdf`, pdfBlob)
+      statusMessage.value = '无损矢量 PDF 已生成并下载。'
+    })
+  }
+
   return {
     draftFileHandle,
     draftFileName,
@@ -464,6 +484,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
     downloadPng,
     exportJson,
     exportShareHtml,
+    exportPdf,
     importDraftFromFileEvent,
   }
 }

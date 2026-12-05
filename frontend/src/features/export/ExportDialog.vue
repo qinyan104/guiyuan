@@ -62,6 +62,69 @@
           </svg>
           导出 HTML
         </button>
+        <button
+          :class="['tab-btn', { active: activeTab === 'pdf' }]"
+          type="button"
+          @click="activeTab = 'pdf'"
+        >
+          <svg class="tab-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          导出 PDF
+        </button>
+      </div>
+
+      <div v-if="activeTab === 'pdf'" class="tab-content">
+        <div class="format-card">
+          <div class="format-tags">
+            <span class="format-tag">无损矢量 PDF</span>
+            <span class="format-tag">无限放大清晰</span>
+            <span class="format-tag">无多余页眉页脚</span>
+          </div>
+          <p class="description">
+            直接生成并下载纯矢量 .pdf 文件（非打印弹窗、非位图截图），放大 1000% 依然字字锐利、线条清晰。
+          </p>
+        </div>
+
+        <div class="options-group">
+          <label class="field-label">
+            <span>导出配色风格</span>
+            <span class="field-label__extra">影响 PDF 背景与文字颜色</span>
+          </label>
+          <div class="theme-options-grid" role="radiogroup" aria-label="导出配色">
+            <button
+              v-for="preset in THEME_PRESETS"
+              :key="preset.id"
+              type="button"
+              class="theme-pill-btn"
+              :class="{ 'theme-pill-btn--active': selectedTheme === preset.id }"
+              :title="preset.desc"
+              role="radio"
+              :aria-checked="selectedTheme === preset.id"
+              @click="selectedTheme = preset.id"
+            >
+              <div class="theme-pill-swatch" :style="{ backgroundColor: preset.bgPreview }">
+                <div class="theme-pill-card" :style="{ backgroundColor: preset.cardPreview }">
+                  <span class="theme-pill-accent" :style="{ backgroundColor: preset.accentColor }"></span>
+                </div>
+              </div>
+              <span class="theme-pill-name">{{ preset.name }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn--primary" :disabled="isProcessing" type="button" @click="emitExportPdf">
+            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+            {{ isProcessing ? '正在准备 PDF...' : '导出无损矢量 PDF' }}
+          </button>
+        </div>
       </div>
 
       <div v-if="activeTab === 'png'" class="tab-content">
@@ -316,9 +379,10 @@ const emit = defineEmits<{
   (event: 'export-png', payload: { theme: ThemeMode; quality: PngExportQuality }): void
   (event: 'export-svg', payload: { theme: ThemeMode }): void
   (event: 'export-share-html', payload: { password?: string; theme: ThemeMode }): void
+  (event: 'export-pdf', payload: { theme: ThemeMode }): void
 }>()
 
-const activeTab = ref<'png' | 'svg' | 'share'>('png')
+const activeTab = ref<'png' | 'svg' | 'share' | 'pdf'>('png')
 const sharePassword = ref('')
 const selectedQuality = ref<PngExportQuality>('hd')
 
@@ -380,6 +444,10 @@ function emitExportSvg() {
 
 function emitExportShareHtml() {
   emit('export-share-html', { password: sharePassword.value, theme: selectedTheme.value })
+}
+
+function emitExportPdf() {
+  emit('export-pdf', { theme: selectedTheme.value })
 }
 </script>
 

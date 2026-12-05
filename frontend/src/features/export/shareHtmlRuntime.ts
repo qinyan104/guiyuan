@@ -206,14 +206,20 @@ export function buildEmbeddedScript(dataJson: string, isEncrypted: boolean, defa
     if (info.hallName) infoItems.push('<span class="info-tag">堂号：' + escapeHtml(info.hallName) + '</span>');
     if (info.familyMotto) infoItems.push('<span class="info-tag">族训：' + escapeHtml(info.familyMotto) + '</span>');
     if (infoItems.length) parts.push('<div class="pub-info">' + infoItems.join('') + '</div>');
-    document.getElementById('pub-header-content').innerHTML = parts.join('');
+    var headerContent = document.getElementById('pub-header-content');
+    if (headerContent) {
+      headerContent.innerHTML = parts.join('');
+    }
 
     var people = Object.values(pub.people || {});
     var deceased = people.filter(function(person) { return Boolean(person.deceased || person.death); }).length;
     var stats = ['共 ' + people.length + ' 人'];
     if (people.length - deceased > 0) stats.push('在世 ' + (people.length - deceased) + ' 人');
     if (deceased > 0) stats.push('已故 ' + deceased + ' 人');
-    document.getElementById('pub-stats').textContent = stats.join(' · ');
+    var statsEl = document.getElementById('pub-stats');
+    if (statsEl) {
+      statsEl.textContent = stats.join(' · ');
+    }
     document.title = (pub.title || '未命名') + ' - 族谱分享';
   }
 

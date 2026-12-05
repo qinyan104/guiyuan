@@ -904,33 +904,19 @@ body {
 </div>
 
 <div id="app">
-  <header id="pub-header">
-    <div id="header-actions">
-      <button id="layout-btn" class="lp-mini-btn" type="button" title="版式与显示设置">版式</button>
-      <div class="theme-dropdown-container">
-        <button id="theme-btn" type="button" title="切换配色">
-          <span class="theme-dot" id="current-theme-dot"></span>
-          <span id="current-theme-name">配色</span>
-          <span class="theme-chevron">&#9662;</span>
-        </button>
-        <div id="theme-menu" class="theme-menu">
-          ${THEME_PRESETS.map(t => `<button type="button" class="theme-option${t.id === defaultTheme ? ' active' : ''}" data-theme-id="${t.id}"><span class="theme-dot" style="background: ${t.accentColor}"></span><span>${escapeHtml(t.name)}</span></button>`).join('\n          ')}
-        </div>
-      </div>
-      <button id="header-toggle" type="button">收起</button>
-    </div>
-    <div id="pub-header-content">${options.isEncrypted ? '' : options.infoHeader}</div>
-    <div id="share-toolbar">
-      <div id="share-search-wrap">
-        <input id="share-search-input" type="search" placeholder="搜索姓名或字号定位..." autocomplete="off">
-        <div id="share-search-results"></div>
-      </div>
-      <div class="view-switch" role="tablist" aria-label="显示模式">
-        <button id="view-btn-tree" class="view-switch-btn active" type="button">世系图</button>
-        <button id="view-btn-dir" class="view-switch-btn" type="button">世系名录</button>
+  <div id="header-actions">
+    <button id="layout-btn" class="lp-mini-btn" type="button" title="版式与显示设置">版式</button>
+    <div class="theme-dropdown-container">
+      <button id="theme-btn" type="button" title="切换配色">
+        <span class="theme-dot" id="current-theme-dot"></span>
+        <span id="current-theme-name">配色</span>
+        <span class="theme-chevron">&#9662;</span>
+      </button>
+      <div id="theme-menu" class="theme-menu">
+        ${THEME_PRESETS.map(t => `<button type="button" class="theme-option${t.id === defaultTheme ? ' active' : ''}" data-theme-id="${t.id}"><span class="theme-dot" style="background: ${t.accentColor}"></span><span>${escapeHtml(t.name)}</span></button>`).join('\n        ')}
       </div>
     </div>
-  </header>
+  </div>
 
   <aside id="layout-panel" aria-label="版式设置">
     <div class="lp-head">
@@ -1004,11 +990,6 @@ body {
       <div id="detail-content"></div>
     </div>
   </aside>
-
-  <footer id="pub-footer">
-    <span id="pub-stats">${options.isEncrypted ? '' : options.statsHtml}</span>
-    <span>生成于：${escapeHtml(options.generatedAt)} · 族谱分享</span>
-  </footer>
 </div>
 
 <script>

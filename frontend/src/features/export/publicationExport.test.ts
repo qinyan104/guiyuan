@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PublicationLayout } from '../../types/family'
 
@@ -10,6 +12,8 @@ import {
   createStandalonePublicationSvg,
   getRasterExportSize,
   getRasterExportSizeForQuality,
+  normalizeSvgFontsForPdf,
+  renderSvgToVectorPdfBlob,
   serializeSvg,
 } from './publicationExport'
 import { DEFAULT_DROP_LINE_PRINT_PROFILE } from './dropLinePrint'
@@ -342,4 +346,51 @@ describe('print page output', () => {
     expect(first).toContain(`url(#${firstId})`)
     expect(second).toContain(`url(#${secondId})`)
   })
+
+  it('renderSvgToVectorPdfBlob converts SVG with Chinese text directly into a PDF binary blob', async () => {
+    const fontPath = resolve(process.cwd(), 'public/fonts/NotoSerifSC-Regular.ttf')
+    const fontBytes = readFileSync(fontPath)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () =>
+          fontBytes.buffer.slice(fontBytes.byteOffset, fontBytes.byteOffset + fontBytes.byteLength),
+      })),
+    )
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    svg.setAttribute('viewBox', '0 0 800 400')
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('x', '10')
+    rect.setAttribute('y', '10')
+    rect.setAttribute('width', '200')
+    rect.setAttribute('height', '100')
+    rect.setAttribute('fill', '#fff9ef')
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    text.setAttribute('x', '40')
+    text.setAttribute('y', '60')
+    text.textContent = '归源家谱测试'
+    svg.append(rect, text)
+
+    const origGetBBox = (SVGElement.prototype as { getBBox?: () => DOMRect }).getBBox
+    ;(SVGElement.prototype as { getBBox?: () => DOMRect }).getBBox = () =>
+      ({ x: 0, y: 0, width: 60, height: 16, top: 0, left: 0, right: 60, bottom: 16, toJSON: () => ({}) }) as DOMRect
+
+    try {
+      const normalized = normalizeSvgFontsForPdf(svg)
+      expect(normalized.querySelector('text')?.getAttribute('font-family')).toBe('NotoSerifSC')
+      expect(normalized.querySelector('text')?.getAttribute('font-weight')).toBe('normal')
+
+      const blob = await renderSvgToVectorPdfBlob(svg, { width: 800, height: 400 })
+      expect(blob.type).toBe('application/pdf')
+      expect(blob.size).toBeGreaterThan(1000)
+      const header = await blob.slice(0, 5).text()
+      expect(header).toBe('%PDF-')
+    } finally {
+      ;(SVGElement.prototype as { getBBox?: () => DOMRect }).getBBox = origGetBBox
+    }
+  }, 15000)
 })

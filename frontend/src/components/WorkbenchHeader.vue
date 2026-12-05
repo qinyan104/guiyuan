@@ -79,6 +79,11 @@ function handleExportShareHtml(options: { password?: string; theme?: ThemeMode }
   emit('export-share-html', options)
 }
 
+function handleExportPdf(options: { theme?: ThemeMode }) {
+  showExportDialog.value = false
+  emit('export-pdf', options)
+}
+
 const props = withDefaults(
   defineProps<{
     fileName?: string
@@ -110,6 +115,7 @@ const emit = defineEmits<{
   (event: 'download-svg', theme?: ThemeMode): void
   (event: 'export-json'): void
   (event: 'export-share-html', payload: { password?: string; theme?: ThemeMode } | string): void
+  (event: 'export-pdf', payload: { theme?: ThemeMode }): void
   (event: 'import-gedcom'): void
   (event: 'export-gedcom'): void
   (event: 'logout'): void
@@ -323,6 +329,7 @@ onBeforeUnmount(() => {
         @export-png="(payload) => { emit('download-png', payload); showExportDialog = false }"
         @export-svg="(payload) => { emit('download-svg', payload?.theme); showExportDialog = false }"
         @export-share-html="handleExportShareHtml"
+        @export-pdf="handleExportPdf"
       />
     </Teleport>
 

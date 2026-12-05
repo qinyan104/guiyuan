@@ -280,6 +280,7 @@ watch(
       @download-svg="fileOps.downloadSvg"
       @export-json="fileOps.exportJson"
       @export-share-html="fileOps.exportShareHtml"
+      @export-pdf="fileOps.exportPdf"
       @export-gedcom="handleExportGedcom"
       @logout="goBackToList"
       @go-back="goBackToList"
