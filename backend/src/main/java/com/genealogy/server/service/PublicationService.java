@@ -82,6 +82,12 @@ public class PublicationService {
             throw new ConflictException("数据已过期，请刷新页面。");
         }
     }
+
+    private void markPublicationUpdated(Publication publication) {
+        // 子实体变更也必须触发根实体的 @Version；相同时间戳不能让 Hibernate 跳过更新。
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        publication.setUpdatedAt(now.equals(publication.getUpdatedAt()) ? now.plusNanos(1) : now);
+    }
     /**
      * @see PublicationQueryService#listPublications(Long)
      */
@@ -161,6 +167,7 @@ public class PublicationService {
         if (!isFederatedId(focusFamilyId)) {
             publication.setFocusFamilyId(focusFamilyId);
         }
+        markPublicationUpdated(publication);
         publicationRepository.save(publication);
 
         List<Person> existingPersons = personRepository.findByPublicationId(publicationId);
@@ -293,8 +300,9 @@ public class PublicationService {
             });
         }
 
-        publication.setUpdatedAt(java.time.LocalDateTime.now());
+        markPublicationUpdated(publication);
         publication = publicationRepository.save(publication);
+        publicationRepository.flush();
         return new SaveResult(publication.getRevision(), diff);
     }
 
@@ -321,7 +329,9 @@ public class PublicationService {
             publication.setSubtitle(subtitle);
         }
         publication.setPublicationInfoJson(infoJson);
+        markPublicationUpdated(publication);
         publicationRepository.save(publication);
+        publicationRepository.flush();
         return publication.getRevision();
     }
 
@@ -346,7 +356,7 @@ public class PublicationService {
         return localEntries;
     }
 
-    private boolean isFederatedId(String id) {
+    static boolean isFederatedId(String id) {
         return id != null && id.startsWith(FEDERATED_ID_PREFIX);
     }
 

@@ -49,6 +49,7 @@ services:
       DB_URL: jdbc:mysql://db:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
       JWT_SECRET: ${JWT_SECRET}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS}
+      APP_TRUSTED_PROXIES: ${APP_TRUSTED_PROXIES:-${GUIYUAN_PROXY_IP:-172.30.0.10}}
       APP_SECURE_COOKIE: ${APP_SECURE_COOKIE:-true}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD}
       SPRING_PROFILES_ACTIVE: production
@@ -88,7 +89,8 @@ services:
     ports:
       - "5173:8080"
     networks:
-      - guiyuan-net
+      guiyuan-net:
+        ipv4_address: ${GUIYUAN_PROXY_IP:-172.30.0.10}
     deploy:
       resources:
         limits:
@@ -108,3 +110,6 @@ volumes:
 networks:
   guiyuan-net:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${GUIYUAN_NETWORK_SUBNET:-172.30.0.0/24}

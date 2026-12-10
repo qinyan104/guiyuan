@@ -174,7 +174,10 @@ public class AuthController {
         Map<String, String> data = new HashMap<>();
         data.put("username", username);
         userService.findByUsername(username)
-                .ifPresent(u -> data.put("role", u.getRole()));
+                .ifPresent(u -> {
+                    data.put("role", u.getRole());
+                    data.put("nickname", u.getNickname() != null ? u.getNickname() : username);
+                });
         return ApiResponse.success(data);
     }
 

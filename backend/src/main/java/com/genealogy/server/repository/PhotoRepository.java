@@ -9,9 +9,20 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.util.List;
 
 @Repository
 public interface PhotoRepository extends JpaRepository<Photo, Long> {
+    interface AccessMetadata {
+        Long getPhotoId();
+        Long getPublicationId();
+        Boolean getDeceased();
+    }
+
+    @Query("SELECT photo.id AS photoId, person.publicationId AS publicationId, person.deceased AS deceased "
+            + "FROM Photo photo JOIN Person person ON photo.personDbId = person.id WHERE photo.id IN :ids")
+    List<AccessMetadata> findAccessMetadataByIdIn(@Param("ids") Collection<Long> ids);
+
     Optional<Photo> findByPersonDbId(Long personDbId);
     void deleteByPersonDbId(Long personDbId);
 

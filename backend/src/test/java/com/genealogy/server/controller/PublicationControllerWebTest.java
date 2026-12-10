@@ -74,6 +74,9 @@ class PublicationControllerWebTest {
     @MockBean
     private PublicationViewProjector viewProjector;
 
+    @MockBean
+    private com.genealogy.server.service.PhotoService photoService;
+
     private User currentUser;
 
     @BeforeEach

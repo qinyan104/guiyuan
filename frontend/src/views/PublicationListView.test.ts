@@ -102,7 +102,7 @@ describe('PublicationListView', () => {
     await searchInput.setValue('不存在的堂号')
     await flushPromises()
 
-    expect(wrapper.find('.search-empty-state').exists()).toBe(true)
+    expect(wrapper.findAll('.archive-card')).toHaveLength(0)
     expect(wrapper.text()).toContain('未找到与 “不存在的堂号” 相关的族谱')
 
     // Clear search

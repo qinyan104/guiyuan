@@ -2,6 +2,7 @@ package com.genealogy.server.service;
 
 import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.AccessSubject;
+import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
@@ -30,6 +31,7 @@ public class PublicationTreeLoader {
     private final com.genealogy.server.repository.PublicationRepository publicationRepository;
     private final BranchMergeService branchMergeService;
     private final PublicationAuthorizationService authorizationService;
+    private final PublicationViewProjector viewProjector;
 
     private record LoadKey(Long publicationId, Long rootPersonDbId, String idPrefix) {}
 
@@ -38,7 +40,7 @@ public class PublicationTreeLoader {
                                  FamilyMemberRepository familyMemberRepository,
                                  com.genealogy.server.repository.PublicationRepository publicationRepository,
                                  BranchMergeService branchMergeService) {
-        this(personRepository, familyRepository, familyMemberRepository, publicationRepository, branchMergeService, null);
+        this(personRepository, familyRepository, familyMemberRepository, publicationRepository, branchMergeService, null, null);
     }
 
     @Autowired
@@ -47,13 +49,15 @@ public class PublicationTreeLoader {
                                  FamilyMemberRepository familyMemberRepository,
                                  com.genealogy.server.repository.PublicationRepository publicationRepository,
                                  BranchMergeService branchMergeService,
-                                 PublicationAuthorizationService authorizationService) {
+                                 PublicationAuthorizationService authorizationService,
+                                 PublicationViewProjector viewProjector) {
         this.personRepository = personRepository;
         this.familyRepository = familyRepository;
         this.familyMemberRepository = familyMemberRepository;
         this.publicationRepository = publicationRepository;
         this.branchMergeService = branchMergeService;
         this.authorizationService = authorizationService;
+        this.viewProjector = viewProjector;
     }
 
     public void loadFederatedData(Long publicationId,
@@ -152,6 +156,15 @@ public class PublicationTreeLoader {
         }
         
         Map<Long, String> dbIdToFederatedId = new HashMap<>();
+        String redactionProfile = null;
+        boolean redact = false;
+        if (subject instanceof UserSubject user && authorizationService != null) {
+            var access = authorizationService.getAccess(user.getUserId(), publicationId);
+            if (access.isPresent() && "VIEWER".equals(access.get().getRole())) {
+                redact = true;
+                redactionProfile = access.get().getRedactionProfile();
+            }
+        }
 
         for (Person person : personEntities) {
             String federatedId = idPrefix + person.getPersonId();
@@ -214,7 +227,7 @@ public class PublicationTreeLoader {
                     }
                 }
             }
-            allPeople.put(federatedId, personJson);
+            allPeople.put(federatedId, redact ? viewProjector.projectPerson(personJson, redactionProfile) : personJson);
         }
 
         for (Family family : familyEntities) {

@@ -28,12 +28,16 @@ class PhotoServiceTest {
 
     @Mock
     private PhotoRepository photoRepository;
+    @Mock private com.genealogy.server.repository.UploadedFileRepository uploadedFileRepository;
+    @Mock private PublicationAuthorizationService authorizationService;
+    @Mock private PublicationViewProjector viewProjector;
 
     private PhotoService service;
 
     @BeforeEach
     void setUp() {
-        service = new PhotoService(photoRepository);
+        service = new PhotoService(photoRepository, uploadedFileRepository,
+                authorizationService, viewProjector);
     }
 
     @Test

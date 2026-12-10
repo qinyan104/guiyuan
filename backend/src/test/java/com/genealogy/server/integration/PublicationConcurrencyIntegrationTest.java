@@ -4,15 +4,25 @@ import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationService;
+import com.genealogy.server.repository.PublicationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,6 +42,8 @@ class PublicationConcurrencyIntegrationTest {
 
     @Autowired
     private PublicationService publicationService;
+    @Autowired private PublicationRepository publicationRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     /**
      * 仅 mock 鉴权服务，让所有操作通过权限检查。
@@ -198,6 +210,106 @@ class PublicationConcurrencyIntegrationTest {
     /**
      * 【边界】请求一个不存在的 publication → NotFoundException。
      */
+    @Test
+    void simultaneousPersonOnlySavesHaveOneWinnerAndNoPartialOverwrite() throws Exception {
+        long pubId = publicationService.createPublication(
+                USER_ID, "并发人物更新", "", minimalPublicationData(), "{}", "{}");
+        long revision = publicationService.getPublicationRevision(pubId);
+        CountDownLatch snapshotsLoaded = new CountDownLatch(2);
+        var executor = Executors.newFixedThreadPool(2);
+        List<Future<PublicationService.SaveResult>> saves = new ArrayList<>();
+        try {
+            for (String name : List.of("并发甲", "并发乙")) {
+                saves.add(executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
+                    publicationRepository.findById(pubId).orElseThrow();
+                    snapshotsLoaded.countDown();
+                    try {
+                        if (!snapshotsLoaded.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("并发测试等待超时");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                    return publicationService.updatePublication(
+                            pubId, revision, "并发人物更新", "", renamedData(name), "{}", "{}");
+                })));
+            }
+            int succeeded = 0;
+            int conflicted = 0;
+            for (var save : saves) {
+                try {
+                    assertThat(save.get(30, TimeUnit.SECONDS).newRevision()).isEqualTo(revision + 1);
+                    succeeded++;
+                } catch (ExecutionException e) {
+                    assertThat(e.getCause()).isInstanceOfAny(ConflictException.class,
+                            org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+                    conflicted++;
+                }
+            }
+            assertThat(succeeded).isEqualTo(1);
+            assertThat(conflicted).isEqualTo(1);
+            assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(revision + 1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void personOnlySaveAdvancesRevisionAndRejectsStaleSnapshot() {
+        long pubId = publicationService.createPublication(
+                USER_ID, "人物更新", "", minimalPublicationData(), "{}", "{}");
+        long revision = publicationService.getPublicationRevision(pubId);
+
+        var result = publicationService.updatePublication(
+                pubId, revision, "人物更新", "", renamedData("第一次修改"), "{}", "{}");
+
+        assertThat(result.newRevision()).isEqualTo(revision + 1);
+        assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result.newRevision());
+        assertThatThrownBy(() -> publicationService.updatePublication(
+                pubId, revision, "人物更新", "", renamedData("过期覆盖"), "{}", "{}"))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void familyOnlySaveAdvancesRevision() {
+        long pubId = publicationService.createPublication(
+                USER_ID, "家庭更新", "", minimalPublicationData(), "{}", "{}");
+        long revision = publicationService.getPublicationRevision(pubId);
+        Map<String, Object> data = minimalPublicationData();
+        data.put("families", Map.of());
+
+        var result = publicationService.updatePublication(
+                pubId, revision, "家庭更新", "", data, "{}", "{}");
+
+        assertThat(result.newRevision()).isEqualTo(revision + 1);
+        assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result.newRevision());
+    }
+
+    @Test
+    void personPatchReturnsPersistedRevisionAndCanBeSavedAgain() {
+        long pubId = publicationService.createPublication(
+                USER_ID, "人物补丁", "", minimalPublicationData(), "{}", "{}");
+        long revision = publicationService.getPublicationRevision(pubId);
+
+        var result = publicationService.updatePerson(pubId, revision, "p1", Map.of("name", "已修改"));
+
+        assertThat(result.newRevision()).isEqualTo(revision + 1);
+        assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result.newRevision());
+        var next = publicationService.updatePerson(pubId, result.newRevision(), "p1", Map.of("name", "再次修改"));
+        assertThat(next.newRevision()).isEqualTo(result.newRevision() + 1);
+    }
+
+    @Test
+    void metadataSaveReturnsPersistedRevision() {
+        long pubId = publicationService.createPublication(
+                USER_ID, "元数据更新", "", minimalPublicationData(), "{}", "{}");
+        long revision = publicationService.getPublicationRevision(pubId);
+
+        long result = publicationService.updatePublicationMetadata(pubId, revision, "新标题", "", "{}");
+
+        assertThat(result).isEqualTo(revision + 1);
+        assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result);
+    }
+
     @Test
     void updateNonExistentPublicationShouldThrowNotFound() {
         assertThatThrownBy(() -> publicationService.updatePublication(

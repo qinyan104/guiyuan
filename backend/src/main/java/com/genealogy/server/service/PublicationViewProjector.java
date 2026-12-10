@@ -3,11 +3,14 @@ package com.genealogy.server.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.genealogy.server.auth.ShareSubject;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -96,6 +99,44 @@ public class PublicationViewProjector {
         }
         
         return defaultValue;
+    }
+
+    public Map<String, Object> projectPerson(Map<String, Object> input, String profileJson) {
+        Map<String, Object> person = new LinkedHashMap<>(input);
+        Map<String, Object> profile = parseProfile(profileJson);
+        redactLivingSensitive(person,
+                getRule(profile, "dates", "hideLivingSensitive", "LIVING"),
+                getRule(profile, "note", "hideLivingSensitive", "LIVING"),
+                getRule(profile, "photo", null, "NONE"));
+        return person;
+    }
+
+    public String projectHistoryDetail(String detail, String profileJson) {
+        Map<String, Object> profile = parseProfile(profileJson);
+        try {
+            JsonNode entries = objectMapper.readTree(detail == null ? "" : detail);
+            if (entries == null || !entries.isArray()) return "族谱资料变更（详情已隐藏）";
+            for (JsonNode entry : entries) {
+                if (!entry.path("changes").isArray()) return "族谱资料变更（详情已隐藏）";
+                for (JsonNode change : entry.path("changes")) {
+                    if (!(change instanceof ObjectNode object)) return "族谱资料变更（详情已隐藏）";
+                    String field = change.path("field").asText();
+                    String rule = Set.of("birth", "death", "birthYear", "deathYear", "birthCalendar", "deathCalendar", "age")
+                            .contains(field) ? getRule(profile, "dates", "hideLivingSensitive", "LIVING")
+                            : "note".equals(field) ? getRule(profile, "note", "hideLivingSensitive", "LIVING")
+                            : Set.of("avatarUrl", "photoId", "photoBase64").contains(field)
+                            ? getRule(profile, "photo", null, "NONE") : "NONE";
+                    // 审计摘要没有可信的历史生存状态；LIVING 对旧值与新值均按敏感处理。
+                    if (shouldRedact(rule, false)) {
+                        object.put("old", "已隐藏");
+                        object.put("new", "已隐藏");
+                    }
+                }
+            }
+            return objectMapper.writeValueAsString(entries);
+        } catch (JsonProcessingException e) {
+            return "族谱资料变更（详情已隐藏）";
+        }
     }
 
     private void redactLivingSensitive(Map<String, Object> person, String datesRule, String noteRule, String photoRule) {

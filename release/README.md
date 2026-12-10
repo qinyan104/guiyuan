@@ -33,6 +33,11 @@ cp release/.env.example release/.env
 | `APP_CORS_ALLOWED_ORIGINS` | 允许的跨域来源 | 生产 HTTPS 域名 |
 | `INITIAL_ADMIN_PASSWORD` | 首次生产启动管理员密码 | 强密码 |
 | `APP_SECURE_COOKIE` | Refresh Cookie 安全开关 | `true` |
+| `APP_TRUSTED_PROXIES` | 可提供客户端 IP 的反向代理 IP/CIDR，逗号分隔 | `127.0.0.1,::1,172.30.0.10` |
+
+原生启动后端时只信任回环代理。Compose 的后端不对外发布端口，默认网络为 `172.30.0.0/24`，仅信任 Nginx 的固定容器地址 `172.30.0.10`。若该网段与现有网络冲突，同时调整 `GUIYUAN_NETWORK_SUBNET` 和 `GUIYUAN_PROXY_IP`，后端默认信任地址会随之更新。另有可信上游代理时，显式设置 `APP_TRUSTED_PROXIES`，包含 Nginx 地址与上游代理地址，避免把真实客户端所在的整个内网网段列为可信代理。后端从转发链右侧找到最近的非可信地址，不采信客户端伪造的前缀。
+
+从旧版自动分配网络升级时，先用所选 Compose 文件执行一次 `down`（不加 `-v`），再执行 `up --build -d`，以重建网络；数据库和上传文件的数据卷会保留。现有配置只更新代码时无须重复此步骤。
 
 > ⚠️ 不要使用 `.env.example` 中的默认值，特别是 `JWT_SECRET` 和 `INITIAL_ADMIN_PASSWORD`。生产部署必须使用 HTTPS。
 

@@ -6,7 +6,6 @@ import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.service.PublicationAuthorizationService;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -18,16 +17,13 @@ public class SearchService {
     private final PublicationRepository publicationRepository;
     private final PersonRepository personRepository;
     private final UserRepository userRepository;
-    private final PublicationAuthorizationService authService;
 
     public SearchService(PublicationRepository publicationRepository,
                          PersonRepository personRepository,
-                         UserRepository userRepository,
-                         PublicationAuthorizationService authService) {
+                         UserRepository userRepository) {
         this.publicationRepository = publicationRepository;
         this.personRepository = personRepository;
         this.userRepository = userRepository;
-        this.authService = authService;
     }
 
     public SearchResult search(String query, String username) {
@@ -38,7 +34,7 @@ public class SearchService {
         }
 
         // Get all publications accessible to this user
-        List<Publication> userPubs = publicationRepository.findByUserIdOrderByUpdatedAtDesc(user.getId());
+        List<Publication> userPubs = publicationRepository.findAccessibleByUserId(user.getId());
 
         List<SearchResult.PublicationHit> pubHits = new ArrayList<>();
         List<SearchResult.PersonHit> personHits = new ArrayList<>();

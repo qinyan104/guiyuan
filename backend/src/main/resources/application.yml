@@ -48,6 +48,8 @@ server:
   max-http-request-header-size: 64KB
 
 app:
+  security:
+    trusted-proxies: ${APP_TRUSTED_PROXIES:127.0.0.1,::1}
   api-docs:
     public: ${APP_API_DOCS_PUBLIC:false}
   jwt:

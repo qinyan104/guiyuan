@@ -50,13 +50,15 @@ public class PublicationController {
     private final PublicationAuthorizationService authorizationService;
     private final ShareLinkService shareLinkService;
     private final com.genealogy.server.service.PublicationViewProjector viewProjector;
+    private final com.genealogy.server.service.PhotoService photoService;
 
     public PublicationController(PublicationService publicationService, CurrentUserResolver currentUserResolver,
                                  AuditLogRepository auditLogRepository,
                                  AuditLogService auditLogService, ObjectMapper objectMapper,
                                  PublicationAuthorizationService authorizationService,
                                  ShareLinkService shareLinkService,
-                                 com.genealogy.server.service.PublicationViewProjector viewProjector) {
+                                 com.genealogy.server.service.PublicationViewProjector viewProjector,
+                                 com.genealogy.server.service.PhotoService photoService) {
         this.publicationService = publicationService;
         this.currentUserResolver = currentUserResolver;
         this.auditLogRepository = auditLogRepository;
@@ -65,6 +67,7 @@ public class PublicationController {
         this.authorizationService = authorizationService;
         this.shareLinkService = shareLinkService;
         this.viewProjector = viewProjector;
+        this.photoService = photoService;
     }
 
     @Operation(summary = "获取族谱列表", description = "获取当前用户的所有族谱")
@@ -179,6 +182,7 @@ public class PublicationController {
         }
         String username = currentUserResolver.requireUser(request).getUsername();
         Long userId = currentUserResolver.requireUserId(request);
+        photoService.requireReadableAvatars(body.getPublication(), currentUserResolver.requireSubject(request));
         String settingsJson = serializeSettings(body.getSettings());
         String infoJson = serializeSettings(body.getInfo());
         Long pubId = publicationService.createPublication(userId, body.getTitle(), body.getSubtitle(),
@@ -196,6 +200,7 @@ public class PublicationController {
         if (body == null) {
             throw new BadRequestException("族谱内容不能为空");
         }
+        photoService.requireReadableAvatars(body.getPublication(), subject);
         String settingsJson = serializeSettings(body.getSettings());
         String infoJson = serializeSettings(body.getInfo());
         var result = publicationService.updatePublication(id, body.getRevision(), body.getTitle(), body.getSubtitle(),
@@ -243,6 +248,7 @@ public class PublicationController {
             throw new BadRequestException("expectedRevision 必须是大于等于 0 的整数");
         }
         Map<String, Object> patchMap = body.toPatchMap();
+        photoService.requireReadableAvatar((String) patchMap.get("avatarUrl"), subject);
         var result = publicationService.updatePerson(pubId, expectedRevision, personId, patchMap);
         Long newRevision = result.newRevision();
         String personDiff = result.personDiff();
@@ -269,6 +275,8 @@ public class PublicationController {
     public ApiResponse<List<Map<String, Object>>> history(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.HISTORY_READ);
+        var access = authorizationService.getAccess(subject.getUserId(), id);
+        boolean viewer = access.isPresent() && "VIEWER".equals(access.get().getRole());
         List<Map<String, Object>> logs = auditLogRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc("publication", id)
                 .stream()
                 .limit(50)
@@ -277,7 +285,9 @@ public class PublicationController {
                     m.put("id", log.getId());
                     m.put("username", log.getUsername());
                     m.put("action", log.getAction());
-                    m.put("detail", log.getDetail());
+                    m.put("detail", viewer
+                            ? viewProjector.projectHistoryDetail(log.getDetail(), access.get().getRedactionProfile())
+                            : log.getDetail());
                     m.put("createdAt", log.getCreatedAt());
                     return m;
                 })

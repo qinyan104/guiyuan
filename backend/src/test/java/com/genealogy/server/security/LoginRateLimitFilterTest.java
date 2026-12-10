@@ -165,6 +165,95 @@ class LoginRateLimitFilterTest {
 
     // --- helpers ---
 
+    @Test
+    void appendedForwardedHeaderCannotSpoofTheClientAddress() throws Exception {
+        filter = new LoginRateLimitFilter(objectMapper, "172.30.0.10");
+        for (int i = 0; i < IP_LIMIT; i++) {
+            MockHttpServletRequest request = createLoginRequest("172.30.0.10");
+            request.addHeader("X-Forwarded-For", "203.0.113." + i + ", 198.51.100.10");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            response.setStatus(401);
+            filter.doFilter(request, response, new MockFilterChain());
+        }
+        MockHttpServletRequest request = createLoginRequest("172.30.0.10");
+        request.addHeader("X-Forwarded-For", "203.0.113.99, 198.51.100.10");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        assertThat(response.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void trustedProxyChainUsesTheFirstUntrustedHopFromTheRight() throws Exception {
+        filter = new LoginRateLimitFilter(objectMapper, "172.30.0.0/24");
+        for (int i = 0; i < IP_LIMIT; i++) {
+            MockHttpServletRequest request = createLoginRequest("172.30.0.10");
+            request.addHeader("X-Forwarded-For", "198.51.100.10, 172.30.0.20");
+            request.addHeader("X-Real-IP", "172.30.0.20");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            response.setStatus(401);
+            filter.doFilter(request, response, new MockFilterChain());
+        }
+        MockHttpServletRequest request = createLoginRequest("172.30.0.10");
+        request.addHeader("X-Forwarded-For", "198.51.100.11, 172.30.0.20");
+        request.addHeader("X-Real-IP", "172.30.0.20");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void configuredDockerProxyKeepsClientCountersIndependent() throws Exception {
+        filter = new LoginRateLimitFilter(objectMapper, "172.30.0.10");
+        for (int i = 0; i < IP_LIMIT; i++) {
+            failedProxiedLogin("172.30.0.10", "198.51.100.10");
+        }
+        MockHttpServletResponse other = proxiedLogin("172.30.0.10", "198.51.100.11");
+        assertThat(other.getStatus()).isEqualTo(200);
+        assertThat(proxiedLogin("172.30.0.10", "198.51.100.10").getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void configuredProxyCidrIsSupported() throws Exception {
+        filter = new LoginRateLimitFilter(objectMapper, "127.0.0.1,172.30.0.0/24");
+        for (int i = 0; i < IP_LIMIT; i++) {
+            failedProxiedLogin("172.30.0.20", "198.51.100.10");
+        }
+        assertThat(proxiedLogin("172.30.0.20", "198.51.100.11").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void untrustedClientCannotEvadeLimitWithSpoofedHeaders() throws Exception {
+        filter = new LoginRateLimitFilter(objectMapper, "172.30.0.10");
+        for (int i = 0; i < IP_LIMIT; i++) {
+            failedProxiedLogin("198.51.100.10", "203.0.113." + i);
+        }
+        assertThat(proxiedLogin("198.51.100.10", "203.0.113.99").getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void privateAddressesAreNotAutomaticallyTrusted() throws Exception {
+        for (int i = 0; i < IP_LIMIT; i++) {
+            failedProxiedLogin("172.30.0.10", "203.0.113." + i);
+        }
+        assertThat(proxiedLogin("172.30.0.10", "203.0.113.99").getStatus()).isEqualTo(429);
+    }
+
+    private void failedProxiedLogin(String proxy, String client) throws Exception {
+        MockHttpServletRequest request = createLoginRequest(proxy);
+        request.addHeader("X-Real-IP", client);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setStatus(401);
+        filter.doFilter(request, response, new MockFilterChain());
+    }
+
+    private MockHttpServletResponse proxiedLogin(String proxy, String client) throws Exception {
+        MockHttpServletRequest request = createLoginRequest(proxy);
+        request.addHeader("X-Real-IP", client);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
+    }
+
     private void attemptFailedLogin(String ip) throws Exception {
         MockHttpServletRequest req = createLoginRequest(ip);
         MockHttpServletResponse resp = new MockHttpServletResponse();

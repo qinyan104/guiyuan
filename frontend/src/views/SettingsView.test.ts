@@ -14,6 +14,7 @@ vi.mock('../api/auth', () => ({
 vi.mock('../api/profile', () => ({
   changeNickname: vi.fn(),
   changePassword: vi.fn(),
+  getMyAccount: vi.fn(() => Promise.resolve({ username: 'root', nickname: '已保存的昵称' })),
   getMyProfile: vi.fn(() =>
     Promise.resolve({
       person: { name: '馆主', gender: 'unknown', deceased: false },
@@ -33,6 +34,15 @@ vi.mock('../api/admin', () => ({
 }))
 
 describe('SettingsView', () => {
+  it('loads the saved account nickname when no person has been claimed', async () => {
+    vi.mocked(getMyProfile).mockRejectedValueOnce(new Error('not claimed'))
+    const wrapper = mount(SettingsView, {
+      global: { stubs: { ConfirmDialog: true, RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    expect(wrapper.get('input[type="text"]').element).toHaveProperty('value', '已保存的昵称')
+  })
+
   it('renders profile and system sections for super admin', async () => {
     const wrapper = mount(SettingsView, {
       global: { stubs: { ConfirmDialog: true, RouterLink: { template: '<a><slot /></a>' } } },

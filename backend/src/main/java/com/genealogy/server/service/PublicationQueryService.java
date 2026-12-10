@@ -92,7 +92,7 @@ public class PublicationQueryService {
             roleMap.putIfAbsent(pub.getId(), "OWNER");
         }
 
-        List<Publication> publications = new ArrayList<>(publicationRepository.findAllById(accessibleIds));
+        List<Publication> publications = new ArrayList<>(publicationRepository.findAccessibleByUserId(userId));
         publications.sort(Comparator.comparing(Publication::getUpdatedAt,
                 Comparator.nullsLast(Comparator.reverseOrder())));
 

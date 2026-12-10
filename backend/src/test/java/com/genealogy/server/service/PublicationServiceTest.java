@@ -214,7 +214,7 @@ class PublicationServiceTest {
 
         when(publicationAccessRepository.findByUserId(1L)).thenReturn(List.of());
         when(publicationRepository.findByUserIdOrderByUpdatedAtDesc(1L)).thenReturn(List.of(publication));
-        when(publicationRepository.findAllById(any())).thenReturn(List.of(publication));
+        when(publicationRepository.findAccessibleByUserId(1L)).thenReturn(List.of(publication));
         when(auditLogRepository.findLatestByTargetIds(
                 eq("publication"),
                 any(),

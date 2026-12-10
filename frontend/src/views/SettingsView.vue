@@ -4,7 +4,14 @@ import FeedbackStrip from '../components/FeedbackStrip.vue'
 import { ref, computed, onMounted } from 'vue'
 import { getRole, getUsername, isSuperAdmin } from '../api/auth'
 import { getUserErrorMessage } from '../api/http'
-import { changeNickname, changePassword, uploadAvatar, getMyProfile, updateMyProfileName } from '../api/profile'
+import {
+  changeNickname,
+  changePassword,
+  uploadAvatar,
+  getMyProfile,
+  getMyAccount,
+  updateMyProfileName,
+} from '../api/profile'
 import { downloadBackup, adminRestoreDatabase } from '../api/admin'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import UserAvatar from '../components/UserAvatar.vue'
@@ -35,7 +42,12 @@ onMounted(async () => {
     }
   } catch {
     hasClaimedProfile.value = false
-    profileNameDraft.value = currentUsername.value
+    try {
+      const account = await getMyAccount()
+      profileNameDraft.value = account.nickname?.trim() || currentUsername.value
+    } catch {
+      profileNameDraft.value = currentUsername.value
+    }
   }
 })
 
