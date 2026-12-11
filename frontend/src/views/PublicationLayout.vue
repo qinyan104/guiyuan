@@ -102,6 +102,8 @@ const {
   recoveryDraft,
   lastSyncedSignature,
   buildPersistedSignature,
+  captureSyncBaseline,
+  clearSyncBaseline,
   clearScheduledSave,
   scheduleAutosave,
   markDirty,
@@ -176,6 +178,12 @@ function initializeLargeStateAfterPaint(
     const editedBeforeBaseline = dirtyBeforeBaselineReady
     dirtyBeforeBaselineReady = false
     lastSyncedSignature.value = editedBeforeBaseline ? '' : signature
+    if (editedBeforeBaseline) {
+      // 本地改动尚未入服务器，不能把它当作同步基线，否则下次保存会漏发这些改动
+      clearSyncBaseline()
+    } else {
+      captureSyncBaseline()
+    }
     history.initializeHistoryBaseline({
       trackedStateSerialized: signature,
       createSnapshot: () => {
@@ -529,6 +537,8 @@ onBeforeRouteLeave(confirmLeaveWithUnsavedChanges)
 onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : confirmLeaveWithUnsavedChanges()))
 
 function applyStoredDraft(draft: ConflictDraft) {
+  // 草稿是本地状态，与服务端基线不再一致，下次保存回退到整份提交
+  clearSyncBaseline()
   if (!baselineReady.value) {
     clearBaselineInit()
     lastSyncedSignature.value = buildPersistedSignature()

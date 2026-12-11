@@ -1,5 +1,6 @@
 package com.genealogy.server.controller;
 
+import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.config.WebConfig;
 import com.genealogy.server.config.WebMvcSecurityTestMocks;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -110,6 +112,39 @@ class PublicationControllerWebTest {
                     """))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value(409));
+    }
+
+    @Test
+    void patchDelegatesToIncrementalSaveAndAudits() throws Exception {
+        when(publicationService.patchPublication(eq(100L), any(), any(), any()))
+            .thenReturn(new PublicationService.SaveResult(4L, "[]"));
+
+        mockMvc.perform(put("/api/publications/100/patch")
+                .requestAttr("currentUsername", "testuser")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "revision": 3,
+                      "people": { "p1": { "id": "p1", "name": "张三", "gender": "male" } },
+                      "deletedPersonIds": ["p2"]
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.newRevision").value(4));
+
+        verify(authorizationService).require(any(), eq(100L), eq(AccessPermission.EDIT));
+        verify(auditLogService).record(eq("testuser"), eq("UPDATE_PUB_PATCH"), any(), eq(100L));
+    }
+
+    @Test
+    void patchWithoutRevisionIsRejected() throws Exception {
+        mockMvc.perform(put("/api/publications/100/patch")
+                .requestAttr("currentUsername", "testuser")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "people": { "p1": { "id": "p1", "name": "张三", "gender": "male" } } }
+                    """))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

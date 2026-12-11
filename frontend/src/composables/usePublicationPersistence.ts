@@ -1,5 +1,5 @@
 import { ref, type Ref } from 'vue'
-import { updatePublication } from '../api/publication'
+import { updatePublication, patchPublication } from '../api/publication'
 import { asPublicationConflict } from '../api/conflict'
 import {
   clearRecoveryDraft,
@@ -9,6 +9,12 @@ import {
   type RecoveryDraft,
 } from '../features/conflict/conflictDraft'
 import { serializeTrackedState } from '../features/history/historyCore'
+import {
+  buildPublicationPatch,
+  computeEntitySignatures,
+  shouldSendFullPayload,
+  type PatchBaseline,
+} from '../features/persistence/publicationPatch'
 import type { PublicationData, PublicationSettings } from '../types/family'
 
 export type PublicationSyncStatus = 'saved' | 'pending' | 'syncing' | 'error' | 'conflict'
@@ -38,9 +44,21 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
   let serverSaveTimeout: ReturnType<typeof setTimeout> | null = null
   let saveRequestedWhileSyncing = false
   let persistenceScopeGeneration = 0
+  // 上一次成功同步到服务器时的实体内容签名；有基线才能做增量同步
+  let patchBaseline: PatchBaseline | null = null
 
   function buildPersistedSignature() {
     return serializeTrackedState(options.publication, options.settings)
+  }
+
+  /** 以当前文档为准建立增量同步基线（加载完成、冲突解决后调用）。 */
+  function captureSyncBaseline() {
+    patchBaseline = computeEntitySignatures(options.publication)
+  }
+
+  /** 丢弃基线，下一次保存提交整份文档。 */
+  function clearSyncBaseline() {
+    patchBaseline = null
   }
 
   function clearScheduledSave() {
@@ -116,10 +134,23 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
 
     syncStatus.value = 'syncing'
     const signatureAtSaveStart = persistedSignature
+    const baselineBeforeSave = patchBaseline
+    // 必须在 await 之前取快照：请求在途期间用户仍可编辑，事后取会把在途修改误当成已同步
+    const signaturesAtSend = computeEntitySignatures(options.publication)
+    const patchDraft = baselineBeforeSave
+      ? buildPublicationPatch(options.publication, options.settings, baselineBeforeSave, signaturesAtSend)
+      : null
+    const sendPatch = patchDraft !== null && !shouldSendFullPayload(patchDraft)
 
     try {
       options.publication.revision = options.serverRevision.value ?? 0
-      const newRevision = await updatePublication(currentPublicationId, options.publication, options.settings)
+      const newRevision =
+        sendPatch && patchDraft
+          ? await patchPublication(currentPublicationId, {
+              ...patchDraft.patch,
+              revision: options.publication.revision,
+            })
+          : await updatePublication(currentPublicationId, options.publication, options.settings)
       // 防止路由切换（含 A->B->A 往返）后旧请求返回覆盖新加载族谱的修订号与同步状态
       if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
         saveRequestedWhileSyncing = false
@@ -128,6 +159,8 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       options.serverRevision.value = newRevision
       options.publication.revision = newRevision
       lastSyncedSignature.value = signatureAtSaveStart
+      // 服务端此刻的状态正好等于发送时的快照，基线随之前移
+      patchBaseline = signaturesAtSend
       options.feedback.errorMessage.value = ''
     } catch (err) {
       if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
@@ -192,6 +225,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     conflictDraftSaved.value = false
     conflictDraft.value = null
     lastSyncedSignature.value = ''
+    patchBaseline = null
   }
 
   function dispose() {
@@ -206,6 +240,8 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     recoveryDraft,
     lastSyncedSignature,
     buildPersistedSignature,
+    captureSyncBaseline,
+    clearSyncBaseline,
     clearScheduledSave,
     scheduleAutosave,
     markDirty,

@@ -2,10 +2,12 @@ package com.genealogy.server.service;
 
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.auth.AccessSubject;
+import com.genealogy.server.dto.PublicationPatchRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.model.Family;
+import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Publication;
 import com.genealogy.server.model.PublicationAccess;
@@ -30,7 +32,7 @@ import java.util.Map;
 public class PublicationService {
 
     private static final Logger log = LoggerFactory.getLogger(PublicationService.class);
-    private static final String FEDERATED_ID_PREFIX = "branch_";
+    static final String FEDERATED_ID_PREFIX = "branch_";
 
     private final PublicationRepository publicationRepository;
     private final PersonRepository personRepository;
@@ -187,6 +189,78 @@ public class PublicationService {
                 familyRepository.findByPublicationId(publicationId),
                 false
         );
+        publicationRepository.flush();
+
+        return new SaveResult(publication.getRevision(), diff);
+    }
+
+    /**
+     * 增量更新族谱：只写入补丁中的人员/家庭，并删除显式声明删除的实体。
+     *
+     * <p>校验在「数据库当前状态 + 补丁」合并出的完整视图上执行，
+     * 因此引用完整性、主父母家庭与环状世系的约束与整份保存完全一致，
+     * 而网络传输量与数据库写入量只与本次实际改动相关。
+     *
+     * @param settingsJson 版式设置 JSON；null 表示不修改
+     * @param infoJson     族谱信息 JSON；null 表示不修改
+     */
+    @Transactional
+    public SaveResult patchPublication(Long publicationId, PublicationPatchRequest patch,
+                                       String settingsJson, String infoJson) {
+        Publication publication = publicationRepository.findById(publicationId)
+                .orElseThrow(() -> new NotFoundException("Publication not found"));
+
+        verifyRevision(publication, patch.getRevision());
+
+        List<Person> existingPersons = personRepository.findByPublicationId(publicationId);
+        List<Family> existingFamilies = familyRepository.findByPublicationId(publicationId);
+        Map<Long, List<FamilyMember>> membersByFamilyDbId = PublicationPatchMerger.groupByFamily(
+                existingFamilies.isEmpty()
+                        ? List.of()
+                        : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(
+                                existingFamilies.stream().map(Family::getId).toList()));
+
+        Map<String, Object> merged = PublicationPatchMerger.merge(
+                existingPersons, existingFamilies, membersByFamilyDbId, patch);
+        personWriter.validatePublicationData(merged);
+
+        Map<String, Person> dbPersonCache = new HashMap<>();
+        for (Person person : existingPersons) {
+            dbPersonCache.put(person.getPersonId(), person);
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> mergedPeople = (Map<String, Object>) merged.get("people");
+        String diff = personDiffService.computePersonDiff(mergedPeople, dbPersonCache);
+
+        personWriter.applyPatch(
+                publicationId,
+                patch.getPeople(),
+                patch.getFamilies(),
+                patch.getDeletedPersonIds(),
+                patch.getDeletedFamilyIds(),
+                existingPersons,
+                existingFamilies,
+                false
+        );
+
+        if (patch.getTitle() != null) {
+            publication.setTitle(patch.getTitle());
+        }
+        if (patch.getSubtitle() != null) {
+            publication.setSubtitle(patch.getSubtitle());
+        }
+        if (settingsJson != null) {
+            publication.setSettingsJson(settingsJson);
+        }
+        if (infoJson != null) {
+            publication.setPublicationInfoJson(infoJson);
+        }
+        if (patch.getFocusFamilyId() != null && !isFederatedId(patch.getFocusFamilyId())) {
+            String focusFamilyId = patch.getFocusFamilyId().isBlank() ? null : patch.getFocusFamilyId();
+            publication.setFocusFamilyId(focusFamilyId);
+        }
+        markPublicationUpdated(publication);
+        publicationRepository.save(publication);
         publicationRepository.flush();
 
         return new SaveResult(publication.getRevision(), diff);

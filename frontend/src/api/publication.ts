@@ -2,6 +2,7 @@ import http, { unwrapApiResponse } from './http'
 import type { ApiResponse } from '../types/api'
 import type { PublicationData, PublicationSettings, PublicationInfo } from '../types/family'
 import { formatValidationIssues, validatePublicationData } from '../features/validation/draftSchema'
+import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
 
 export interface PublicationSummary {
   id: number
@@ -102,6 +103,13 @@ export async function updatePublication(
       settings,
       info: publication.info,
     }),
+  )
+  return result.newRevision
+}
+
+export async function patchPublication(id: number, patch: PublicationPatchBody): Promise<number> {
+  const result = await unwrapApiResponse(
+    http.put<ApiResponse<{ newRevision: number }>>(`/publications/${id}/patch`, patch),
   )
   return result.newRevision
 }

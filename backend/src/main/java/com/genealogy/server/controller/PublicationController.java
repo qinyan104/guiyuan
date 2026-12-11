@@ -214,6 +214,30 @@ public class PublicationController {
         return ApiResponse.success("族谱已保存", Map.of("newRevision", newRevision));
     }
 
+    @Operation(summary = "增量更新族谱", description = "只提交发生变化的人员与家庭，未提交的实体保持原样")
+    @PutMapping("/{id}/patch")
+    public ApiResponse<Map<String, Object>> patch(
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id,
+            @Valid @RequestBody(required = false) com.genealogy.server.dto.PublicationPatchRequest body,
+            HttpServletRequest request) {
+        if (body == null) {
+            throw new BadRequestException("增量更新内容不能为空");
+        }
+        String username = currentUserResolver.requireUser(request).getUsername();
+        UserSubject subject = currentUserResolver.requireSubject(request);
+        authorizationService.require(subject, id, AccessPermission.EDIT);
+        photoService.requireReadableAvatars(body.toAvatarCheckPayload(), subject);
+        String settingsJson = body.getSettings() == null ? null : serializeSettings(body.getSettings());
+        String infoJson = body.getInfo() == null ? null : serializeSettings(body.getInfo());
+        var result = publicationService.patchPublication(id, body, settingsJson, infoJson);
+        String personDiff = result.personDiff();
+        String detail = (personDiff != null && !personDiff.equals("[]"))
+                ? personDiff
+                : "增量保存族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」";
+        auditLogService.record(username, "UPDATE_PUB_PATCH", detail, id);
+        return ApiResponse.success("族谱已保存", Map.of("newRevision", result.newRevision()));
+    }
+
     @Operation(summary = "更新族谱信息", description = "更新族谱的标题、副标题等元数据")
     @PutMapping("/{id}/metadata")
     public ApiResponse<Map<String, Object>> updateMetadata(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, @Valid @RequestBody(required = false) com.genealogy.server.dto.UpdateMetadataRequest body, HttpServletRequest request) {
