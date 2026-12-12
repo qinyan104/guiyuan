@@ -57,13 +57,11 @@ const pub = usePublicationState(
 )
 
 function createEditorSnapshot(): EditorSnapshot {
-  // 使用 JSON 序列化而非 structuredClone:
-  // Vue reactive 代理(P<0x>xy)有 [[ProxyHandler]] 内部插槽，
-  // structuredClone 规范明确对此抛出 DataCloneError。
-  const raw = pub.publication as unknown as PublicationData
+  // 只提供临时视图：历史模块独立持有一份基线，并只克隆发生变化的实体。
+  // 这里不再为每次提交或撤销深拷贝整棵族谱。
   return {
-    publication: JSON.parse(JSON.stringify(raw)) as PublicationData,
-    settings: JSON.parse(JSON.stringify(pub.settings)) as PublicationSettings,
+    publication: pub.publication as unknown as PublicationData,
+    settings: pub.settings as PublicationSettings,
     selectedPersonId: pub.selectedPersonId.value,
   }
 }

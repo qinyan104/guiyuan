@@ -7,6 +7,7 @@ import PersonConflictDialog from '../components/PersonConflictDialog.vue'
 import { usePersonEditor } from '../composables/usePersonEditor'
 import type { PublicationState } from '../composables/usePublicationState'
 import { defaultSettings } from '../data/sampleFamily'
+import type { EditorHistory } from '../features/history/useEditorHistory'
 import { type Person, PUBLICATION_CONTEXT_KEY } from '../types/family'
 
 // Mock vue-router
@@ -32,6 +33,7 @@ import PublicationLayout from './PublicationLayout.vue'
 
 type PublicationLayoutVm = {
   pub: PublicationState
+  history: EditorHistory
   saveToServer: () => Promise<void>
 }
 
@@ -131,6 +133,32 @@ describe('PublicationLayout conflict handling', () => {
     await wrapper.vm.$nextTick()
     return wrapper
   }
+
+  it('undoes a title edit without clearing settings when snapshots are transient live views', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: true } },
+    })
+    await waitForLoadBaseline()
+    const { pub, history } = getLayoutVm(wrapper)
+    pub.publication.title = '新标题'
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(420)
+    expect(history.canUndo.value).toBe(true)
+
+    history.undoChange()
+    await wrapper.vm.$nextTick()
+    expect(pub.publication.title).toBe('Test')
+    expect(pub.settings.cardWidth).toBe(142)
+    expect(pub.settings.paper).toBe('A4')
+    await vi.advanceTimersByTimeAsync(0)
+    history.redoChange()
+    await wrapper.vm.$nextTick()
+    expect(pub.publication.title).toBe('新标题')
+    expect(pub.settings.cardWidth).toBe(142)
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
 
   it('opens the person comparison and accepts the latest profile without a publication reload or autosave', async () => {
     const wrapper = await openPersonConflict()
