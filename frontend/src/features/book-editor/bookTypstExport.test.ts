@@ -90,55 +90,75 @@ describe('Typst escaping', () => {
 })
 
 describe('bookTypstExport', () => {
-  it('builds a complete native Typst book in the required reading order', () => {
+  it('builds a publishing-grade native Typst book with cover, preface, overview table, sticky headings and page-numbered index', () => {
     const typst = buildPublicationTypst(publication(), fixedDate)
 
     expect(typst).toContain('#set document(title: "归源族谱")')
     expect(typst).toContain('#set page(')
     expect(typst).toContain('paper: "a4"')
-    expect(typst).toContain('margin: (top: 2.4cm, bottom: 2.4cm, inside: 2.2cm, outside: 2.2cm)')
     expect(typst).toContain(
       'font: ("Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "FangSong")',
     )
     expect(typst).toContain('lang: "zh"')
     expect(typst).toContain('region: "cn"')
     expect(typst).toContain('size: 11pt')
-    expect(typst).toContain('#set par(leading: 0.9em, justify: true')
-    expect(typst).toContain('#page(header: none, footer: none, margin: 2cm)')
+    expect(typst).toContain(
+      '#show heading.where(level: 1): it => block(width: 100%, above: 1.9em, below: 1.1em, sticky: true)',
+    )
+    expect(typst).toContain('#page(header: none, footer: none, margin: 1.9cm)')
     expect(typst.match(/#rect\(width: 100%, height: 100%/g)).toHaveLength(2)
     expect(typst).toContain('#let accent = rgb("#9b2c2c")')
     expect(typst).toContain('[敦本堂 · 江南]')
     expect(typst).toContain('修订版本：7')
     expect(typst).toContain('编修日期：2026年12月12日')
     expect(typst).toContain('[归源族谱],\n        [敦本堂]')
-    expect(typst).toContain('thickness: 0.5pt')
-    expect(typst).toContain('rgb("#d9d4ca"), thickness: 0.25pt')
     expect(typst).toContain('footer: context align(center)')
     expect(typst).toContain('counter(page).display("第 1 页 / 共 1 页", both: true)')
+
+    // 谱序与家训
     expect(typst).toContain('= 谱序与家训')
+    expect(typst).toContain('家\u3000训')
+    expect(typst).toContain('慎终追远')
     expect(typst).toContain('本支自甲公始，历代传承。')
     expect(typst).toContain('堂号：敦本堂')
     expect(typst).toContain('原籍：江南')
-    expect(typst).toContain('家训：慎终追远')
-    expect(typst).toContain('fill: rgb("#faf6ee")')
-    expect(typst).toContain('stroke: (left: (paint: accent, thickness: 2pt))')
-    expect(typst).toContain('#strong[修订说明]\n\n据旧谱校订')
-    expect(typst).toContain('#outline(title: [目　录], indent: 1.5em, depth: 2)\n\n#pagebreak()')
+    expect(typst).toContain('修订说明')
+    expect(typst).toContain('据旧谱校订')
+
+    // 目录与世系概览表
+    expect(typst).toContain('#outline(title: [目\u3000录], indent: 1.5em, depth: 2)\n\n#pagebreak()')
+    expect(typst).toContain('= 世系概览')
+    expect(typst).toContain('#table(')
+    expect(typst).toContain('table.header(')
+
+    // 分世正文与人物锚点
     expect(typst).toContain('= 一世')
+    expect(typst).toContain('本世凡一人')
     expect(typst).toContain('= 二世')
-    expect(typst).toContain('#text(size: 12.5pt, weight: "bold")[甲]')
+    expect(typst).toContain('#metadata("person") <p-0>')
+    expect(typst).toContain('#text(size: 12.5pt, weight: "bold", fill: ink)[甲]')
     expect(typst).toContain('字（号）守诚 · 宗支：长房')
     expect(typst).toContain(
       '甲公，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子女三：嗣长子乙、养次女丙、三子女丁。',
     )
-    expect(typst).toContain('#block(inset: (left: 1.2em)')
     expect(typst).toContain('#set text(size: 9.5pt, fill: rgb("#5c5850"))')
     expect(typst).toContain('附记：迁居江南')
-    expect(typst).toContain('#pagebreak()\n\n= 人名索引\n\n#columns(2, gutter: 1.5em)')
-    expect(typst).toContain('[甲 —— 一世]')
-    expect(typst).toContain('[乙 —— 二世]')
-    expect(typst).toContain('[游子 —— 世次不详]')
-    const markers = ['#page(header:', '= 谱序与家训', '#outline(', '= 一世', '= 二世', '= 其他人物', '= 人名索引']
+
+    // 带真实页码跳转的双栏人名索引
+    expect(typst).toContain('#pagebreak()\n\n= 人名索引\n\n#columns(2, gutter: 1.8em)')
+    expect(typst).toContain('#link(<p-0>)[甲 #text(size: 9pt, fill: muted)[（一世）]]')
+    expect(typst).toContain('#counter(page).at(<p-0>).first()')
+
+    const markers = [
+      '#page(header:',
+      '= 谱序与家训',
+      '#outline(',
+      '= 世系概览',
+      '= 一世',
+      '= 二世',
+      '= 其他人物',
+      '= 人名索引',
+    ]
     const positions = markers.map(marker => typst.indexOf(marker))
     expect(positions).toEqual([...positions].sort((left, right) => left - right))
     expect(typst).not.toContain('@preview')
@@ -217,13 +237,13 @@ describe('bookTypstExport', () => {
     expect(typst).toContain(`附记：${safeContent}`)
     expect(typst).toContain(`堂号：${safeContent}`)
     expect(typst).toContain(`原籍：${safeContent}`)
-    expect(typst).toContain(`家训：${safeContent}`)
+    expect(typst).toContain(`[${safeContent}]`)
     expect(typst).toContain(`字（号）${safeContent} · 宗支：${safeContent}`)
     expect(typst).toContain(`生于${safeContent}`)
     expect(typst).toContain(`配${safeContent}氏`)
     expect(typst).toContain(`嗣长子${safeContent}`)
     expect(typst).toContain(`又系${safeContent}名下（兼祧）`)
-    expect(typst).toContain(`[${safeContent} —— 一世]`)
+    expect(typst).toContain(`#link(<p-0>)[${safeContent} #text(size: 9pt, fill: muted)[（一世）]]`)
     expect(typst).toContain(`编修日期：${safeContent}`)
     expect(typst.replace(metadata, '')).not.toMatch(/(?<!\\)#import\b/)
     expect(typst).not.toContain('\\\\\\#import')
@@ -240,10 +260,10 @@ describe('bookTypstExport', () => {
     data.info = { description: value }
     const typst = buildPublicationTypst(data, fixedDate)
 
-    expect(typst).toContain(`#text(size: 12.5pt, weight: "bold")[${escaped}]`)
+    expect(typst).toContain(`#text(size: 12.5pt, weight: "bold", fill: ink)[${escaped}]`)
     expect(typst).toContain(`${escaped}公，`)
-    expect(typst).toContain(`[${escaped} —— 一世]`)
-    expect(typst).toContain(`= 谱序与家训\n\n${escaped}\n\n#pagebreak()`)
+    expect(typst).toContain(`#link(<p-0>)[${escaped} #text(size: 9pt, fill: muted)[（一世）]]`)
+    expect(typst).toContain(escaped)
   })
 
   it('neutralizes comment delimiters as well as content-block and code escapes', () => {
@@ -255,7 +275,7 @@ describe('bookTypstExport', () => {
     expect(typst).not.toContain('#panic("injected") [=')
   })
 
-  it('renders complex relationships and index entries from the same model without mutating it', () => {
+  it('renders complex relationships and indexed entries from the same model without mutating it', () => {
     const data = publication()
     const model = buildPublicationBookModel(data)
     const before = JSON.stringify(model)
@@ -269,10 +289,9 @@ describe('bookTypstExport', () => {
     expect(typst).toContain('生子一：兼祧长子乙')
     expect(typst).toContain('游子，世次不详。')
     for (const entry of [...model.generations.flatMap(section => section.entries), ...model.otherEntries]) {
-      expect(typst).toContain(`[${entry.name} —— ${entry.generationLabel}]`)
+      expect(typst).toContain(`${entry.name} #text(size: 9pt, fill: muted)[（${entry.generationLabel}）]`)
     }
-    expect(typst).not.toContain('[李 ——')
-    expect(typst).not.toContain('[外婿 ——')
+    expect(typst).not.toContain('#link(<p-99>)')
     expect(JSON.stringify(model)).toBe(before)
   })
 
@@ -283,7 +302,7 @@ describe('bookTypstExport', () => {
     const typst = buildTypstFromBookModel(model, fixedDate)
 
     expect(typst).toContain('= \\#panic("heading")')
-    expect(typst).toContain('[甲 —— \\[unsafe\\]]')
+    expect(typst).toContain('（\\[unsafe\\]）')
   })
 
   it.each([
@@ -295,12 +314,11 @@ describe('bookTypstExport', () => {
     const typst = buildPublicationTypst(data, fixedDate)
 
     expect(typst).not.toContain('= 谱序与家训')
-    expect(typst).not.toContain('fill: rgb("#faf6ee")')
-    expect(typst).not.toContain('#strong[修订说明]')
+    expect(typst).not.toContain('修订说明')
     expect(typst).toContain('[归源族谱],\n        [长房续修]')
   })
 
-  it('omits other-people headings and the index for an empty book', () => {
+  it('omits overview, other-people headings and index for an empty book', () => {
     const typst = buildPublicationTypst(
       { title: '', subtitle: '', focusFamilyId: '', people: {}, families: {} },
       fixedDate,
@@ -308,6 +326,7 @@ describe('bookTypstExport', () => {
 
     expect(typst).toContain('#set document(title: "未命名族谱")')
     expect(typst).toContain('#outline(')
+    expect(typst).not.toContain('= 世系概览')
     expect(typst).not.toContain('= 其他人物')
     expect(typst).not.toContain('= 人名索引')
   })

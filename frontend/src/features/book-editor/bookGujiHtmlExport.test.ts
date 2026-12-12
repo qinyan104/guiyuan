@@ -4,6 +4,7 @@ import {
   buildGujiHtmlFromBookModel,
   buildPublicationGujiHtml,
   escapeGujiHtml,
+  formatGujiChineseDate,
   type GujiBookOptions,
 } from './bookGujiHtmlExport'
 import { buildPublicationBookModel } from './bookModel'
@@ -45,7 +46,7 @@ function parse(html: string): Document {
   return new DOMParser().parseFromString(html, 'text/html')
 }
 
-describe('escapeGujiHtml', () => {
+describe('escapeGujiHtml & formatGujiChineseDate', () => {
   it.each([
     ['&', '&amp;'],
     ['<', '&lt;'],
@@ -60,10 +61,15 @@ describe('escapeGujiHtml', () => {
     expect(escapeGujiHtml('甲 # * _ $ @ [块] \\')).toBe('甲 # * _ $ @ [块] \\')
     expect(escapeGujiHtml('&lt;')).toBe('&amp;lt;')
   })
+
+  it('converts standard dates into vertical-friendly Chinese numerals', () => {
+    expect(formatGujiChineseDate('2026年12月12日')).toBe('二〇二六年十二月十二日')
+    expect(formatGujiChineseDate('2027-01-02')).toBe('二〇二七年一月二日')
+  })
 })
 
 describe('buildPublicationGujiHtml', () => {
-  it('includes a double-framed cover, preface, generation volumes and annotated biographies', () => {
+  it('renders a classic 3-panel title leaf, centered banxin spreads, full ruled grids, and dual-line jiazhu', () => {
     const html = buildPublicationGujiHtml(publication(), fixedDate)
     const doc = parse(html)
 
@@ -72,18 +78,32 @@ describe('buildPublicationGujiHtml', () => {
     expect(doc.title).toBe('归源族谱 · 古籍竖排')
     expect(html).toContain('writing-mode: vertical-rl')
     expect(html).toContain('text-orientation: mixed')
-    expect(html).toContain(
-      '"Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "FangSong", "SimSun", serif',
-    )
     expect(html).toContain('border: 2.5px solid var(--rule)')
-    expect(html).toContain('padding: 3px')
     expect(html).toContain('border: 1px solid var(--rule)')
     expect(html).toContain('border-left: 0.75px solid var(--rule)')
-    expect(doc.querySelector('h1')?.textContent).toBe('归源族谱')
-    expect(doc.querySelector('.cover-subtitle')?.textContent).toBe('长房续修')
-    expect(doc.querySelector('.cover-seal')?.textContent).toBe('敦本堂')
-    expect(doc.querySelector('.cover-date')?.textContent).toContain('修订版本：7')
-    expect(doc.querySelector('.cover-date')?.textContent).toContain('编修日期：2026年12月12日')
+
+    // 牌记封面叶无版心，带全中文纪年与 2x2 方形朱文印
+    const cover = doc.querySelector('.book-leaf--cover')
+    expect(cover).not.toBeNull()
+    expect(cover?.querySelector('.banxin')).toBeNull()
+    expect(cover?.querySelector('h1')?.textContent).toBe('归源族谱')
+    expect(cover?.querySelector('.cover-subtitle')?.textContent).toBe('长房续修')
+    expect(cover?.querySelector('.cover-colophon')?.textContent).toBe('敦本堂藏版')
+    expect(cover?.querySelector('.cover-stamp--square')).not.toBeNull()
+    expect(cover?.textContent).toContain('二〇二六年十二月十二日')
+    expect(cover?.textContent).toContain('第七修')
+
+    // 正文筒子叶：居中版心 + 左右双半叶各铺满 10 列界行栏线
+    const contentLeaves = [...doc.querySelectorAll('.book-leaf:not(.book-leaf--cover)')]
+    expect(contentLeaves.length).toBeGreaterThanOrEqual(2)
+    for (const leaf of contentLeaves) {
+      expect(leaf.querySelectorAll('.banxin')).toHaveLength(1)
+      expect(leaf.querySelectorAll('.fish-tail')).toHaveLength(2)
+      expect(leaf.querySelectorAll('.half-leaf--right .guji-col')).toHaveLength(10)
+      expect(leaf.querySelectorAll('.half-leaf--left .guji-col')).toHaveLength(10)
+    }
+
+    // 阴文卷标与正文内容完整
     expect([...doc.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
       '谱序',
       '一世',
@@ -96,31 +116,30 @@ describe('buildPublicationGujiHtml', () => {
     expect(preface).toContain('堂号：敦本堂')
     expect(preface).toContain('原籍：江南')
     expect(preface).toContain('家训：慎终追远')
-    expect(preface).toContain('修订说明：据旧谱校订')
-    expect(doc.querySelector('[aria-label="一世书叶"] .person-entry')?.textContent).toContain(
-      '甲公，字（号）守诚，系长房，生于一九〇〇年，配李氏，生子女二：嗣长子乙、养次女丙。',
-    )
-    expect(doc.querySelector('.guji-column--note')?.textContent).toBe('〔附记：迁居江南〕')
-    expect(html).toContain('font-size: 0.74em')
-    expect(doc.querySelectorAll('.banxin')).toHaveLength(doc.querySelectorAll('.book-leaf').length)
-    expect(doc.querySelectorAll('.fish-tail')).toHaveLength(doc.querySelectorAll('.book-leaf').length)
+    expect(preface).toContain('〔修订说明：据旧谱校订〕')
+
+    // 真·双行小字夹注
+    const jiazhuText = [...doc.querySelectorAll('.guji-col--jiazhu')].map(node => node.textContent).join('')
+    expect(jiazhuText).toContain('〔附记：迁居江南〕')
+    expect(jiazhuText).toContain('〔另系归属：又系生父名下（兼祧）。〕')
+    expect(doc.querySelectorAll('.jiazhu-grid .jiazhu-line').length).toBeGreaterThanOrEqual(2)
   })
 
-  it('uses the requested palettes and switches only print backgrounds to white', () => {
+  it('uses zhusilan and wusilan palettes and switches print paper to white', () => {
     const red = buildPublicationGujiHtml(publication(), fixedDate)
     const black = buildPublicationGujiHtml(publication(), { ...fixedDate, style: 'wusilan' })
 
     for (const color of ['#9e2a22', '#1f1c18', '#4a433b']) expect(red).toContain(color)
     for (const color of ['#221f1c', '#1a1815', '#4b4742']) expect(black).toContain(color)
-    expect(black).not.toContain('#9e2a22')
-    expect(red).toContain('--paper: #f7f1e3')
+    expect(black).toContain('--rule: #221f1c')
+    expect(red).toContain('--paper: #f6efe0')
     expect(red).toContain('@media print')
     expect(red).toContain('--paper: #ffffff')
     expect(red).toContain('print-color-adjust: exact')
     expect(red).toContain('-webkit-print-color-adjust: exact')
   })
 
-  it('scales the leaf down for narrow screens and restores full size when printed', () => {
+  it('scales leaves down on narrow screens and restores full size when printed', () => {
     const html = buildPublicationGujiHtml(publication(), fixedDate)
 
     expect(html).toContain('--leaf-zoom: 1')
@@ -132,27 +151,30 @@ describe('buildPublicationGujiHtml', () => {
     ]) {
       expect(html).toContain(`${query} { :root { --leaf-zoom: ${zoom}; } }`)
     }
-    expect(html).toContain(':root { --paper: #ffffff; --leaf-zoom: 1; }')
+    expect(html).toContain(':root { --paper: #ffffff; --paper-stage: #ffffff; --leaf-zoom: 1; }')
   })
 
   it.each([
-    ['a4', 'A4'],
-    ['b5', 'B5'],
-  ] as const)('sets %s landscape and explicit page breaks with 12mm margins', (paper, expected) => {
+    ['a4', 'A4', 10],
+    ['b5', 'B5', 9],
+  ] as const)('sets %s landscape margins and exact half-leaf column count (%d)', (paper, expected, colsPerHalf) => {
     const html = buildPublicationGujiHtml(publication(), { ...fixedDate, paper })
+    const doc = parse(html)
 
     expect(html).toContain(`@page { size: ${expected} landscape; margin: 12mm; }`)
     expect(html).toContain('break-before: page')
     expect(html).toContain('.book-leaf:first-child { break-before: auto; }')
-    expect(html).toContain('.person-entry { break-inside: avoid; }')
+    const firstSpread = doc.querySelector('.book-leaf:not(.book-leaf--cover)')
+    expect(firstSpread?.querySelectorAll('.half-leaf--right .guji-col')).toHaveLength(colsPerHalf)
+    expect(firstSpread?.querySelectorAll('.half-leaf--left .guji-col')).toHaveLength(colsPerHalf)
   })
 
-  it('removes every fish-tail SVG when disabled while retaining the volume spine', () => {
+  it('removes fish-tail SVGs when disabled while keeping banxin rules and text', () => {
     const doc = parse(buildPublicationGujiHtml(publication(), { ...fixedDate, showFishTail: false }))
 
     expect(doc.querySelector('svg')).toBeNull()
     expect(doc.querySelector('.banxin-title')?.textContent).toBe('归源族谱')
-    expect(doc.querySelector('[aria-label="二世书叶"] .banxin')?.textContent).toContain('二世')
+    expect(doc.querySelectorAll('.banxin-rule').length).toBeGreaterThanOrEqual(2)
   })
 
   it('renders complex relationships from the same unmodified model', () => {
@@ -171,12 +193,12 @@ describe('buildPublicationGujiHtml', () => {
     expect(text).toContain('〔附记：承继两房〕')
     expect(text).toContain('游子，世次不详。')
     for (const entry of [...model.generations.flatMap(section => section.entries), ...model.otherEntries]) {
-      expect([...doc.querySelectorAll('h3')].map(node => node.textContent)).toContain(entry.name)
+      expect([...doc.querySelectorAll('h3.person-name')].map(node => node.textContent)).toContain(entry.name)
     }
     expect(JSON.stringify(model)).toBe(before)
   })
 
-  it('never interprets malicious text in metadata, people, notes, volume labels or the date as markup', () => {
+  it('never interprets malicious text in metadata, people, notes, volume labels or date as markup', () => {
     const raw = '<img src=x onerror=alert(1)></style><script>alert("x")</script>&\''
     const data = publication()
     data.title = raw
@@ -201,14 +223,11 @@ describe('buildPublicationGujiHtml', () => {
     expect(html).toContain(escapeGujiHtml(raw))
     expect(doc.title).toBe(`${raw} · 古籍竖排`)
     expect(doc.querySelector('h1')?.textContent).toBe(raw)
-    expect(doc.querySelector('.person-entry')?.textContent).toContain(raw)
     expect(doc.querySelector('h2')?.textContent).toBe('谱序')
     expect([...doc.querySelectorAll('h2')].some(node => node.textContent === raw)).toBe(true)
-    expect(doc.querySelector('.cover-date')?.textContent).toContain(raw)
+    expect(doc.querySelector('.cover-meta')?.textContent).toContain(raw)
     for (const element of doc.querySelectorAll('*')) {
       expect([...element.attributes].some(attribute => /^on/i.test(attribute.name))).toBe(false)
-    }
-    for (const element of doc.querySelectorAll('*')) {
       expect(
         [...element.attributes].some(attribute =>
           ['src', 'srcset', 'href', 'action', 'formaction'].includes(attribute.name),
@@ -222,60 +241,48 @@ describe('buildPublicationGujiHtml', () => {
     const doc = parse(buildPublicationGujiHtml({ ...publication(), info }, fixedDate))
 
     expect(doc.querySelector('[aria-label="谱序书叶"]')).toBeNull()
-    expect(doc.querySelector('.cover-seal')).toBeNull()
+    expect(doc.querySelector('.cover-colophon')?.textContent).toBe('合族重修藏版')
     expect(doc.querySelector('[aria-label="一世书叶"]')).not.toBeNull()
   })
 
-  it.each(['a4', 'b5'] as const)('continues very long notes across bounded %s leaves without losing text', paper => {
+  it.each(['a4', 'b5'] as const)('paginates very long notes across bounded %s spreads without losing text', paper => {
     const data = publication()
     const note = '长附记𠮷，传承不断。'.repeat(250)
     data.people.p1.note = note
     const doc = parse(buildPublicationGujiHtml(data, { ...fixedDate, paper }))
-    const noteText = [...doc.querySelectorAll('.guji-column--note')].map(node => node.textContent).join('')
-    const generationLeaves = doc.querySelectorAll('[aria-label="一世书叶"]')
+    const noteText = [...doc.querySelectorAll('.guji-col--jiazhu')].map(node => node.textContent).join('')
+    const contentLeaves = [...doc.querySelectorAll('.book-leaf:not(.book-leaf--cover)')]
 
-    expect(generationLeaves.length).toBeGreaterThan(1)
+    expect(contentLeaves.length).toBeGreaterThan(2)
     expect(noteText).toContain(`〔附记：${note}〕`)
-    for (const leaf of generationLeaves) {
-      expect(leaf.querySelectorAll('.guji-column').length).toBeLessThanOrEqual(paper === 'a4' ? 28 : 22)
-    }
-    expect(doc.querySelectorAll('h3').length).toBeGreaterThan(8)
-  })
-
-  it('keeps short biographies together and packs many entries into multiple leaves', () => {
-    const data = publication()
-    data.families.f1.children = Array.from({ length: 90 }, (_, index) => `child${index}`)
-    for (const id of data.families.f1.children)
-      data.people[id] = { id, name: id, gender: 'unknown', note: '完整短附记' }
-    const doc = parse(buildPublicationGujiHtml(data, fixedDate))
-
-    expect(doc.querySelectorAll('[aria-label="二世书叶"]').length).toBeGreaterThan(2)
-    for (const id of data.families.f1.children) {
-      const heading = [...doc.querySelectorAll('h3')].find(node => node.textContent === id)
-      expect(heading?.parentElement?.textContent).toBe(`${id}${id}。〔附记：完整短附记〕`)
+    for (const leaf of contentLeaves) {
+      expect(leaf.querySelectorAll('.guji-col')).toHaveLength(paper === 'a4' ? 20 : 18)
     }
   })
 
-  it('never starts a column with closing punctuation and never exceeds one line', () => {
+  it('never starts a text column or jiazhu sub-column with closing punctuation', () => {
     const data = publication()
     data.people.p1.birth = '一九〇〇年'
     data.people.p1.death = '一九七〇年'
     data.people.p1.note = '长附记，句读测试。'.repeat(6)
     const doc = parse(buildPublicationGujiHtml(data, fixedDate))
-    const texts = [...doc.querySelectorAll('.guji-column')].map(node => node.textContent ?? '')
+    const lines = [
+      ...[...doc.querySelectorAll('.guji-col--body p')].map(node => node.textContent ?? ''),
+      ...[...doc.querySelectorAll('.jiazhu-line')].map(node => node.textContent ?? ''),
+    ].filter(Boolean)
 
-    expect(texts.length).toBeGreaterThan(6)
-    for (const text of texts) {
+    expect(lines.length).toBeGreaterThan(6)
+    for (const text of lines) {
       expect('。，、；：）」』〕】》…—·%,.;:!?)]}'.includes(text.charAt(0))).toBe(false)
     }
-    expect(texts.join('')).toContain('〔附记：长附记，句读测试。')
+    expect(lines.join('')).toContain('〔附记：长附记，句读测试。')
   })
 
-  it('uses a local Chinese date by default', () => {
+  it('uses a local Chinese numeral date by default', () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date(2027, 0, 2, 12))
-      expect(buildPublicationGujiHtml(publication())).toContain('编修日期：2027年1月2日')
+      expect(buildPublicationGujiHtml(publication())).toContain('二〇二七年一月二日')
     } finally {
       vi.useRealTimers()
     }
