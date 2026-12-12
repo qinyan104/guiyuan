@@ -1,40 +1,98 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { getPublication } from '../api/publication'
-import { buildPublicationMarkdown } from '../features/book-editor/bookPublicationExport'
+import DarkModeToggle from '../components/DarkModeToggle.vue'
+import {
+  buildGujiHtmlFromBookModel,
+  type GujiBorderStyle,
+  type GujiPaperSize,
+} from '../features/book-editor/bookGujiHtmlExport'
+import { buildPublicationBookModel, type PublicationBookModel } from '../features/book-editor/bookModel'
+import { buildMarkdownFromBookModel } from '../features/book-editor/bookPublicationExport'
+import {
+  buildTypstFromBookModel,
+  type TypstAccentStyle,
+  type TypstPaperSize,
+} from '../features/book-editor/bookTypstExport'
 import type { PublicationData } from '../types/family'
 
+type ExportMode = 'markdown' | 'typst' | 'guji'
+const tabs: { mode: ExportMode; label: string }[] = [
+  { mode: 'markdown', label: 'Markdown 草稿' },
+  { mode: 'typst', label: 'Typst 现代谱书' },
+  { mode: 'guji', label: '古籍竖排（可打印）' },
+]
 const route = useRoute()
 const router = useRouter()
 const publicationId = computed(() => Number(route.params.publicationId))
-
 const loading = ref(true)
-const error = ref('')
+const loadError = ref('')
+const actionError = ref('')
 const message = ref('')
 const publication = ref<PublicationData | null>(null)
+const activeTab = ref<ExportMode>('markdown')
+const typstPaper = ref<TypstPaperSize>('a4')
+const typstAccent = ref<TypstAccentStyle>('vermilion')
+const includeIndex = ref(true)
+const gujiStyle = ref<GujiBorderStyle>('zhusilan')
+const gujiPaper = ref<GujiPaperSize>('a4')
+const showFishTail = ref(true)
+const gujiFrame = ref<HTMLIFrameElement | null>(null)
+const gujiReady = ref(false)
 
-// 生成失败属于派生状态，放在 computed 里统一计算，避免在 computed 内写 ref。
-const markdownResult = computed<{ markdown: string; error: string }>(() => {
-  if (!publication.value) return { markdown: '', error: '' }
+// Traverse once. Each renderer stays lazy until its preview or download is used.
+const bookResult = computed<{ model: PublicationBookModel | null; error: string }>(() => {
+  if (!publication.value) return { model: null, error: '' }
   try {
-    return { markdown: buildPublicationMarkdown(publication.value), error: '' }
+    return { model: buildPublicationBookModel(publication.value), error: '' }
   } catch (e) {
-    return { markdown: '', error: e instanceof Error ? e.message : '生成出版数据失败' }
+    return { model: null, error: e instanceof Error ? e.message : '生成出版数据失败' }
   }
 })
-const markdown = computed(() => markdownResult.value.markdown)
-const markdownError = computed(() => markdownResult.value.error)
+const bookModel = computed(() => bookResult.value.model)
+const bookError = computed(() => bookResult.value.error)
+const markdown = computed(() => (bookModel.value ? buildMarkdownFromBookModel(bookModel.value) : ''))
 const markdownPreview = computed(() => markdown.value.slice(0, 6000))
+const typst = computed(() =>
+  bookModel.value
+    ? buildTypstFromBookModel(bookModel.value, {
+        paper: typstPaper.value,
+        accent: typstAccent.value,
+        includeIndex: includeIndex.value,
+      })
+    : '',
+)
+const typstPreview = computed(() => typst.value.slice(0, 8000))
+const gujiHtml = computed(() =>
+  bookModel.value
+    ? buildGujiHtmlFromBookModel(bookModel.value, {
+        style: gujiStyle.value,
+        paper: gujiPaper.value,
+        showFishTail: showFishTail.value,
+      })
+    : '',
+)
 const peopleCount = computed(() => Object.keys(publication.value?.people ?? {}).length)
 const familyCount = computed(() => Object.keys(publication.value?.families ?? {}).length)
+const fileName = computed(() => sanitizeFileName(bookModel.value?.title || publication.value?.title || '族谱'))
+const compileCommand = computed(() => `typst compile "${fileName.value}.typ"`)
+
+watch(
+  [activeTab, gujiStyle, gujiPaper, showFishTail],
+  () => {
+    gujiReady.value = false
+    actionError.value = ''
+    message.value = ''
+  },
+  { flush: 'sync' },
+)
 
 onMounted(async () => {
   try {
     publication.value = (await getPublication(publicationId.value)).publication
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '族谱数据加载失败'
+    loadError.value = e instanceof Error ? e.message : '族谱数据加载失败'
   } finally {
     loading.value = false
   }
@@ -45,58 +103,97 @@ function back() {
 }
 
 function sanitizeFileName(value: string): string {
-  return value.replace(/[\\/:*?"<>|]/g, '-').trim() || '族谱'
+  return value.replace(/[\\/:*?"<>|$`!\r\n]/g, '-').trim() || '族谱'
 }
 
-function downloadTextFile(fileName: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }))
-  const link = window.document.createElement('a')
-  link.href = url
-  link.download = fileName
-  window.document.body.appendChild(link)
-  link.click()
-  window.document.body.removeChild(link)
-  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+function onTabKeydown(event: KeyboardEvent, index: number) {
+  let next: number
+  if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+  else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = tabs.length - 1
+  else return
+  event.preventDefault()
+  activeTab.value = tabs[next].mode
+  const tabList = (event.currentTarget as HTMLElement).parentElement
+  tabList?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+}
+
+function downloadTextFile(extension: string, content: string, type: string, success: string) {
+  if (!bookModel.value || !content) return
+  message.value = ''
+  actionError.value = ''
+  try {
+    const url = URL.createObjectURL(new Blob([content], { type }))
+    const link = window.document.createElement('a')
+    try {
+      link.href = url
+      link.download = `${fileName.value}.${extension}`
+      window.document.body.appendChild(link)
+      link.click()
+    } finally {
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    }
+    message.value = success
+  } catch {
+    actionError.value = '文件下载失败，请检查浏览器下载权限后重试。'
+  }
 }
 
 function exportMarkdown() {
-  if (!publication.value) return
-  if (markdownError.value || !markdown.value) {
-    message.value = ''
-    error.value = markdownError.value || '没有可导出的出版数据'
-    return
+  downloadTextFile('md', markdown.value, 'text/markdown;charset=utf-8', 'Markdown 文件已下载')
+}
+
+function exportTypst() {
+  downloadTextFile('typ', typst.value, 'text/plain;charset=utf-8', 'Typst 源码已下载')
+}
+
+function exportGuji() {
+  downloadTextFile('html', gujiHtml.value, 'text/html;charset=utf-8', '古籍 HTML 已下载，可离线打开并打印')
+}
+
+async function copyCompileCommand() {
+  message.value = ''
+  actionError.value = ''
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+    await navigator.clipboard.writeText(compileCommand.value)
+    message.value = '编译命令已复制'
+  } catch {
+    actionError.value = `无法访问剪贴板，请手动复制：${compileCommand.value}`
   }
-  downloadTextFile(`${sanitizeFileName(publication.value.title)}.md`, markdown.value, 'text/markdown;charset=utf-8')
-  message.value = 'Markdown 文件已下载'
-  error.value = ''
+}
+
+function printGuji() {
+  message.value = ''
+  actionError.value = ''
+  try {
+    const printWindow = gujiFrame.value?.contentWindow
+    if (!printWindow || typeof printWindow.print !== 'function') throw new Error('Print unavailable')
+    printWindow.focus()
+    printWindow.print()
+    message.value = '已请求打开打印窗口；如未弹出，请下载古籍 HTML 后用浏览器打印。'
+  } catch {
+    actionError.value = '无法打开打印窗口。请下载古籍 HTML，用浏览器打开后选择「打印 / 存为 PDF」。'
+  }
 }
 </script>
 
 <template>
   <main class="publication-export">
     <header class="export-header">
-      <button class="back-button" type="button" title="返回族谱" @click="back">← 返回族谱</button>
-      <div class="header-title">
-        <span class="eyebrow">归源 · 出版数据</span>
-        <h1>{{ publication?.title || "族谱出版数据" }}</h1>
-      </div>
+      <button class="back-button" type="button" title="返回族谱" data-testid="back-publication" @click="back">返回族谱</button>
+      <h1>{{ publication?.title || "族谱出版工作台" }}</h1>
       <DarkModeToggle />
     </header>
 
-    <section v-if="loading" class="state">正在加载族谱数据...</section>
-    <section v-else-if="error" class="state state--error">{{ error }}</section>
+    <section v-if="loading" class="state" role="status">正在加载族谱数据...</section>
+    <section v-else-if="loadError" class="state state--error" role="alert">{{ loadError }}</section>
     <section v-else-if="publication" class="export-content">
       <div class="summary">
-        <div>
-          <p class="section-kicker">数据提取</p>
-          <h2>导出族谱元数据</h2>
-          <p class="summary-copy">归源负责整理人物、家庭关系和世系顺序，下载后可交给 Word、WPS 或专业排版工具继续处理。</p>
-        </div>
-        <div class="summary-actions">
-          <button class="button button--primary" type="button" @click="exportMarkdown">
-            <span aria-hidden="true">↓</span> 下载 Markdown
-          </button>
-        </div>
+        <h2>出版工作台</h2>
+        <p>同一份谱书资料，按用途选择：继续校订正文、编译现代谱书，或直接打印古籍竖排版。</p>
       </div>
 
       <div class="stats" aria-label="族谱数据统计">
@@ -105,23 +202,101 @@ function exportMarkdown() {
         <div><strong>{{ publication.revision ?? 0 }}</strong><span>修订版本</span></div>
       </div>
 
-      <section v-if="markdownError" class="state state--error" role="alert">
-        {{ markdownError }}。请在世系工作台核对世代关系后重试。
-      </section>
+      <div class="export-tabs" role="tablist" aria-label="出版格式">
+        <button
+          v-for="(tab, index) in tabs"
+          :id="`export-tab-${tab.mode}`"
+          :key="tab.mode"
+          type="button"
+          role="tab"
+          :data-testid="`tab-${tab.mode}`"
+          :aria-selected="activeTab === tab.mode"
+          :aria-controls="`export-panel-${tab.mode}`"
+          :tabindex="activeTab === tab.mode ? 0 : -1"
+          @click="activeTab = tab.mode"
+          @keydown="onTabKeydown($event, index)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
 
-      <section v-else class="preview-section">
-        <div class="preview-heading">
-          <div>
-            <p class="section-kicker">Markdown 预览</p>
-            <h2>简单阅读顺序</h2>
-          </div>
-          <span v-if="markdown.length > markdownPreview.length">预览前 {{ markdownPreview.length }} 字</span>
-        </div>
-        <pre class="markdown-preview">{{ markdownPreview }}</pre>
+      <section
+        :id="`export-panel-${activeTab}`"
+        class="preview-section"
+        role="tabpanel"
+        :aria-labelledby="`export-tab-${activeTab}`"
+        tabindex="0"
+      >
+        <p v-if="bookError" class="feedback feedback--error" role="alert" data-testid="book-error">
+          {{ bookError }}。请在世系工作台核对世代关系后重试。
+        </p>
+        <template v-else-if="bookModel">
+          <template v-if="activeTab === 'markdown'">
+            <div class="export-toolbar">
+              <div class="preview-heading">
+                <h3>Markdown 草稿</h3>
+                <p>按世代和人物整理正文，供 Word、WPS、Typora 或 Obsidian 继续校订。</p>
+              </div>
+              <button class="button button--primary" type="button" data-testid="download-markdown" @click="exportMarkdown">下载 Markdown</button>
+            </div>
+            <p v-if="markdown.length > markdownPreview.length" class="preview-limit">共 {{ markdown.length }} 字，预览前 {{ markdownPreview.length }} 字；下载包含完整内容。</p>
+            <pre class="markdown-preview source-preview">{{ markdownPreview }}</pre>
+          </template>
+
+          <template v-else-if="activeTab === 'typst'">
+            <div class="export-toolbar">
+              <div class="export-options">
+                <label class="option-control" for="typst-paper">纸张
+                  <select id="typst-paper" v-model="typstPaper" data-testid="typst-paper"><option value="a4">A4</option><option value="b5">B5</option></select>
+                </label>
+                <label class="option-control" for="typst-accent">配色
+                  <select id="typst-accent" v-model="typstAccent" data-testid="typst-accent"><option value="vermilion">朱红典雅</option><option value="ink">墨黑素雅</option></select>
+                </label>
+                <label class="checkbox-control"><input v-model="includeIndex" type="checkbox" data-testid="typst-index">附人名索引</label>
+              </div>
+              <div class="toolbar-actions">
+                <button class="button" type="button" data-testid="copy-typst-command" @click="copyCompileCommand">复制编译命令</button>
+                <button class="button button--primary" type="button" data-testid="download-typst" @click="exportTypst">下载 .typ 源码</button>
+              </div>
+            </div>
+            <p class="compile-hint">安装 Typst 后，在源码目录执行 <code>{{ compileCommand }}</code>，即可生成印刷级矢量 PDF。</p>
+            <p v-if="typst.length > typstPreview.length" class="preview-limit">共 {{ typst.length }} 字，预览前 {{ typstPreview.length }} 字；下载包含完整源码。</p>
+            <pre class="typst-preview source-preview">{{ typstPreview }}</pre>
+          </template>
+
+          <template v-else>
+            <div class="export-toolbar">
+              <div class="export-options">
+                <label class="option-control" for="guji-style">栏线风格
+                  <select id="guji-style" v-model="gujiStyle" data-testid="guji-style"><option value="zhusilan">朱丝栏</option><option value="wusilan">乌丝栏</option></select>
+                </label>
+                <label class="option-control" for="guji-paper">纸张
+                  <select id="guji-paper" v-model="gujiPaper" data-testid="guji-paper"><option value="a4">A4</option><option value="b5">B5</option></select>
+                </label>
+                <label class="checkbox-control"><input v-model="showFishTail" type="checkbox" data-testid="guji-fish-tail">显示版心鱼尾</label>
+              </div>
+              <div class="toolbar-actions">
+                <button class="button" type="button" data-testid="download-guji" @click="exportGuji">下载古籍 HTML</button>
+                <button class="button button--primary" type="button" data-testid="print-guji" :disabled="!gujiReady" @click="printGuji">打印 / 存为竖排 PDF</button>
+              </div>
+            </div>
+            <p class="print-hint">横向书叶、从右至左阅读；打印时选择「另存为 PDF」，关闭浏览器页眉页脚。HTML 可离线收藏。</p>
+            <p v-if="!gujiReady" class="preview-limit" role="status">正在准备竖排预览...</p>
+            <iframe
+              ref="gujiFrame"
+              class="guji-preview-frame"
+              data-testid="guji-preview-frame"
+              title="古籍竖排预览"
+              sandbox="allow-same-origin allow-modals"
+              :srcdoc="gujiHtml"
+              @load="gujiReady = true"
+            />
+          </template>
+        </template>
       </section>
+      <p v-if="actionError" class="feedback feedback--error" role="alert" data-testid="export-error">{{ actionError }}</p>
+      <p v-if="message" class="feedback" role="status">{{ message }}</p>
     </section>
-
-    <p v-if="message" class="message" role="status">{{ message }}</p>
   </main>
 </template>
 
@@ -129,92 +304,80 @@ function exportMarkdown() {
 .publication-export {
   min-height: 100dvh;
   background: var(--color-neutral-1);
-  color: var(--color-neutral-10, #24231f);
+  color: var(--color-neutral-9);
 }
 
 .export-header {
-  height: 64px;
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 0 32px;
-  background: var(--color-neutral-1);
+  min-height: 64px;
+  padding: 12px 32px;
   border-bottom: 1px solid var(--color-card-stroke);
 }
 
 .back-button {
+  min-height: 44px;
+  padding: 8px 0;
   border: 0;
   background: transparent;
-  color: var(--color-neutral-7, #686761);
-  cursor: pointer;
+  color: var(--color-neutral-7);
   font-size: var(--text-copy-13);
-  padding: 8px 0;
-}
-
-.back-button:hover { color: var(--color-neutral-10, #24231f); }
-
-.header-title { flex: 1; min-width: 0; }
-.eyebrow,
-.section-kicker {
-  color: var(--color-accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.eyebrow { display: block; margin-bottom: 2px; }
-.header-title h1,
-.summary h2,
-.preview-heading h2 { margin: 0; font-weight: 600; }
-.header-title h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
-
-.export-content { max-width: 1080px; margin: 0 auto; padding: 64px 32px 72px; }
-.summary { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
-.section-kicker { margin: 0 0 8px; }
-.summary h2, .preview-heading h2 { font-size: 26px; }
-.summary-copy { max-width: 620px; margin: 12px 0 0; color: var(--color-neutral-6, #77756e); line-height: 1.7; }
-.summary-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-
-.button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-9, #35342f);
   cursor: pointer;
-  font-size: var(--text-copy-13);
-  font-weight: 600;
 }
 
-.button:hover { border-color: var(--color-accent); }
-.button--primary { border-color: var(--color-accent); background: var(--color-accent); color: #fff; }
-.button--primary:hover { background: #96362c; }
+.back-button:hover { color: var(--color-accent); }
+.export-header h1 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: var(--text-title-18); font-weight: 600; }
+.export-content { max-width: 1160px; margin: 0 auto; padding: 40px 32px 64px; }
+.summary h2 { margin: 0; font-size: var(--text-title-28); font-weight: 600; }
+.summary p { max-width: 72ch; margin: 12px 0 0; color: var(--color-neutral-7); line-height: var(--leading-copy); }
 
-.stats { display: flex; gap: 40px; margin: 40px 0 48px; padding: 20px 0; border-top: 1px solid var(--color-card-stroke); border-bottom: 1px solid var(--color-card-stroke); }
+.stats { display: flex; flex-wrap: wrap; gap: 32px; margin: 24px 0 32px; }
 .stats div { display: flex; align-items: baseline; gap: 8px; }
-.stats strong { font-size: var(--text-title-24); font-variant-numeric: tabular-nums; }
-.stats span { color: var(--color-neutral-6, #77756e); font-size: var(--text-copy-13); }
+.stats strong { font-size: var(--text-title-20); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats span { color: var(--color-neutral-7); font-size: var(--text-copy-13); }
 
-.preview-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.preview-heading span { color: var(--color-neutral-6, #77756e); font-size: var(--text-label-12); }
-.markdown-preview { min-height: 460px; max-height: 680px; overflow: auto; margin: 0; padding: 24px; border: 1px solid var(--color-card-stroke); background: var(--color-neutral-1); color: var(--color-neutral-8, #4b4943); font: 14px/1.8 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; }
+.export-tabs { display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid var(--color-neutral-4); }
+.export-tabs button { flex-shrink: 0; min-height: 48px; padding: 12px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-neutral-7); font-size: var(--text-copy-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.export-tabs button:hover { color: var(--color-neutral-10); }
+.export-tabs button[aria-selected="true"] { border-bottom-color: var(--color-accent); color: var(--color-accent); }
+.preview-section { padding-top: 24px; }
+.export-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+.preview-heading { flex: 1; min-width: 220px; }
+.preview-heading h3 { margin: 0; font-size: var(--text-title-18); font-weight: 600; }
+.preview-heading p { margin: 8px 0 0; color: var(--color-neutral-7); font-size: var(--text-copy-13); line-height: var(--leading-copy); }
+.export-options, .toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.option-control { display: flex; align-items: center; gap: 8px; color: var(--color-neutral-8); font-size: var(--text-copy-13); }
+.option-control select { min-height: 44px; padding: 8px 12px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-sm); background: var(--color-neutral-1); color: var(--color-neutral-9); font: inherit; cursor: pointer; }
+.checkbox-control { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--color-neutral-8); font-size: var(--text-copy-13); cursor: pointer; }
+.checkbox-control input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-accent); }
 
-.state { display: grid; min-height: calc(100dvh - 64px); place-items: center; color: var(--color-neutral-6, #77756e); }
-.state--error { color: var(--color-accent); }
-.message { position: fixed; right: 24px; bottom: 24px; margin: 0; padding: 10px 14px; border: 1px solid var(--color-card-stroke); border-radius: var(--radius-md); background: var(--color-neutral-1); box-shadow: var(--shadow-float); font-size: var(--text-copy-13); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); background: var(--color-neutral-1); color: var(--color-neutral-9); font-size: var(--text-copy-13); font-weight: 600; line-height: var(--leading-label); cursor: pointer; }
+.button:hover { border-color: var(--color-accent); }
+.button--primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
+.button--primary:hover { background: var(--color-accent-deep); }
+.button:disabled { opacity: 0.5; cursor: wait; }
+button:focus-visible, select:focus-visible, input:focus-visible, [role="tabpanel"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+
+.source-preview { min-height: 460px; max-height: 680px; margin: 0; overflow: auto; padding: 24px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-sm); background: var(--color-neutral-2); color: var(--color-neutral-8); font-family: var(--font-mono); font-size: var(--text-copy-14); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compile-hint, .print-hint { margin: 0 0 16px; color: var(--color-neutral-7); font-size: var(--text-copy-13); line-height: var(--leading-copy); overflow-wrap: anywhere; }
+.compile-hint code { color: var(--color-neutral-9); font-family: var(--font-mono); }
+.preview-limit { margin: 0 0 12px; color: var(--color-neutral-7); font-size: var(--text-label-12); line-height: var(--leading-label); }
+.guji-preview-frame { display: block; width: 100%; height: clamp(280px, 64vw, 760px); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-sm); background: var(--color-neutral-2); }
+.feedback { margin: 20px 0 0; padding: 12px 16px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-sm); color: var(--color-neutral-8); font-size: var(--text-copy-13); line-height: var(--leading-copy); overflow-wrap: anywhere; }
+.feedback--error { border-color: var(--color-error-border); background: var(--color-error-bg); color: var(--color-error-text); }
+.state { display: grid; min-height: calc(100dvh - 64px); padding: 24px; place-items: center; color: var(--color-neutral-7); }
+.state--error { color: var(--color-error-text); }
 
 @media (max-width: 640px) {
-  .export-header { padding: 0 16px; gap: 12px; }
-  .export-content { padding: 32px 16px 48px; }
-  .summary { align-items: stretch; flex-direction: column; }
-  .summary-actions { justify-content: flex-start; }
-  .stats { gap: 20px; justify-content: space-between; }
-  .stats strong { font-size: var(--text-title-20); }
-  .preview-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .export-header { gap: 12px; padding: 12px 16px; }
+  .export-content { padding: 24px 16px 48px; }
+  .summary h2 { font-size: var(--text-title-24); }
+  .stats { gap: 24px; }
+  .export-tabs { gap: 16px; }
+  .export-toolbar { align-items: stretch; flex-direction: column; }
+  .toolbar-actions { gap: 8px; }
+  .toolbar-actions .button { flex: 1; }
+  .source-preview { padding: 16px; }
 }
 </style>

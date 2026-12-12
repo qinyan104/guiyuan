@@ -1,5 +1,5 @@
 import type { PublicationData } from '../../types/family'
-import { type BookPersonEntry, buildPublicationBookModel } from './bookModel'
+import { type BookPersonEntry, buildPublicationBookModel, type PublicationBookModel } from './bookModel'
 
 export type { BookGenerationSection, BookPersonEntry, BookPrefaceModel, PublicationBookModel } from './bookModel'
 export { buildPublicationBookModel } from './bookModel'
@@ -22,8 +22,7 @@ function personMarkdown(entry: BookPersonEntry): string {
   return markdownText(`${entry.recordName}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`)
 }
 
-export function buildPublicationMarkdown(data: PublicationData): string {
-  const model = buildPublicationBookModel(data)
+export function buildMarkdownFromBookModel(model: PublicationBookModel): string {
   const sections = [`# ${markdownText(model.title)}`]
   if (model.subtitle !== undefined) sections.push(`> ${markdownText(model.subtitle)}`)
   if (model.preface) {
@@ -48,4 +47,8 @@ export function buildPublicationMarkdown(data: PublicationData): string {
     }
   }
   return `${sections.join('\n\n').trim()}\n`
+}
+
+export function buildPublicationMarkdown(data: PublicationData): string {
+  return buildMarkdownFromBookModel(buildPublicationBookModel(data))
 }
