@@ -4,12 +4,15 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.dto.ApiResponse;
+import com.genealogy.server.dto.SplitBranchRequest;
+import com.genealogy.server.dto.SubmitBranchSyncRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.service.BranchStewardshipService;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -38,20 +41,16 @@ public class BranchStewardshipController {
     @PostMapping("/api/publications/{masterPubId}/branches/split")
     public ApiResponse<Map<String, Object>> splitBranch(
             @PathVariable @Positive Long masterPubId,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody(required = false) SplitBranchRequest body,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, masterPubId, AccessPermission.MANAGE_ACCESS);
 
-        String rootPersonId = body == null ? null : (String) body.get("rootPersonId");
-        if (rootPersonId == null || rootPersonId.isBlank()) {
+        if (body == null || body.rootPersonId() == null || body.rootPersonId().isBlank()) {
             throw new BadRequestException("rootPersonId 不能为空");
         }
-        String branchTitle = body.get("branchTitle") instanceof String s ? s : null;
-        Long stewardUserId = body.get("stewardUserId") instanceof Number n ? n.longValue() : null;
-
         return ApiResponse.success("分房成功",
-                stewardshipService.splitBranch(masterPubId, rootPersonId.trim(), branchTitle, stewardUserId, subject));
+                stewardshipService.splitBranch(masterPubId, body.rootPersonId().trim(), body.branchTitle(), body.stewardUserId(), subject));
     }
 
     @Operation(summary = "按需加载单个挂载支谱", description = "折叠模式下按挂载点按需拉取支谱子树")
@@ -79,19 +78,17 @@ public class BranchStewardshipController {
     @PostMapping("/api/publications/{branchPubId}/sync-requests")
     public ApiResponse<Map<String, Object>> submitSync(
             @PathVariable @Positive Long branchPubId,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody(required = false) SubmitBranchSyncRequest body,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, branchPubId, AccessPermission.EDIT);
 
-        Long masterPubId = body != null && body.get("masterPublicationId") instanceof Number n ? n.longValue() : null;
-        String mountPersonId = body != null && body.get("mountPersonId") instanceof String s ? s.trim() : null;
-        String summary = body != null && body.get("summary") instanceof String s ? s : null;
-        if (masterPubId == null || masterPubId <= 0) {
+        if (body == null || body.masterPublicationId() == null || body.masterPublicationId() <= 0) {
             throw new BadRequestException("masterPublicationId 不能为空");
         }
+        String mountPersonId = body.mountPersonId() != null ? body.mountPersonId().trim() : null;
         return ApiResponse.success("已提交归宗同步",
-                stewardshipService.submitSyncRequest(branchPubId, masterPubId, mountPersonId, summary, subject));
+                stewardshipService.submitSyncRequest(branchPubId, body.masterPublicationId(), mountPersonId, body.summary(), subject));
     }
 
     @Operation(summary = "查看总谱收到的支谱同步申请")

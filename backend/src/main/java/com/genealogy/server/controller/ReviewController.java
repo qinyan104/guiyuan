@@ -80,7 +80,7 @@ public class ReviewController {
     @Operation(summary = "拒绝审核", description = "拒绝指定的审核记录并填写原因")
     @PostMapping("/{id}/reject")
     public ApiResponse<Void> reject(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId, @Parameter(description = "审核记录ID") @PathVariable @Positive(message = "审核记录 ID 必须为正数") Long id,
-                                     @RequestBody(required = false) ReviewRejectRequest body,
+                                     @Valid @RequestBody(required = false) ReviewRejectRequest body,
                                      HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         requireOwnerOrSuperAdmin(subject, pubId);

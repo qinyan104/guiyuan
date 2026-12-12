@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -63,7 +64,7 @@ public class ProfileController {
 
     @Operation(summary = "修改密码", description = "用户修改自己的登录密码")
     @PutMapping("/password")
-    public ApiResponse<Void> changePassword(@RequestBody(required = false) ChangePasswordRequest body, Authentication authentication) {
+    public ApiResponse<Void> changePassword(@Valid @RequestBody(required = false) ChangePasswordRequest body, Authentication authentication) {
         String username = authentication.getName();
         String oldPassword = body == null ? null : body.oldPassword();
         String newPassword = body == null ? null : body.newPassword();
@@ -84,7 +85,7 @@ public class ProfileController {
 
     @Operation(summary = "修改昵称", description = "用户修改自己的昵称")
     @PutMapping("/nickname")
-    public ApiResponse<Void> changeNickname(@RequestBody(required = false) ChangeNicknameRequest body, Authentication authentication) {
+    public ApiResponse<Void> changeNickname(@Valid @RequestBody(required = false) ChangeNicknameRequest body, Authentication authentication) {
         String username = authentication.getName();
         String nickname = body == null ? null : body.nickname();
 

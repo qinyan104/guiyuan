@@ -10,11 +10,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
 @RestController
+@Validated
 @RequestMapping("/api/profile")
 @Tag(name = "人物档案", description = "人物公开档案")
 public class PersonProfileController {
@@ -52,8 +55,8 @@ public class PersonProfileController {
     @Operation(summary = "代管提交直系亲属档案修改", description = "认领人可为自己或未独立认领的直系亲属提交修改申请")
     @PutMapping("/publications/{pubId}/persons/{personDbId}")
     public ApiResponse<Void> submitFamilyChange(
-            @PathVariable Long pubId,
-            @PathVariable Long personDbId,
+            @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
+            @PathVariable @Positive(message = "人物 ID 必须为正数") Long personDbId,
             @Valid @RequestBody(required = false) SubmitProfileChangeRequest body,
             HttpServletRequest request) {
         Long userId = currentUserResolver.requireUserId(request);

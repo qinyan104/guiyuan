@@ -4,12 +4,16 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.dto.ApiResponse;
+import com.genealogy.server.dto.CreateClaimInviteRequest;
+import com.genealogy.server.dto.RedeemClaimInviteRequest;
+import com.genealogy.server.dto.SubmitClaimRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.service.PersonClaimService;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -38,22 +42,24 @@ public class PersonClaimController {
     @PostMapping("/api/publications/{pubId}/claims/invites")
     public ApiResponse<Map<String, Object>> createInvite(
             @PathVariable @Positive Long pubId,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody(required = false) CreateClaimInviteRequest body,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.MANAGE_ACCESS);
 
-        Long personDbId = parsePositiveLong(body == null ? null : body.get("personDbId"), "personDbId");
-        return ApiResponse.success(claimService.createInvite(pubId, personDbId, subject.getUserId()));
+        if (body == null || body.personDbId() == null || body.personDbId() <= 0) {
+            throw new BadRequestException("无效的 personDbId");
+        }
+        return ApiResponse.success(claimService.createInvite(pubId, body.personDbId(), subject.getUserId()));
     }
 
     @Operation(summary = "兑换认领邀请码", description = "已登录用户凭认领码直接完成人物认领并获取查看权限")
     @PostMapping("/api/claims/redeem")
     public ApiResponse<Map<String, Object>> redeemInvite(
-            @RequestBody(required = false) Map<String, Object> body,
+            @Valid @RequestBody(required = false) RedeemClaimInviteRequest body,
             HttpServletRequest request) {
         Long userId = currentUserResolver.requireUserId(request);
-        String code = body == null ? null : (String) body.get("code");
+        String code = body == null ? null : body.code();
         return ApiResponse.success("认领成功", claimService.redeemInvite(code, userId));
     }
 
@@ -61,12 +67,13 @@ public class PersonClaimController {
     @PostMapping("/api/publications/{pubId}/claims")
     public ApiResponse<Map<String, Object>> submitClaim(
             @PathVariable @Positive Long pubId,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody(required = false) SubmitClaimRequest body,
             HttpServletRequest request) {
         Long userId = currentUserResolver.requireUserId(request);
-        Long personDbId = parsePositiveLong(body == null ? null : body.get("personDbId"), "personDbId");
-        String verifyNote = body == null ? null : (String) body.get("verifyNote");
-        return ApiResponse.success("认领申请已提交", claimService.submitClaimRequest(pubId, personDbId, userId, verifyNote));
+        if (body == null || body.personDbId() == null || body.personDbId() <= 0) {
+            throw new BadRequestException("无效的 personDbId");
+        }
+        return ApiResponse.success("认领申请已提交", claimService.submitClaimRequest(pubId, body.personDbId(), userId, body.verifyNote()));
     }
 
     @Operation(summary = "获取认领列表", description = "主修人查看族谱内所有人物认领记录")
@@ -100,20 +107,5 @@ public class PersonClaimController {
         authorizationService.require(subject, pubId, AccessPermission.MANAGE_ACCESS);
         claimService.revokeClaim(pubId, claimId, subject.getUserId());
         return ApiResponse.success("已解除认领", null);
-    }
-
-    private Long parsePositiveLong(Object raw, String field) {
-        if (raw instanceof Number number && number.longValue() > 0) {
-            return number.longValue();
-        }
-        if (raw instanceof String s && !s.isBlank()) {
-            try {
-                long parsed = Long.parseLong(s.trim());
-                if (parsed > 0) return parsed;
-            } catch (NumberFormatException ignored) {
-                // fall through
-            }
-        }
-        throw new BadRequestException("无效的 " + field);
     }
 }

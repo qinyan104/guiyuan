@@ -167,7 +167,7 @@ public class AdminController {
     @Operation(summary = "修改用户角色", description = "修改指定用户的角色")
     @PutMapping("/users/{id}/role")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ApiResponse<Void> changeRole(@Parameter(description = "用户ID") @PathVariable @Positive(message = "用户 ID 必须为正数") Long id, @RequestBody(required = false) ChangeUserRoleRequest body, HttpServletRequest request) {
+    public ApiResponse<Void> changeRole(@Parameter(description = "用户ID") @PathVariable @Positive(message = "用户 ID 必须为正数") Long id, @Valid @RequestBody(required = false) ChangeUserRoleRequest body, HttpServletRequest request) {
         String username = currentUserResolver.authenticatedUsername(request);
         String newRole = body == null ? null : body.role();
         if (newRole == null || newRole.isBlank()) {
