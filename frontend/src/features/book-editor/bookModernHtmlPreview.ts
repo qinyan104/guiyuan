@@ -3,6 +3,8 @@ import {
   type BookGenerationSection,
   type BookPersonEntry,
   buildPublicationBookModel,
+  formatBookPersonBiography,
+  formatBookPersonNotes,
   formatChineseNumber,
   type PublicationBookModel,
 } from './bookModel'
@@ -38,20 +40,12 @@ function renderModernSeal(label: string): string {
 
 function renderPersonCard(entry: BookPersonEntry): string {
   const tags = [
+    ...(entry.isMarriedOutBranch ? ['外嫁支'] : []),
     ...(entry.titleName !== undefined ? [`字（号）${entry.titleName}`] : []),
     ...(entry.clan !== undefined ? [entry.clan] : []),
   ]
-  const clauses = [
-    ...(entry.generation === null ? ['世次不详'] : []),
-    ...entry.lifeClauses,
-    ...(entry.spouses.length > 0 ? [`配${entry.spouses.join('、')}`] : []),
-    ...(entry.childrenClause ? [entry.childrenClause] : []),
-  ]
-  const biography = `${entry.recordName}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`
-  const notes = [
-    ...entry.extraParentClauses.map(clause => `另系归属：${clause}。`),
-    ...(entry.note ? [`附记：${entry.note}`] : []),
-  ]
+  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: false })
+  const notes = formatBookPersonNotes(entry)
 
   return `<article class="bio-item">
   <div class="bio-rail">
@@ -146,6 +140,14 @@ ${revisionNotes ? `<div class="revision-box"><h3>修订说明</h3><p>${escapeHtm
       label: section.chineseLabel,
       meta: `凡${formatChineseNumber(section.entries.length)}人`,
     })),
+    ...(model.marriedOutGenerations.length > 0
+      ? [
+          {
+            label: '外嫁支录',
+            meta: `凡${formatChineseNumber(model.marriedOutGenerations.reduce((sum, s) => sum + s.entries.length, 0))}人`,
+          },
+        ]
+      : []),
     ...(model.otherEntries.length > 0
       ? [{ label: '其他人物', meta: `凡${formatChineseNumber(model.otherEntries.length)}人` }]
       : []),
@@ -155,12 +157,18 @@ ${revisionNotes ? `<div class="revision-box"><h3>修订说明</h3><p>${escapeHtm
   const maxGenCount = Math.max(
     1,
     ...model.generations.map(section => section.entries.length),
+    ...model.marriedOutGenerations.map(section => section.entries.length),
     model.otherEntries.length,
   )
 
   const overviewRows = [
     ...model.generations.map(section => ({
       label: section.chineseLabel,
+      count: section.entries.length,
+      preview: formatGenerationPreviewNames(section.entries),
+    })),
+    ...model.marriedOutGenerations.map(section => ({
+      label: `外嫁支 · ${section.chineseLabel}`,
       count: section.entries.length,
       preview: formatGenerationPreviewNames(section.entries),
     })),
@@ -216,6 +224,15 @@ ${
       entries: section.entries,
     })
   }
+  for (const section of model.marriedOutGenerations) {
+    bioBlocks.push({
+      heading: {
+        title: `外嫁支录 · ${section.chineseLabel}`,
+        count: `凡${formatChineseNumber(section.entries.length)}人`,
+      },
+      entries: section.entries,
+    })
+  }
   if (model.otherEntries.length > 0) {
     bioBlocks.push({
       heading: { title: '其他人物', count: `共录${formatChineseNumber(model.otherEntries.length)}人` },
@@ -249,7 +266,11 @@ ${
   flushBioPage()
 
   // 5. 双栏人名索引
-  const allEntries = [...model.generations.flatMap(section => section.entries), ...model.otherEntries]
+  const allEntries = [
+    ...model.generations.flatMap(section => section.entries),
+    ...model.marriedOutGenerations.flatMap(section => section.entries),
+    ...model.otherEntries,
+  ]
   if (options.includeIndex !== false && allEntries.length > 0) {
     const INDEX_PER_PAGE = 44
     for (let i = 0; i < allEntries.length; i += INDEX_PER_PAGE) {
@@ -706,5 +727,5 @@ ${renderedPages}
 }
 
 export function buildPublicationModernPreviewHtml(data: PublicationData, options?: TypstBookOptions): string {
-  return buildModernBookPreviewHtml(buildPublicationBookModel(data), options)
+  return buildModernBookPreviewHtml(buildPublicationBookModel(data, options), options)
 }

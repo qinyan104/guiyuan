@@ -9,7 +9,11 @@ import {
   type GujiBorderStyle,
   type GujiPaperSize,
 } from '../features/book-editor/bookGujiHtmlExport'
-import { buildPublicationBookModel, type PublicationBookModel } from '../features/book-editor/bookModel'
+import {
+  buildPublicationBookModel,
+  type MarriedOutMode,
+  type PublicationBookModel,
+} from '../features/book-editor/bookModel'
 import { buildModernBookPreviewHtml } from '../features/book-editor/bookModernHtmlPreview'
 import { buildMarkdownFromBookModel } from '../features/book-editor/bookPublicationExport'
 import {
@@ -40,6 +44,11 @@ const gujiStyleOptions: AppSelectOption[] = [
   { value: 'zhusilan', label: '朱丝栏（朱红界行）' },
   { value: 'wusilan', label: '乌丝栏（墨黑界行）' },
 ]
+const marriedOutOptions: AppSelectOption[] = [
+  { value: 'stop-at-daughter', label: '仅记出嫁与子女' },
+  { value: 'appendix', label: '单列《外嫁支录》' },
+  { value: 'inline', label: '同世并录（标外嫁支）' },
+]
 
 const route = useRoute()
 const router = useRouter()
@@ -50,6 +59,7 @@ const actionError = ref('')
 const message = ref('')
 const publication = ref<PublicationData | null>(null)
 const activeTab = ref<ExportMode>('markdown')
+const marriedOutMode = ref<MarriedOutMode>('stop-at-daughter')
 
 const MIN_ZOOM = 0.4
 const MAX_ZOOM = 2.2
@@ -83,7 +93,7 @@ let detachGujiFrameListeners: (() => void) | null = null
 const bookResult = computed<{ model: PublicationBookModel | null; error: string }>(() => {
   if (!publication.value) return { model: null, error: '' }
   try {
-    return { model: buildPublicationBookModel(publication.value), error: '' }
+    return { model: buildPublicationBookModel(publication.value, { marriedOutMode: marriedOutMode.value }), error: '' }
   } catch (e) {
     return { model: null, error: e instanceof Error ? e.message : '生成出版数据失败' }
   }
@@ -117,7 +127,7 @@ const fileName = computed(() => sanitizeFileName(bookModel.value?.title || publi
 const compileCommand = computed(() => `typst compile "${fileName.value}.typ"`)
 
 watch(
-  [activeTab, gujiStyle, gujiPaper, showFishTail],
+  [activeTab, marriedOutMode, gujiStyle, gujiPaper, showFishTail],
   () => {
     gujiReady.value = false
     actionError.value = ''
@@ -127,7 +137,7 @@ watch(
 )
 
 watch(
-  [activeTab, typstViewMode, typstPaper, typstAccent, includeIndex],
+  [activeTab, marriedOutMode, typstViewMode, typstPaper, typstAccent, includeIndex],
   () => {
     modernReady.value = false
     actionError.value = ''
@@ -483,6 +493,22 @@ function printGuji() {
                 <span>修订版本</span>
               </div>
             </div>
+          </div>
+
+          <div class="sidebar-section">
+            <h2 class="sidebar-heading">修谱体例</h2>
+            <div class="field-group">
+              <span class="field-label">外嫁支处理</span>
+              <AppSelect
+                v-model="marriedOutMode"
+                variant="compact"
+                :options="marriedOutOptions"
+                data-testid="married-out-mode"
+              />
+            </div>
+            <p v-if="bookModel.omittedMarriedOutCount > 0" class="sidebar-hint" data-testid="omitted-married-out-hint">
+              已按体例略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人，可切换上方体例显示。
+            </p>
           </div>
 
           <div class="sidebar-section">

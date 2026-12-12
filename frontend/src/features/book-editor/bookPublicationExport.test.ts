@@ -30,12 +30,12 @@ describe('bookPublicationExport', () => {
     const markdown = buildPublicationMarkdown(publication)
 
     expect(markdown).toContain(
-      '## 一世\n\n### 甲\n\n甲公，字（号）守诚，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子女三：长子乙、次女丙、三子女丁。',
+      '## 一世\n\n### 甲\n\n甲公，字（号）守诚，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子一：长子乙；生女一：长女丙；子女一：长子女丁。',
     )
     expect(markdown).toContain(
       '## 谱序\n\n本支自甲公始。\n\n原籍某地，堂号某堂，家训为“慎终追远”。\n\n修订说明：初次整理',
     )
-    expect(markdown).toContain('## 二世\n\n### 乙\n\n乙公，生于一九二〇年一月二日，附记：迁居某地。')
+    expect(markdown).toContain('## 二世\n\n### 乙\n\n乙公，甲公长子，生于一九二〇年一月二日，附记：迁居某地。')
     expect(markdown).not.toContain('- 性别：')
   })
 
@@ -77,7 +77,7 @@ describe('bookPublicationExport', () => {
 
     expect(markdown).toContain('## 一世')
     expect(markdown).toContain('## 二世\n\n### 丙')
-    expect(markdown).toContain('又系生父名下（兼祧）')
+    expect(markdown).toContain('另系归属：又系生父公名下（兼祧）')
     expect(markdown.match(/### 丙/g)).toHaveLength(1)
   })
 
@@ -99,7 +99,7 @@ describe('bookPublicationExport', () => {
     const markdown = buildPublicationMarkdown(relations)
 
     expect(markdown).toContain('嗣长子嗣子')
-    expect(markdown).toContain('养次女养女')
+    expect(markdown).toContain('养长女养女')
   })
 
   it('keeps disconnected people with an explicit unknown generation', () => {

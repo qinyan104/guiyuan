@@ -1,7 +1,10 @@
 import type { PublicationData } from '../../types/family'
 import {
+  type BookModelOptions,
   type BookPersonEntry,
   buildPublicationBookModel,
+  formatBookPersonBiography,
+  formatBookPersonNotes,
   formatChineseNumber,
   type PublicationBookModel,
 } from './bookModel'
@@ -9,7 +12,7 @@ import {
 export type GujiBorderStyle = 'zhusilan' | 'wusilan'
 export type GujiPaperSize = 'a4' | 'b5'
 
-export interface GujiBookOptions {
+export interface GujiBookOptions extends BookModelOptions {
   style?: GujiBorderStyle
   paper?: GujiPaperSize
   showFishTail?: boolean
@@ -178,19 +181,8 @@ function buildJiazhuColumns(noteText: string, subColCap: number): ColumnCell[] {
  * 续行垂足低一格，附记与另系排入双行小字夹注，杜绝孤零零只占两字的空白名栏。
  */
 function buildPersonCells(entry: BookPersonEntry, layout: PaperLayout): ColumnCell[] {
-  const clauses = [
-    ...(entry.generation === null ? ['世次不详'] : []),
-    ...(entry.titleName !== undefined ? [`字（号）${entry.titleName}`] : []),
-    ...(entry.clan !== undefined ? [`系${entry.clan}`] : []),
-    ...entry.lifeClauses,
-    ...(entry.spouses.length > 0 ? [`配${entry.spouses.join('、')}`] : []),
-    ...(entry.childrenClause ? [entry.childrenClause] : []),
-  ]
-  const biography = `${entry.recordName}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`
-  const notes = [
-    ...entry.extraParentClauses.map(clause => `另系归属：${clause}。`),
-    ...(entry.note ? [`附记：${entry.note}`] : []),
-  ]
+  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: true })
+  const notes = formatBookPersonNotes(entry)
 
   const cells: ColumnCell[] = []
   const nameGlyphs = Array.from(entry.name)
@@ -432,6 +424,28 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
         volumeLabel: generation.chineseLabel,
         cells: buildPersonCells(generation.entries[index], layout),
       })
+    }
+  }
+
+  if (model.marriedOutGenerations.length > 0) {
+    let startedAppendix = false
+    for (const section of model.marriedOutGenerations) {
+      const countLabel = `凡${formatChineseNumber(section.entries.length)}人`
+      const firstCells = section.entries[0] ? buildPersonCells(section.entries[0], layout) : []
+      const label = startedAppendix ? section.chineseLabel : `外嫁支录·${section.chineseLabel}`
+      units.push({
+        volumeLabel: '外嫁支录',
+        cells: [{ kind: 'section', text: label, sub: countLabel }, ...firstCells],
+        newLeafBefore: !startedAppendix,
+        minRemainingCols: Math.min(firstCells.length + 1, 3),
+      })
+      startedAppendix = true
+      for (let index = 1; index < section.entries.length; index += 1) {
+        units.push({
+          volumeLabel: '外嫁支录',
+          cells: buildPersonCells(section.entries[index], layout),
+        })
+      }
     }
   }
 
@@ -933,5 +947,5 @@ ${body}
 }
 
 export function buildPublicationGujiHtml(data: PublicationData, options?: GujiBookOptions): string {
-  return buildGujiHtmlFromBookModel(buildPublicationBookModel(data), options)
+  return buildGujiHtmlFromBookModel(buildPublicationBookModel(data, options), options)
 }

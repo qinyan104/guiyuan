@@ -420,6 +420,34 @@ describe('BookEditorView', () => {
     expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('100%')
   })
 
+  it('switches married-out branch mode across Markdown, Modern Book, and Guji previews', async () => {
+    const data = publication()
+    data.people.p3 = { id: 'p3', name: '林萍儿', gender: 'female' }
+    data.people.p4 = { id: 'p4', name: '外婿', gender: 'male' }
+    data.people.p5 = { id: 'p5', name: '外孙', gender: 'male' }
+    data.families.f1.children.push('p3')
+    data.families.f2 = { id: 'f2', adults: ['p4', 'p3'], children: ['p5'], branchMode: 'married-out' }
+    mocks.getPublication.mockResolvedValue({ publication: data })
+
+    const wrapper = shallowMount(BookEditorView)
+    await flushPromises()
+
+    // 默认 stop-at-daughter：略去外孙并显示提示
+    expect(wrapper.get('[data-testid="omitted-married-out-hint"]').text()).toContain('略去外嫁支后裔 1 人')
+    expect(wrapper.get('.markdown-preview').text()).toContain('适外婿公，生子一：长子外孙')
+    expect(wrapper.get('.markdown-preview').text()).not.toContain('### 外孙')
+
+    // 切到 appendix：出现《外嫁支录》，提示消失
+    await selectOption(wrapper, 'married-out-mode', 'appendix')
+    expect(wrapper.find('[data-testid="omitted-married-out-hint"]').exists()).toBe(false)
+    expect(wrapper.get('.markdown-preview').text()).toContain('## 外嫁支录')
+    expect(wrapper.get('.markdown-preview').text()).toContain('#### 外孙')
+
+    // 切到古籍竖排：同步带出外嫁支录书叶
+    await wrapper.get('[data-testid="tab-guji"]').trigger('click')
+    expect(wrapper.get('[data-testid="guji-preview-frame"]').attributes('srcdoc')).toContain('外嫁支录')
+  })
+
   it('returns to the current publication', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()

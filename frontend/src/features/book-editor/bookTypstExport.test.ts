@@ -139,7 +139,7 @@ describe('bookTypstExport', () => {
     expect(typst).toContain('#text(size: 12.5pt, weight: "bold", fill: ink)[甲]')
     expect(typst).toContain('字（号）守诚 · 宗支：长房')
     expect(typst).toContain(
-      '甲公，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子女三：嗣长子乙、养次女丙、三子女丁。',
+      '甲公，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子一：嗣长子乙；生女一：养长女丙；子女一：长子女丁。',
     )
     expect(typst).toContain('#set text(size: 9.5pt, fill: rgb("#5c5850"))')
     expect(typst).toContain('附记：迁居江南')
@@ -240,9 +240,9 @@ describe('bookTypstExport', () => {
     expect(typst).toContain(`[${safeContent}]`)
     expect(typst).toContain(`字（号）${safeContent} · 宗支：${safeContent}`)
     expect(typst).toContain(`生于${safeContent}`)
-    expect(typst).toContain(`配${safeContent}氏`)
+    expect(typst).toContain(`配${safeContent}`)
     expect(typst).toContain(`嗣长子${safeContent}`)
-    expect(typst).toContain(`又系${safeContent}名下（兼祧）`)
+    expect(typst).toContain(`又系${safeContent}公名下（兼祧）`)
     expect(typst).toContain(`#link(<p-0>)[${safeContent} #text(size: 9pt, fill: muted)[（一世）]]`)
     expect(typst).toContain(`编修日期：${safeContent}`)
     expect(typst.replace(metadata, '')).not.toMatch(/(?<!\\)#import\b/)
@@ -282,15 +282,19 @@ describe('bookTypstExport', () => {
     const typst = buildTypstFromBookModel(model, fixedDate)
 
     expect(typst).toBe(buildPublicationTypst(data, fixedDate))
-    expect(typst).toContain('另系归属：又系生父名下（兼祧）。')
+    expect(typst).toContain('另系归属：又系生父公名下（兼祧）。')
     expect(typst).toContain('附记：承继两房')
-    expect(typst).toContain('生子女三：嗣长子乙、养次女丙、三子女丁')
-    expect(typst).toContain('生子一：长子外孙（外嫁支）')
+    expect(typst).toContain('生子一：嗣长子乙；生女一：养长女丙；子女一：长子女丁')
+    expect(typst).toContain('适外婿公，生子一：长子外孙')
     expect(typst).toContain('生子一：兼祧长子乙')
     expect(typst).toContain('游子，世次不详。')
     for (const entry of [...model.generations.flatMap(section => section.entries), ...model.otherEntries]) {
       expect(typst).toContain(`${entry.name} #text(size: 9pt, fill: muted)[（${entry.generationLabel}）]`)
     }
+    // appendix 模式输出独立《外嫁支录》
+    const appendixTypst = buildPublicationTypst(data, { ...fixedDate, marriedOutMode: 'appendix' })
+    expect(appendixTypst).toContain('= 外嫁支录')
+    expect(appendixTypst).toContain('外孙公，外嫁支，外婿公、丙氏长子。')
     expect(typst).not.toContain('#link(<p-99>)')
     expect(JSON.stringify(model)).toBe(before)
   })

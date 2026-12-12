@@ -1,7 +1,22 @@
 import type { PublicationData } from '../../types/family'
-import { type BookPersonEntry, buildPublicationBookModel, type PublicationBookModel } from './bookModel'
+import {
+  type BookModelOptions,
+  type BookPersonEntry,
+  buildPublicationBookModel,
+  formatBookPersonBiography,
+  formatBookPersonNotes,
+  type PublicationBookModel,
+} from './bookModel'
 
-export type { BookGenerationSection, BookPersonEntry, BookPrefaceModel, PublicationBookModel } from './bookModel'
+export type {
+  BookGenerationSection,
+  BookMarriageRecord,
+  BookModelOptions,
+  BookPersonEntry,
+  BookPrefaceModel,
+  MarriedOutMode,
+  PublicationBookModel,
+} from './bookModel'
 export { buildPublicationBookModel } from './bookModel'
 
 function markdownText(value: string): string {
@@ -9,17 +24,10 @@ function markdownText(value: string): string {
 }
 
 function personMarkdown(entry: BookPersonEntry): string {
-  const clauses = [
-    ...(entry.generation === null ? ['世次不详'] : []),
-    ...(entry.titleName !== undefined ? [`字（号）${entry.titleName}`] : []),
-    ...(entry.clan !== undefined ? [`系${entry.clan}`] : []),
-    ...entry.lifeClauses,
-    ...(entry.spouses.length > 0 ? [`配${entry.spouses.join('、')}`] : []),
-    ...(entry.childrenClause ? [entry.childrenClause] : []),
-    ...entry.extraParentClauses,
-    ...(entry.note ? [`附记：${entry.note}`] : []),
-  ]
-  return markdownText(`${entry.recordName}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`)
+  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: true })
+  const notes = formatBookPersonNotes(entry)
+  if (notes.length === 0) return markdownText(biography)
+  return markdownText(`${biography.replace(/。$/, '')}，${notes.map(n => n.replace(/。$/, '')).join('，')}。`)
 }
 
 export function buildMarkdownFromBookModel(model: PublicationBookModel): string {
@@ -40,6 +48,15 @@ export function buildMarkdownFromBookModel(model: PublicationBookModel): string 
       sections.push(`### ${markdownText(entry.name)}`, personMarkdown(entry))
     }
   }
+  if (model.marriedOutGenerations.length > 0) {
+    sections.push('## 外嫁支录')
+    for (const section of model.marriedOutGenerations) {
+      sections.push(`### 外嫁支 · ${markdownText(section.chineseLabel)}`)
+      for (const entry of section.entries) {
+        sections.push(`#### ${markdownText(entry.name)}`, personMarkdown(entry))
+      }
+    }
+  }
   if (model.otherEntries.length > 0) {
     sections.push('## 其他人物')
     for (const entry of model.otherEntries) {
@@ -49,6 +66,6 @@ export function buildMarkdownFromBookModel(model: PublicationBookModel): string 
   return `${sections.join('\n\n').trim()}\n`
 }
 
-export function buildPublicationMarkdown(data: PublicationData): string {
-  return buildMarkdownFromBookModel(buildPublicationBookModel(data))
+export function buildPublicationMarkdown(data: PublicationData, options?: BookModelOptions): string {
+  return buildMarkdownFromBookModel(buildPublicationBookModel(data, options))
 }

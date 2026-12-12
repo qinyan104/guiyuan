@@ -61,21 +61,37 @@ describe('buildPublicationBookModel', () => {
         recordName: '甲公',
         generation: 1,
         generationLabel: '一世',
+        isMarriedOutBranch: false,
+        parentClause: undefined,
         titleName: '守诚',
         clan: '长房',
         lifeClauses: ['生于一九〇〇年', '卒于一九七〇年', '享年七十一岁'],
+        marriages: [
+          {
+            familyId: 'f1',
+            relationLabel: '配',
+            branchMode: undefined,
+            spouseName: '李氏',
+            spouseSummary: undefined,
+            childrenClause: '生子一：长子乙；生女一：长女丙；子女一：长子女丁',
+          },
+        ],
         spouses: ['李氏'],
-        childrenClause: '生子女三：长子乙、次女丙、三子女丁',
+        childrenClause: '生子一：长子乙；生女一：长女丙；子女一：长子女丁',
         extraParentClauses: [],
+        mountClause: undefined,
         note: undefined,
       },
     ])
     expect(model.generations[1].entries[0]).toMatchObject({
       personId: 'p3',
+      parentClause: '甲公长子',
       lifeClauses: ['生于一九二〇年一月二日'],
       note: '迁居某地',
     })
     expect(model.generations[1].entries[2].lifeClauses).toEqual(['卒年未详'])
+    expect(model.marriedOutGenerations).toEqual([])
+    expect(model.omittedMarriedOutCount).toBe(0)
     expect(model.otherEntries).toEqual([])
   })
 
@@ -106,8 +122,8 @@ describe('buildPublicationBookModel', () => {
     expect(model.subtitle).toBe(raw)
     expect(entry).toMatchObject({ name: raw, recordName: `${raw}公`, titleName: raw, clan: raw, note: `${raw} 续` })
     expect(entry.lifeClauses).toEqual([`生于${raw}`, '卒于一九七〇年', '享年七十一岁'])
-    expect(entry.spouses).toEqual([`${raw}氏`])
-    expect(entry.childrenClause).toBe(`生子女三：长子${raw}、次女丙、三子女丁`)
+    expect(entry.spouses).toEqual([raw])
+    expect(entry.childrenClause).toBe(`生子一：长子${raw}；生女一：长女丙；子女一：长子女丁`)
     expect(model.preface?.identitySentence).toBe(`原籍${raw}，堂号${raw}，家训为“${raw}”。`)
     expect(model.preface?.description).toBe(`${raw} 续`)
     expect(model.preface?.revisionNotes).toBe(raw)
@@ -134,7 +150,7 @@ describe('buildPublicationBookModel', () => {
     expect(buildPublicationBookModel({ ...data, people: {}, families: {} }).generations).toEqual([])
   })
 
-  it('uses primary parents, falling back to the first valid family for an invalid declaration', () => {
+  it('walks up from a focused branch to the topmost ancestor and respects primaryParentFamilyId', () => {
     const data = publication()
     data.people.p3.primaryParentFamilyId = 'f2'
     data.people.p6 = { id: 'p6', name: '生父', gender: 'male' }
@@ -142,34 +158,117 @@ describe('buildPublicationBookModel', () => {
     data.focusFamilyId = 'f3'
     data.families.f3 = { id: 'f3', adults: ['p3'], children: [] }
 
-    expect(buildPublicationBookModel(data).generations[0].entries[0].extraParentClauses).toEqual([
-      '又系甲、李名下（另系）',
-    ])
+    const modelPrimaryF2 = buildPublicationBookModel(data)
+    expect(modelPrimaryF2.generations.map(section => section.generation)).toEqual([1, 2])
+    expect(modelPrimaryF2.generations[0].entries[0].personId).toBe('p6')
+    expect(modelPrimaryF2.generations[1].entries[0].extraParentClauses).toEqual(['又系甲公、李氏名下（另系）'])
+
     data.people.p3.primaryParentFamilyId = 'missing'
-    expect(buildPublicationBookModel(data).generations[0].entries[0].extraParentClauses).toEqual([
-      '又系生父名下（兼祧）',
-    ])
+    const modelFallbackF1 = buildPublicationBookModel(data)
+    expect(modelFallbackF1.generations[0].entries[0].personId).toBe('p1')
+    expect(modelFallbackF1.generations[1].entries[0].extraParentClauses).toEqual(['又系生父公名下（兼祧）'])
   })
 
-  it.each(['married-out', 'uxorilocal'] as const)('preserves %s branches and focused entry generations', mode => {
+  it('supports all three married-out modes and uxorilocal branches accurately regardless of adult order', () => {
     const data = publication()
-    data.people.p6 = { id: 'p6', name: '配偶', gender: 'unknown' }
-    data.people.p7 = { id: 'p7', name: '后人', gender: 'male' }
-    const entryId = mode === 'married-out' ? 'p4' : 'p3'
-    data.families.f2 = {
-      id: 'f2',
-      adults: mode === 'married-out' ? ['p6', entryId] : [entryId, 'p6'],
-      children: ['p7'],
-      branchMode: mode,
-    }
+    data.people.p4 = { id: 'p4', name: '林萍儿', gender: 'female' }
+    data.people.p6 = { id: 'p6', name: '陈书林', gender: 'male', birthYear: 1910, birthCalendar: 'lunar' }
+    data.people.p7 = { id: 'p7', name: '陈明', gender: 'male' }
+    // 女儿写在 adults[0] 也能准确识别外嫁支主系人物
+    data.families.f2 = { id: 'f2', adults: ['p4', 'p6'], children: ['p7'], branchMode: 'married-out' }
     data.focusFamilyId = 'f2'
-    const model = buildPublicationBookModel(data)
 
-    expect(model.generations.map(section => section.generation)).toEqual([2, 3])
-    expect(model.generations[0].entries[0].personId).toBe(entryId)
-    expect(model.generations[0].entries[0].childrenClause).toBe(
-      `生子一：长子后人（${mode === 'married-out' ? '外嫁支' : '招婿支'}）`,
+    // 1. 默认 stop-at-daughter：女儿保留在二世，外孙不续立传也不落入其他人物
+    const stopModel = buildPublicationBookModel(data)
+    expect(stopModel.generations.map(section => section.generation)).toEqual([1, 2])
+    const daughterEntry = stopModel.generations[1].entries.find(e => e.personId === 'p4')
+    expect(daughterEntry?.recordName).toBe('林萍儿')
+    expect(daughterEntry?.parentClause).toBe('甲公长女')
+    expect(daughterEntry?.marriages[0]).toMatchObject({
+      relationLabel: '适',
+      spouseName: '陈书林公',
+      spouseSummary: '生于农历一九一〇年',
+      childrenClause: '生子一：长子陈明',
+    })
+    expect(stopModel.omittedMarriedOutCount).toBe(1)
+    expect(stopModel.marriedOutGenerations).toEqual([])
+    expect(stopModel.otherEntries).toEqual([])
+
+    // 2. appendix：单列《外嫁支录》
+    const appendixModel = buildPublicationBookModel(data, { marriedOutMode: 'appendix' })
+    expect(appendixModel.generations.map(section => section.generation)).toEqual([1, 2])
+    expect(appendixModel.marriedOutGenerations).toHaveLength(1)
+    expect(appendixModel.marriedOutGenerations[0].entries[0]).toMatchObject({
+      personId: 'p7',
+      isMarriedOutBranch: true,
+      parentClause: '林萍儿、陈书林公长子',
+    })
+    expect(appendixModel.omittedMarriedOutCount).toBe(0)
+
+    // 3. inline：同世并录并标外嫁支
+    const inlineModel = buildPublicationBookModel(data, { marriedOutMode: 'inline' })
+    expect(inlineModel.generations.map(section => section.generation)).toEqual([1, 2, 3])
+    expect(inlineModel.generations[2].entries[0]).toMatchObject({
+      personId: 'p7',
+      isMarriedOutBranch: true,
+    })
+
+    // 4. 招婿支 uxorilocal：始终留在主世系
+    data.families.f2.branchMode = 'uxorilocal'
+    const uxorModel = buildPublicationBookModel(data)
+    expect(uxorModel.generations.map(section => section.generation)).toEqual([1, 2, 3])
+    expect(uxorModel.generations[1].entries.find(e => e.personId === 'p4')?.marriages[0].relationLabel).toBe('招赘')
+    expect(uxorModel.generations[1].entries.find(e => e.personId === 'p4')?.childrenClause).toBe(
+      '生子一：长子陈明（招婿支）',
     )
+  })
+
+  it('extracts remarriages, spouse biographies, lunar/year dates, sons-before-daughters, and mount points', () => {
+    const data: PublicationData = {
+      title: '测试宗谱',
+      subtitle: '',
+      focusFamilyId: 'f1',
+      people: {
+        p1: {
+          id: 'p1',
+          name: '梁波',
+          gender: 'male',
+          birthYear: 1889,
+          birthCalendar: 'lunar',
+          deathYear: 1960,
+          isMountPoint: true,
+          mountPointTarget: {
+            publicationId: 9,
+            publicationTitle: '南房支谱',
+            mountSummary: { publicationId: 9, personCount: 42 },
+          },
+        },
+        w1: { id: 'w1', name: '马云', gender: 'female', birth: '1891年', note: '贤淑持家' },
+        w2: { id: 'w2', name: '王', gender: 'female', deathYear: 1972 },
+        c1: { id: 'c1', name: '林萍儿', gender: 'female' },
+        c2: { id: 'c2', name: '胡华儿', gender: 'male' },
+        c3: { id: 'c3', name: '郑鑫', gender: 'male' },
+        c4: { id: 'c4', name: '梁华', gender: 'female' },
+        c5: { id: 'c5', name: '梁安', gender: 'male' },
+      },
+      families: {
+        f1: { id: 'f1', adults: ['p1', 'w1'], children: ['c1', 'c2', 'c3', 'c4'], adultRelations: { w1: 'primary' } },
+        f2: { id: 'f2', adults: ['p1', 'w2'], children: ['c5'], adultRelations: { w2: 'remarried' } },
+      },
+    }
+
+    const md = buildPublicationMarkdown(data)
+    expect(md).toContain('生于农历一八八九年，卒于一九六〇年')
+    expect(md).toContain(
+      '元配马云（生于一八九一年，附记：贤淑持家），生子二：长子胡华儿、次子郑鑫；生女二：长女林萍儿、次女梁华',
+    )
+    expect(md).toContain('继配王氏（卒于一九七二年），生子一：长子梁安')
+    expect(md).toContain('支谱衔接：下接支谱《南房支谱》（凡四十二人）')
+    // 全名女性不强拼「氏」，且带父母溯源
+    expect(md).toContain('### 林萍儿\n\n林萍儿，梁波公长女。')
+    expect(md).toContain('### 梁华\n\n梁华，梁波公次女。')
+    expect(md).toContain('### 胡华儿\n\n胡华儿公，梁波公长子。')
+    expect(md).toContain('### 郑鑫\n\n郑鑫公，梁波公次子。')
   })
 
   it('retains cycle, incomplete-lineage and generation-conflict errors verbatim', () => {
@@ -197,10 +296,10 @@ describe('buildPublicationBookModel', () => {
   })
 })
 
-describe('Markdown byte compatibility', () => {
-  it('matches the complete pre-refactor document, including whitespace and final newline', () => {
+describe('Markdown output formatting', () => {
+  it('renders complete structured genealogy prose with parentage and sons-before-daughters ordering', () => {
     expect(buildPublicationMarkdown(publication())).toBe(
-      '# 测试族谱\n\n> 甲房\n\n## 谱序\n\n本支自甲公始。\n\n原籍某地，堂号某堂，家训为“慎终追远”。\n\n修订说明：初次整理\n\n## 一世\n\n### 甲\n\n甲公，字（号）守诚，系长房，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子女三：长子乙、次女丙、三子女丁。\n\n## 二世\n\n### 乙\n\n乙公，生于一九二〇年一月二日，附记：迁居某地。\n\n### 丙\n\n丙氏。\n\n### 丁\n\n丁，卒年未详。\n',
+      '# 测试族谱\n\n> 甲房\n\n## 谱序\n\n本支自甲公始。\n\n原籍某地，堂号某堂，家训为“慎终追远”。\n\n修订说明：初次整理\n\n## 一世\n\n### 甲\n\n甲公，字（号）守诚，系长房，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子一：长子乙；生女一：长女丙；子女一：长子女丁。\n\n## 二世\n\n### 乙\n\n乙公，甲公长子，生于一九二〇年一月二日，附记：迁居某地。\n\n### 丙\n\n丙氏，甲公长女。\n\n### 丁\n\n丁，甲公长子女，卒年未详。\n',
     )
   })
 
@@ -218,14 +317,16 @@ describe('Markdown byte compatibility', () => {
     )
   })
 
-  it('preserves legacy truthiness for whitespace-only optional fields', () => {
+  it('cleanly ignores whitespace-only optional fields instead of emitting broken punctuation', () => {
     const data = publication()
     data.people.p1.titleName = ' \n '
     data.people.p1.clan = ' '
     data.info = { ancestralOrigin: ' ', hallName: ' ', familyMotto: ' ', revisionNotes: ' ' }
+    const md = buildPublicationMarkdown(data)
 
-    expect(buildPublicationMarkdown(data)).toContain('原籍，堂号，家训为“”。')
-    expect(buildPublicationMarkdown(data)).toContain('甲公，字（号），系，生于')
+    expect(md).not.toContain('原籍，堂号')
+    expect(md).not.toContain('字（号），系，')
+    expect(md).toContain('甲公，生于一九〇〇年')
   })
 })
 

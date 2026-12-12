@@ -1,8 +1,11 @@
 import type { PublicationData } from '../../types/family'
 import {
   type BookGenerationSection,
+  type BookModelOptions,
   type BookPersonEntry,
   buildPublicationBookModel,
+  formatBookPersonBiography,
+  formatBookPersonNotes,
   formatChineseNumber,
   type PublicationBookModel,
 } from './bookModel'
@@ -10,7 +13,7 @@ import {
 export type TypstPaperSize = 'a4' | 'b5'
 export type TypstAccentStyle = 'vermilion' | 'ink'
 
-export interface TypstBookOptions {
+export interface TypstBookOptions extends BookModelOptions {
   paper?: TypstPaperSize
   accent?: TypstAccentStyle
   fontSizePt?: number
@@ -43,20 +46,12 @@ function formatGenerationPreviewNames(entries: BookPersonEntry[]): string {
 
 function personTypst(entry: BookPersonEntry, labelId: string, fontSizePt: number, isFirstInSection: boolean): string {
   const labels = [
+    ...(entry.isMarriedOutBranch ? ['外嫁支'] : []),
     ...(entry.titleName !== undefined ? [`字（号）${entry.titleName}`] : []),
     ...(entry.clan !== undefined ? [`宗支：${entry.clan}`] : []),
   ]
-  const clauses = [
-    ...(entry.generation === null ? ['世次不详'] : []),
-    ...entry.lifeClauses,
-    ...(entry.spouses.length > 0 ? [`配${entry.spouses.join('、')}`] : []),
-    ...(entry.childrenClause ? [entry.childrenClause] : []),
-  ]
-  const biography = `${entry.recordName}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`
-  const notes = [
-    ...entry.extraParentClauses.map(clause => `另系归属：${clause}。`),
-    ...(entry.note ? [`附记：${entry.note}`] : []),
-  ]
+  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: false })
+  const notes = formatBookPersonNotes(entry)
 
   const divider = isFirstInSection
     ? ''
@@ -164,6 +159,13 @@ function overviewTableTypst(model: PublicationBookModel): string | null {
     (section: BookGenerationSection) =>
       `  [${escapeTypstContent(section.chineseLabel)}], [${escapeTypstContent(`${section.entries.length} 人`)}], [${escapeTypstContent(formatGenerationPreviewNames(section.entries))}],`,
   )
+  if (model.marriedOutGenerations.length > 0) {
+    for (const section of model.marriedOutGenerations) {
+      rows.push(
+        `  [${escapeTypstContent(`外嫁支 · ${section.chineseLabel}`)}], [${escapeTypstContent(`${section.entries.length} 人`)}], [${escapeTypstContent(formatGenerationPreviewNames(section.entries))}],`,
+      )
+    }
+  }
   if (model.otherEntries.length > 0) {
     rows.push(
       `  [世次不详], [${escapeTypstContent(`${model.otherEntries.length} 人`)}], [${escapeTypstContent(formatGenerationPreviewNames(model.otherEntries))}],`,
@@ -314,6 +316,22 @@ export function buildTypstFromBookModel(model: PublicationBookModel, options: Ty
     })
   }
 
+  if (model.marriedOutGenerations.length > 0) {
+    const appendixCount = model.marriedOutGenerations.reduce((sum, s) => sum + s.entries.length, 0)
+    sections.push(
+      '= 外嫁支录',
+      `#block(above: -0.45em, below: 0.8em)[#text(size: 9.5pt, fill: muted)[${escapeTypstContent(`共录${formatChineseNumber(appendixCount)}人`)}]]`,
+    )
+    for (const section of model.marriedOutGenerations) {
+      sections.push(`== ${escapeTypstContent(`外嫁支 · ${section.chineseLabel}`)}`)
+      section.entries.forEach((entry, index) => {
+        const labelId = `p-${labelSeq++}`
+        indexedEntries.push({ entry, labelId })
+        sections.push(personTypst(entry, labelId, fontSizePt, index === 0))
+      })
+    }
+  }
+
   if (model.otherEntries.length > 0) {
     const countText = `共录${formatChineseNumber(model.otherEntries.length)}人`
     sections.push(
@@ -344,5 +362,5 @@ export function buildTypstFromBookModel(model: PublicationBookModel, options: Ty
 }
 
 export function buildPublicationTypst(data: PublicationData, options?: TypstBookOptions): string {
-  return buildTypstFromBookModel(buildPublicationBookModel(data), options)
+  return buildTypstFromBookModel(buildPublicationBookModel(data, options), options)
 }

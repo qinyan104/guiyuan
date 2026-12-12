@@ -103,14 +103,8 @@ describe('buildPublicationGujiHtml', () => {
       expect(leaf.querySelectorAll('.half-leaf--left .guji-col')).toHaveLength(10)
     }
 
-    // 阴文卷标与正文内容完整
-    expect([...doc.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
-      '谱序',
-      '一世',
-      '二世',
-      '三世',
-      '其他人物',
-    ])
+    // 阴文卷标与正文内容完整（默认外嫁支仅记出嫁与子女，不续立三世传）
+    expect([...doc.querySelectorAll('h2')].map(node => node.textContent)).toEqual(['谱序', '一世', '二世', '其他人物'])
     const preface = doc.querySelector('[aria-label="谱序书叶"]')?.textContent
     expect(preface).toContain('本支自甲公始，历代传承。')
     expect(preface).toContain('堂号：敦本堂')
@@ -121,7 +115,7 @@ describe('buildPublicationGujiHtml', () => {
     // 真·双行小字夹注
     const jiazhuText = [...doc.querySelectorAll('.guji-col--jiazhu')].map(node => node.textContent).join('')
     expect(jiazhuText).toContain('〔附记：迁居江南〕')
-    expect(jiazhuText).toContain('〔另系归属：又系生父名下（兼祧）。〕')
+    expect(jiazhuText).toContain('〔另系归属：又系生父公名下（兼祧）。〕')
     expect(doc.querySelectorAll('.jiazhu-grid .jiazhu-line').length).toBeGreaterThanOrEqual(2)
   })
 
@@ -199,15 +193,18 @@ describe('buildPublicationGujiHtml', () => {
     const text = [...doc.querySelectorAll('.guji-col')].map(node => node.textContent ?? '').join('')
 
     expect(html).toBe(buildPublicationGujiHtml(data, fixedDate))
-    expect(text).toContain('生子女二：嗣长子乙、养次女丙')
-    expect(text).toContain('生子一：长子外孙（外嫁支）')
+    expect(text).toContain('生子一：嗣长子乙；生女一：养长女丙')
+    expect(text).toContain('适外婿公，生子一：长子外孙')
     expect(text).toContain('生子一：兼祧长子乙')
-    expect(text).toContain('〔另系归属：又系生父名下（兼祧）。〕')
+    expect(text).toContain('〔另系归属：又系生父公名下（兼祧）。〕')
     expect(text).toContain('〔附记：承继两房〕')
     expect(text).toContain('游子，世次不详。')
     for (const entry of [...model.generations.flatMap(section => section.entries), ...model.otherEntries]) {
       expect([...doc.querySelectorAll('h3.person-name')].map(node => node.textContent)).toContain(entry.name)
     }
+    // appendix 模式独立输出《外嫁支录》书叶
+    const appendixDoc = parse(buildPublicationGujiHtml(data, { ...fixedDate, marriedOutMode: 'appendix' }))
+    expect([...appendixDoc.querySelectorAll('h2')].map(node => node.textContent)).toContain('外嫁支录·三世')
     expect(JSON.stringify(model)).toBe(before)
   })
 
