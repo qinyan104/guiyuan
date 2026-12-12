@@ -80,7 +80,7 @@ describe('buildPublicationGujiHtml', () => {
     expect(html).toContain('text-orientation: mixed')
     expect(html).toContain('border: 2.5px solid var(--rule)')
     expect(html).toContain('border: 1px solid var(--rule)')
-    expect(html).toContain('border-left: 0.75px solid var(--rule)')
+    expect(html).toContain('border-left: 0.75px solid var(--rule-soft)')
 
     // 牌记封面叶无版心，带全中文纪年与 2x2 方形朱文印
     const cover = doc.querySelector('.book-leaf--cover')
@@ -172,7 +172,7 @@ describe('buildPublicationGujiHtml', () => {
   it('removes fish-tail SVGs when disabled while keeping banxin rules and text', () => {
     const doc = parse(buildPublicationGujiHtml(publication(), { ...fixedDate, showFishTail: false }))
 
-    expect(doc.querySelector('svg')).toBeNull()
+    expect(doc.querySelector('.fish-tail')).toBeNull()
     expect(doc.querySelector('.banxin-title')?.textContent).toBe('归源族谱')
     expect(doc.querySelectorAll('.banxin-rule').length).toBeGreaterThanOrEqual(2)
   })

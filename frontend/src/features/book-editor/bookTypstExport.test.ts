@@ -97,7 +97,7 @@ describe('bookTypstExport', () => {
     expect(typst).toContain('#set page(')
     expect(typst).toContain('paper: "a4"')
     expect(typst).toContain(
-      'font: ("Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "FangSong")',
+      'font: ("Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", "SimSun", "FangSong")',
     )
     expect(typst).toContain('lang: "zh"')
     expect(typst).toContain('region: "cn"')

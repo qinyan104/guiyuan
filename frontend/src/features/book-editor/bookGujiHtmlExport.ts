@@ -69,13 +69,13 @@ const PAPER_LAYOUT = {
     name: 'A4',
     leafWidthMm: 272,
     leafHeightMm: 185,
-    topMarginMm: 17,
-    bottomMarginMm: 8,
-    sideMarginMm: 6,
-    banxinWidthMm: 15,
+    topMarginMm: 18,
+    bottomMarginMm: 8.5,
+    sideMarginMm: 6.5,
+    banxinWidthMm: 15.5,
     columnsPerHalf: 10,
-    fontSizePx: 17,
-    noteFontSizePx: 11.5,
+    fontSizePx: 16.5,
+    noteFontSizePx: 11,
     charsPerCol: 20,
     jiazhuCharsPerSubCol: 32,
   },
@@ -83,13 +83,13 @@ const PAPER_LAYOUT = {
     name: 'B5',
     leafWidthMm: 225,
     leafHeightMm: 151,
-    topMarginMm: 14,
+    topMarginMm: 14.5,
     bottomMarginMm: 7,
-    sideMarginMm: 5,
-    banxinWidthMm: 13,
+    sideMarginMm: 5.5,
+    banxinWidthMm: 13.5,
     columnsPerHalf: 9,
-    fontSizePx: 15.5,
-    noteFontSizePx: 10.5,
+    fontSizePx: 15,
+    noteFontSizePx: 10,
     charsPerCol: 17,
     jiazhuCharsPerSubCol: 27,
   },
@@ -122,7 +122,7 @@ function buildBodyColumns(text: string, charsPerCol: number, indentFirst = true)
   }))
 }
 
-/** 将附记与另系文字排入「真·双行小字夹注」：每一栏内右行先读、左行续读，自动均衡折半。 */
+/** 将附记与另系文字排入「真·双行小字夹注」：每一栏内右行先读、左行续读，末栏均衡折半。 */
 function buildJiazhuColumns(noteText: string, subColCap: number): ColumnCell[] {
   const glyphs = Array.from(noteText)
   if (glyphs.length === 0) return []
@@ -132,7 +132,6 @@ function buildJiazhuColumns(noteText: string, subColCap: number): ColumnCell[] {
   while (cursor < glyphs.length) {
     const remaining = glyphs.length - cursor
     if (remaining <= chunkCap) {
-      // 末栏双行均衡分配，避免右满左空
       let splitAt = Math.ceil(remaining / 2)
       while (splitAt < remaining && NO_LINE_START.has(glyphs[cursor + splitAt])) splitAt += 1
       cells.push({
@@ -159,7 +158,7 @@ function buildJiazhuColumns(noteText: string, subColCap: number): ColumnCell[] {
 function buildPersonCells(entry: BookPersonEntry, layout: PaperLayout): ColumnCell[] {
   const tagParts = [
     ...(entry.titleName !== undefined ? [`字${entry.titleName}`] : []),
-    ...(entry.clan !== undefined ? [`${entry.clan}`] : []),
+    ...(entry.clan !== undefined ? [entry.clan] : []),
   ]
   const clauses = [
     ...(entry.generation === null ? ['世次不详'] : []),
@@ -176,7 +175,7 @@ function buildPersonCells(entry: BookPersonEntry, layout: PaperLayout): ColumnCe
   ]
 
   const cells: ColumnCell[] = []
-  const nameLines = splitGlyphLines(entry.name, layout.charsPerCol - 4)
+  const nameLines = splitGlyphLines(entry.name, layout.charsPerCol - 5)
   nameLines.forEach((line, index) => {
     cells.push({
       kind: 'name',
@@ -194,9 +193,7 @@ function buildPersonCells(entry: BookPersonEntry, layout: PaperLayout): ColumnCe
 interface FlowUnit {
   volumeLabel: string
   cells: ColumnCell[]
-  /** 是否强制从新筒子叶起排（例如谱序与世系正文之间） */
   newLeafBefore?: boolean
-  /** 卷首标块：若本叶剩余列不足以放下「卷首 + 首位人物至少 2 列」，则移至下一叶 */
   minRemainingCols?: number
 }
 
@@ -207,10 +204,6 @@ function padHalf(cells: ColumnCell[], columnsPerHalf: number): ColumnCell[] {
   return padded
 }
 
-/**
- * 将流式列单元排布为正宗「筒子叶」序列：
- * 每叶固定左右两半叶（共 columnsPerHalf * 2 列），所有空白列保留完整界行栏线。
- */
 function paginateSpreads(units: FlowUnit[], columnsPerHalf: number): LeafSpread[] {
   const leafCapacity = columnsPerHalf * 2
   const spreads: LeafSpread[] = []
@@ -227,14 +220,9 @@ function paginateSpreads(units: FlowUnit[], columnsPerHalf: number): LeafSpread[
 
   for (const unit of units) {
     if (unit.cells.length === 0) continue
-    if (unit.newLeafBefore && buffer.length > 0) {
-      flush()
-    }
+    if (unit.newLeafBefore && buffer.length > 0) flush()
     const remaining = leafCapacity - buffer.length
-    if (buffer.length > 0 && unit.minRemainingCols && remaining < unit.minRemainingCols) {
-      flush()
-    }
-    // 若单个单元能完整放进一叶，但当前叶放不下，尽量不把短条目腰斩跨叶
+    if (buffer.length > 0 && unit.minRemainingCols && remaining < unit.minRemainingCols) flush()
     if (buffer.length > 0 && unit.cells.length <= leafCapacity && buffer.length + unit.cells.length > leafCapacity) {
       flush()
     }
@@ -248,9 +236,8 @@ function paginateSpreads(units: FlowUnit[], columnsPerHalf: number): LeafSpread[
         currentLabel = unit.volumeLabel
       }
       const space = leafCapacity - buffer.length
-      const slice = unit.cells.slice(cursor, cursor + space)
-      buffer.push(...slice)
-      cursor += slice.length
+      buffer.push(...unit.cells.slice(cursor, cursor + space))
+      cursor += space
     }
   }
   flush()
@@ -264,17 +251,26 @@ function renderColumnCell(cell: ColumnCell): string {
     case 'section':
       return `<div class="guji-col guji-col--section"><div class="section-cartouche"><h2>${escapeGujiHtml(cell.text)}</h2></div>${cell.sub ? `<span class="section-count">${escapeGujiHtml(cell.sub)}</span>` : ''}</div>`
     case 'name':
-      return `<div class="guji-col guji-col--name"><h3 class="person-name">${escapeGujiHtml(cell.text)}</h3>${cell.tag ? `<span class="person-tag">${escapeGujiHtml(cell.tag)}</span>` : ''}</div>`
+      return `<div class="guji-col guji-col--name"><span class="person-mark" aria-hidden="true"></span><h3 class="person-name">${escapeGujiHtml(cell.text)}</h3>${cell.tag ? `<span class="person-tag">${escapeGujiHtml(cell.tag)}</span>` : ''}</div>`
     case 'body':
       return `<div class="guji-col guji-col--body${cell.indent ? ' guji-col--indent' : ''}"><p>${escapeGujiHtml(cell.text)}</p></div>`
     case 'jiazhu':
       return `<div class="guji-col guji-col--jiazhu"><div class="jiazhu-grid"><span class="jiazhu-line">${escapeGujiHtml(cell.rightLine)}</span><span class="jiazhu-line">${escapeGujiHtml(cell.leftLine)}</span></div></div>`
+    default:
+      return ''
   }
 }
 
-// 传统燕尾形黑鱼尾（上鱼尾开口向下，下鱼尾开口向上，配合象鼻细黑口）
-const UPPER_FISH_TAIL = `<svg class="fish-tail fish-tail--upper" viewBox="0 0 36 28" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M2 2h32v14L18 9 2 16Z"/><path fill="none" stroke="currentColor" stroke-width="1.3" d="M2 20L18 13l16 7"/><path fill="none" stroke="currentColor" stroke-width="1" d="M4 25h28"/></svg>`
-const LOWER_FISH_TAIL = `<svg class="fish-tail fish-tail--lower" viewBox="0 0 36 28" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M4 3h28"/><path fill="none" stroke="currentColor" stroke-width="1.3" d="M2 8l16 7 16-7"/><path fill="currentColor" d="M2 26h32V12l-16 7L2 12Z"/></svg>`
+// 精绘清刻本双花鱼尾（燕尾内凹配花心点与双栏细线）
+const UPPER_FISH_TAIL = `<svg class="fish-tail fish-tail--upper" viewBox="0 0 40 34" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M2 2h36v16L20 10 2 18Z"/><circle cx="20" cy="17.5" r="2.1" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.2" d="M2 23L20 15l18 8"/><path fill="none" stroke="currentColor" stroke-width="0.9" d="M3 28.5h34M3 31.5h34"/></svg>`
+const LOWER_FISH_TAIL = `<svg class="fish-tail fish-tail--lower" viewBox="0 0 40 34" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="0.9" d="M3 2.5h34M3 5.5h34"/><path fill="none" stroke="currentColor" stroke-width="1.2" d="M2 11l18 8 18-8"/><circle cx="20" cy="16.5" r="2.1" fill="currentColor"/><path fill="currentColor" d="M2 32h36V16l-18 8L2 16Z"/></svg>`
+
+// 封面牌记回纹角饰（纯矢量，轻盈古雅）
+const CORNER_FRET = `<svg class="corner-fret" viewBox="0 0 28 28" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1.35" d="M1 27V1h26M6 27V6h21M6 12h6V6"/></svg>`
+
+// 宣纸纤维微纹理 SVG data URI（离线自包含，极低透明度模拟手工棉连纸质感）
+const PAPER_GRAIN_URI =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.042'/%3E%3C/svg%3E"
 
 function renderBanxin(title: string, volumeLabel: string, leafNumber: number, showFishTail: boolean): string {
   const leafChinese = formatChineseNumber(leafNumber)
@@ -296,7 +292,7 @@ function renderBanxin(title: string, volumeLabel: string, leafNumber: number, sh
 function renderSealStamp(label: string): string {
   const chars = Array.from(label)
   if (chars.length === 4) {
-    // 经典 2×2 方形朱文印：右列自上而下为前二字，左列自上而下为后二字
+    // 传统 2×2 朱文方印：右列自上而下为前二字，左列自上而下为后二字
     return `<div class="cover-stamp cover-stamp--square" aria-hidden="true"><span class="stamp-ch">${escapeGujiHtml(chars[2])}</span><span class="stamp-ch">${escapeGujiHtml(chars[0])}</span><span class="stamp-ch">${escapeGujiHtml(chars[3])}</span><span class="stamp-ch">${escapeGujiHtml(chars[1])}</span></div>`
   }
   return `<div class="cover-stamp" aria-hidden="true"><span>${escapeGujiHtml(label)}</span></div>`
@@ -310,8 +306,12 @@ function renderCoverLeaf(model: PublicationBookModel, generatedDate: string): st
   const revisionText = formatGujiRevision(model.revision)
 
   return `<section class="book-leaf book-leaf--cover" aria-label="封面书牌叶">
-  <div class="leaf-outer">
+  <div class="leaf-outer leaf-outer--cover">
     <div class="leaf-inner leaf-inner--cover">
+      <span class="corner-wrap corner-wrap--tl">${CORNER_FRET}</span>
+      <span class="corner-wrap corner-wrap--tr">${CORNER_FRET}</span>
+      <span class="corner-wrap corner-wrap--bl">${CORNER_FRET}</span>
+      <span class="corner-wrap corner-wrap--br">${CORNER_FRET}</span>
       <div class="cover-panel cover-panel--left">
         <p class="cover-colophon">${escapeGujiHtml(colophon)}</p>
         ${renderSealStamp(sealLabel)}
@@ -338,8 +338,22 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
   const showFishTail = options.showFishTail !== false
   const palette =
     style === 'wusilan'
-      ? { rule: '#221f1c', ink: '#1a1815', note: '#4b4742', stamp: '#9e2a22', cartoucheBg: '#221f1c' }
-      : { rule: '#9e2a22', ink: '#1f1c18', note: '#4a433b', stamp: '#9e2a22', cartoucheBg: '#9e2a22' }
+      ? {
+          rule: '#221f1c',
+          ruleSoft: 'rgba(34, 31, 28, 0.76)',
+          ink: '#1a1815',
+          note: '#4b4742',
+          stamp: '#9e2a22',
+          cartoucheBg: '#25211d',
+        }
+      : {
+          rule: '#9e2a22',
+          ruleSoft: 'rgba(158, 42, 34, 0.78)',
+          ink: '#1f1c18',
+          note: '#4a433b',
+          stamp: '#9e2a22',
+          cartoucheBg: '#962820',
+        }
 
   const now = new Date()
   const generatedDate = options.generatedDate ?? `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
@@ -368,7 +382,6 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
   for (const generation of model.generations) {
     const countLabel = `凡${formatChineseNumber(generation.entries.length)}人`
     const firstEntryCells = generation.entries[0] ? buildPersonCells(generation.entries[0], layout) : []
-    // 把「世次阴文卷首」与该世第 1 位人物合并为一个单元，绝不会出现孤零零的卷首留在叶末
     const leadCells: ColumnCell[] = [
       { kind: 'section', text: generation.chineseLabel, sub: countLabel },
       ...firstEntryCells,
@@ -387,7 +400,6 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
         cells: buildPersonCells(generation.entries[index], layout),
       })
     }
-    // 相邻两世之间留 1 列呼吸空白（若刚好在叶末则自动吸收）
     units.push({ volumeLabel: generation.chineseLabel, cells: [{ kind: 'empty' }] })
   }
 
@@ -407,7 +419,6 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
     }
   }
 
-  // 移除最后一个多余的世间留白单元
   while (units.length > 0 && units[units.length - 1].cells.every(cell => cell.kind === 'empty')) {
     units.pop()
   }
@@ -439,12 +450,14 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
 <style>
 :root {
   --rule: ${palette.rule};
+  --rule-soft: ${palette.ruleSoft};
   --ink: ${palette.ink};
   --note: ${palette.note};
   --stamp: ${palette.stamp};
   --cartouche-bg: ${palette.cartoucheBg};
   --paper: #f6efe0;
-  --paper-stage: #e8dec8;
+  --paper-edge: #eee3cc;
+  --paper-stage: #e4dac5;
   --leaf-width: ${layout.leafWidthMm}mm;
   --leaf-height: ${layout.leafHeightMm}mm;
   --leaf-zoom: 1;
@@ -455,23 +468,33 @@ body {
   margin: 0;
   padding: 28px 20px;
   color: var(--ink);
-  background: var(--paper-stage);
-  font-family: "FZXiaoBiaoSong-B05S", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "FangSong", "SimSun", serif;
+  background: radial-gradient(circle at top, #ebe2cf 0%, var(--paper-stage) 100%);
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", "Noto Serif CJK SC", "FangSong", "SimSun", serif;
   font-size: ${layout.fontSizePx}px;
   font-feature-settings: "vert" 1, "vhal" 1;
   -webkit-font-smoothing: antialiased;
 }
 .book-leaf {
+  position: relative;
   width: var(--leaf-width);
   height: var(--leaf-height);
   zoom: var(--leaf-zoom);
-  margin: 0 auto 28px;
+  margin: 0 auto 30px;
   padding: ${layout.topMarginMm}mm ${layout.sideMarginMm}mm ${layout.bottomMarginMm}mm;
-  background: var(--paper);
-  box-shadow: 0 8px 28px rgba(38, 28, 16, 0.14), 0 1px 3px rgba(38, 28, 16, 0.08);
+  background-color: var(--paper);
+  background-image:
+    url("${PAPER_GRAIN_URI}"),
+    linear-gradient(90deg, rgba(130, 102, 64, 0.06) 0%, transparent 4%, transparent 46.8%, rgba(74, 54, 30, 0.085) 49.4%, rgba(255, 252, 244, 0.25) 50%, rgba(74, 54, 30, 0.085) 50.6%, transparent 53.2%, transparent 96%, rgba(130, 102, 64, 0.06) 100%),
+    radial-gradient(ellipse at center, rgba(255, 252, 245, 0.35) 0%, rgba(196, 174, 134, 0.14) 100%);
+  box-shadow: 0 12px 34px rgba(42, 30, 16, 0.16), 0 2px 6px rgba(42, 30, 16, 0.1), inset 0 0 0 1px rgba(154, 132, 96, 0.24);
   overflow: hidden;
   break-before: page;
   break-inside: avoid;
+}
+.book-leaf--cover {
+  background-image:
+    url("${PAPER_GRAIN_URI}"),
+    radial-gradient(ellipse at center, rgba(255, 252, 245, 0.42) 0%, rgba(196, 174, 134, 0.18) 100%);
 }
 .book-leaf:first-child { break-before: auto; }
 .leaf-outer {
@@ -481,6 +504,7 @@ body {
   border: 2.5px solid var(--rule);
 }
 .leaf-inner {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr ${layout.banxinWidthMm}mm 1fr;
   width: 100%;
@@ -503,7 +527,7 @@ body {
   min-width: 0;
   height: 100%;
   padding: 4.5mm 0 3mm;
-  border-left: 0.75px solid var(--rule);
+  border-left: 0.75px solid var(--rule-soft);
   writing-mode: vertical-rl;
   text-orientation: mixed;
   display: flex;
@@ -522,44 +546,59 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3.2mm 1.3mm;
+  padding: 3.5mm 1.4mm;
   background: var(--cartouche-bg);
   color: var(--paper);
+  border-radius: 1.5px;
+  box-shadow: inset 0 0 0 0.8px rgba(246, 239, 224, 0.45);
 }
 .section-cartouche h2 {
   margin: 0;
-  font-size: 1.05em;
+  font-family: "STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-size: 1.06em;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   line-height: 1.1;
 }
 .section-count {
   color: var(--rule);
-  font-size: 0.72em;
+  font-family: "STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif;
+  font-size: 0.78em;
   letter-spacing: 0.16em;
   line-height: 1.2;
 }
 .guji-col--name {
-  gap: 3mm;
-  padding-top: 4.5mm;
+  gap: 2.5mm;
+  padding-top: 4mm;
+}
+.person-mark {
+  display: inline-block;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  border: 1.1px solid var(--rule);
+  flex-shrink: 0;
 }
 .person-name {
   margin: 0;
+  font-family: "STZhongsong", "Noto Serif SC", "Songti SC", serif;
   font-size: 1.06em;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.18em;
   line-height: 1.2;
   color: var(--ink);
 }
 .person-tag {
   color: var(--rule);
-  font-size: 0.72em;
+  font-family: "STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif;
+  font-size: 0.74em;
   letter-spacing: 0.1em;
   line-height: 1.2;
 }
 .guji-col--body p {
   margin: 0;
   font-size: 1em;
+  font-weight: 400;
   line-height: 1.2;
   letter-spacing: 0.1em;
   white-space: pre-wrap;
@@ -585,7 +624,7 @@ body {
   justify-self: center;
   color: var(--note);
   font-size: ${layout.noteFontSizePx}px;
-  line-height: 1.18;
+  line-height: 1.16;
   letter-spacing: 0.04em;
   white-space: pre-wrap;
   overflow: hidden;
@@ -604,12 +643,12 @@ body {
   overflow: hidden;
 }
 .banxin-nose {
-  width: 1.5px;
+  width: 2.2px;
   background: var(--rule);
   flex-shrink: 0;
 }
-.banxin-nose--top { height: 11mm; }
-.banxin-nose--bottom { height: 9mm; }
+.banxin-nose--top { height: 10mm; }
+.banxin-nose--bottom { height: 8.5mm; }
 .banxin-rule {
   width: 68%;
   height: 0;
@@ -618,8 +657,8 @@ body {
   flex-shrink: 0;
 }
 .fish-tail {
-  width: 8.5mm;
-  height: 6.6mm;
+  width: 9.2mm;
+  height: 7.8mm;
   flex-shrink: 0;
   display: block;
 }
@@ -640,6 +679,7 @@ body {
   line-height: 1.15;
 }
 .banxin-title {
+  font-family: "STZhongsong", "Noto Serif SC", "Songti SC", serif;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -647,11 +687,12 @@ body {
   overflow: hidden;
 }
 .banxin-vol {
-  font-size: 12px;
+  font-family: "STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif;
+  font-size: 12.5px;
   letter-spacing: 0.18em;
 }
 .banxin-footer {
-  padding: 3.5mm 0 2.5mm;
+  padding: 3mm 0 2.2mm;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -662,56 +703,73 @@ body {
   letter-spacing: 0.14em;
 }
 
-/* 传统牌记封面叶：右纪年、中大题、左藏版印记 */
+/* 传统雕版牌记封面叶 */
 .leaf-inner--cover {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1.55fr 1fr;
   width: 100%;
   height: 100%;
   border: 1px solid var(--rule);
 }
+.corner-wrap {
+  position: absolute;
+  width: 6.5mm;
+  height: 6.5mm;
+  color: var(--rule);
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 2;
+}
+.corner-wrap--tl { top: 2mm; left: 2mm; }
+.corner-wrap--tr { top: 2mm; right: 2mm; transform: scaleX(-1); }
+.corner-wrap--bl { bottom: 2mm; left: 2mm; transform: scaleY(-1); }
+.corner-wrap--br { bottom: 2mm; right: 2mm; transform: scale(-1); }
+.corner-fret { width: 100%; height: 100%; display: block; }
 .cover-panel {
   display: flex;
   height: 100%;
-  padding: 12mm 8mm;
+  padding: 13mm 8mm;
   position: relative;
 }
 .cover-panel--left {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 7mm;
-  border-right: 0.75px solid var(--rule);
+  gap: 6.5mm;
+  border-right: 0.75px solid var(--rule-soft);
 }
 .cover-panel--center {
   align-items: center;
   justify-content: center;
-  border-right: 0.75px solid var(--rule);
+  border-right: 0.75px solid var(--rule-soft);
 }
 .cover-panel--right {
   flex-direction: row-reverse;
   align-items: flex-start;
   justify-content: center;
-  gap: 5mm;
-  padding-top: 16mm;
+  gap: 5.5mm;
+  padding-top: 17mm;
 }
 .cover-title-box {
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
   justify-content: center;
-  gap: 6mm;
-  padding: 8mm 7mm;
-  border: 1.2px solid var(--rule);
-  outline: 0.6px solid var(--rule);
-  outline-offset: 3px;
+  gap: 6.5mm;
+  padding: 9mm 8mm;
+  border: 1.4px solid var(--rule);
+  outline: 0.7px solid var(--rule-soft);
+  outline-offset: 3.5px;
+  background: rgba(255, 252, 244, 0.35);
 }
 .cover-title-box h1 {
   margin: 0;
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  font-family: "STZhongsong", "Noto Serif SC", "Songti SC", serif;
   color: var(--ink);
-  font-size: 40px;
+  font-size: 42px;
   font-weight: 700;
   letter-spacing: 0.24em;
   line-height: 1.2;
@@ -720,9 +778,10 @@ body {
   margin: 0;
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  font-family: "STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif;
   color: var(--rule);
-  font-size: 18px;
-  letter-spacing: 0.18em;
+  font-size: 19px;
+  letter-spacing: 0.2em;
   line-height: 1.4;
 }
 .cover-meta,
@@ -730,25 +789,28 @@ body {
   margin: 0;
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  font-family: "STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   letter-spacing: 0.18em;
   line-height: 1.5;
 }
-.cover-meta--rev { color: var(--rule); font-weight: 600; }
-.cover-meta--origin { color: var(--note); font-size: 14px; }
-.cover-colophon { font-size: 16px; letter-spacing: 0.2em; }
+.cover-meta--rev { color: var(--rule); font-weight: 700; }
+.cover-meta--origin { color: var(--note); font-size: 15px; }
+.cover-colophon { font-size: 17px; letter-spacing: 0.2em; }
 .cover-stamp {
   padding: 2.2mm 2mm;
   border: 2px solid var(--stamp);
-  border-radius: 2px;
+  border-radius: 2.5px;
   color: var(--stamp);
-  box-shadow: inset 0 0 0 1px var(--paper);
+  background: rgba(158, 42, 34, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(246, 239, 224, 0.85);
 }
 .cover-stamp span {
   display: block;
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  font-family: "STXinwei", "STZhongsong", "STKaiti", "Noto Serif SC", serif;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -758,14 +820,15 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
-  width: 12.5mm;
-  height: 12.5mm;
+  width: 13mm;
+  height: 13mm;
   padding: 1.2mm;
   place-items: center;
 }
 .cover-stamp--square .stamp-ch {
   writing-mode: horizontal-tb;
-  font-size: 14px;
+  font-family: "STXinwei", "STZhongsong", "STKaiti", "Noto Serif SC", serif;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0;
   line-height: 1;
@@ -779,7 +842,14 @@ body {
   :root { --paper: #ffffff; --paper-stage: #ffffff; --leaf-zoom: 1; }
   html, body { margin: 0; padding: 0; background: #ffffff; }
   body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .book-leaf { margin: 0; box-shadow: none; break-before: page; break-inside: avoid; }
+  .book-leaf {
+    margin: 0;
+    background-image: none;
+    background-color: #ffffff;
+    box-shadow: none;
+    break-before: page;
+    break-inside: avoid;
+  }
   .book-leaf:first-child { break-before: auto; }
 }
 </style>

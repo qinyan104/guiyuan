@@ -60,40 +60,46 @@ function personTypst(entry: BookPersonEntry, labelId: string, fontSizePt: number
 
   const divider = isFirstInSection
     ? ''
-    : '#line(length: 100%, stroke: (paint: hairline, thickness: 0.4pt))\n  #v(0.45em)\n  '
-  const headerLeft = [
+    : '#line(length: 100%, stroke: (paint: hairline, thickness: 0.45pt))\n  #v(0.5em)\n  '
+  const leftRail = [
     `#text(size: ${fontSizePt + 1.5}pt, weight: "bold", fill: ink)[${escapeTypstContent(entry.name)}]`,
+    '#v(0.25em)',
+    `#box(inset: (x: 0.45em, y: 0.15em), radius: 2pt, fill: accent-soft)[#text(size: ${fontSizePt - 2.5}pt, weight: "bold", fill: accent)[${escapeTypstContent(entry.generationLabel)}]]`,
     ...(labels.length > 0
-      ? [`#h(0.7em) #text(size: ${fontSizePt - 1.5}pt, fill: muted)[${escapeTypstContent(labels.join(' · '))}]`]
+      ? ['#v(0.25em)', `#text(size: ${fontSizePt - 2.2}pt, fill: muted)[${escapeTypstContent(labels.join(' · '))}]`]
       : []),
-  ].join(' ')
-  const headerRight = `#text(size: ${fontSizePt - 2}pt, fill: accent)[${escapeTypstContent(entry.generationLabel)}]`
+  ].join('\n      ')
 
-  const sections = [
-    `#block(above: ${isFirstInSection ? '0.6em' : '1.15em'}, below: 0.4em, sticky: true)[
-  ${divider}#metadata("person") <${labelId}>
-  #grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
-    [${headerLeft}],
-    [${headerRight}],
-  )
-]`,
+  const rightBody = [
     escapeTypstContent(biography),
-  ]
+    ...(notes.length > 0
+      ? [
+          `#block(
+        width: 100%,
+        inset: (left: 0.9em, top: 0.35em, bottom: 0.35em, right: 0.5em),
+        above: 0.45em,
+        stroke: (left: (paint: gold, thickness: 1.8pt)),
+        fill: rgb("#f8f4eb"),
+      )[
+        #set text(size: ${fontSizePt - 1.5}pt, fill: rgb("#5c5850"))
+        #set par(leading: 0.7em, spacing: 0.35em)
+        ${notes.map(escapeTypstContent).join('\n\n        ')}
+      ]`,
+        ]
+      : []),
+  ].join('\n\n      ')
 
-  if (notes.length > 0) {
-    sections.push(`#block(
-  width: 100%,
-  inset: (left: 1em, top: 0.35em, bottom: 0.35em, right: 0.5em),
-  above: 0.45em,
-  stroke: (left: (paint: rgb("#d6cec0"), thickness: 1.5pt)),
-  fill: rgb("#faf8f3"),
-)[
-  #set text(size: ${fontSizePt - 1.5}pt, fill: rgb("#5c5850"))
-  #set par(leading: 0.7em, spacing: 0.4em)
-  ${notes.map(escapeTypstContent).join('\n\n  ')}
-]`)
-  }
-  return sections.join('\n\n')
+  return `#block(above: ${isFirstInSection ? '0.4em' : '0.85em'}, below: 0.45em, breakable: false)[
+  ${divider}#metadata("person") <${labelId}>
+  #grid(columns: (3.6cm, 1fr), column-gutter: 1.1em, align: top,
+    [
+      ${leftRail}
+    ],
+    [
+      ${rightBody}
+    ],
+  )
+]`
 }
 
 function prefaceTypst(model: PublicationBookModel): string | null {
@@ -216,11 +222,13 @@ export function buildTypstFromBookModel(model: PublicationBookModel, options: Ty
   const sections = [
     `#set document(title: "${escapeTypstString(model.title)}")
 #let accent = rgb("${accent}")
-#let ink = rgb("#24231f")
-#let muted = rgb("#5c5850")
-#let hairline = rgb("#d9d4ca")
+#let accent-soft = rgb("${options.accent === 'ink' ? '#efede8' : '#f6eae8'}")
+#let gold = rgb("#b9a582")
+#let ink = rgb("#201e1a")
+#let muted = rgb("#656056")
+#let hairline = rgb("#dfd7c7")
 #set text(
-  font: ("Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "FangSong"),
+  font: ("Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", "SimSun", "FangSong"),
   size: ${fontSizePt}pt,
   lang: "zh",
   region: "cn",

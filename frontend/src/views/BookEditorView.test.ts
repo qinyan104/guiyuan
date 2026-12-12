@@ -1,5 +1,6 @@
-import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import AppSelect from '../components/AppSelect.vue'
 import { buildPublicationBookModel } from '../features/book-editor/bookModel'
 import { buildPublicationMarkdown } from '../features/book-editor/bookPublicationExport'
 import type { PublicationData } from '../types/family'
@@ -50,6 +51,13 @@ function readBlob(blob: Blob): Promise<string> {
   })
 }
 
+async function selectOption(wrapper: VueWrapper, testId: string, value: string) {
+  const selectStub = wrapper.findAllComponents(AppSelect).find(comp => comp.attributes('data-testid') === testId)
+  if (!selectStub) throw new Error(`AppSelect not found: ${testId}`)
+  selectStub.vm.$emit('update:modelValue', value)
+  await flushPromises()
+}
+
 describe('BookEditorView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -62,13 +70,12 @@ describe('BookEditorView', () => {
   })
 
   afterEach(async () => {
-    // Let the deferred object-URL cleanup finish before restoring browser globals.
     await new Promise(resolve => window.setTimeout(resolve, 0))
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  it('loads once and defaults to the unchanged Markdown preview with an accessible tablist', async () => {
+  it('loads once and defaults to Markdown preview with accessible tablist and no native select elements', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
 
@@ -77,12 +84,12 @@ describe('BookEditorView', () => {
     expect(wrapper.get('[data-testid="tab-markdown"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(3)
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('export-tab-markdown')
-    expect(wrapper.find('.typst-preview').exists()).toBe(false)
+    expect(wrapper.find('select').exists()).toBe(false)
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.get('[aria-label="族谱数据统计"]').text()).toContain('2人物1家庭关系3修订版本')
   })
 
-  it('downloads the complete Markdown with the correct filename and MIME type', async () => {
+  it('downloads complete Markdown with the correct filename and MIME type', async () => {
     const data = publication()
     data.people.p2.note = '完整附记'.repeat(1600)
     mocks.getPublication.mockResolvedValue({ publication: data })
@@ -103,35 +110,62 @@ describe('BookEditorView', () => {
     expect(document.querySelector('a[download]')).toBeNull()
   })
 
-  it('switches Typst options and downloads the resulting source', async () => {
+  it('shows live modern book preview by default in Typst tab and switches cleanly to .typ source', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
     await wrapper.get('[data-testid="tab-typst"]').trigger('click')
 
-    expect(wrapper.get('.typst-preview').text()).toContain('#set document(title: "测试族谱")')
-    expect(wrapper.get('.typst-preview').text()).toContain('= 人名索引')
-    await wrapper.get('[data-testid="typst-paper"]').setValue('b5')
-    await wrapper.get('[data-testid="typst-accent"]').setValue('ink')
-    await wrapper.get('[data-testid="typst-index"]').setValue(false)
+    // 使用项目 AppSelect，不含原生 select
+    expect(wrapper.find('select').exists()).toBe(false)
+
+    // 默认直接展示成书实时可视化预览 iframe
+    const frame = wrapper.get('[data-testid="typst-preview-frame"]')
+    expect(frame.attributes('sandbox')).toBe('allow-same-origin allow-modals')
+    expect(frame.attributes('srcdoc')).toContain('宗 谱 典 藏 本')
+    expect(frame.attributes('srcdoc')).toContain('测试族谱')
+    expect(frame.attributes('srcdoc')).toContain('人名索引')
+    expect(frame.attributes('srcdoc')).not.toContain('<script')
+
+    // 支持直接打印现代谱书
+    const calls: string[] = []
+    Object.defineProperty(frame.element, 'contentWindow', {
+      configurable: true,
+      value: { focus: vi.fn(() => calls.push('focus')), print: vi.fn(() => calls.push('print')) },
+    })
+    expect(wrapper.get('[data-testid="print-modern"]').attributes('disabled')).toBeDefined()
+    await frame.trigger('load')
+    await wrapper.get('[data-testid="print-modern"]').trigger('click')
+    expect(calls).toEqual(['focus', 'print'])
+
+    // 切换选项并切到 .typ 源码视图核对同步生效
+    await selectOption(wrapper, 'typst-paper', 'b5')
+    await selectOption(wrapper, 'typst-accent', 'ink')
+    await wrapper.get('[data-testid="typst-index"]').trigger('click')
+    expect(frame.attributes('srcdoc')).toContain('size: B5 portrait')
+    expect(frame.attributes('srcdoc')).toContain('--accent: #24231f')
+    expect(frame.attributes('srcdoc')).not.toContain('人名索引')
+
+    await wrapper.get('[data-testid="typst-view-source"]').trigger('click')
     const preview = wrapper.get('.typst-preview').text()
     expect(preview).toContain('paper: "jis-b5"')
     expect(preview).toContain('#let accent = rgb("#24231f")')
     expect(preview).not.toContain('#9b2c2c')
     expect(preview).not.toContain('= 人名索引')
-    await wrapper.get('[data-testid="download-typst"]').trigger('click')
 
+    await wrapper.get('[data-testid="download-typst"]').trigger('click')
     expect(mocks.downloads[0].name).toBe('测试族谱.typ')
     expect(mocks.createObjectURL.mock.calls[0][0].type).toBe('text/plain;charset=utf-8')
     expect(await readBlob(mocks.createObjectURL.mock.calls[0][0])).toContain('paper: "jis-b5"')
   })
 
-  it('limits only the Typst preview to 8000 characters', async () => {
+  it('limits only the Typst source preview to 8000 characters', async () => {
     const data = publication()
     data.people.p2.note = '完整长附记'.repeat(2000)
     mocks.getPublication.mockResolvedValue({ publication: data })
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
     await wrapper.get('[data-testid="tab-typst"]').trigger('click')
+    await wrapper.get('[data-testid="typst-view-source"]').trigger('click')
 
     expect(wrapper.get('.typst-preview').text()).toHaveLength(8000)
     expect(wrapper.text()).toContain('预览前 8000 字')
@@ -150,6 +184,7 @@ describe('BookEditorView', () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
     await wrapper.get('[data-testid="tab-typst"]').trigger('click')
+    await wrapper.get('[data-testid="typst-view-source"]').trigger('click')
     await wrapper.get('[data-testid="copy-typst-command"]').trigger('click')
     await flushPromises()
 
@@ -165,6 +200,7 @@ describe('BookEditorView', () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
     await wrapper.get('[data-testid="tab-typst"]').trigger('click')
+    await wrapper.get('[data-testid="typst-view-source"]').trigger('click')
     await wrapper.get('[data-testid="copy-typst-command"]').trigger('click')
     await flushPromises()
 
@@ -180,20 +216,21 @@ describe('BookEditorView', () => {
     await wrapper.get('[data-testid="tab-guji"]').trigger('click')
     const frame = wrapper.get('[data-testid="guji-preview-frame"]')
 
+    expect(wrapper.find('select').exists()).toBe(false)
     expect(frame.attributes('title')).toBe('古籍竖排预览')
     expect(frame.attributes('sandbox')).toBe('allow-same-origin allow-modals')
-    expect(frame.attributes('style')).toBeUndefined()
     expect(frame.attributes('srcdoc')).toContain('writing-mode: vertical-rl')
     expect(frame.attributes('srcdoc')).toContain('--rule: #9e2a22')
-    expect(frame.attributes('srcdoc')).toContain('<svg')
+    expect(frame.attributes('srcdoc')).toContain('fish-tail')
     expect(frame.attributes('srcdoc')).not.toContain('<script')
-    await wrapper.get('[data-testid="guji-style"]').setValue('wusilan')
-    await wrapper.get('[data-testid="guji-paper"]').setValue('b5')
-    await wrapper.get('[data-testid="guji-fish-tail"]').setValue(false)
+
+    await selectOption(wrapper, 'guji-style', 'wusilan')
+    await selectOption(wrapper, 'guji-paper', 'b5')
+    await wrapper.get('[data-testid="guji-fish-tail"]').trigger('click')
     const html = frame.attributes('srcdoc')
     expect(html).toContain('--rule: #221f1c')
     expect(html).toContain('size: B5 landscape')
-    expect(html).not.toContain('<svg')
+    expect(html).not.toContain('fish-tail--upper')
     await wrapper.get('[data-testid="download-guji"]').trigger('click')
 
     expect(mocks.downloads[0].name).toBe('测试族谱.html')
@@ -201,7 +238,7 @@ describe('BookEditorView', () => {
     expect(await readBlob(mocks.createObjectURL.mock.calls[0][0])).toBe(html)
   })
 
-  it('waits for iframe load, then focuses its window before printing', async () => {
+  it('waits for Guji iframe load, then focuses its window before printing', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
     await wrapper.get('[data-testid="tab-guji"]').trigger('click')
@@ -215,8 +252,8 @@ describe('BookEditorView', () => {
     await wrapper.get('[data-testid="print-guji"]').trigger('click')
 
     expect(calls).toEqual(['focus', 'print'])
-    expect(wrapper.get('[role="status"]').text()).toContain('如未弹出，请下载古籍 HTML')
-    await wrapper.get('[data-testid="guji-paper"]').setValue('b5')
+    expect(wrapper.get('[role="status"]').text()).toContain('已请求打开打印窗口')
+    await selectOption(wrapper, 'guji-paper', 'b5')
     expect(wrapper.get('[data-testid="print-guji"]').attributes('disabled')).toBeDefined()
   })
 
@@ -252,11 +289,11 @@ describe('BookEditorView', () => {
     await flushPromises()
     expect(buildPublicationBookModel).toHaveBeenCalledOnce()
     await wrapper.get('[data-testid="tab-typst"]').trigger('click')
-    await wrapper.get('[data-testid="typst-paper"]').setValue('b5')
-    await wrapper.get('[data-testid="typst-accent"]').setValue('ink')
+    await selectOption(wrapper, 'typst-paper', 'b5')
+    await selectOption(wrapper, 'typst-accent', 'ink')
     await wrapper.get('[data-testid="tab-guji"]').trigger('click')
-    await wrapper.get('[data-testid="guji-paper"]').setValue('b5')
-    await wrapper.get('[data-testid="guji-style"]').setValue('wusilan')
+    await selectOption(wrapper, 'guji-paper', 'b5')
+    await selectOption(wrapper, 'guji-style', 'wusilan')
     await wrapper.get('[data-testid="tab-markdown"]').trigger('click')
 
     expect(buildPublicationBookModel).toHaveBeenCalledOnce()
