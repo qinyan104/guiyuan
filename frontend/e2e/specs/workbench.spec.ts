@@ -20,6 +20,19 @@ const PUB_WITH_PERSON = {
   },
 }
 
+function isPublicationSaveUrl(url: string, publicationId: number): boolean {
+  const base = `/api/publications/${publicationId}`
+  return url.endsWith(base) || url.endsWith(`${base}/patch`) || url.includes(`${base}/people/`)
+}
+
+function waitForPublicationSave(page: Page, publicationId: number) {
+  return page.waitForResponse(
+    response => isPublicationSaveUrl(response.url(), publicationId)
+      && response.request().method() === 'PUT'
+      && response.ok(),
+  )
+}
+
 async function openPersonEditor(page: Page) {
   const personCard = page.locator('.person-card').first()
   const editor = page.getByRole('dialog', { name: '编辑人物' })
@@ -98,9 +111,11 @@ test.describe('Workbench / Person Editing', () => {
     await expect(nameInput).toBeVisible()
     await nameInput.fill('始祖公-已编辑')
 
-    // Close editor
+    // Close editor and wait for atomic person save to persist
+    const firstSave = waitForPublicationSave(page, publicationId)
     await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
     await expect(page.getByRole('dialog', { name: '编辑人物' })).not.toBeVisible()
+    await firstSave
 
     // Verify the name is reflected in the person card on canvas
     await expect(page.locator('.person-card__name').filter({ hasText: '始祖公-已编辑' })).toBeVisible({ timeout: 5000 })
@@ -108,9 +123,9 @@ test.describe('Workbench / Person Editing', () => {
     // Restore original name for subsequent tests
     await openPersonEditor(page)
     await page.getByPlaceholder('姓名', { exact: true }).fill(ROOT_PERSON_NAME)
+    const restoreSave = waitForPublicationSave(page, publicationId)
     await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
-    await page.waitForResponse(response => response.url().endsWith(`/api/publications/${publicationId}`)
-      && response.request().method() === 'PUT' && response.ok())
+    await restoreSave
   })
 
   test('should add a spouse and verify spouse appears', async ({ page }) => {
@@ -130,9 +145,9 @@ test.describe('Workbench / Person Editing', () => {
     await expect(spouseRow.locator('.ped-person-chip')).toBeVisible({ timeout: 5000 })
 
     // Close editor
+    const savePromise = waitForPublicationSave(page, publicationId)
     await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
-    await page.waitForResponse(response => response.url().endsWith(`/api/publications/${publicationId}`)
-      && response.request().method() === 'PUT' && response.ok())
+    await savePromise
   })
 
   test('should add a child and verify child appears in the list', async ({ page }) => {
@@ -150,9 +165,9 @@ test.describe('Workbench / Person Editing', () => {
     await expect(page.getByPlaceholder('姓名', { exact: true })).toHaveValue('待命名儿子', { timeout: 5000 })
 
     // Close editor
+    const savePromise = waitForPublicationSave(page, publicationId)
     await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
-    await page.waitForResponse(response => response.url().endsWith(`/api/publications/${publicationId}`)
-      && response.request().method() === 'PUT' && response.ok())
+    await savePromise
   })
 
   test('should delete a person with confirmation dialog', async ({ page }) => {
