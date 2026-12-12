@@ -10,6 +10,9 @@ import com.genealogy.server.model.UploadedFile;
 import com.genealogy.server.repository.UploadedFileRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.util.UploadContentValidator;
+import com.genealogy.server.storage.BinaryStorage;
+import com.genealogy.server.storage.StorageTransactions;
+import org.springframework.transaction.annotation.Transactional;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,11 +28,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,20 +46,20 @@ public class FileController {
             "image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"
     );
 
-    private final Path uploadRoot;
+    private final BinaryStorage binaryStorage;
     private final long maxFileSizeBytes;
     private final String publicBaseUrl;
     private final UploadedFileRepository uploadedFileRepository;
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAuthorizationService authorizationService;
 
-    public FileController(@Value("${app.upload.dir:uploads}") String uploadDir,
+    public FileController(BinaryStorage binaryStorage,
                           @Value("${app.upload.max-file-size-bytes:26214400}") long maxFileSizeBytes,
                           @Value("${app.public-base-url:}") String publicBaseUrl,
                           UploadedFileRepository uploadedFileRepository,
                           CurrentUserResolver currentUserResolver,
                           PublicationAuthorizationService authorizationService) {
-        this.uploadRoot = Path.of(uploadDir).toAbsolutePath().normalize();
+        this.binaryStorage = binaryStorage;
         this.maxFileSizeBytes = maxFileSizeBytes;
         this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.replaceAll("/+$", "");
         this.uploadedFileRepository = uploadedFileRepository;
@@ -71,6 +69,7 @@ public class FileController {
 
     @Operation(summary = "上传文件", description = "上传图片或PDF文件")
     @PostMapping("/upload")
+    @Transactional
     public ApiResponse<String> uploadFile(@Parameter(description = "要上传的文件") @RequestParam("file") MultipartFile file,
                                           @RequestParam(value = "publicationId", required = false) @Positive(message = "族谱 ID 必须为正数") Long publicationId,
                                           HttpServletRequest request) {
@@ -101,8 +100,9 @@ public class FileController {
         if (mimeType == null || !ALLOWED_MIME_TYPES.contains(mimeType)) {
             return ApiResponse.error("不支持的文件格式，仅允许图片和 PDF 文件");
         }
+        byte[] content;
         try {
-            byte[] content = file.getBytes();
+            content = file.getBytes();
             if (!UploadContentValidator.hasExpectedSignature(content, mimeType)) {
                 return ApiResponse.error("文件内容与声明的格式不一致");
             }
@@ -113,20 +113,11 @@ public class FileController {
             return ApiResponse.error("无法读取文件内容");
         }
 
-        Path path = null;
+        String storageKey = null;
         try {
-            Files.createDirectories(uploadRoot);
             String newFilename = UUID.randomUUID() + extension;
-            Path candidatePath = uploadRoot.resolve(newFilename).normalize();
-            if (!candidatePath.startsWith(uploadRoot)) {
-                throw new IOException("上传目标路径无效");
-            }
-            OutputStream outputStream = Files.newOutputStream(
-                    candidatePath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            path = candidatePath;
-            try (outputStream; InputStream inputStream = file.getInputStream()) {
-                inputStream.transferTo(outputStream);
-            }
+            StorageTransactions.put(binaryStorage, newFilename, content);
+            storageKey = newFilename;
 
             UploadedFile uploadedFile = new UploadedFile();
             uploadedFile.setStorageKey(newFilename);
@@ -139,10 +130,10 @@ public class FileController {
             String fileUrl = (publicBaseUrl.isBlank() ? "" : publicBaseUrl) + "/api/files/" + uploadedFile.getId();
             return ApiResponse.success("上传成功", fileUrl);
         } catch (IOException e) {
-            deletePartialUpload(path, e);
+            deletePartialUpload(storageKey, e);
             return ApiResponse.error("文件上传失败，请稍后重试");
         } catch (RuntimeException e) {
-            deletePartialUpload(path, e);
+            deletePartialUpload(storageKey, e);
             throw e;
         }
     }
@@ -156,32 +147,26 @@ public class FileController {
         } else if (!uploadedFile.getOwnerUserId().equals(subject.getUserId())) {
             throw new ForbiddenException("无权访问该文件");
         }
-        Path path = uploadRoot.resolve(uploadedFile.getStorageKey()).normalize();
-        if (!path.startsWith(uploadRoot) || !Files.isRegularFile(path)) {
+        byte[] content;
+        try {
+            if (!binaryStorage.exists(uploadedFile.getStorageKey())) throw new NotFoundException("文件不存在");
+            content = binaryStorage.get(uploadedFile.getStorageKey());
+        } catch (IOException e) {
             throw new NotFoundException("文件不存在");
         }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, uploadedFile.getMimeType())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
-                .body(Files.readAllBytes(path));
+                .body(content);
     }
 
-    private void deletePartialUpload(Path path, Exception originalException) {
-        if (path == null) {
-            return;
-        }
-        Path normalizedPath = path.toAbsolutePath().normalize();
-        if (!uploadRoot.equals(normalizedPath.getParent())) {
-            SecurityException cleanupException = new SecurityException("拒绝清理上传根目录外的文件");
-            originalException.addSuppressed(cleanupException);
-            log.warn("拒绝清理上传根目录外的路径 {}", normalizedPath);
-            return;
-        }
+    private void deletePartialUpload(String storageKey, Exception originalException) {
+        if (storageKey == null) return;
         try {
-            Files.deleteIfExists(normalizedPath);
-        } catch (IOException | SecurityException cleanupException) {
+            binaryStorage.delete(storageKey);
+        } catch (IOException | RuntimeException cleanupException) {
             originalException.addSuppressed(cleanupException);
-            log.warn("清理失败的上传文件 {} 时出错", normalizedPath.getFileName(), cleanupException);
+            log.warn("清理失败的上传文件 {} 时出错", storageKey, cleanupException);
         }
     }
 

@@ -15,6 +15,8 @@ import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationViewProjector;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import com.genealogy.server.service.PhotoService;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
@@ -48,6 +50,15 @@ class PhotoControllerAccessTest {
 
     @MockBean
     private PhotoRepository photoRepository;
+
+    @MockBean
+    private PhotoService photoService;
+
+    @BeforeEach
+    void configurePhotoReader() {
+        when(photoService.readPhotoData(any(Photo.class)))
+                .thenAnswer(invocation -> ((Photo) invocation.getArgument(0)).getData());
+    }
 
     @MockBean
     private PersonRepository personRepository;
@@ -141,7 +152,7 @@ class PhotoControllerAccessTest {
         ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
         verify(personRepository).save(personCaptor.capture());
         assertThat(personCaptor.getValue().getPhotoId()).isNull();
-        verify(photoRepository).delete(photo);
+        verify(photoService).deletePhoto(photo);
     }
 
     @Test

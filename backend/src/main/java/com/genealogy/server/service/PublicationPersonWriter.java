@@ -302,6 +302,7 @@ public class PublicationPersonWriter {
     /** 头像需要人物已入库（用到 id），因此单独一步。 */
     private void applyPersonAvatar(Person entity, com.genealogy.server.types.Person personData, boolean cloneReferencedPhotos) {
         if (personData.hasField("avatarUrl")) {
+            Long previousPhotoId = entity.getPhotoId();
             String avatarUrl = personData.avatarUrl();
             if (avatarUrl == null || avatarUrl.isBlank()) {
                 entity.setPhotoId(null);
@@ -315,6 +316,9 @@ public class PublicationPersonWriter {
                         personRepository.save(entity);
                     }
                 }
+            }
+            if (previousPhotoId != null && !previousPhotoId.equals(entity.getPhotoId())) {
+                photoService.deletePhotoForPerson(previousPhotoId, entity.getId());
             }
         }
     }

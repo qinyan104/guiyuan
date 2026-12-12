@@ -11,6 +11,7 @@ import com.genealogy.server.model.Family;
 import com.genealogy.server.model.Photo;
 import com.genealogy.server.model.Publication;
 import com.genealogy.server.repository.PhotoRepository;
+import com.genealogy.server.service.PhotoService;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
@@ -65,6 +66,7 @@ class BranchMergeIntegrationTest {
 
     @Autowired
     private PhotoRepository photoRepository;
+    @Autowired private PhotoService photoService;
 
     @MockBean
     private PublicationAuthorizationService authorizationService;
@@ -298,7 +300,8 @@ class BranchMergeIntegrationTest {
         assertThat(mount.getNote()).isEqualTo("支谱根资料");
         assertThat(mount.getIsMountPoint()).isFalse();
         assertThat(mount.getPhotoId()).isNotNull().isNotEqualTo(branchRoot.getPhotoId());
-        assertThat(photoRepository.findById(mount.getPhotoId()).orElseThrow().getData()).containsExactly(4, 5, 6);
+        assertThat(photoService.readPhotoData(photoRepository.findById(mount.getPhotoId()).orElseThrow()))
+                .containsExactly(4, 5, 6);
         assertThat(familyRepository.findByPublicationId(masterPubId)).hasSize(2);
         assertThat(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(masterFamily.getId())).hasSize(1);
         Family clonedFamily = familyRepository.findByPublicationId(masterPubId).stream()

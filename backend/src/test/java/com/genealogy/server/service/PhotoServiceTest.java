@@ -3,6 +3,12 @@ package com.genealogy.server.service;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.model.Photo;
 import com.genealogy.server.repository.PhotoRepository;
+import com.genealogy.server.storage.LocalBinaryStorage;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.junit.jupiter.api.io.TempDir;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,13 +37,15 @@ class PhotoServiceTest {
     @Mock private com.genealogy.server.repository.UploadedFileRepository uploadedFileRepository;
     @Mock private PublicationAuthorizationService authorizationService;
     @Mock private PublicationViewProjector viewProjector;
+    @Mock private PlatformTransactionManager transactionManager;
+    @TempDir private Path uploadRoot;
 
     private PhotoService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException {
         service = new PhotoService(photoRepository, uploadedFileRepository,
-                authorizationService, viewProjector);
+                authorizationService, viewProjector, new LocalBinaryStorage(uploadRoot.toString()), transactionManager);
     }
 
     @Test
@@ -61,6 +69,9 @@ class PhotoServiceTest {
         ArgumentCaptor<Photo> saved = ArgumentCaptor.forClass(Photo.class);
         verify(photoRepository).save(saved.capture());
         assertThat(saved.getValue().getPersonDbId()).isEqualTo(PERSON_DB_ID);
+        assertThat(saved.getValue().getData()).isNull();
+        assertThat(saved.getValue().getStorageKey()).startsWith("photos/");
+        assertThat(service.readPhotoData(saved.getValue())).containsExactly(1, 2, 3);
     }
 
     @Test
@@ -134,6 +145,10 @@ class PhotoServiceTest {
         verify(photoRepository).save(saved.capture());
         assertThat(saved.getValue().getMimeType()).isEqualTo("image/png");
         assertThat(saved.getValue().getPersonDbId()).isEqualTo(PERSON_DB_ID);
+        assertThat(saved.getValue().getData()).isNull();
+        assertThat(saved.getValue().getSha256()).matches("[0-9a-f]{64}");
+        assertThat(saved.getValue().getSizeBytes()).isEqualTo(Base64.getDecoder().decode(payload).length);
+        assertThat(service.readPhotoData(saved.getValue())).isEqualTo(Base64.getDecoder().decode(payload));
     }
 
     @Test
@@ -144,6 +159,23 @@ class PhotoServiceTest {
                 PERSON_DB_ID, "data:image/svg+xml;base64," + payload, false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("仅支持");
+    }
+
+    @Test
+    void legacyUploadImportUsesConfiguredStorageRoot() throws IOException {
+        Files.write(uploadRoot.resolve("legacy.jpg"), new byte[]{4, 5, 6});
+        when(photoRepository.save(any(Photo.class))).thenAnswer(invocation -> {
+            Photo saved = invocation.getArgument(0);
+            saved.setId(8L);
+            return saved;
+        });
+
+        assertThat(service.handlePersonAvatar(PERSON_DB_ID, "/uploads/legacy.jpg", false)).isEqualTo(8L);
+        ArgumentCaptor<Photo> saved = ArgumentCaptor.forClass(Photo.class);
+        verify(photoRepository).save(saved.capture());
+        assertThat(saved.getValue().getData()).isNull();
+        assertThat(service.readPhotoData(saved.getValue())).containsExactly(4, 5, 6);
+        assertThat(uploadRoot.resolve("legacy.jpg")).exists();
     }
 
     private Photo photo(Long id, Long personDbId) {

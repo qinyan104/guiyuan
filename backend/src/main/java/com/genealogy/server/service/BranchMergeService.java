@@ -119,6 +119,7 @@ public class BranchMergeService {
                 .map(Family::getFamilyId)
                 .collect(java.util.stream.Collectors.toSet());
 
+        Long previousPhotoId = mountPoint.getPhotoId();
         copyProfile(rootPerson, mountPoint);
         // mountPoint 保留总谱中原有的 primaryParentFamilyId，不被支系外部家庭覆盖
         if (rootPerson.getPhotoId() != null) {
@@ -131,6 +132,9 @@ public class BranchMergeService {
             mountPoint.setPhotoId(null);
         }
         personRepository.save(mountPoint);
+        if (previousPhotoId != null && !previousPhotoId.equals(mountPoint.getPhotoId())) {
+            photoService.deletePhotoForPerson(previousPhotoId, mountPoint.getId());
+        }
 
         for (Person sourcePerson : referencedPeople.values()) {
             if (sourcePerson.getId().equals(rootPerson.getId())) {

@@ -276,7 +276,7 @@ public class PublicationService {
         publicationAccessRepository.deleteByPublicationId(publicationId);
         familyMemberRepository.deleteByPublicationId(publicationId);
         familyRepository.deleteByPublicationId(publicationId);
-        photoRepository.deleteByPublicationId(publicationId);
+        photoService.deletePhotosForPublication(publicationId);
         personRepository.deleteByPublicationId(publicationId);
         publicationRepository.deleteById(publicationId);
     }
@@ -351,6 +351,7 @@ public class PublicationService {
                 data.getTargetPublicationId(), data.getTargetRootPersonId());
 
         if (data.hasField("avatarUrl")) {
+            Long previousPhotoId = person.getPhotoId();
             String avatarUrl = data.getAvatarUrl();
             if (avatarUrl == null || avatarUrl.isEmpty()) {
                 person.setPhotoId(null);
@@ -359,6 +360,9 @@ public class PublicationService {
                 if (photoId != null) {
                     person.setPhotoId(photoId);
                 }
+            }
+            if (previousPhotoId != null && !previousPhotoId.equals(person.getPhotoId())) {
+                photoService.deletePhotoForPerson(previousPhotoId, person.getId());
             }
         }
 

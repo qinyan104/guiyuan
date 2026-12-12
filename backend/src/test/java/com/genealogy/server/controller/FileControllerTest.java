@@ -9,6 +9,9 @@ import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.model.UploadedFile;
 import com.genealogy.server.repository.UploadedFileRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
+import com.genealogy.server.storage.BinaryStorage;
+import com.genealogy.server.storage.LocalBinaryStorage;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,9 +32,9 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,12 +45,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = FileController.class,
             excludeAutoConfiguration = SecurityAutoConfiguration.class)
-@Import({ WebConfig.class, WebMvcSecurityTestMocks.class })
+@Import({ WebConfig.class, WebMvcSecurityTestMocks.class, LocalBinaryStorage.class })
 @WithMockUser
 @TestPropertySource(properties = "app.upload.max-file-size-bytes=1048576")
 public class FileControllerTest {
@@ -69,6 +75,9 @@ public class FileControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @SpyBean
+    private BinaryStorage binaryStorage;
 
     @MockBean
     private UploadedFileRepository uploadedFileRepository;
@@ -157,23 +166,9 @@ public class FileControllerTest {
     @Test
     void fileCopyFailureDoesNotPersistMetadata() throws Exception {
         byte[] image = validImage("jpg");
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "test.jpg", "image/jpeg", image) {
-            @Override
-            public InputStream getInputStream() {
-                return new InputStream() {
-                    private int index;
-
-                    @Override
-                    public int read() throws IOException {
-                        if (index >= image.length / 2) {
-                            throw new IOException("simulated interrupted upload");
-                        }
-                        return image[index++] & 0xff;
-                    }
-                };
-            }
-        };
+        MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", image);
+        doThrow(new IOException("simulated storage write failure"))
+                .when(binaryStorage).put(any(String.class), any(byte[].class));
 
         mockMvc.perform(multipart("/api/upload").file(file).requestAttr("currentUsername", "testuser"))
                 .andExpect(status().isOk())
@@ -261,6 +256,61 @@ public class FileControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("上传成功"));
+    }
+
+    @Test
+    void downloadUsesSharedStorageAndPreservesContentHeaders() throws Exception {
+        UploadedFile file = storedFile("existing.jpg");
+        when(uploadedFileRepository.findById(10L)).thenReturn(Optional.of(file));
+        binaryStorage.put(file.getStorageKey(), new byte[]{1, 2, 3});
+
+        mockMvc.perform(get("/api/files/10"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(new byte[]{1, 2, 3}))
+                .andExpect(header().string("Content-Type", "image/jpeg"))
+                .andExpect(header().string("Content-Disposition", "inline"));
+        verifyNoInteractions(authorizationService);
+    }
+
+    @Test
+    void publicationFileDownloadRequiresReadPermission() throws Exception {
+        UploadedFile file = storedFile("publication.jpg");
+        file.setPublicationId(42L);
+        when(uploadedFileRepository.findById(10L)).thenReturn(Optional.of(file));
+        binaryStorage.put(file.getStorageKey(), new byte[]{4, 5});
+
+        mockMvc.perform(get("/api/files/10")).andExpect(status().isOk());
+        verify(authorizationService).require(any(), eq(42L), eq(AccessPermission.READ_FULL));
+    }
+
+    @Test
+    void anotherOwnersFileIsDeniedBeforeStorageAccess() throws Exception {
+        UploadedFile file = storedFile("private.jpg");
+        file.setOwnerUserId(2L);
+        when(uploadedFileRepository.findById(10L)).thenReturn(Optional.of(file));
+
+        mockMvc.perform(get("/api/files/10")).andExpect(status().isForbidden());
+        verify(binaryStorage, never()).get(any());
+        verify(binaryStorage, never()).exists(any());
+    }
+
+    @Test
+    void downloadRejectsStoredTraversalAndMissingObjects() throws Exception {
+        UploadedFile file = storedFile("../outside.jpg");
+        when(uploadedFileRepository.findById(10L)).thenReturn(Optional.of(file));
+        mockMvc.perform(get("/api/files/10")).andExpect(status().isNotFound());
+        file.setStorageKey("missing.jpg");
+        mockMvc.perform(get("/api/files/10")).andExpect(status().isNotFound());
+        verify(binaryStorage, never()).get(any());
+    }
+
+    private UploadedFile storedFile(String storageKey) {
+        UploadedFile file = new UploadedFile();
+        file.setId(10L);
+        file.setOwnerUserId(1L);
+        file.setStorageKey(storageKey);
+        file.setMimeType("image/jpeg");
+        return file;
     }
 
     private long uploadFileCount() throws IOException {

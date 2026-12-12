@@ -37,6 +37,7 @@ public class UserService {
     private final PersonRepository personRepository;
     private final PublicationAccessRepository publicationAccessRepository;
     private final RefreshTokenService refreshTokenService;
+    private final PhotoService photoService;
     private final Object bootstrapLock = new Object();
     private PlatformTransactionManager transactionManager;
 
@@ -50,13 +51,14 @@ public class UserService {
                        PersonClaimRepository personClaimRepository,
                        PersonRepository personRepository,
                        PublicationAccessRepository publicationAccessRepository,
-                       RefreshTokenService refreshTokenService) {
+                       RefreshTokenService refreshTokenService, PhotoService photoService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.personClaimRepository = personClaimRepository;
         this.personRepository = personRepository;
         this.publicationAccessRepository = publicationAccessRepository;
         this.refreshTokenService = refreshTokenService;
+        this.photoService = photoService;
     }
 
     public User register(RegisterRequest request) {
@@ -185,6 +187,7 @@ public class UserService {
     }
 
     private void deleteUserLinks(Long userId) {
+        photoService.deletePhotosForUser(userId);
         publicationAccessRepository.deleteByUserId(userId);
         personClaimRepository.deleteByUserId(userId);
     }

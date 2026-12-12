@@ -16,6 +16,8 @@ import com.genealogy.server.service.PublicationService;
 import com.genealogy.server.service.PublicationViewProjector;
 import com.genealogy.server.service.ShareLinkService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import com.genealogy.server.service.PhotoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -65,6 +67,15 @@ public class SharePublicationControllerTest {
 
     @MockBean
     private PhotoRepository photoRepository;
+
+    @MockBean
+    private PhotoService photoService;
+
+    @BeforeEach
+    void configurePhotoReader() {
+        when(photoService.readPhotoData(any(Photo.class)))
+                .thenAnswer(invocation -> ((Photo) invocation.getArgument(0)).getData());
+    }
 
     @MockBean
     private PersonRepository personRepository;

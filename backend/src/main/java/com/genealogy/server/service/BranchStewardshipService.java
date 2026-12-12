@@ -449,6 +449,7 @@ public class BranchStewardshipService {
         }
         for (Long oldPersonDbId : masterSubtreePersonIds) {
             if (!oldPersonDbId.equals(mount.getId()) && !syncedTargetPersonDbIds.contains(oldPersonDbId)) {
+                photoService.deletePhotosForPersons(List.of(oldPersonDbId));
                 personRepository.deleteById(oldPersonDbId);
             }
         }
@@ -486,15 +487,19 @@ public class BranchStewardshipService {
     }
 
     private void syncPhoto(Person source, Person target) {
+        Long previousPhotoId = target.getPhotoId();
         if (source.getPhotoId() == null) {
             target.setPhotoId(null);
-            return;
+        } else {
+            Photo cloned = photoService.clonePhotoForPerson(source.getPhotoId(), target.getId());
+            if (cloned == null) {
+                throw new ConflictException("人物照片不存在，无法完成归宗");
+            }
+            target.setPhotoId(cloned.getId());
         }
-        Photo cloned = photoService.clonePhotoForPerson(source.getPhotoId(), target.getId());
-        if (cloned == null) {
-            throw new ConflictException("人物照片不存在，无法完成归宗");
+        if (previousPhotoId != null && !previousPhotoId.equals(target.getPhotoId())) {
+            photoService.deletePhotoForPerson(previousPhotoId, target.getId());
         }
-        target.setPhotoId(cloned.getId());
     }
 
     @Transactional

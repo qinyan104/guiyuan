@@ -14,6 +14,7 @@ import com.genealogy.server.repository.FamilyMemberRepository;
 import com.genealogy.server.repository.FamilyRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
+import com.genealogy.server.service.PhotoService;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.service.BranchStewardshipService;
 import com.genealogy.server.service.PublicationAuthorizationService;
@@ -42,6 +43,7 @@ class BranchStewardshipSyncIntegrationTest {
     @Autowired private FamilyRepository familyRepository;
     @Autowired private FamilyMemberRepository familyMemberRepository;
     @Autowired private PhotoRepository photoRepository;
+    @Autowired private PhotoService photoService;
     @Autowired private BranchSyncRequestRepository requestRepository;
     @MockBean private PublicationAuthorizationService authorizationService;
 
@@ -95,7 +97,9 @@ class BranchStewardshipSyncIntegrationTest {
         assertThat(syncedRoot.getTargetPublicationId()).isEqualTo(branch.getId());
         assertThat(syncedRoot.getPhotoId()).isNotNull().isNotEqualTo(sourcePhoto.getId());
         Photo clonedPhoto = photoRepository.findById(syncedRoot.getPhotoId()).orElseThrow();
-        assertThat(clonedPhoto.getData()).containsExactly(1, 2, 3);
+        assertThat(photoService.readPhotoData(clonedPhoto)).containsExactly(1, 2, 3);
+        assertThat(clonedPhoto.getData()).isNull();
+        assertThat(clonedPhoto.getStorageKey()).isNotBlank();
         assertThat(clonedPhoto.getPersonDbId()).isEqualTo(mount.getId());
 
         Person syncedChild = personRepository.findByPublicationId(master.getId()).stream()

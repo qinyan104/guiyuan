@@ -14,6 +14,8 @@ import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationViewProjector;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import com.genealogy.server.service.PhotoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -73,6 +75,15 @@ class PhotoControllerTest {
     private PhotoRepository photoRepository;
 
     @MockBean
+    private PhotoService photoService;
+
+    @BeforeEach
+    void configurePhotoReader() {
+        when(photoService.readPhotoData(any(Photo.class)))
+                .thenAnswer(invocation -> ((Photo) invocation.getArgument(0)).getData());
+    }
+
+    @MockBean
     private PersonRepository personRepository;
 
     @Autowired
@@ -114,7 +125,7 @@ class PhotoControllerTest {
         savedPhoto.setPersonDbId(5L);
         savedPhoto.setMimeType("image/jpeg");
         savedPhoto.setData(validJpeg());
-        when(photoRepository.save(any(Photo.class))).thenReturn(savedPhoto);
+        when(photoService.storePhoto(any(), any(), any())).thenReturn(savedPhoto);
         when(personRepository.save(any(Person.class))).thenReturn(person);
 
         MockMultipartFile file = new MockMultipartFile(
@@ -273,7 +284,7 @@ class PhotoControllerTest {
                 .andExpect(jsonPath("$.message").value("删除成功"));
 
         verify(personRepository).save(person);
-        verify(photoRepository).delete(photo);
+        verify(photoService).deletePhoto(photo);
     }
 
     @Test
@@ -302,7 +313,7 @@ class PhotoControllerTest {
 
         // Person should NOT be saved since photoId != this photo
         verify(personRepository, never()).save(any());
-        verify(photoRepository).delete(photo);
+        verify(photoService).deletePhoto(photo);
     }
 
     @Test

@@ -10,9 +10,12 @@ import com.genealogy.server.model.Photo;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
-import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.UserService;
+import com.genealogy.server.service.PhotoService;
+import com.genealogy.server.storage.BinaryStorage;
+import com.genealogy.server.storage.StorageTransactions;
+import org.springframework.transaction.annotation.Transactional;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,9 +28,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -41,11 +41,9 @@ public class ProfileController {
     private final UserService userService;
     private final PersonClaimRepository personClaimRepository;
     private final PersonRepository personRepository;
-    private final PhotoRepository photoRepository;
+    private final PhotoService photoService;
+    private final BinaryStorage binaryStorage;
     private final UserRepository userRepository;
-
-    @Value("${app.upload.dir:uploads}")
-    private String uploadDir;
 
     @Value("${app.avatar.max-file-size-bytes:5242880}")
     private long maxAvatarSizeBytes;
@@ -53,12 +51,13 @@ public class ProfileController {
     public ProfileController(UserService userService,
                              PersonClaimRepository personClaimRepository,
                              PersonRepository personRepository,
-                             PhotoRepository photoRepository,
-                             UserRepository userRepository) {
+                             PhotoService photoService,
+                             UserRepository userRepository, BinaryStorage binaryStorage) {
         this.userService = userService;
         this.personClaimRepository = personClaimRepository;
         this.personRepository = personRepository;
-        this.photoRepository = photoRepository;
+        this.photoService = photoService;
+        this.binaryStorage = binaryStorage;
         this.userRepository = userRepository;
     }
 
@@ -99,6 +98,7 @@ public class ProfileController {
 
     @Operation(summary = "上传头像", description = "上传用户头像图片")
     @PostMapping("/avatar")
+    @Transactional(rollbackFor = IOException.class)
     public ApiResponse<String> uploadAvatar(@Parameter(description = "头像图片文件") @RequestParam("file") MultipartFile file, Authentication authentication) throws IOException {
         String username = authentication.getName();
 
@@ -132,14 +132,9 @@ public class ProfileController {
             if (person != null) {
                 // Delete old photo if exists
                 if (person.getPhotoId() != null) {
-                    photoRepository.deleteById(person.getPhotoId());
+                    photoService.deletePhotoForPerson(person.getPhotoId(), person.getId());
                 }
-                // Create new photo
-                Photo photo = new Photo();
-                photo.setPersonDbId(person.getId());
-                photo.setMimeType(contentType);
-                photo.setData(data);
-                photo = photoRepository.save(photo);
+                Photo photo = photoService.storePhoto(person.getId(), contentType, data);
                 // Update person
                 person.setPhotoId(photo.getId());
                 personRepository.save(person);
@@ -147,10 +142,7 @@ public class ProfileController {
             }
         }
 
-        // Ensure upload directory exists (align with WebConfig: <uploadDir>/avatars)
-        Path uploadPath = Path.of(uploadDir, "avatars").normalize();
-        Files.createDirectories(uploadPath);
-
+        // Preserve public avatar URLs under the existing avatars directory.
         // Use UUID filename to avoid path traversal and username exposure
         String extension = Optional.ofNullable(file.getOriginalFilename())
                 .map(f -> f.contains(".") ? f.substring(f.lastIndexOf(".")) : ".jpg")
@@ -160,12 +152,7 @@ public class ProfileController {
             extension = ".jpg";
         }
         String filename = UUID.randomUUID() + extension;
-        Path targetPath = uploadPath.resolve(filename).normalize();
-        // Ensure target is still within the upload directory
-        if (!targetPath.startsWith(uploadPath)) {
-            return ApiResponse.error(400, "无效的文件名");
-        }
-        Files.write(targetPath, data);
+        StorageTransactions.put(binaryStorage, "avatars/" + filename, data);
 
         return ApiResponse.success("头像上传成功", "/api/photos/avatars/" + filename);
     }

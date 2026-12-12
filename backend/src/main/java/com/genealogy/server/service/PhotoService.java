@@ -9,16 +9,27 @@ import com.genealogy.server.model.Photo;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.repository.UploadedFileRepository;
 import com.genealogy.server.util.UploadContentValidator;
+import com.genealogy.server.storage.BinaryStorage;
+import com.genealogy.server.storage.StorageTransactions;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Paths;
-import java.util.Arrays;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.UUID;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.Map;
@@ -37,13 +48,19 @@ public class PhotoService {
     private final UploadedFileRepository uploadedFileRepository;
     private final PublicationAuthorizationService authorizationService;
     private final PublicationViewProjector viewProjector;
+    private final BinaryStorage binaryStorage;
+    private final TransactionTemplate migrationTransaction;
 
     public PhotoService(PhotoRepository photoRepository, UploadedFileRepository uploadedFileRepository,
-                        PublicationAuthorizationService authorizationService, PublicationViewProjector viewProjector) {
+                        PublicationAuthorizationService authorizationService, PublicationViewProjector viewProjector,
+                        BinaryStorage binaryStorage, PlatformTransactionManager transactionManager) {
         this.photoRepository = photoRepository;
         this.uploadedFileRepository = uploadedFileRepository;
         this.authorizationService = authorizationService;
         this.viewProjector = viewProjector;
+        this.binaryStorage = binaryStorage;
+        this.migrationTransaction = new TransactionTemplate(transactionManager);
+        this.migrationTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** Validate client-supplied references before a write can clone private resources. */
@@ -129,6 +146,7 @@ public class PhotoService {
      * Handle avatar URL for a person: supports Base64 data URLs, /api/photos/ references,
      * and legacy /uploads/ paths. Returns the photo DB ID, or null if no avatar or on failure.
      */
+    @Transactional
     public Long handlePersonAvatar(Long personDbId, String avatarUrl, boolean cloneReferencedPhotos) {
         if (avatarUrl == null) {
             return null;
@@ -144,19 +162,100 @@ public class PhotoService {
         return null;
     }
 
+    /** New uploads and copies always own independent immutable storage objects. */
+    @Transactional
+    public Photo storePhoto(Long personDbId, String mimeType, byte[] content) {
+        Photo photo = new Photo();
+        photo.setPersonDbId(personDbId);
+        photo.setMimeType(mimeType);
+        writeExternalContent(photo, content, false);
+        try {
+            return photoRepository.save(photo);
+        } catch (RuntimeException e) {
+            if (!StorageTransactions.hasTransaction()) {
+                StorageTransactions.deleteQuietly(binaryStorage, photo.getStorageKey());
+            }
+            throw e;
+        }
+    }
+
+    /** A stored key is authoritative; only legacy rows fall back to the BLOB. */
+    public byte[] readPhotoData(Photo photo) {
+        if (photo.getStorageKey() == null || photo.getStorageKey().isBlank()) {
+            return photo.getData();
+        }
+        try {
+            return binaryStorage.get(photo.getStorageKey());
+        } catch (NoSuchFileException e) {
+            throw new NotFoundException("照片不存在");
+        } catch (IOException e) {
+            throw new UncheckedIOException("无法读取照片存储对象", e);
+        }
+    }
+
+    @Transactional
     public Photo clonePhotoForPerson(Long sourcePhotoId, Long personDbId) {
         return photoRepository.findById(sourcePhotoId)
-                .map(sourcePhoto -> {
-                    Photo clonedPhoto = new Photo();
-                    clonedPhoto.setPersonDbId(personDbId);
-                    clonedPhoto.setMimeType(sourcePhoto.getMimeType());
-                    clonedPhoto.setData(Arrays.copyOf(sourcePhoto.getData(), sourcePhoto.getData().length));
-                    return photoRepository.save(clonedPhoto);
-                })
+                .map(sourcePhoto -> storePhoto(personDbId, sourcePhoto.getMimeType(), readPhotoData(sourcePhoto)))
                 .orElseGet(() -> {
                     log.warn("Source photo {} was not found for person {}", sourcePhotoId, personDbId);
                     return null;
                 });
+    }
+
+    /**
+     * Migrates at most batchSize committed rows. Call repeatedly until zero is returned.
+     * IDs alone are batched; each BLOB is locked, verified and committed in its own transaction.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int migrateLegacyBlobPhotos(int batchSize) {
+        if (batchSize <= 0) throw new IllegalArgumentException("batchSize 必须大于 0");
+        var ids = photoRepository.findLegacyBlobPhotoIds(PageRequest.of(0, batchSize));
+        int migrated = 0;
+        for (Long id : ids) {
+            Boolean changed = migrationTransaction.execute(status -> {
+                Photo photo = photoRepository.findByIdForUpdate(id).orElse(null);
+                if (photo == null || photo.getStorageKey() != null || photo.getData() == null) return false;
+                writeExternalContent(photo, photo.getData(), true);
+                photoRepository.saveAndFlush(photo);
+                return true;
+            });
+            if (Boolean.TRUE.equals(changed)) migrated++;
+        }
+        return migrated;
+    }
+
+    private void writeExternalContent(Photo photo, byte[] content, boolean verify) {
+        String checksum = sha256(content);
+        String key = "photos/" + checksum.substring(0, 2) + "/" + checksum.substring(2, 4)
+                + "/" + UUID.randomUUID() + ".bin";
+        boolean written = false;
+        try {
+            StorageTransactions.put(binaryStorage, key, content);
+            written = true;
+            if (verify) {
+                byte[] stored = binaryStorage.get(key);
+                if (stored.length != content.length || !checksum.equals(sha256(stored))) {
+                    throw new IOException("照片迁移校验失败，保留原始 BLOB");
+                }
+            }
+            photo.setStorageKey(key);
+            photo.setSha256(checksum);
+            photo.setSizeBytes((long) content.length);
+            photo.setData(null);
+        } catch (IOException | RuntimeException e) {
+            if (written && !StorageTransactions.hasTransaction()) StorageTransactions.deleteQuietly(binaryStorage, key);
+            if (e instanceof IOException io) throw new UncheckedIOException("无法写入照片存储对象", io);
+            throw (RuntimeException) e;
+        }
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
     }
 
     private Long handleBase64Avatar(Long personDbId, String base64Url) {
@@ -192,12 +291,7 @@ public class PhotoService {
 
         log.info("正在导入 Base64 头像 (personDbId: {}, mimeType: {}, size: {} bytes)", personDbId, mimeType, dataBytes.length);
 
-        Photo photo = new Photo();
-        photo.setMimeType(mimeType);
-        photo.setData(dataBytes);
-        photo.setPersonDbId(personDbId);
-        photo = photoRepository.save(photo);
-        return photo.getId();
+        return storePhoto(personDbId, mimeType, dataBytes).getId();
     }
 
     private Long handleApiPhotoUrl(Long personDbId, String photoUrl, boolean cloneReferencedPhotos) {
@@ -244,23 +338,12 @@ public class PhotoService {
             return null;
         }
 
-        Path uploadRoot = Paths.get("uploads").toAbsolutePath().normalize();
-        Path uploadFile = uploadRoot.resolve(fileName).normalize();
-        if (!uploadFile.startsWith(uploadRoot)) {
-            log.warn("Invalid uploads path detected during import: {}", avatarUrl);
-            return null;
-        }
-        if (!Files.exists(uploadFile)) {
-            log.warn("Uploads photo file was not found during import: {}", uploadFile);
-            return null;
-        }
-
         try {
-            Photo photo = new Photo();
-            photo.setPersonDbId(personDbId);
-            photo.setMimeType(detectMimeType(fileName));
-            photo.setData(Files.readAllBytes(uploadFile));
-            return photoRepository.save(photo);
+            if (!binaryStorage.exists(fileName)) {
+                log.warn("Uploads photo file was not found during import: {}", fileName);
+                return null;
+            }
+            return storePhoto(personDbId, detectMimeType(fileName), binaryStorage.get(fileName));
         } catch (IOException e) {
             log.warn("Failed to import uploads photo (avatarUrl: {}): {}", avatarUrl, e.getMessage());
             return null;
@@ -295,11 +378,42 @@ public class PhotoService {
         return Paths.get(remainder).getFileName().toString();
     }
 
+    @Transactional
+    public void deletePhoto(Photo photo) {
+        deletePhotoForPerson(photo.getId(), photo.getPersonDbId());
+    }
+
+    @Transactional
+    public void deletePhotoForPerson(Long photoId, Long personDbId) {
+        // Read fresh metadata under the same row lock as migration, even if a caller holds a stale entity.
+        photoRepository.findStorageReferenceByIdForUpdate(photoId)
+                .filter(reference -> java.util.Objects.equals(personDbId, reference.getPersonDbId()))
+                .ifPresent(reference -> {
+                    photoRepository.deleteById(photoId);
+                    StorageTransactions.deleteAfterCommit(binaryStorage, reference.getStorageKey());
+                });
+    }
+
+    @Transactional
     public void deletePhotosForPersons(java.util.Collection<Long> personDbIds) {
-        if (personDbIds == null || personDbIds.isEmpty()) {
-            return;
-        }
+        if (personDbIds == null || personDbIds.isEmpty()) return;
+        var references = photoRepository.findStorageReferencesByPersonDbIds(personDbIds);
         photoRepository.deleteByPersonDbIdIn(personDbIds);
+        references.forEach(reference -> StorageTransactions.deleteAfterCommit(binaryStorage, reference.getStorageKey()));
+    }
+
+    @Transactional
+    public void deletePhotosForPublication(Long publicationId) {
+        var references = photoRepository.findStorageReferencesByPublicationId(publicationId);
+        photoRepository.deleteByPublicationId(publicationId);
+        references.forEach(reference -> StorageTransactions.deleteAfterCommit(binaryStorage, reference.getStorageKey()));
+    }
+
+    @Transactional
+    public void deletePhotosForUser(Long userId) {
+        var references = photoRepository.findStorageReferencesByOwnerUserId(userId);
+        photoRepository.deleteByOwnerUserId(userId);
+        references.forEach(reference -> StorageTransactions.deleteAfterCommit(binaryStorage, reference.getStorageKey()));
     }
 
     private String detectMimeType(String fileName) {
