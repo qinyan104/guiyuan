@@ -224,26 +224,20 @@ function printGuji() {
 <template>
   <main class="publication-export">
     <header class="export-header">
-      <button class="back-button" type="button" title="返回族谱" data-testid="back-publication" @click="back">返回族谱</button>
-      <h1>{{ publication?.title || "族谱出版工作台" }}</h1>
-      <DarkModeToggle />
-    </header>
-
-    <section v-if="loading" class="state" role="status">正在加载族谱数据...</section>
-    <section v-else-if="loadError" class="state state--error" role="alert">{{ loadError }}</section>
-    <section v-else-if="publication" class="export-content">
-      <div class="summary">
-        <h2>出版工作台</h2>
-        <p>同一份谱书资料，按用途选择：继续校订正文、预览并打印现代精装谱书，或直接打印古籍筒子叶竖排版。</p>
+      <div class="header-left">
+        <button class="back-button" type="button" title="返回族谱" data-testid="back-publication" @click="back">
+          ← 返回
+        </button>
+        <span class="header-divider" aria-hidden="true"></span>
+        <h1>{{ publication?.title || "族谱出版工作台" }}</h1>
+        <div v-if="publication" class="header-stats" aria-label="族谱数据统计">
+          <span><strong>{{ peopleCount }}</strong>人物</span>
+          <span><strong>{{ familyCount }}</strong>家庭关系</span>
+          <span><strong>{{ publication.revision ?? 0 }}</strong>修订版本</span>
+        </div>
       </div>
 
-      <div class="stats" aria-label="族谱数据统计">
-        <div><strong>{{ peopleCount }}</strong><span>人物</span></div>
-        <div><strong>{{ familyCount }}</strong><span>家庭关系</span></div>
-        <div><strong>{{ publication.revision ?? 0 }}</strong><span>修订版本</span></div>
-      </div>
-
-      <div class="export-tabs" role="tablist" aria-label="出版格式">
+      <div v-if="publication && !loading && !loadError" class="export-tabs" role="tablist" aria-label="出版格式">
         <button
           v-for="(tab, index) in tabs"
           :id="`export-tab-${tab.mode}`"
@@ -261,175 +255,193 @@ function printGuji() {
         </button>
       </div>
 
-      <section
-        :id="`export-panel-${activeTab}`"
-        class="preview-section"
-        role="tabpanel"
-        :aria-labelledby="`export-tab-${activeTab}`"
-        tabindex="0"
-      >
-        <p v-if="bookError" class="feedback feedback--error" role="alert" data-testid="book-error">
-          {{ bookError }}。请在世系工作台核对世代关系后重试。
-        </p>
-        <template v-else-if="bookModel">
-          <template v-if="activeTab === 'markdown'">
-            <div class="export-toolbar">
-              <div class="preview-heading">
-                <h3>Markdown 草稿</h3>
-                <p>按世代和人物整理正文，供 Word、WPS、Typora 或 Obsidian 继续校订。</p>
-              </div>
-              <button class="button button--primary" type="button" data-testid="download-markdown" @click="exportMarkdown">下载 Markdown</button>
+      <div class="header-right">
+        <DarkModeToggle />
+      </div>
+    </header>
+
+    <section v-if="loading" class="state" role="status">正在加载族谱数据...</section>
+    <section v-else-if="loadError" class="state state--error" role="alert">{{ loadError }}</section>
+    <section
+      v-else-if="publication"
+      :id="`export-panel-${activeTab}`"
+      class="studio-body"
+      role="tabpanel"
+      :aria-labelledby="`export-tab-${activeTab}`"
+      tabindex="0"
+    >
+      <p v-if="bookError" class="feedback feedback--error" role="alert" data-testid="book-error">
+        {{ bookError }}。请在世系工作台核对世代关系后重试。
+      </p>
+      <template v-else-if="bookModel">
+        <template v-if="activeTab === 'markdown'">
+          <div class="export-toolbar">
+            <div class="toolbar-meta">
+              <span class="toolbar-desc">按世代与人物整理的正文草稿，供 Word、WPS、Typora 或 Obsidian 校订。</span>
+              <span v-if="markdown.length > markdownPreview.length" class="preview-limit">
+                共 {{ markdown.length }} 字（预览前 {{ markdownPreview.length }} 字）
+              </span>
             </div>
-            <p v-if="markdown.length > markdownPreview.length" class="preview-limit">共 {{ markdown.length }} 字，预览前 {{ markdownPreview.length }} 字；下载包含完整内容。</p>
+            <div class="toolbar-actions">
+              <button class="button button--primary" type="button" data-testid="download-markdown" @click="exportMarkdown">
+                下载 Markdown
+              </button>
+            </div>
+          </div>
+          <div class="stage-wrap stage-wrap--source">
             <pre class="markdown-preview source-preview">{{ markdownPreview }}</pre>
-          </template>
+          </div>
+        </template>
 
-          <template v-else-if="activeTab === 'typst'">
-            <div class="export-toolbar">
-              <div class="export-options">
-                <div class="segmented" role="group" aria-label="现代谱书视图">
-                  <button
-                    type="button"
-                    class="segmented__btn"
-                    :class="{ 'is-active': typstViewMode === 'preview' }"
-                    data-testid="typst-view-preview"
-                    @click="typstViewMode = 'preview'"
-                  >
-                    成书预览
-                  </button>
-                  <button
-                    type="button"
-                    class="segmented__btn"
-                    :class="{ 'is-active': typstViewMode === 'source' }"
-                    data-testid="typst-view-source"
-                    @click="typstViewMode = 'source'"
-                  >
-                    .typ 源码
-                  </button>
-                </div>
-                <div class="option-control">
-                  <span class="option-label">开本</span>
-                  <div class="select-wrap">
-                    <AppSelect
-                      v-model="typstPaper"
-                      variant="compact"
-                      :options="paperOptions"
-                      data-testid="typst-paper"
-                    />
-                  </div>
-                </div>
-                <div class="option-control">
-                  <span class="option-label">配色</span>
-                  <div class="select-wrap">
-                    <AppSelect
-                      v-model="typstAccent"
-                      variant="compact"
-                      :options="typstAccentOptions"
-                      data-testid="typst-accent"
-                    />
-                  </div>
-                </div>
+        <template v-else-if="activeTab === 'typst'">
+          <div class="export-toolbar">
+            <div class="export-options">
+              <div class="segmented" role="group" aria-label="现代谱书视图">
                 <button
                   type="button"
-                  role="switch"
-                  class="toggle-pill"
-                  :class="{ 'is-on': includeIndex }"
-                  :aria-checked="includeIndex"
-                  data-testid="typst-index"
-                  @click="includeIndex = !includeIndex"
+                  class="segmented__btn"
+                  :class="{ 'is-active': typstViewMode === 'preview' }"
+                  data-testid="typst-view-preview"
+                  @click="typstViewMode = 'preview'"
                 >
-                  <span class="toggle-pill__dot" aria-hidden="true"></span>
-                  <span>附人名索引</span>
+                  成书预览
+                </button>
+                <button
+                  type="button"
+                  class="segmented__btn"
+                  :class="{ 'is-active': typstViewMode === 'source' }"
+                  data-testid="typst-view-source"
+                  @click="typstViewMode = 'source'"
+                >
+                  .typ 源码
                 </button>
               </div>
-              <div class="toolbar-actions">
-                <button
-                  v-if="typstViewMode === 'source'"
-                  class="button"
-                  type="button"
-                  data-testid="copy-typst-command"
-                  @click="copyCompileCommand"
-                >
-                  复制编译命令
-                </button>
-                <button class="button" type="button" data-testid="download-typst" @click="exportTypst">下载 .typ 源码</button>
-                <button
-                  v-if="typstViewMode === 'preview'"
-                  class="button button--primary"
-                  type="button"
-                  data-testid="print-modern"
-                  :disabled="!modernReady"
-                  @click="printModern"
-                >
-                  打印 / 存为 PDF
-                </button>
+              <div class="option-control">
+                <span class="option-label">开本</span>
+                <div class="select-wrap">
+                  <AppSelect v-model="typstPaper" variant="compact" :options="paperOptions" data-testid="typst-paper" />
+                </div>
               </div>
+              <div class="option-control">
+                <span class="option-label">配色</span>
+                <div class="select-wrap">
+                  <AppSelect
+                    v-model="typstAccent"
+                    variant="compact"
+                    :options="typstAccentOptions"
+                    data-testid="typst-accent"
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                class="toggle-pill"
+                :class="{ 'is-on': includeIndex }"
+                :aria-checked="includeIndex"
+                data-testid="typst-index"
+                @click="includeIndex = !includeIndex"
+              >
+                <span class="toggle-pill__dot" aria-hidden="true"></span>
+                <span>附人名索引</span>
+              </button>
             </div>
-            <template v-if="typstViewMode === 'preview'">
-              <p class="print-hint">与 Typst 现代谱书同构的实时成书预览；可直接打印存 PDF，也可下载 <code>.typ</code> 源码执行 <code>{{ compileCommand }}</code> 归档编译。</p>
-              <p v-if="!modernReady" class="preview-limit" role="status">正在渲染现代谱书预览...</p>
-              <iframe
-                ref="modernFrame"
-                class="book-preview-frame"
-                data-testid="typst-preview-frame"
-                title="现代中式谱书预览"
-                sandbox="allow-same-origin allow-modals"
-                :srcdoc="modernPreviewHtml"
-                @load="modernReady = true"
-              />
-            </template>
-            <template v-else>
-              <p class="compile-hint">安装 Typst 后，在源码目录执行 <code>{{ compileCommand }}</code>，即可生成带动态页码索引的印刷级矢量 PDF。</p>
-              <p v-if="typst.length > typstPreview.length" class="preview-limit">共 {{ typst.length }} 字，预览前 {{ typstPreview.length }} 字；下载包含完整源码。</p>
-              <pre class="typst-preview source-preview">{{ typstPreview }}</pre>
-            </template>
-          </template>
+            <div class="toolbar-actions">
+              <button
+                v-if="typstViewMode === 'source'"
+                class="button"
+                type="button"
+                data-testid="copy-typst-command"
+                @click="copyCompileCommand"
+              >
+                复制编译命令
+              </button>
+              <button class="button" type="button" data-testid="download-typst" @click="exportTypst">下载 .typ 源码</button>
+              <button
+                v-if="typstViewMode === 'preview'"
+                class="button button--primary"
+                type="button"
+                data-testid="print-modern"
+                :disabled="!modernReady"
+                @click="printModern"
+              >
+                打印 / 存为 PDF
+              </button>
+            </div>
+          </div>
 
-          <template v-else>
-            <div class="export-toolbar">
-              <div class="export-options">
-                <div class="option-control">
-                  <span class="option-label">栏线风格</span>
-                  <div class="select-wrap select-wrap--wide">
-                    <AppSelect
-                      v-model="gujiStyle"
-                      variant="compact"
-                      :options="gujiStyleOptions"
-                      data-testid="guji-style"
-                    />
-                  </div>
-                </div>
-                <div class="option-control">
-                  <span class="option-label">开本</span>
-                  <div class="select-wrap">
-                    <AppSelect
-                      v-model="gujiPaper"
-                      variant="compact"
-                      :options="paperOptions"
-                      data-testid="guji-paper"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  class="toggle-pill"
-                  :class="{ 'is-on': showFishTail }"
-                  :aria-checked="showFishTail"
-                  data-testid="guji-fish-tail"
-                  @click="showFishTail = !showFishTail"
-                >
-                  <span class="toggle-pill__dot" aria-hidden="true"></span>
-                  <span>版心双鱼尾</span>
-                </button>
-              </div>
-              <div class="toolbar-actions">
-                <button class="button" type="button" data-testid="download-guji" @click="exportGuji">下载古籍 HTML</button>
-                <button class="button button--primary" type="button" data-testid="print-guji" :disabled="!gujiReady" @click="printGuji">打印 / 存为竖排 PDF</button>
-              </div>
+          <div v-if="typstViewMode === 'preview'" class="stage-wrap">
+            <p v-if="!modernReady" class="stage-status" role="status">正在渲染现代谱书预览...</p>
+            <iframe
+              ref="modernFrame"
+              class="book-preview-frame"
+              data-testid="typst-preview-frame"
+              title="现代中式谱书预览"
+              sandbox="allow-same-origin allow-modals"
+              :srcdoc="modernPreviewHtml"
+              @load="modernReady = true"
+            />
+          </div>
+          <div v-else class="stage-wrap stage-wrap--source">
+            <div class="source-bar">
+              <span>本地编译命令：<code>{{ compileCommand }}</code></span>
+              <span v-if="typst.length > typstPreview.length" class="preview-limit">
+                共 {{ typst.length }} 字（预览前 {{ typstPreview.length }} 字）
+              </span>
             </div>
-            <p class="print-hint">传统筒子叶双半叶版式、居中版心、双行小字夹注；打印时选择「另存为 PDF」并关闭浏览器页眉页脚。</p>
-            <p v-if="!gujiReady" class="preview-limit" role="status">正在准备古籍竖排预览...</p>
+            <pre class="typst-preview source-preview">{{ typstPreview }}</pre>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="export-toolbar">
+            <div class="export-options">
+              <div class="option-control">
+                <span class="option-label">栏线</span>
+                <div class="select-wrap select-wrap--wide">
+                  <AppSelect
+                    v-model="gujiStyle"
+                    variant="compact"
+                    :options="gujiStyleOptions"
+                    data-testid="guji-style"
+                  />
+                </div>
+              </div>
+              <div class="option-control">
+                <span class="option-label">开本</span>
+                <div class="select-wrap">
+                  <AppSelect v-model="gujiPaper" variant="compact" :options="paperOptions" data-testid="guji-paper" />
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                class="toggle-pill"
+                :class="{ 'is-on': showFishTail }"
+                :aria-checked="showFishTail"
+                data-testid="guji-fish-tail"
+                @click="showFishTail = !showFishTail"
+              >
+                <span class="toggle-pill__dot" aria-hidden="true"></span>
+                <span>版心双鱼尾</span>
+              </button>
+            </div>
+            <div class="toolbar-actions">
+              <button class="button" type="button" data-testid="download-guji" @click="exportGuji">下载古籍 HTML</button>
+              <button
+                class="button button--primary"
+                type="button"
+                data-testid="print-guji"
+                :disabled="!gujiReady"
+                @click="printGuji"
+              >
+                打印 / 存为竖排 PDF
+              </button>
+            </div>
+          </div>
+
+          <div class="stage-wrap">
+            <p v-if="!gujiReady" class="stage-status" role="status">正在准备古籍竖排预览...</p>
             <iframe
               ref="gujiFrame"
               class="book-preview-frame guji-preview-frame"
@@ -439,18 +451,24 @@ function printGuji() {
               :srcdoc="gujiHtml"
               @load="gujiReady = true"
             />
-          </template>
+          </div>
         </template>
-      </section>
-      <p v-if="actionError" class="feedback feedback--error" role="alert" data-testid="export-error">{{ actionError }}</p>
-      <p v-if="message" class="feedback" role="status">{{ message }}</p>
+      </template>
+
+      <div v-if="actionError || message" class="floating-feedback">
+        <p v-if="actionError" class="feedback feedback--error" role="alert" data-testid="export-error">{{ actionError }}</p>
+        <p v-if="message" class="feedback" role="status">{{ message }}</p>
+      </div>
     </section>
   </main>
 </template>
 
 <style scoped>
 .publication-export {
-  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--color-neutral-1);
   color: var(--color-neutral-9);
 }
@@ -458,43 +476,132 @@ function printGuji() {
 .export-header {
   display: flex;
   align-items: center;
-  gap: 24px;
-  min-height: 64px;
-  padding: 12px 32px;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  padding: 0 20px;
+  flex-shrink: 0;
+  background: var(--color-neutral-1);
   border-bottom: 1px solid var(--color-card-stroke);
 }
 
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
 .back-button {
-  min-height: 44px;
-  padding: 8px 0;
+  min-height: 36px;
+  padding: 4px 8px;
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-neutral-7);
   font-size: var(--text-copy-13);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
+.back-button:hover { color: var(--color-accent); background: var(--color-neutral-2); }
 
-.back-button:hover { color: var(--color-accent); }
-.export-header h1 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: var(--text-title-18); font-weight: 600; }
-.export-content { max-width: 1200px; margin: 0 auto; padding: 36px 32px 64px; }
-.summary h2 { margin: 0; font-size: var(--text-title-28); font-weight: 600; }
-.summary p { max-width: 72ch; margin: 12px 0 0; color: var(--color-neutral-7); line-height: var(--leading-copy); }
+.header-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--color-neutral-4);
+  flex-shrink: 0;
+}
 
-.stats { display: flex; flex-wrap: wrap; gap: 32px; margin: 24px 0 32px; }
-.stats div { display: flex; align-items: baseline; gap: 8px; }
-.stats strong { font-size: var(--text-title-20); font-weight: 600; font-variant-numeric: tabular-nums; }
-.stats span { color: var(--color-neutral-7); font-size: var(--text-copy-13); }
+.export-header h1 {
+  margin: 0;
+  font-size: var(--text-copy-15);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
 
-.export-tabs { display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid var(--color-neutral-4); }
-.export-tabs button { flex-shrink: 0; min-height: 48px; padding: 12px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-neutral-7); font-size: var(--text-copy-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.header-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 8px;
+  color: var(--color-neutral-7);
+  font-size: var(--text-label-12);
+  white-space: nowrap;
+}
+.header-stats strong {
+  margin-right: 4px;
+  color: var(--color-neutral-9);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  height: 100%;
+  flex-shrink: 0;
+}
+.export-tabs button {
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-neutral-7);
+  font-size: var(--text-copy-13);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
 .export-tabs button:hover { color: var(--color-neutral-10); }
 .export-tabs button[aria-selected="true"] { border-bottom-color: var(--color-accent); color: var(--color-accent); }
-.preview-section { padding-top: 24px; }
-.export-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.preview-heading { flex: 1; min-width: 220px; }
-.preview-heading h3 { margin: 0; font-size: var(--text-title-18); font-weight: 600; }
-.preview-heading p { margin: 8px 0 0; color: var(--color-neutral-7); font-size: var(--text-copy-13); line-height: var(--leading-copy); }
-.export-options, .toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.studio-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.export-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  flex-shrink: 0;
+  background: var(--color-neutral-1);
+  border-bottom: 1px solid var(--color-card-stroke);
+}
+
+.toolbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.toolbar-desc { color: var(--color-neutral-7); font-size: var(--text-copy-13); }
+.preview-limit { color: var(--color-neutral-7); font-size: var(--text-label-12); white-space: nowrap; }
+
+.export-options,
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
 
 .segmented {
   display: inline-flex;
@@ -505,7 +612,7 @@ function printGuji() {
   gap: 4px;
 }
 .segmented__btn {
-  min-height: 36px;
+  min-height: 28px;
   padding: 4px 12px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -522,16 +629,16 @@ function printGuji() {
   box-shadow: var(--shadow-ring);
 }
 
-.option-control { display: inline-flex; align-items: center; gap: 8px; color: var(--color-neutral-8); font-size: var(--text-copy-13); }
+.option-control { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-copy-13); }
 .option-label { color: var(--color-neutral-7); font-size: var(--text-copy-13); white-space: nowrap; }
-.select-wrap { min-width: 128px; }
-.select-wrap--wide { min-width: 172px; }
+.select-wrap { min-width: 124px; }
+.select-wrap--wide { min-width: 168px; }
 
 .toggle-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: 36px;
   padding: 4px 12px;
   border: 1px solid var(--color-neutral-4);
   border-radius: var(--radius-xl);
@@ -555,32 +662,118 @@ function printGuji() {
 }
 .toggle-pill.is-on .toggle-pill__dot { background: var(--color-accent); }
 
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); background: var(--color-neutral-1); color: var(--color-neutral-9); font-size: var(--text-copy-13); font-weight: 600; line-height: var(--leading-label); cursor: pointer; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--color-neutral-4);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-1);
+  color: var(--color-neutral-9);
+  font-size: var(--text-copy-13);
+  font-weight: 600;
+  line-height: var(--leading-label);
+  cursor: pointer;
+}
 .button:hover { border-color: var(--color-accent); }
 .button--primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
 .button--primary:hover { background: var(--color-accent-deep); }
 .button:disabled { opacity: 0.5; cursor: wait; }
-button:focus-visible, [role="tabpanel"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+button:focus-visible, [role="tabpanel"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
-.source-preview { min-height: 460px; max-height: 680px; margin: 0; overflow: auto; padding: 24px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-sm); background: var(--color-neutral-2); color: var(--color-neutral-8); font-family: var(--font-mono); font-size: var(--text-copy-14); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
-.compile-hint, .print-hint { margin: 0 0 16px; color: var(--color-neutral-7); font-size: var(--text-copy-13); line-height: var(--leading-copy); overflow-wrap: anywhere; }
-.compile-hint code, .print-hint code { color: var(--color-neutral-9); font-family: var(--font-mono); }
-.preview-limit { margin: 0 0 12px; color: var(--color-neutral-7); font-size: var(--text-label-12); line-height: var(--leading-label); }
-.book-preview-frame { display: block; width: 100%; height: clamp(420px, 72vh, 840px); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); background: var(--color-neutral-2); }
-.feedback { margin: 20px 0 0; padding: 12px 16px; border: 1px solid var(--color-neutral-4); border-radius: var(--radius-sm); color: var(--color-neutral-8); font-size: var(--text-copy-13); line-height: var(--leading-copy); overflow-wrap: anywhere; }
+.stage-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--color-neutral-2);
+}
+.stage-wrap--source {
+  padding: 16px 24px;
+  overflow: hidden;
+}
+.stage-status {
+  margin: 0;
+  padding: 8px 20px;
+  color: var(--color-neutral-7);
+  font-size: var(--text-label-12);
+}
+.book-preview-frame {
+  display: block;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  background: var(--color-neutral-2);
+}
+
+.source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--color-neutral-7);
+  font-size: var(--text-copy-13);
+}
+.source-bar code {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-1);
+  color: var(--color-neutral-9);
+  font-family: var(--font-mono);
+}
+.source-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  padding: 20px 24px;
+  border: 1px solid var(--color-neutral-4);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-1);
+  color: var(--color-neutral-8);
+  font-family: var(--font-mono);
+  font-size: var(--text-copy-14);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.floating-feedback {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 460px;
+}
+.feedback {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-neutral-4);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-1);
+  box-shadow: var(--shadow-float);
+  color: var(--color-neutral-8);
+  font-size: var(--text-copy-13);
+  line-height: var(--leading-copy);
+  overflow-wrap: anywhere;
+}
 .feedback--error { border-color: var(--color-error-border); background: var(--color-error-bg); color: var(--color-error-text); }
-.state { display: grid; min-height: calc(100dvh - 64px); padding: 24px; place-items: center; color: var(--color-neutral-7); }
+
+.state { display: grid; flex: 1 1 auto; padding: 24px; place-items: center; color: var(--color-neutral-7); }
 .state--error { color: var(--color-error-text); }
 
-@media (max-width: 640px) {
-  .export-header { gap: 12px; padding: 12px 16px; }
-  .export-content { padding: 24px 16px 48px; }
-  .summary h2 { font-size: var(--text-title-24); }
-  .stats { gap: 24px; }
-  .export-tabs { gap: 16px; }
-  .export-toolbar { align-items: stretch; flex-direction: column; }
-  .toolbar-actions { gap: 8px; }
-  .toolbar-actions .button { flex: 1; }
-  .source-preview { padding: 16px; }
+@media (max-width: 960px) {
+  .header-stats { display: none; }
+  .export-header { flex-wrap: wrap; height: auto; padding: 8px 16px; }
+  .export-tabs { order: 3; width: 100%; height: 40px; }
 }
 </style>

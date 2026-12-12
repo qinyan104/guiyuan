@@ -284,13 +284,13 @@ ${
 :root {
   --accent: ${accent};
   --accent-soft: ${accentSoft};
-  --ink: #201e1a;
-  --muted: #656056;
-  --gold: #b9a582;
-  --hairline: #dfd7c7;
-  --tint: #f8f4eb;
-  --paper: #fcfaf5;
-  --stage: #e3ddd1;
+  --ink: #18181b;
+  --muted: #64748b;
+  --gold: #c7bba4;
+  --hairline: #e4e4e7;
+  --tint: #f8f9fa;
+  --paper: #ffffff;
+  --stage: #f2f3f5;
   --page-w: ${pageSize.widthMm}mm;
   --page-h: ${pageSize.heightMm}mm;
   --page-zoom: 1;
@@ -299,13 +299,15 @@ ${
 html { color-scheme: light; background: var(--stage); }
 body {
   margin: 0;
-  padding: 28px 20px;
-  background: radial-gradient(circle at top, #ebe5d9 0%, var(--stage) 100%);
+  padding: 20px 16px 32px;
+  background: var(--stage);
   color: var(--ink);
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", "Noto Serif CJK SC", "SimSun", serif;
   font-size: ${fontSizePt}pt;
+  font-weight: 450;
   line-height: 1.85;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 .book-page {
   position: relative;
@@ -314,10 +316,10 @@ body {
   width: var(--page-w);
   min-height: var(--page-h);
   zoom: var(--page-zoom);
-  margin: 0 auto 28px;
+  margin: 0 auto 24px;
   padding: 20mm 21mm 18mm 23mm;
   background: var(--paper);
-  box-shadow: 0 12px 34px rgba(34, 28, 18, 0.14), 0 2px 6px rgba(34, 28, 18, 0.08), inset 0 0 0 1px rgba(175, 160, 134, 0.22);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08), 0 1px 4px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.06);
   break-before: page;
   break-inside: avoid;
 }
@@ -559,7 +561,7 @@ body {
 .toc-label { font-weight: 600; color: var(--ink); }
 .toc-dots {
   flex: 1 1 auto;
-  border-bottom: 1px dotted #c2b8a5;
+  border-bottom: 1px dotted #cbd5e1;
   transform: translateY(-3px);
 }
 .toc-meta { font-size: 9pt; color: var(--muted); }
@@ -679,8 +681,8 @@ body {
 .index-gen { font-size: 8.5pt; color: var(--muted); }
 
 @page { size: ${pageSize.name} portrait; margin: 0; }
-@media screen and (max-width: 960px) { :root { --page-zoom: 0.78; } }
-@media screen and (max-width: 720px) { :root { --page-zoom: 0.56; } }
+@media screen and (max-width: 860px) { :root { --page-zoom: 0.8; } }
+@media screen and (max-width: 660px) { :root { --page-zoom: 0.58; } }
 @media print {
   :root { --paper: #ffffff; --stage: #ffffff; --page-zoom: 1; }
   html, body { margin: 0; padding: 0; background: #ffffff; }

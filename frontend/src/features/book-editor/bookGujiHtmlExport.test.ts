@@ -78,7 +78,7 @@ describe('buildPublicationGujiHtml', () => {
     expect(doc.title).toBe('归源族谱 · 古籍竖排')
     expect(html).toContain('writing-mode: vertical-rl')
     expect(html).toContain('text-orientation: mixed')
-    expect(html).toContain('border: 2.5px solid var(--rule)')
+    expect(html).toContain('border: 3px solid var(--rule)')
     expect(html).toContain('border: 1px solid var(--rule)')
     expect(html).toContain('border-left: 0.75px solid var(--rule-soft)')
 
@@ -125,16 +125,16 @@ describe('buildPublicationGujiHtml', () => {
     expect(doc.querySelectorAll('.jiazhu-grid .jiazhu-line').length).toBeGreaterThanOrEqual(2)
   })
 
-  it('uses zhusilan and wusilan palettes and switches print paper to white', () => {
+  it('uses zhusilan and wusilan palettes on clean white paper and switches print stage to white', () => {
     const red = buildPublicationGujiHtml(publication(), fixedDate)
     const black = buildPublicationGujiHtml(publication(), { ...fixedDate, style: 'wusilan' })
 
-    for (const color of ['#9e2a22', '#1f1c18', '#4a433b']) expect(red).toContain(color)
-    for (const color of ['#221f1c', '#1a1815', '#4b4742']) expect(black).toContain(color)
-    expect(black).toContain('--rule: #221f1c')
-    expect(red).toContain('--paper: #f6efe0')
-    expect(red).toContain('@media print')
+    for (const color of ['#9e2620', '#171614', '#49453f']) expect(red).toContain(color)
+    for (const color of ['#1f1e1c', '#161614', '#474540']) expect(black).toContain(color)
+    expect(black).toContain('--rule: #1f1e1c')
     expect(red).toContain('--paper: #ffffff')
+    expect(red).toContain('--paper-stage: #f2f3f5')
+    expect(red).toContain('@media print')
     expect(red).toContain('print-color-adjust: exact')
     expect(red).toContain('-webkit-print-color-adjust: exact')
   })
@@ -145,13 +145,26 @@ describe('buildPublicationGujiHtml', () => {
     expect(html).toContain('--leaf-zoom: 1')
     expect(html).toContain('zoom: var(--leaf-zoom)')
     for (const [query, zoom] of [
-      ['@media screen and (max-width: 1140px)', '0.72'],
-      ['@media screen and (max-width: 820px)', '0.48'],
-      ['@media screen and (max-width: 560px)', '0.33'],
+      ['@media screen and (max-width: 1020px)', '0.84'],
+      ['@media screen and (max-width: 820px)', '0.62'],
+      ['@media screen and (max-width: 560px)', '0.4'],
     ]) {
       expect(html).toContain(`${query} { :root { --leaf-zoom: ${zoom}; } }`)
     }
     expect(html).toContain(':root { --paper: #ffffff; --paper-stage: #ffffff; --leaf-zoom: 1; }')
+  })
+
+  it('scales long numeric titles cleanly and keeps digits upright without changing textContent', () => {
+    const data = publication()
+    data.title = '性能测试 - 500人'
+    data.subtitle = '自动生成，共 500 人'
+    const doc = parse(buildPublicationGujiHtml(data, fixedDate))
+    const h1 = doc.querySelector('h1')
+
+    expect(h1?.textContent).toBe('性能测试 - 500人')
+    expect(h1?.className).toContain('cover-title--md')
+    expect(h1?.querySelector('.v-num')?.textContent).toBe('500')
+    expect(h1?.querySelector('.v-dash')?.textContent).toBe('-')
   })
 
   it.each([
@@ -183,7 +196,7 @@ describe('buildPublicationGujiHtml', () => {
     const before = JSON.stringify(model)
     const html = buildGujiHtmlFromBookModel(model, fixedDate)
     const doc = parse(html)
-    const text = doc.body.textContent || ''
+    const text = [...doc.querySelectorAll('.guji-col')].map(node => node.textContent ?? '').join('')
 
     expect(html).toBe(buildPublicationGujiHtml(data, fixedDate))
     expect(text).toContain('生子女二：嗣长子乙、养次女丙')
@@ -306,7 +319,7 @@ describe('buildPublicationGujiHtml', () => {
     const html = buildPublicationGujiHtml(publication(), { ...options, ...fixedDate })
 
     expect(html).toContain('size: A4 landscape')
-    expect(html).toContain('--rule: #9e2a22')
+    expect(html).toContain('--rule: #9e2620')
     expect(html).not.toContain('<script')
     expect(html).not.toContain('onload=')
   })

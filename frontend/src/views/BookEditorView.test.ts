@@ -220,7 +220,7 @@ describe('BookEditorView', () => {
     expect(frame.attributes('title')).toBe('古籍竖排预览')
     expect(frame.attributes('sandbox')).toBe('allow-same-origin allow-modals')
     expect(frame.attributes('srcdoc')).toContain('writing-mode: vertical-rl')
-    expect(frame.attributes('srcdoc')).toContain('--rule: #9e2a22')
+    expect(frame.attributes('srcdoc')).toContain('--rule: #9e2620')
     expect(frame.attributes('srcdoc')).toContain('fish-tail')
     expect(frame.attributes('srcdoc')).not.toContain('<script')
 
@@ -228,7 +228,7 @@ describe('BookEditorView', () => {
     await selectOption(wrapper, 'guji-paper', 'b5')
     await wrapper.get('[data-testid="guji-fish-tail"]').trigger('click')
     const html = frame.attributes('srcdoc')
-    expect(html).toContain('--rule: #221f1c')
+    expect(html).toContain('--rule: #1f1e1c')
     expect(html).toContain('size: B5 landscape')
     expect(html).not.toContain('fish-tail--upper')
     await wrapper.get('[data-testid="download-guji"]').trigger('click')
