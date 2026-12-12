@@ -432,13 +432,15 @@ describe('BookEditorView', () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
 
-    // 默认 stop-at-daughter：略去外孙并显示提示
+    // 默认 stop-at-daughter：展示当前体例说明并略去外孙
+    expect(wrapper.get('[data-testid="married-out-mode-desc"]').text()).toContain('外孙及以下不续立传')
     expect(wrapper.get('[data-testid="omitted-married-out-hint"]').text()).toContain('略去外嫁支后裔 1 人')
     expect(wrapper.get('.markdown-preview').text()).toContain('适外婿公，生子一：长子外孙')
     expect(wrapper.get('.markdown-preview').text()).not.toContain('### 外孙')
 
-    // 切到 appendix：出现《外嫁支录》，提示消失
+    // 切到 appendix：说明更新、出现《外嫁支录》、略去提示消失
     await selectOption(wrapper, 'married-out-mode', 'appendix')
+    expect(wrapper.get('[data-testid="married-out-mode-desc"]').text()).toContain('《外嫁支录》')
     expect(wrapper.find('[data-testid="omitted-married-out-hint"]').exists()).toBe(false)
     expect(wrapper.get('.markdown-preview').text()).toContain('## 外嫁支录')
     expect(wrapper.get('.markdown-preview').text()).toContain('#### 外孙')

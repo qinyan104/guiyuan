@@ -45,10 +45,28 @@ const gujiStyleOptions: AppSelectOption[] = [
   { value: 'wusilan', label: '乌丝栏（墨黑界行）' },
 ]
 const marriedOutOptions: AppSelectOption[] = [
-  { value: 'stop-at-daughter', label: '仅记出嫁与子女' },
-  { value: 'appendix', label: '单列《外嫁支录》' },
-  { value: 'inline', label: '同世并录（标外嫁支）' },
+  {
+    value: 'stop-at-daughter',
+    label: '仅记出嫁与子女',
+    hint: '女儿记适某与所生子女，外孙及以下不续立传',
+  },
+  {
+    value: 'appendix',
+    label: '单列《外嫁支录》',
+    hint: '主世系只录本宗，外嫁后裔统一收入书末附卷',
+  },
+  {
+    value: 'inline',
+    label: '同世并录（标外嫁支）',
+    hint: '外嫁后裔按世次并入正文，逐条标注外嫁支',
+  },
 ]
+
+const marriedOutDescriptions: Record<MarriedOutMode, string> = {
+  'stop-at-daughter': '女儿记「适某、生子女」，外孙及以下不续立传，保持本宗主线简洁。',
+  appendix: '主世系只录本宗（含招婿支），外嫁后裔统一归入书末《外嫁支录》。',
+  inline: '外嫁后裔按对应世次并入正文，并逐条标注「外嫁支」以区分脉络。',
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -506,8 +524,11 @@ function printGuji() {
                 data-testid="married-out-mode"
               />
             </div>
+            <p class="sidebar-hint" data-testid="married-out-mode-desc">
+              {{ marriedOutDescriptions[marriedOutMode] }}
+            </p>
             <p v-if="bookModel.omittedMarriedOutCount > 0" class="sidebar-hint" data-testid="omitted-married-out-hint">
-              已按体例略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人，可切换上方体例显示。
+              当前已略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人，可随时切换上方体例显示。
             </p>
           </div>
 

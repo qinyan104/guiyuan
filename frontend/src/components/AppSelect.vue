@@ -4,6 +4,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 export interface AppSelectOption {
   value: string
   label: string
+  hint?: string
   disabled?: boolean
 }
 
@@ -226,13 +227,17 @@ onUnmounted(() => {
               :class="{
                 selected: opt.value === props.modelValue,
                 highlighted: i === highlightIndex,
-                disabled: opt.disabled
+                disabled: opt.disabled,
+                'has-hint': Boolean(opt.hint)
               }"
               role="option"
               :aria-selected="opt.value === props.modelValue"
               @click="select(opt)"
             >
-              {{ opt.label }}
+              <span class="app-select__option-main">
+                <span class="app-select__option-label">{{ opt.label }}</span>
+                <span v-if="opt.hint" class="app-select__option-hint">{{ opt.hint }}</span>
+              </span>
             </div>
           </div>
         </div>
@@ -439,10 +444,27 @@ onUnmounted(() => {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
+.app-select__option.has-hint {
+  white-space: normal;
+  align-items: flex-start;
+  padding: 8px 12px;
+}
+.app-select__option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.app-select__option-hint {
+  color: var(--color-neutral-7);
+  font-size: var(--text-label-12);
+  font-weight: 400;
+  line-height: var(--leading-copy);
+}
 
 /* variant option density */
-.app-select__dropdown.compact .app-select__option,
-.app-select__dropdown.privacy .app-select__option {
+.app-select__dropdown.compact .app-select__option:not(.has-hint),
+.app-select__dropdown.privacy .app-select__option:not(.has-hint) {
   padding: 4px 10px;
   font-size: var(--text-label-12);
 }
