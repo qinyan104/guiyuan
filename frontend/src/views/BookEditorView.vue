@@ -7,7 +7,9 @@ import DarkModeToggle from '../components/DarkModeToggle.vue'
 import {
   buildGujiHtmlFromBookModel,
   type GujiBorderStyle,
+  type GujiFontStyle,
   type GujiPaperSize,
+  type GujiPunctStyle,
 } from '../features/book-editor/bookGujiHtmlExport'
 import {
   buildPublicationBookModel,
@@ -43,6 +45,15 @@ const typstAccentOptions: AppSelectOption[] = [
 const gujiStyleOptions: AppSelectOption[] = [
   { value: 'zhusilan', label: '朱丝栏（朱红界行）' },
   { value: 'wusilan', label: '乌丝栏（墨黑界行）' },
+]
+const gujiFontOptions: AppSelectOption[] = [
+  { value: 'fangsong', label: '清刻仿宋', hint: '聚珍仿宋瘦劲风骨，最贴近清代线装谱本' },
+  { value: 'songti', label: '雕版宋体', hint: '明清刻本端庄中宋，横细竖粗辨识度高' },
+  { value: 'kaiti', label: '写刻楷体', hint: '温润书卷写刻气息，适合家藏手书风格' },
+]
+const gujiPunctOptions: AppSelectOption[] = [
+  { value: 'zhudian', label: '朱笔句读', hint: '句读偏右以朱砂轻点，如善本批校' },
+  { value: 'ink', label: '墨色标点', hint: '全墨竖排现代标点，清晰素净' },
 ]
 const marriedOutOptions: AppSelectOption[] = [
   {
@@ -92,6 +103,8 @@ const modernReady = ref(false)
 const modernZoom = ref(1)
 
 const gujiStyle = ref<GujiBorderStyle>('zhusilan')
+const gujiFont = ref<GujiFontStyle>('fangsong')
+const gujiPunct = ref<GujiPunctStyle>('zhudian')
 const gujiPaper = ref<GujiPaperSize>('a4')
 const showFishTail = ref(true)
 const gujiFrame = ref<HTMLIFrameElement | null>(null)
@@ -134,6 +147,8 @@ const gujiHtml = computed(() =>
   bookModel.value
     ? buildGujiHtmlFromBookModel(bookModel.value, {
         style: gujiStyle.value,
+        font: gujiFont.value,
+        punctStyle: gujiPunct.value,
         paper: gujiPaper.value,
         showFishTail: showFishTail.value,
       })
@@ -145,7 +160,7 @@ const fileName = computed(() => sanitizeFileName(bookModel.value?.title || publi
 const compileCommand = computed(() => `typst compile "${fileName.value}.typ"`)
 
 watch(
-  [activeTab, marriedOutMode, gujiStyle, gujiPaper, showFishTail],
+  [activeTab, marriedOutMode, gujiStyle, gujiFont, gujiPunct, gujiPaper, showFishTail],
   () => {
     gujiReady.value = false
     actionError.value = ''
@@ -628,6 +643,26 @@ function printGuji() {
                   variant="compact"
                   :options="gujiStyleOptions"
                   data-testid="guji-style"
+                />
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">刻本字体</span>
+                <AppSelect
+                  v-model="gujiFont"
+                  variant="compact"
+                  :options="gujiFontOptions"
+                  data-testid="guji-font"
+                />
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">句读样式</span>
+                <AppSelect
+                  v-model="gujiPunct"
+                  variant="compact"
+                  :options="gujiPunctOptions"
+                  data-testid="guji-punct"
                 />
               </div>
 

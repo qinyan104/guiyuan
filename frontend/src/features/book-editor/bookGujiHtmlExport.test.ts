@@ -78,30 +78,34 @@ describe('buildPublicationGujiHtml', () => {
     expect(doc.title).toBe('归源族谱 · 古籍竖排')
     expect(html).toContain('writing-mode: vertical-rl')
     expect(html).toContain('text-orientation: mixed')
-    expect(html).toContain('border: 3px solid var(--rule)')
-    expect(html).toContain('border: 1px solid var(--rule)')
-    expect(html).toContain('border-left: 0.75px solid var(--rule-soft)')
+    expect(html).toContain('border: 2.2px solid var(--rule)')
+    expect(html).toContain('border: 0.75px solid var(--rule)')
+    expect(html).toContain('border-left: 0.6px solid var(--rule-soft)')
 
-    // 牌记封面叶无版心，带全中文纪年与 2x2 方形朱文印
+    // 牌记封面叶无版心，带四角回纹、全中文纪年与金石 2x2 SVG 方印
     const cover = doc.querySelector('.book-leaf--cover')
     expect(cover).not.toBeNull()
     expect(cover?.querySelector('.banxin')).toBeNull()
+    expect(cover?.querySelectorAll('.cover-corner')).toHaveLength(4)
     expect(cover?.querySelector('h1')?.textContent).toBe('归源族谱')
     expect(cover?.querySelector('.cover-subtitle')?.textContent).toBe('长房续修')
     expect(cover?.querySelector('.cover-colophon')?.textContent).toBe('敦本堂藏版')
-    expect(cover?.querySelector('.cover-stamp--square')).not.toBeNull()
+    expect(cover?.querySelector('svg.cover-stamp--square')).not.toBeNull()
     expect(cover?.textContent).toContain('二〇二六年十二月十二日')
     expect(cover?.textContent).toContain('第七修')
 
-    // 正文筒子叶：居中版心 + 左右双半叶各铺满 10 列界行栏线
+    // 正文筒子叶：书耳 + 居中版心 + 左右双半叶各铺满 10 列界行栏线
     const contentLeaves = [...doc.querySelectorAll('.book-leaf:not(.book-leaf--cover)')]
     expect(contentLeaves.length).toBeGreaterThanOrEqual(2)
     for (const leaf of contentLeaves) {
+      expect(leaf.querySelectorAll('.book-ear')).toHaveLength(1)
       expect(leaf.querySelectorAll('.banxin')).toHaveLength(1)
       expect(leaf.querySelectorAll('.fish-tail')).toHaveLength(2)
       expect(leaf.querySelectorAll('.half-leaf--right .guji-col')).toHaveLength(10)
       expect(leaf.querySelectorAll('.half-leaf--left .guji-col')).toHaveLength(10)
     }
+    expect(doc.querySelector('.guji-col--roll .roll-title')?.textContent).toBe('归源族谱')
+    expect(doc.querySelector('.guji-col--roll .roll-sub')?.textContent).toBe('世系传略')
 
     // 阴文卷标与正文内容完整（默认外嫁支仅记出嫁与子女，不续立三世传）
     expect([...doc.querySelectorAll('h2')].map(node => node.textContent)).toEqual(['谱序', '一世', '二世', '其他人物'])
@@ -119,13 +123,27 @@ describe('buildPublicationGujiHtml', () => {
     expect(doc.querySelectorAll('.jiazhu-grid .jiazhu-line').length).toBeGreaterThanOrEqual(2)
   })
 
-  it('uses zhusilan and wusilan palettes on clean white paper and switches print stage to white', () => {
+  it('uses zhusilan and wusilan palettes on clean white paper and supports font and punctuation presets', () => {
     const red = buildPublicationGujiHtml(publication(), fixedDate)
-    const black = buildPublicationGujiHtml(publication(), { ...fixedDate, style: 'wusilan' })
+    const black = buildPublicationGujiHtml(publication(), {
+      ...fixedDate,
+      style: 'wusilan',
+      font: 'songti',
+      punctStyle: 'ink',
+    })
+    const kaiti = buildPublicationGujiHtml(publication(), { ...fixedDate, font: 'kaiti', punctStyle: 'zhudian' })
 
-    for (const color of ['#9e2620', '#171614', '#49453f']) expect(red).toContain(color)
-    for (const color of ['#1f1e1c', '#161614', '#474540']) expect(black).toContain(color)
-    expect(black).toContain('--rule: #1f1e1c')
+    for (const color of ['#9c251e', '#181614', '#4a453f']) expect(red).toContain(color)
+    for (const color of ['#21201d', '#171614', '#48453f']) expect(black).toContain(color)
+    expect(black).toContain('--rule: #21201d')
+    expect(red).toContain('data-font-style="fangsong"')
+    expect(red).toContain('data-punct-style="zhudian"')
+    expect(red).toContain('"STFangsong"')
+    expect(black).toContain('data-font-style="songti"')
+    expect(black).toContain('data-punct-style="ink"')
+    expect(black).toContain('"STZhongsong"')
+    expect(kaiti).toContain('data-font-style="kaiti"')
+    expect(kaiti).toContain('"STKaiti"')
     expect(red).toContain('--paper: #ffffff')
     expect(red).toContain('--paper-stage: #f2f3f5')
     expect(red).toContain('@media print')
@@ -270,21 +288,23 @@ describe('buildPublicationGujiHtml', () => {
     }
   })
 
-  it('never starts a text column or jiazhu sub-column with closing punctuation', () => {
+  it('never starts a column with closing punctuation, strands opening brackets, or splits 4-digit Chinese years', () => {
     const data = publication()
-    data.people.p1.birth = '一九〇〇年'
-    data.people.p1.death = '一九七〇年'
+    data.people.p1.birth = '一八八二年三月十二日'
+    data.people.p1.death = '一九五六年冬月廿四日'
     data.people.p1.note = '长附记，句读测试。'.repeat(6)
     const doc = parse(buildPublicationGujiHtml(data, fixedDate))
-    const lines = [
-      ...[...doc.querySelectorAll('.guji-col--body p')].map(node => node.textContent ?? ''),
-      ...[...doc.querySelectorAll('.jiazhu-line')].map(node => node.textContent ?? ''),
-    ].filter(Boolean)
+    const lines = [...doc.querySelectorAll('.person-lead-line, .guji-col--body p, .jiazhu-line')]
+      .map(node => node.textContent ?? '')
+      .filter(Boolean)
 
     expect(lines.length).toBeGreaterThan(6)
     for (const text of lines) {
       expect('。，、；：）」』〕】》…—·%,.;:!?)]}'.includes(text.charAt(0))).toBe(false)
+      expect('（「『〔【《'.includes(text.charAt(text.length - 1))).toBe(false)
     }
+    expect(lines.some(line => line.includes('一八八二年'))).toBe(true)
+    expect(lines.join('')).toContain('一八八二年三月十二日')
     expect(lines.join('')).toContain('〔附记：长附记，句读测试。')
   })
 
@@ -292,7 +312,8 @@ describe('buildPublicationGujiHtml', () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date(2027, 0, 2, 12))
-      expect(buildPublicationGujiHtml(publication())).toContain('二〇二七年一月二日')
+      const doc = parse(buildPublicationGujiHtml(publication()))
+      expect(doc.querySelector('.cover-meta')?.textContent).toBe('二〇二七年一月二日')
     } finally {
       vi.useRealTimers()
     }
@@ -312,12 +333,20 @@ describe('buildPublicationGujiHtml', () => {
   })
 
   it('treats untrusted option values as defaults instead of inserting them into CSS', () => {
-    const options = { paper: '</style><script>1</script>', style: '" onload="evil' } as unknown as GujiBookOptions
+    const options = {
+      paper: '</style><script>1</script>',
+      style: '" onload="evil',
+      font: '";background:url(x)',
+      punctStyle: '" onfocus="evil',
+    } as unknown as GujiBookOptions
     const html = buildPublicationGujiHtml(publication(), { ...options, ...fixedDate })
 
     expect(html).toContain('size: A4 landscape')
-    expect(html).toContain('--rule: #9e2620')
+    expect(html).toContain('--rule: #9c251e')
+    expect(html).toContain('data-font-style="fangsong"')
+    expect(html).toContain('data-punct-style="zhudian"')
     expect(html).not.toContain('<script')
     expect(html).not.toContain('onload=')
+    expect(html).not.toContain('onfocus=')
   })
 })
