@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import AppSelect from './AppSelect.vue'
-import type { Gender, Person } from '../types/family'
+import { type Gender, type Person, PUBLICATION_CONTEXT_KEY } from '../types/family'
 import { parseYear, resolvePersonYear } from '../lib/dateUtils'
 import { textLooksLunar } from '../lib/chineseCalendar'
 import { buildDateHint } from '../lib/personDateHint'
@@ -17,6 +17,7 @@ const emit = defineEmits<{
   (e: 'update-person-gender', g: Gender): void
 }>()
 
+const publicationContext = inject(PUBLICATION_CONTEXT_KEY, null)
 const autoAge = ref<string>('')
 
 const genderOptions = [
@@ -76,7 +77,9 @@ watch(
     const dy = resolvePersonYear(dyInput, d)
     if (dy && dy > by && dy - by < 150) {
       autoAge.value = String(dy - by)
-      emit('update-person-field', { field: 'age', value: String(dy - by) })
+      if (!publicationContext?.isApplyingServerPerson?.value) {
+        emit('update-person-field', { field: 'age', value: String(dy - by) })
+      }
     } else if (!d && dy === null) {
       autoAge.value = String(new Date().getFullYear() - by)
     } else {

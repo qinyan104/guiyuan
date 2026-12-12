@@ -205,6 +205,9 @@ export interface PublicationContext {
   /** 查看者只读模式：所有写入入口都应据此禁用。 */
   isReadOnly: Ref<boolean>
 
+  /** 采用服务端人物快照期间，编辑器应暂停派生字段回写。 */
+  isApplyingServerPerson?: Readonly<Ref<boolean>>
+
   syncStatus: Ref<'saved' | 'pending' | 'syncing' | 'error' | 'conflict'>
 
   saveToServer: () => Promise<void>

@@ -1,8 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, inject } from 'vue'
 import type { PublicationLoadResult } from '../api/publication'
+import PersonBasicInfoSection from '../components/PersonBasicInfoSection.vue'
+import PersonConflictDialog from '../components/PersonConflictDialog.vue'
+import { usePersonEditor } from '../composables/usePersonEditor'
 import type { PublicationState } from '../composables/usePublicationState'
 import { defaultSettings } from '../data/sampleFamily'
+import { type Person, PUBLICATION_CONTEXT_KEY } from '../types/family'
 
 // Mock vue-router
 vi.mock('vue-router', () => ({
@@ -17,10 +22,11 @@ vi.mock('../api/publication', () => ({
   getPublication: vi.fn(),
   updatePublication: vi.fn(),
   patchPublication: vi.fn(),
+  updatePublicationPerson: vi.fn(),
   createPublication: vi.fn(),
 }))
 
-import { getPublication, patchPublication, updatePublication } from '../api/publication'
+import { getPublication, patchPublication, updatePublication, updatePublicationPerson } from '../api/publication'
 import { getConflictDraft, saveConflictDraft } from '../features/conflict/conflictDraft'
 import PublicationLayout from './PublicationLayout.vue'
 
@@ -76,6 +82,126 @@ describe('PublicationLayout conflict handling', () => {
     await vi.advanceTimersByTimeAsync(1600)
     await flushPromises()
   }
+
+  const BasicInfoEditor = defineComponent({
+    setup() {
+      const context = inject(PUBLICATION_CONTEXT_KEY)
+      if (!context) throw new Error('Publication context is required')
+      const editor = usePersonEditor(context.pub, () => context.markDirty?.())
+      return () =>
+        context.pub.selectedPerson.value
+          ? h(PersonBasicInfoSection, {
+              person: context.pub.selectedPerson.value,
+              onUpdatePersonField: editor.updateSelectedPersonField,
+            })
+          : null
+    },
+  })
+
+  async function openPersonConflict(
+    serverPerson: Person = { id: 'p1', name: '服务端姓名', gender: 'male' },
+    withEditor = false,
+  ) {
+    vi.useFakeTimers()
+    vi.mocked(getPublication).mockResolvedValueOnce({
+      ...structuredClone(mockPublicationData),
+      publication: {
+        ...structuredClone(mockPublicationData.publication),
+        people: { p1: { id: 'p1', name: '原姓名', gender: 'male', rowVersion: 0 } },
+      },
+    })
+    vi.mocked(updatePublicationPerson).mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          message: '该人物已被他人修改',
+          data: { personId: 'p1', personVersion: 4, person: serverPerson },
+        },
+      },
+      config: { url: '/publications/7/people/p1' },
+    })
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: withEditor ? BasicInfoEditor : true, Teleport: true } },
+    })
+    await waitForLoadBaseline()
+    const publication = getLayoutVm(wrapper).pub.publication
+    publication.people.p1 = { ...publication.people.p1, name: '本地姓名' }
+    await wrapper.vm.$nextTick()
+    await expect(getLayoutVm(wrapper).saveToServer()).rejects.toThrow()
+    await wrapper.vm.$nextTick()
+    return wrapper
+  }
+
+  it('opens the person comparison and accepts the latest profile without a publication reload or autosave', async () => {
+    const wrapper = await openPersonConflict()
+    expect(wrapper.findComponent(PersonConflictDialog).props('visible')).toBe(true)
+    expect(wrapper.text()).toContain('本地姓名')
+    expect(wrapper.text()).toContain('服务端姓名')
+    expect(wrapper.text()).not.toContain('重新加载最新版本')
+    await wrapper.get('[data-testid="accept-server-person"]').trigger('click')
+    await flushPromises()
+    expect(getLayoutVm(wrapper).pub.publication.people.p1?.name).toBe('服务端姓名')
+    expect(wrapper.find('.sync-conflict-banner').exists()).toBe(false)
+    expect(getConflictDraft(7)).toBeNull()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(getPublication).toHaveBeenCalledTimes(1)
+    expect(updatePublicationPerson).toHaveBeenCalledTimes(1)
+    expect(patchPublication).not.toHaveBeenCalled()
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
+  it('accepts the exact server age with the real editor mounted and resumes age calculation on user edits', async () => {
+    const wrapper = await openPersonConflict(
+      { id: 'p1', name: '服务端姓名', gender: 'male', birthYear: 1920, deathYear: 2000, age: '81' },
+      true,
+    )
+    expect(wrapper.findComponent(PersonBasicInfoSection).exists()).toBe(true)
+    await wrapper.get('[data-testid="accept-server-person"]').trigger('click')
+    await flushPromises()
+    expect(getLayoutVm(wrapper).pub.publication.people.p1?.age).toBe('81')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(updatePublicationPerson).toHaveBeenCalledTimes(1)
+    expect(patchPublication).not.toHaveBeenCalled()
+    expect(getPublication).toHaveBeenCalledTimes(1)
+
+    vi.mocked(updatePublicationPerson).mockResolvedValueOnce({ newRevision: 7, personVersion: 5 })
+    await wrapper.findComponent(PersonBasicInfoSection).get('input').setValue('1921')
+    expect(getLayoutVm(wrapper).pub.publication.people.p1?.age).toBe('79')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(vi.mocked(updatePublicationPerson).mock.calls[1]?.[2]).toMatchObject({
+      age: '79',
+      expectedPersonVersion: 4,
+    })
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
+  it('keeps a dismissed person conflict available and retries the current local profile on explicit overwrite', async () => {
+    const wrapper = await openPersonConflict()
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === '稍后处理')
+      ?.trigger('click')
+    expect(wrapper.findComponent(PersonConflictDialog).props('visible')).toBe(false)
+    expect(wrapper.find('.sync-conflict-banner').text()).toContain('自动保存已暂停')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(updatePublicationPerson).toHaveBeenCalledTimes(1)
+    await wrapper.get('.sync-conflict-banner button').trigger('click')
+    expect(wrapper.findComponent(PersonConflictDialog).props('visible')).toBe(true)
+    vi.mocked(updatePublicationPerson).mockResolvedValueOnce({ newRevision: 7, personVersion: 5 })
+    await wrapper.get('[data-testid="overwrite-local-person"]').trigger('click')
+    await flushPromises()
+    expect(vi.mocked(updatePublicationPerson).mock.calls[1]?.[2]).toMatchObject({
+      name: '本地姓名',
+      expectedPersonVersion: 4,
+    })
+    expect(wrapper.find('.sync-conflict-banner').exists()).toBe(false)
+    expect(getPublication).toHaveBeenCalledTimes(1)
+    expect(getConflictDraft(7)).toBeNull()
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
 
   it('switches to conflict state and stops autosave retries until reload', async () => {
     vi.useFakeTimers()

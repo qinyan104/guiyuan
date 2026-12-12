@@ -105,7 +105,7 @@ function isProfileEditablePerson(person: Person): boolean {
   return true
 }
 
-function buildPayload(person: Person, expectedPersonVersion: number): PersonAtomicPayload {
+export function buildPersonAtomicPayload(person: Person, expectedPersonVersion: number): PersonAtomicPayload {
   return {
     name: person.name,
     gender: person.gender,
@@ -166,7 +166,7 @@ export function planPersonAtomicSave(input: PersonAtomicPlanInput): PersonAtomic
   return {
     personId,
     rowVersion: expectedPersonVersion,
-    payload: buildPayload(person, expectedPersonVersion),
+    payload: buildPersonAtomicPayload(person, expectedPersonVersion),
     personSnapshot: { ...person },
   }
 }

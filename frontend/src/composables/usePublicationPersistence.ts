@@ -1,5 +1,5 @@
 import { type Ref, ref } from 'vue'
-import { asPublicationConflict } from '../api/conflict'
+import { asPublicationConflict, type PersonConflictPayload } from '../api/conflict'
 import {
   type PublicationSaveResponse,
   patchPublication,
@@ -7,17 +7,21 @@ import {
   updatePublicationPerson,
 } from '../api/publication'
 import {
+  clearConflictDraft,
   type ConflictDraft,
   clearRecoveryDraft,
   type RecoveryDraft,
   saveConflictDraft,
   saveRecoveryDraft,
 } from '../features/conflict/conflictDraft'
-import { serializeTrackedState } from '../features/history/historyCore'
+import { cloneJson, serializeTrackedState } from '../features/history/historyCore'
 import {
   advanceBaselineAfterPersonSave,
   buildMetadataSignature,
+  buildPersonAtomicPayload,
+  computePersonStructuralSignature,
   computeStructuralSignatures,
+  type PersonAtomicPlan,
   planPersonAtomicSave,
 } from '../features/persistence/personAtomicSave'
 import {
@@ -26,7 +30,12 @@ import {
   type PatchBaseline,
   shouldSendFullPayload,
 } from '../features/persistence/publicationPatch'
-import type { PublicationData, PublicationSettings } from '../types/family'
+import type { Person, PublicationData, PublicationSettings } from '../types/family'
+
+export interface PersonConflictState extends PersonConflictPayload {
+  localPersonSnapshot: Person
+  message: string
+}
 
 export type PublicationSyncStatus = 'saved' | 'pending' | 'syncing' | 'error' | 'conflict'
 
@@ -42,6 +51,7 @@ interface PublicationPersistenceOptions {
   serverPublicationId: Ref<number | null>
   serverRevision: Ref<number | null>
   baselineReady: Ref<boolean>
+  isReadOnly?: Readonly<Ref<boolean>>
   feedback: Feedback
 }
 
@@ -66,6 +76,10 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
   const conflictMessage = ref('')
   const conflictDraftSaved = ref(false)
   const conflictDraft = ref<ConflictDraft | null>(null)
+  const personConflict = ref<PersonConflictState | null>(null)
+  let personConflictBaselinePerson: Person | null = null
+  // 显式覆盖只提交冲突人物的资料，其余本地改动继续留在待保存基线之外。
+  let personOverwritePlan: PersonAtomicPlan | null = null
   const recoveryDraft = ref<RecoveryDraft | null>(null)
   const lastSyncedSignature = ref('')
   let serverSaveTimeout: ReturnType<typeof setTimeout> | null = null
@@ -83,6 +97,20 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
 
   function buildPersistedSignature() {
     return serializeTrackedState(options.publication, options.settings)
+  }
+
+  function hasPendingChanges() {
+    if (!patchBaseline) return true
+    const remainingPatch = buildPublicationPatch(
+      options.publication,
+      options.settings,
+      patchBaseline,
+      computeEntitySignatures(options.publication),
+    )
+    return (
+      remainingPatch.changedEntityCount > 0 ||
+      buildMetadataSignature(options.publication, options.settings) !== metadataBaseline
+    )
   }
 
   /** 以当前文档为准建立增量同步基线（加载完成、冲突解决后调用）。 */
@@ -133,7 +161,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     clearScheduledSave()
     serverSaveTimeout = setTimeout(() => {
       void saveToServer().catch(err => {
-        if (!asPublicationConflict(err)) {
+        if (!personConflict.value && !asPublicationConflict(err)) {
           syncStatus.value = 'error'
           const msg = err instanceof Error && err.message ? err.message : '未知错误'
           options.feedback.setError(`自动保存失败: ${msg}`)
@@ -203,17 +231,21 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       : null
     const sendPatch = patchDraft !== null && !shouldSendFullPayload(patchDraft)
     const structuralAtSend = computeStructuralSignatures(options.publication)
-    // 只有「恰好一个人物的资料变化」时才走单人物原子接口；其余全部回落到增量 Patch / 全量保存。
-    const atomicPlan = sendPatch
-      ? planPersonAtomicSave({
-          publication: options.publication,
-          settings: options.settings,
-          personBaseline: baselineBeforeSave,
-          metadataBaseline,
-          personVersions,
-          structuralBaseline,
-        })
-      : null
+    const retryPlan = personOverwritePlan
+    personOverwritePlan = null
+    // 普通保存仍由规划器判断范围；显式解决冲突时优先提交该人物，避免其他编辑迫使它走整谱 CAS。
+    const atomicPlan =
+      retryPlan ??
+      (sendPatch
+        ? planPersonAtomicSave({
+            publication: options.publication,
+            settings: options.settings,
+            personBaseline: baselineBeforeSave,
+            metadataBaseline,
+            personVersions,
+            structuralBaseline,
+          })
+        : null)
     const metadataAtSend = buildMetadataSignature(options.publication, options.settings)
 
     try {
@@ -234,16 +266,15 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
         personVersions.set(atomicPlan.personId, personVersion)
         options.serverRevision.value = saved.newRevision
         options.publication.revision = saved.newRevision
-        lastSyncedSignature.value = signatureAtSaveStart
-        // 只推进这一个人物的基线签名：请求在途期间的其他编辑不能被当成已同步
+        // 只推进已提交的人物资料；重试前或请求在途的其他编辑仍需另行保存。
         patchBaseline = advanceBaselineAfterPersonSave(
-          signaturesAtSend,
+          baselineBeforeSave ?? signaturesAtSend,
           atomicPlan.personId,
           atomicPlan.personSnapshot,
           personVersion,
         )
-        structuralBaseline = structuralAtSend
-        metadataBaseline = metadataAtSend
+        structuralBaseline?.set(atomicPlan.personId, computePersonStructuralSignature(atomicPlan.personSnapshot))
+        lastSyncedSignature.value = retryPlan && hasPendingChanges() ? '' : signatureAtSaveStart
         options.feedback.errorMessage.value = ''
       } else {
         const saveResult = normalizeSaveResponse(
@@ -281,6 +312,19 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       }
       const conflict = asPublicationConflict(err)
       if (conflict) {
+        const personId = conflict.personConflict?.personId
+        const localPerson = personId ? options.publication.people[personId] : undefined
+        personConflict.value =
+          conflict.personConflict && localPerson
+            ? {
+                ...cloneJson(conflict.personConflict),
+                localPersonSnapshot: cloneJson(localPerson),
+                message: conflict.message,
+              }
+            : null
+        personConflictBaselinePerson = atomicPlan
+          ? { ...atomicPlan.personSnapshot, ...cloneJson(atomicPlan.personSnapshot) }
+          : null
         const draftPublicationId = conflict.publicationId ?? currentPublicationId
         conflictDraftSaved.value =
           saveConflictDraft({
@@ -328,6 +372,109 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     }
   }
 
+  /** 服务端快照只覆盖资料，本地的家庭与挂载结构继续保留。 */
+  function mergeServerPerson(conflict: PersonConflictState, localPerson: Person): Person {
+    return {
+      ...cloneJson(conflict.serverPerson),
+      id: conflict.personId,
+      ...(localPerson.dbId !== undefined ? { dbId: localPerson.dbId } : {}),
+      primaryParentFamilyId: localPerson.primaryParentFamilyId,
+      isMountPoint: localPerson.isMountPoint,
+      mountPointTarget: localPerson.mountPointTarget ? cloneJson(localPerson.mountPointTarget) : undefined,
+      rowVersion: conflict.personVersion,
+    }
+  }
+
+  function clearResolvedPersonConflictDraft() {
+    const publicationId = options.serverPublicationId.value
+    if (publicationId) clearConflictDraft(publicationId)
+    conflictDraft.value = null
+    conflictDraftSaved.value = false
+  }
+
+  function acceptServerPerson() {
+    const conflict = personConflict.value
+    const localPerson = conflict && options.publication.people[conflict.personId]
+    if (!conflict || !localPerson || options.isReadOnly?.value) return
+
+    clearScheduledSave()
+    const person = mergeServerPerson(conflict, localPerson)
+    options.publication.people[conflict.personId] = person
+    personVersions.set(conflict.personId, conflict.personVersion)
+    // 请求在途时仍可编辑；只确认服务端快照与发送时的结构，其他改动继续待保存。
+    const syncedPerson = mergeServerPerson(conflict, personConflictBaselinePerson ?? localPerson)
+    if (patchBaseline) {
+      patchBaseline = advanceBaselineAfterPersonSave(
+        patchBaseline,
+        conflict.personId,
+        syncedPerson,
+        conflict.personVersion,
+      )
+    }
+    structuralBaseline?.set(conflict.personId, computePersonStructuralSignature(syncedPerson))
+    const hasUnsavedChanges = hasPendingChanges()
+    lastSyncedSignature.value = hasUnsavedChanges ? '' : buildPersistedSignature()
+    personConflict.value = null
+    personConflictBaselinePerson = null
+    conflictMessage.value = ''
+    options.feedback.errorMessage.value = ''
+    clearResolvedPersonConflictDraft()
+    saveRequestedWhileSyncing = false
+    syncStatus.value = hasUnsavedChanges ? 'pending' : 'saved'
+    if (hasUnsavedChanges) {
+      scheduleAutosave()
+    } else if (options.serverPublicationId.value) {
+      clearRecoveryDraft(options.serverPublicationId.value)
+      recoveryDraft.value = null
+    }
+  }
+
+  async function overwriteWithLocalPerson() {
+    const conflict = personConflict.value
+    const localPerson = conflict && options.publication.people[conflict.personId]
+    if (!conflict || !localPerson || options.isReadOnly?.value) return
+
+    const scopeGeneration = persistenceScopeGeneration
+    const baselinePerson = personConflictBaselinePerson ?? localPerson
+    const personSnapshot = { ...localPerson, ...cloneJson(localPerson) }
+    for (const field of ['primaryParentFamilyId', 'isMountPoint', 'mountPointTarget'] as const) {
+      // 保留发送时结构的键和值，避免把不存在的可选字段变成 undefined 签名差异。
+      if (Object.hasOwn(baselinePerson, field)) Object.assign(personSnapshot, { [field]: baselinePerson[field] })
+      else delete personSnapshot[field]
+    }
+    personVersions.set(conflict.personId, conflict.personVersion)
+    personOverwritePlan = {
+      personId: conflict.personId,
+      rowVersion: conflict.personVersion,
+      payload: buildPersonAtomicPayload(localPerson, conflict.personVersion),
+      personSnapshot,
+    }
+    personConflict.value = null
+    personConflictBaselinePerson = null
+    conflictMessage.value = ''
+    options.feedback.errorMessage.value = ''
+    saveRequestedWhileSyncing = false
+    syncStatus.value = 'pending'
+    // 即便本地资料恰好等于旧基线，也要按用户选择提交，以覆盖服务端本次改动。
+    lastSyncedSignature.value = ''
+    if (patchBaseline && baselinePerson) {
+      patchBaseline = advanceBaselineAfterPersonSave(
+        patchBaseline,
+        conflict.personId,
+        mergeServerPerson(conflict, baselinePerson),
+        conflict.personVersion,
+      )
+    }
+    await saveToServer()
+    if (scopeGeneration === persistenceScopeGeneration && !personConflict.value) {
+      clearPersonConflictDraftAfterSave()
+    }
+  }
+
+  function clearPersonConflictDraftAfterSave() {
+    if (syncStatus.value === 'saved' || syncStatus.value === 'pending') clearResolvedPersonConflictDraft()
+  }
+
   function resetForPublicationSwitch() {
     persistenceScopeGeneration += 1
     clearScheduledSave()
@@ -336,6 +483,9 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     conflictMessage.value = ''
     conflictDraftSaved.value = false
     conflictDraft.value = null
+    personConflict.value = null
+    personConflictBaselinePerson = null
+    personOverwritePlan = null
     lastSyncedSignature.value = ''
     patchBaseline = null
     metadataBaseline = null
@@ -352,6 +502,9 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     conflictMessage,
     conflictDraftSaved,
     conflictDraft,
+    personConflict,
+    acceptServerPerson,
+    overwriteWithLocalPerson,
     recoveryDraft,
     lastSyncedSignature,
     buildPersistedSignature,

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { getPublication, listPublications } from '../api/publication'
 import { getUserErrorMessage } from '../api/http'
 import { listClaims } from '../api/claim'
 import { getUsername } from '../api/tokenStore'
+import PersonConflictDialog from '../components/PersonConflictDialog.vue'
 import { useFeedback } from '../composables/useFeedback'
 import { usePublicationLoading } from '../composables/usePublicationLoading'
 import { usePublicationPersistence } from '../composables/usePublicationPersistence'
@@ -92,6 +93,7 @@ const persistence = usePublicationPersistence({
   serverPublicationId,
   serverRevision,
   baselineReady,
+  isReadOnly,
   feedback,
 })
 const {
@@ -99,6 +101,9 @@ const {
   conflictMessage,
   conflictDraftSaved,
   conflictDraft,
+  personConflict,
+  acceptServerPerson,
+  overwriteWithLocalPerson,
   recoveryDraft,
   lastSyncedSignature,
   buildPersistedSignature,
@@ -111,6 +116,31 @@ const {
   saveToServer,
   dispose: disposePersistence,
 } = persistence
+
+const personConflictDialogVisible = ref(false)
+const acceptingServerPerson = ref(false)
+watch(personConflict, conflict => {
+  personConflictDialogVisible.value = Boolean(conflict)
+})
+
+async function handleAcceptServerPerson() {
+  acceptingServerPerson.value = true
+  try {
+    acceptServerPerson()
+    // 等待编辑器与深层 watcher 消费快照，期间暂停派生字段回写及再次标记待保存。
+    await nextTick()
+  } finally {
+    acceptingServerPerson.value = false
+  }
+}
+
+async function handleOverwriteLocalPerson() {
+  try {
+    await overwriteWithLocalPerson()
+  } catch {
+    // 持久化状态机已保留草稿；再次发生 409 时会重新打开字段对比。
+  }
+}
 
 let baselineInitTimeout: ReturnType<typeof setTimeout> | null = null
 let baselineInitIdleCallback: number | null = null
@@ -267,6 +297,7 @@ watch(
     if (isReadOnly.value) return
     // ponytail: defer the O(n) signature until the debounced history/save boundary.
     history.scheduleHistoryCommit()
+    if (acceptingServerPerson.value) return
     if (!serverPublicationId.value || loading.value || syncStatus.value === 'conflict') return
 
     markDirty()
@@ -482,6 +513,7 @@ provide(PUBLICATION_CONTEXT_KEY, {
   history,
   currentAccessRole,
   isReadOnly,
+  isApplyingServerPerson: acceptingServerPerson,
   syncStatus,
   saveToServer: () => {
     if (isReadOnly.value) return Promise.resolve()
@@ -703,7 +735,21 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
       <button type="button" class="ghost" @click="dismissRecoveryDraft">使用服务器版本</button>
     </div>
   </div>
-  <div v-if="syncStatus === 'conflict'" class="sync-conflict-banner">
+  <PersonConflictDialog
+    v-model:visible="personConflictDialogVisible"
+    :conflict="personConflict"
+    :isReadOnly="isReadOnly"
+    @accept-server="handleAcceptServerPerson"
+    @overwrite-local="handleOverwriteLocalPerson"
+  />
+  <div v-if="syncStatus === 'conflict' && personConflict" class="sync-conflict-banner">
+    <div class="sync-conflict-banner__text">
+      <span>该人物的资料存在冲突，自动保存已暂停。</span>
+      <small v-if="conflictDraftSaved">本地未同步副本已保留，可稍后继续处理。</small>
+    </div>
+    <button type="button" @click="personConflictDialogVisible = true">对比并解决人物冲突</button>
+  </div>
+  <div v-if="syncStatus === 'conflict' && !personConflict" class="sync-conflict-banner">
     <div class="sync-conflict-banner__text">
       <span>{{ conflictMessage }}</span>
       <small v-if="conflictDraftSaved">本地未同步副本已保留，刷新后可作为手动恢复参考。</small>
