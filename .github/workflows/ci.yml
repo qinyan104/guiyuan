@@ -78,12 +78,13 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: |
-          if command -v mvn >/dev/null 2>&1; then
-            mvn test -q
-          else
-            bash ./mvnw test -q
-          fi
+      - name: Run backend tests
+        run: |
+          MVN="mvn"
+          command -v mvn >/dev/null 2>&1 || MVN="bash ./mvnw"
+          $MVN -B -q -Daether.connector.http.retryHandler.count=3 -Djava.net.preferIPv4Stack=true test-compile || \
+            $MVN -B -q -U -s ../release/maven-settings.xml test-compile
+          $MVN -B -q test
         env:
           DB_URL: jdbc:mysql://localhost:3306/genealogy?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
           DB_USERNAME: genealogy
@@ -118,18 +119,23 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
+      - name: Build backend jar
+        working-directory: backend
+        run: |
+          MVN="mvn"
+          command -v mvn >/dev/null 2>&1 || MVN="bash ./mvnw"
+          $MVN -B -q -DskipTests -Daether.connector.http.retryHandler.count=3 -Djava.net.preferIPv4Stack=true package || \
+            $MVN -B -q -U -s ../release/maven-settings.xml -DskipTests package
       - name: Start backend
         working-directory: backend
         run: |
-          if command -v mvn >/dev/null 2>&1; then
-            nohup mvn spring-boot:run -q \
-              -Dspring-boot.run.arguments="--server.port=8080" \
-              > ../backend.log 2>&1 &
-          else
-            nohup bash ./mvnw spring-boot:run -q \
-              -Dspring-boot.run.arguments="--server.port=8080" \
-              > ../backend.log 2>&1 &
+          jar_file=$(find target -maxdepth 1 -name '*.jar' | head -n 1)
+          if [ -z "$jar_file" ]; then
+            echo "Backend jar not found in target/"
+            ls -la target/
+            exit 1
           fi
+          nohup java -jar "$jar_file" --server.port=8080 > ../backend.log 2>&1 &
           echo $! > ../backend.pid
         env:
           DB_URL: jdbc:mysql://localhost:3306/genealogy?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
