@@ -90,13 +90,20 @@ export async function createPublication(
   return created.id
 }
 
+/** 整份保存 / 增量保存的响应：除新版本号外，还回传本次落库人物的最新行级版本。 */
+export interface PublicationSaveResponse {
+  newRevision: number
+  /** `personId -> rowVersion`；旧后端不返回该字段。 */
+  personVersions?: Record<string, number> | null
+}
+
 export async function updatePublication(
   id: number,
   publication: PublicationData,
   settings: PublicationSettings,
-): Promise<number> {
-  const result = await unwrapApiResponse(
-    http.put<ApiResponse<{ newRevision: number }>>(`/publications/${id}`, {
+): Promise<PublicationSaveResponse> {
+  return unwrapApiResponse(
+    http.put<ApiResponse<PublicationSaveResponse>>(`/publications/${id}`, {
       revision: publication.revision,
       title: publication.title,
       subtitle: publication.subtitle,
@@ -105,14 +112,10 @@ export async function updatePublication(
       info: publication.info,
     }),
   )
-  return result.newRevision
 }
 
-export async function patchPublication(id: number, patch: PublicationPatchBody): Promise<number> {
-  const result = await unwrapApiResponse(
-    http.put<ApiResponse<{ newRevision: number }>>(`/publications/${id}/patch`, patch),
-  )
-  return result.newRevision
+export async function patchPublication(id: number, patch: PublicationPatchBody): Promise<PublicationSaveResponse> {
+  return unwrapApiResponse(http.put<ApiResponse<PublicationSaveResponse>>(`/publications/${id}/patch`, patch))
 }
 
 export interface UpdatePublicationPersonResult {

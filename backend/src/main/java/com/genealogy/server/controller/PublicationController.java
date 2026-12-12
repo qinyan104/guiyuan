@@ -220,7 +220,7 @@ public class PublicationController {
                 ? personDiff
                 : "保存族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」";
         auditLogService.record(username, "UPDATE_PUB", detail, id);
-        return ApiResponse.success("族谱已保存", new RevisionResponse(newRevision));
+        return ApiResponse.success("族谱已保存", RevisionResponse.ofSave(newRevision, result.personVersions()));
     }
 
     @Operation(summary = "增量更新族谱", description = "只提交发生变化的人员与家庭，未提交的实体保持原样")
@@ -244,7 +244,7 @@ public class PublicationController {
                 ? personDiff
                 : "增量保存族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」";
         auditLogService.record(username, "UPDATE_PUB_PATCH", detail, id);
-        return ApiResponse.success("族谱已保存", new RevisionResponse(result.newRevision()));
+        return ApiResponse.success("族谱已保存", RevisionResponse.ofSave(result.newRevision(), result.personVersions()));
     }
 
     @Operation(summary = "更新族谱信息", description = "更新族谱的标题、副标题等元数据")

@@ -62,8 +62,16 @@ export function stableSerialize(value: unknown): string {
 }
 
 /** 单个人员的内容签名；与 computeEntitySignatures 内部使用的算法保持同一口径。 */
+/**
+ * 人物签名：参与 diff 判定的人物内容。
+ *
+ * `rowVersion` 是服务端同步令牌，不属于文档内容——它会被撤销栈倒回旧值，
+ * 若纳入签名会造成「撤销后误判为有未保存改动」的假 diff。
+ */
 export function computePersonSignature(person: Person): string {
-  return stableRecord(person as unknown as Record<string, unknown>)
+  const record: Record<string, unknown> = { ...(person as unknown as Record<string, unknown>) }
+  delete record.rowVersion
+  return stableRecord(record)
 }
 
 /** 计算每个实体的内容签名；键排序保证同一内容得到同一签名。 */

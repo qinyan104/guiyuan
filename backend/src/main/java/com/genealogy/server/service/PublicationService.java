@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,9 +53,14 @@ public class PublicationService {
     private final PublicationQueryService queryService;
     private final PublicationPersonWriter personWriter;
 
-    public record SaveResult(Long newRevision, String personDiff, Long personVersion) {
+    public record SaveResult(Long newRevision, String personDiff, Long personVersion,
+                             Map<String, Long> personVersions) {
         public SaveResult(Long newRevision, String personDiff) {
-            this(newRevision, personDiff, null);
+            this(newRevision, personDiff, null, null);
+        }
+
+        public SaveResult(Long newRevision, String personDiff, Long personVersion) {
+            this(newRevision, personDiff, personVersion, null);
         }
     }
 
@@ -199,7 +205,32 @@ public class PublicationService {
         );
         publicationRepository.flush();
 
-        return new SaveResult(publication.getRevision(), diff);
+        return new SaveResult(publication.getRevision(), diff, null,
+                collectPersonVersions(publicationId, document.people().keySet()));
+    }
+
+    /**
+     * 收集本次写入涉及的人物在落库后的行级版本。
+     *
+     * <p>整份保存与增量保存都会经过 ORM 写入，{@code @PreUpdate} 会把被改动人物的
+     * {@code row_version} 递增；前端如果还在用旧值做 CAS，紧接着的单人原子保存会
+     * 自己把自己顶成 409。因此在返回里带上真实版本，前端据此刷新令牌。
+     *
+     * <p>查询走一次 {@code findByPublicationId}：这些实体本来就在当前持久化上下文里，
+     * 返回的是同一个受管实例，拿到的是 flush 之后的最新版本号。联邦挂载人物只读，跳过。
+     */
+    private Map<String, Long> collectPersonVersions(Long publicationId, Collection<String> personIds) {
+        Map<String, Long> versions = new LinkedHashMap<>();
+        if (personIds == null || personIds.isEmpty()) {
+            return versions;
+        }
+        for (Person person : personRepository.findByPublicationId(publicationId)) {
+            if (!personIds.contains(person.getPersonId())) continue;
+            if (isFederatedId(person.getPersonId())) continue;
+            if (person.getRowVersion() == null) continue;
+            versions.put(person.getPersonId(), person.getRowVersion());
+        }
+        return versions;
     }
 
     /**
@@ -269,7 +300,8 @@ public class PublicationService {
         publicationRepository.save(publication);
         publicationRepository.flush();
 
-        return new SaveResult(publication.getRevision(), diff);
+        return new SaveResult(publication.getRevision(), diff, null,
+                collectPersonVersions(publicationId, patch.getPeople().keySet()));
     }
 
     @Transactional

@@ -209,6 +209,70 @@ class PersonRowVersionIntegrationTest {
                 .hasMessageContaining("数据已过期");
     }
 
+    @Test
+    void patchSaveReturnsLatestPersonVersionsSoFollowUpAtomicEditDoesNotSelfConflict() {
+        long pubId = createPublication("补丁后单人保存");
+        long revision = publicationService.getPublicationRevision(pubId);
+        long versionBefore = personVersion(pubId, "p1");
+
+        com.genealogy.server.dto.PublicationPatchRequest patch =
+                new com.genealogy.server.dto.PublicationPatchRequest();
+        patch.setRevision(revision);
+        // 只提交 p1：走增量通道，但 p1 的 row_version 会被 @PreUpdate 递增
+        patch.setPeople(Map.of("p1", com.genealogy.server.types.Person.builder()
+                .id("p1").name("张三（补丁改）").gender("male").deceased(false).build()));
+
+        var result = publicationService.patchPublication(pubId, patch, null, null);
+
+        assertThat(result.newRevision()).isEqualTo(revision + 1);
+        assertThat(result.personVersions())
+                .as("增量保存只回传补丁里的人物，不侵蚀其他人的令牌")
+                .containsOnlyKeys("p1");
+        long returned = result.personVersions().get("p1");
+        assertThat(returned).isEqualTo(versionBefore + 1);
+        assertThat(personVersion(pubId, "p1")).isEqualTo(returned);
+
+        // 用响应里的版本继续单人编辑：不能与自己上一次保存冲突
+        var single = publicationService.updatePerson(pubId, null, "p1",
+                renameRequest("张三（补丁后单人改）", returned));
+        assertThat(single.personVersion()).isEqualTo(returned + 1);
+    }
+
+    @Test
+    void fullSaveReturnsLatestPersonVersionsSoFollowUpAtomicEditDoesNotSelfConflict() {
+        long pubId = createPublication("全量后单人保存");
+        long revision = publicationService.getPublicationRevision(pubId);
+        long versionBefore = personVersion(pubId, "p1");
+
+        Map<String, Object> document = twoStrangersData();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> people = (Map<String, Object>) document.get("people");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
+        p1.put("name", "张三（全量改）");
+
+        var result = publicationService.updatePublication(pubId, revision, null, null,
+                PayloadJson.convert(document, PublicationData.class), "{}", null);
+
+        assertThat(result.newRevision()).isEqualTo(revision + 1);
+        assertThat(result.personVersions())
+                .as("整份保存回传文档里每个人物的当前版本，前端可直接刷新令牌表")
+                .containsOnlyKeys("p1", "p2");
+        assertThat(result.personVersions().get("p2"))
+                .as("未改动的人物版本保持原值")
+                .isEqualTo(personVersion(pubId, "p2"));
+
+        long returned = result.personVersions().get("p1");
+        assertThat(returned)
+                .as("整份保存回传的是落库后的真实版本，必须比前端手上的旧令牌新")
+                .isGreaterThan(versionBefore);
+        assertThat(personVersion(pubId, "p1")).isEqualTo(returned);
+
+        var single = publicationService.updatePerson(pubId, null, "p1",
+                renameRequest("张三（全量后单人改）", returned));
+        assertThat(single.personVersion()).isEqualTo(returned + 1);
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("并发测试等待超时");

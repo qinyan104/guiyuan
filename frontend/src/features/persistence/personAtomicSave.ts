@@ -12,7 +12,8 @@ import {
  *
  * 这里刻意只列资料字段：家庭结构（人属于哪个家庭、谁是子女、主家庭挂载）、
  * 挂载点元数据都不在列，它们必须继续走增量 Patch / 全量保存通道，
- * 否则会静默丢掉结构变更。
+ * 否则会静默丢掉结构变更。结构字段的变化由
+ * `computePersonStructuralSignature` 单独把关（见 `planPersonAtomicSave`）。
  */
 export type PersonAtomicPayload = {
   name: string
@@ -49,27 +50,62 @@ export type PersonAtomicPlanInput = {
   personBaseline: PatchBaseline | null
   /** 上一次成功同步时的标题/副标题/info/settings/focusFamilyId 签名。 */
   metadataBaseline: string | null
+  /**
+   * 服务端已确认的人物行级版本令牌表。
+   *
+   * 必须来自独立的同步令牌表而不是 `person.rowVersion`：撤销/重做会把文档里的
+   * `rowVersion` 倒回旧值，用文档值做 CAS 期望值必然自冲突。
+   */
+  personVersions: Map<string, number> | null
+  /** 上一次成功同步时每个人物的结构签名；结构字段变化必须走原有通道。 */
+  structuralBaseline: Map<string, string> | null
 }
 
 /** 族谱级元数据签名；只含影响整体语义的字段，不含 revision/zoom。 */
 export function buildMetadataSignature(publication: PublicationData, settings: PublicationSettings): string {
+  // 缩放纯粹是可视化状态：带上 zoom 会让「滚轮缩放后再改资料」悄悄退化成整谱保存
+  const persistedSettings: Partial<PublicationSettings> = { ...settings }
+  delete persistedSettings.zoom
   return stableSerialize({
     title: publication.title,
     subtitle: publication.subtitle,
     info: publication.info ?? null,
     focusFamilyId: publication.focusFamilyId ?? '',
-    settings,
+    settings: persistedSettings,
   })
+}
+
+/**
+ * 人物结构签名：覆盖所有不在 `PersonAtomicPayload` 里的非资料字段。
+ *
+ * 只改这些字段（例如换主家庭、取消挂载点）时绝不能走单人原子接口，
+ * 否则后端会返回 200 而结构变更被静默丢弃。
+ */
+export function computePersonStructuralSignature(person: Person): string {
+  return stableSerialize({
+    primaryParentFamilyId: person.primaryParentFamilyId ?? null,
+    isMountPoint: person.isMountPoint === true,
+    mountPointTarget: person.mountPointTarget ?? null,
+  })
+}
+
+/** 为整棵文档里每个人物建立结构签名，用于同步基线。 */
+export function computeStructuralSignatures(publication: PublicationData): Map<string, string> {
+  const signatures = new Map<string, string>()
+  for (const [personId, person] of Object.entries(publication.people)) {
+    signatures.set(personId, computePersonStructuralSignature(person))
+  }
+  return signatures
 }
 
 function isProfileEditablePerson(person: Person): boolean {
   if (person.isMountPoint === true) return false
   if (person.mountPointTarget) return false
   if (person.id.startsWith('branch_')) return false
-  return typeof person.rowVersion === 'number' && Number.isFinite(person.rowVersion)
+  return true
 }
 
-function buildPayload(person: Person): PersonAtomicPayload {
+function buildPayload(person: Person, expectedPersonVersion: number): PersonAtomicPayload {
   return {
     name: person.name,
     gender: person.gender,
@@ -86,7 +122,7 @@ function buildPayload(person: Person): PersonAtomicPayload {
     note: person.note ?? null,
     highlightRole: person.highlightRole ?? null,
     avatarUrl: person.avatarUrl ?? '',
-    expectedPersonVersion: person.rowVersion as number,
+    expectedPersonVersion,
   }
 }
 
@@ -94,12 +130,13 @@ function buildPayload(person: Person): PersonAtomicPayload {
  * 判定本次保存能否走单人物原子接口。
  *
  * 只有「恰好一个人物的资料字段发生变化、其他一切都没动」时才返回计划；
- * 新增/删除人物、家庭结构变化、版式设置或标题变化一律返回 null，
+ * 新增/删除人物、家庭结构变化、挂载点/主家庭变化、版式设置或标题变化一律返回 null，
  * 由调用方回落到原有的增量 Patch / 全量保存通道。
  */
 export function planPersonAtomicSave(input: PersonAtomicPlanInput): PersonAtomicPlan | null {
-  const { publication, settings, personBaseline, metadataBaseline } = input
+  const { publication, settings, personBaseline, metadataBaseline, personVersions, structuralBaseline } = input
   if (!personBaseline || metadataBaseline === null) return null
+  if (!personVersions || !structuralBaseline) return null
   if (buildMetadataSignature(publication, settings) !== metadataBaseline) return null
 
   const currentSignatures = computeEntitySignatures(publication)
@@ -119,10 +156,17 @@ export function planPersonAtomicSave(input: PersonAtomicPlanInput): PersonAtomic
   const person = publication.people[personId]
   if (!person || !isProfileEditablePerson(person)) return null
 
+  // 结构字段（主家庭/挂载点）与上次同步不一致时，原子接口装不下这次改动
+  if (structuralBaseline.get(personId) !== computePersonStructuralSignature(person)) return null
+
+  // CAS 期望值只取服务端已确认的令牌，绝不回退到文档里的 rowVersion
+  const expectedPersonVersion = personVersions.get(personId)
+  if (typeof expectedPersonVersion !== 'number' || !Number.isFinite(expectedPersonVersion)) return null
+
   return {
     personId,
-    rowVersion: person.rowVersion as number,
-    payload: buildPayload(person),
+    rowVersion: expectedPersonVersion,
+    payload: buildPayload(person, expectedPersonVersion),
     personSnapshot: { ...person },
   }
 }

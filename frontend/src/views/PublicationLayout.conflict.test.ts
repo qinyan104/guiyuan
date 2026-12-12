@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublicationLoadResult } from '../api/publication'
 import type { PublicationState } from '../composables/usePublicationState'
 import { defaultSettings } from '../data/sampleFamily'
@@ -68,7 +68,7 @@ describe('PublicationLayout conflict handling', () => {
     localStorage.clear()
     vi.mocked(getPublication).mockImplementation(async () => structuredClone(mockPublicationData))
     // 载入完成后会建立增量同步基线，默认保存走增量接口
-    vi.mocked(patchPublication).mockImplementation(async () => 6)
+    vi.mocked(patchPublication).mockImplementation(async () => ({ newRevision: 6 }))
   })
 
   async function waitForLoadBaseline() {
@@ -133,7 +133,7 @@ describe('PublicationLayout conflict handling', () => {
 
   it('does not schedule another autosave after only the server revision changes', async () => {
     vi.useFakeTimers()
-    vi.mocked(patchPublication).mockResolvedValue(6)
+    vi.mocked(patchPublication).mockResolvedValue({ newRevision: 6 })
 
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
@@ -161,15 +161,15 @@ describe('PublicationLayout conflict handling', () => {
   it('queues another autosave when real edits happen during an in-flight save', async () => {
     vi.useFakeTimers()
 
-    let resolveFirstSave!: (revision: number) => void
+    let resolveFirstSave!: (response: { newRevision: number }) => void
     vi.mocked(patchPublication)
       .mockImplementationOnce(
         () =>
-          new Promise<number>(resolve => {
+          new Promise<{ newRevision: number }>(resolve => {
             resolveFirstSave = resolve
           }),
       )
-      .mockResolvedValueOnce(7)
+      .mockResolvedValueOnce({ newRevision: 7 })
 
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
@@ -191,7 +191,7 @@ describe('PublicationLayout conflict handling', () => {
 
     expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
 
-    resolveFirstSave(6)
+    resolveFirstSave({ newRevision: 6 })
     await flushPromises()
     await vi.runOnlyPendingTimersAsync()
     await flushPromises()
@@ -410,7 +410,7 @@ describe('PublicationLayout conflict handling', () => {
 
   it('preserves and autosaves edits made before baselineReady finishes', async () => {
     vi.useFakeTimers()
-    vi.mocked(updatePublication).mockResolvedValue(6)
+    vi.mocked(updatePublication).mockResolvedValue({ newRevision: 6 })
 
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
