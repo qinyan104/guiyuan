@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PublicationData } from '../../types/family'
 import {
+  buildGujiBookFromModel,
   buildGujiHtmlFromBookModel,
   buildPublicationGujiHtml,
   escapeGujiHtml,
@@ -82,11 +83,11 @@ describe('buildPublicationGujiHtml', () => {
     expect(html).toContain('border: 0.75px solid var(--rule)')
     expect(html).toContain('border-left: 0.6px solid var(--rule-soft)')
 
-    // 牌记封面叶无版心，带四角回纹、全中文纪年与金石 2x2 SVG 方印
+    // 极简清刻牌记封面叶：无版心、无冗余角饰，带全中文纪年与篆韵朱文 2x2 SVG 方印
     const cover = doc.querySelector('.book-leaf--cover')
     expect(cover).not.toBeNull()
     expect(cover?.querySelector('.banxin')).toBeNull()
-    expect(cover?.querySelectorAll('.cover-corner')).toHaveLength(4)
+    expect(cover?.querySelectorAll('.cover-corner')).toHaveLength(0)
     expect(cover?.querySelector('h1')?.textContent).toBe('归源族谱')
     expect(cover?.querySelector('.cover-subtitle')?.textContent).toBe('长房续修')
     expect(cover?.querySelector('.cover-colophon')?.textContent).toBe('敦本堂藏版')
@@ -94,18 +95,20 @@ describe('buildPublicationGujiHtml', () => {
     expect(cover?.textContent).toContain('二〇二六年十二月十二日')
     expect(cover?.textContent).toContain('第七修')
 
-    // 正文筒子叶：书耳 + 居中版心 + 左右双半叶各铺满 10 列界行栏线
+    // 正文筒子叶：书耳 + 居中版心 + 左右双半叶各铺满 12 列界行栏线（清刻十二行本）
     const contentLeaves = [...doc.querySelectorAll('.book-leaf:not(.book-leaf--cover)')]
     expect(contentLeaves.length).toBeGreaterThanOrEqual(2)
     for (const leaf of contentLeaves) {
       expect(leaf.querySelectorAll('.book-ear')).toHaveLength(1)
       expect(leaf.querySelectorAll('.banxin')).toHaveLength(1)
       expect(leaf.querySelectorAll('.fish-tail')).toHaveLength(2)
-      expect(leaf.querySelectorAll('.half-leaf--right .guji-col')).toHaveLength(10)
-      expect(leaf.querySelectorAll('.half-leaf--left .guji-col')).toHaveLength(10)
+      expect(leaf.querySelectorAll('.half-leaf--right .guji-col')).toHaveLength(12)
+      expect(leaf.querySelectorAll('.half-leaf--left .guji-col')).toHaveLength(12)
     }
     expect(doc.querySelector('.guji-col--roll .roll-title')?.textContent).toBe('归源族谱')
     expect(doc.querySelector('.guji-col--roll .roll-sub')?.textContent).toBe('世系传略')
+    // 跨世书叶版心准确标示世次范围
+    expect(contentLeaves[1]?.querySelector('.banxin-vol')?.textContent).toBe('一世至二世')
 
     // 阴文卷标与正文内容完整（默认外嫁支仅记出嫁与子女，不续立三世传）
     expect([...doc.querySelectorAll('h2')].map(node => node.textContent)).toEqual(['谱序', '一世', '二世', '其他人物'])
@@ -133,8 +136,8 @@ describe('buildPublicationGujiHtml', () => {
     })
     const kaiti = buildPublicationGujiHtml(publication(), { ...fixedDate, font: 'kaiti', punctStyle: 'zhudian' })
 
-    for (const color of ['#9c251e', '#181614', '#4a453f']) expect(red).toContain(color)
-    for (const color of ['#21201d', '#171614', '#48453f']) expect(black).toContain(color)
+    for (const color of ['#9c251e', '#161412', '#47423c']) expect(red).toContain(color)
+    for (const color of ['#21201d', '#151412', '#46433d']) expect(black).toContain(color)
     expect(black).toContain('--rule: #21201d')
     expect(red).toContain('data-font-style="fangsong"')
     expect(red).toContain('data-punct-style="zhudian"')
@@ -180,8 +183,8 @@ describe('buildPublicationGujiHtml', () => {
   })
 
   it.each([
-    ['a4', 'A4', 10],
-    ['b5', 'B5', 9],
+    ['a4', 'A4', 12],
+    ['b5', 'B5', 11],
   ] as const)('sets %s landscape margins and exact half-leaf column count (%d)', (paper, expected, colsPerHalf) => {
     const html = buildPublicationGujiHtml(publication(), { ...fixedDate, paper })
     const doc = parse(html)
@@ -284,7 +287,7 @@ describe('buildPublicationGujiHtml', () => {
     expect(contentLeaves.length).toBeGreaterThan(2)
     expect(noteText).toContain(`〔附记：${note}〕`)
     for (const leaf of contentLeaves) {
-      expect(leaf.querySelectorAll('.guji-col')).toHaveLength(paper === 'a4' ? 20 : 18)
+      expect(leaf.querySelectorAll('.guji-col')).toHaveLength(paper === 'a4' ? 24 : 22)
     }
   })
 
@@ -330,6 +333,35 @@ describe('buildPublicationGujiHtml', () => {
     expect(doc.querySelector('h1')?.textContent).toBe('未命名族谱')
     expect(doc.querySelectorAll('.book-leaf')).toHaveLength(1)
     expect(doc.querySelector('h2')).toBeNull()
+  })
+
+  it('converts parenthetical spouse dates into inline double-column jiazhu without splitting 4-digit years', () => {
+    const data = publication()
+    data.people.p2.birth = '1885年'
+    data.people.p2.death = '1962年'
+    data.people.p9 = { id: 'p9', name: '林静宜', gender: 'female', birth: '1938年' }
+    data.families.f4 = { id: 'f4', adults: ['p3', 'p9'], children: [] }
+
+    const model = buildPublicationBookModel(data)
+    const onResult = buildGujiBookFromModel(model, fixedDate)
+    const onDoc = parse(onResult.html)
+    const inlineNotes = [...onDoc.querySelectorAll('.inline-jiazhu')]
+
+    expect(onResult.leafCount).toBe(onDoc.querySelectorAll('.book-leaf').length)
+    expect(onResult.html).toContain('data-inline-jiazhu="on"')
+    expect(inlineNotes.length).toBeGreaterThanOrEqual(2)
+    // 逗号分列：生于一八八五年， / 卒于一九六二年
+    expect(inlineNotes[0]?.querySelector('.ij-sub--r')?.textContent).toBe('生于一八八五年，')
+    expect(inlineNotes[0]?.querySelector('.ij-sub--l')?.textContent).toBe('卒于一九六二年')
+    // 四位纪年防劈开：生于 / 一九三八年
+    expect(inlineNotes[1]?.querySelector('.ij-sub--r')?.textContent).toBe('生于')
+    expect(inlineNotes[1]?.querySelector('.ij-sub--l')?.textContent).toBe('一九三八年')
+
+    const offHtml = buildGujiHtmlFromBookModel(model, { ...fixedDate, inlineJiazhu: false })
+    const offDoc = parse(offHtml)
+    expect(offHtml).toContain('data-inline-jiazhu="off"')
+    expect(offDoc.querySelectorAll('.inline-jiazhu')).toHaveLength(0)
+    expect(offDoc.body.textContent).toContain('（生于一八八五年，卒于一九六二年）')
   })
 
   it('treats untrusted option values as defaults instead of inserting them into CSS', () => {

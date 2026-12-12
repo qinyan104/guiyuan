@@ -86,7 +86,7 @@ describe('BookEditorView', () => {
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe('export-tab-markdown')
     expect(wrapper.find('select').exists()).toBe(false)
     expect(wrapper.find('iframe').exists()).toBe(false)
-    expect(wrapper.get('[aria-label="族谱数据统计"]').text()).toContain('2人物1家庭关系3修订版本')
+    expect(wrapper.get('[aria-label="族谱数据统计"]').text()).toContain('2 人 · 1 家庭 · 第三修')
   })
 
   it('downloads complete Markdown with the correct filename and MIME type', async () => {
@@ -137,9 +137,9 @@ describe('BookEditorView', () => {
     await wrapper.get('[data-testid="print-modern"]').trigger('click')
     expect(calls).toEqual(['focus', 'print'])
 
-    // 切换选项并切到 .typ 源码视图核对同步生效
-    await selectOption(wrapper, 'typst-paper', 'b5')
-    await selectOption(wrapper, 'typst-accent', 'ink')
+    // 切换视觉版式控件并切到 .typ 源码视图核对同步生效
+    await wrapper.get('[data-testid="typst-paper-b5"]').trigger('click')
+    await wrapper.get('[data-testid="typst-accent-ink"]').trigger('click')
     await wrapper.get('[data-testid="typst-index"]').trigger('click')
     expect(frame.attributes('srcdoc')).toContain('size: B5 portrait')
     expect(frame.attributes('srcdoc')).toContain('--accent: #24231f')
@@ -223,18 +223,22 @@ describe('BookEditorView', () => {
     expect(frame.attributes('srcdoc')).toContain('--rule: #9c251e')
     expect(frame.attributes('srcdoc')).toContain('data-font-style="fangsong"')
     expect(frame.attributes('srcdoc')).toContain('data-punct-style="zhudian"')
+    expect(frame.attributes('srcdoc')).toContain('data-inline-jiazhu="on"')
     expect(frame.attributes('srcdoc')).toContain('fish-tail')
     expect(frame.attributes('srcdoc')).not.toContain('<script')
+    expect(wrapper.get('[aria-label="族谱数据统计"]').text()).toContain('叶')
 
-    await selectOption(wrapper, 'guji-style', 'wusilan')
-    await selectOption(wrapper, 'guji-font', 'kaiti')
-    await selectOption(wrapper, 'guji-punct', 'ink')
-    await selectOption(wrapper, 'guji-paper', 'b5')
+    await wrapper.get('[data-testid="guji-style-wusilan"]').trigger('click')
+    await wrapper.get('[data-testid="guji-font-kaiti"]').trigger('click')
+    await wrapper.get('[data-testid="guji-punct-ink"]').trigger('click')
+    await wrapper.get('[data-testid="guji-paper-b5"]').trigger('click')
     await wrapper.get('[data-testid="guji-fish-tail"]').trigger('click')
+    await wrapper.get('[data-testid="guji-inline-jiazhu"]').trigger('click')
     const html = frame.attributes('srcdoc')
     expect(html).toContain('--rule: #21201d')
     expect(html).toContain('data-font-style="kaiti"')
     expect(html).toContain('data-punct-style="ink"')
+    expect(html).toContain('data-inline-jiazhu="off"')
     expect(html).toContain('size: B5 landscape')
     expect(html).not.toContain('fish-tail--upper')
     await wrapper.get('[data-testid="download-guji"]').trigger('click')
@@ -259,7 +263,7 @@ describe('BookEditorView', () => {
 
     expect(calls).toEqual(['focus', 'print'])
     expect(wrapper.get('[role="status"]').text()).toContain('已请求打开打印窗口')
-    await selectOption(wrapper, 'guji-paper', 'b5')
+    await wrapper.get('[data-testid="guji-paper-b5"]').trigger('click')
     expect(wrapper.get('[data-testid="print-guji"]').attributes('disabled')).toBeDefined()
   })
 
@@ -295,11 +299,11 @@ describe('BookEditorView', () => {
     await flushPromises()
     expect(buildPublicationBookModel).toHaveBeenCalledOnce()
     await wrapper.get('[data-testid="tab-typst"]').trigger('click')
-    await selectOption(wrapper, 'typst-paper', 'b5')
-    await selectOption(wrapper, 'typst-accent', 'ink')
+    await wrapper.get('[data-testid="typst-paper-b5"]').trigger('click')
+    await wrapper.get('[data-testid="typst-accent-ink"]').trigger('click')
     await wrapper.get('[data-testid="tab-guji"]').trigger('click')
-    await selectOption(wrapper, 'guji-paper', 'b5')
-    await selectOption(wrapper, 'guji-style', 'wusilan')
+    await wrapper.get('[data-testid="guji-paper-b5"]').trigger('click')
+    await wrapper.get('[data-testid="guji-style-wusilan"]').trigger('click')
     await wrapper.get('[data-testid="tab-markdown"]').trigger('click')
 
     expect(buildPublicationBookModel).toHaveBeenCalledOnce()

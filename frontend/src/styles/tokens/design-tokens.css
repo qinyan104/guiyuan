@@ -62,6 +62,10 @@
   --color-warning-muted: rgba(180, 138, 68, 0.1);
   --color-error-muted: rgba(181, 61, 88, 0.1);
 
+  /* 谱书印色（古籍朱丝栏 / 朱笔句读 / 现代谱书朱红样片，独立于界面主题强调色） */
+  --color-book-vermilion: #9c251e;
+  --color-book-vermilion-soft: rgba(156, 37, 30, 0.28);
+
   /* 语义色完整套件 — 背景 / 边框 / 文字 / 悬浮 / 极淡
      组件中所有状态色块（徽章、diff 对比、提示条）必须引用这一组，
      禁止再自行拼写 rgba()，以免出现未定义变量导致样式失效。 */
@@ -419,6 +423,10 @@
   --color-success-muted: rgba(99, 178, 135, 0.12);
   --color-warning-muted: rgba(223, 177, 91, 0.12);
   --color-error-muted: rgba(220, 108, 133, 0.12);
+
+  /* 谱书印色 — 暗色表面提亮保证可辨识度 */
+  --color-book-vermilion: #d6544b;
+  --color-book-vermilion-soft: rgba(214, 84, 75, 0.34);
 
   /* 语义色完整套件 — 暗色适配（文字提亮以保证对比度） */
   --color-success-bg: rgba(99, 178, 135, 0.14);

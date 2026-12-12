@@ -20,7 +20,13 @@ export interface GujiBookOptions extends BookModelOptions {
   font?: GujiFontStyle
   punctStyle?: GujiPunctStyle
   showFishTail?: boolean
+  inlineJiazhu?: boolean
   generatedDate?: string
+}
+
+export interface GujiBookResult {
+  html: string
+  leafCount: number
 }
 
 export function escapeGujiHtml(value: string): string {
@@ -38,10 +44,10 @@ const PUNC_COLON_RE = /^[；：]$/
 
 /**
  * 竖排文本精细渲染：
- * - 阿拉伯数字与连字符直立排布，避免横躺变形
+ * - 阿拉伯数字直立排布；标题连字符 `-` 保留原始 textContent 并在视觉上呈现居中圆点
  * - 汉字「〇」指定宋体族兜底，规避部分楷体缺字错位
  * - 句读标点按「句止 / 顿逗 / 分冒」分类包裹语义 span，支持朱批句读与墨色竖排两套光学排版
- * - 全程保留原始 textContent 不变且严格转义，杜绝任何 XSS 风险
+ * - 全程严格转义，杜绝任何 XSS 风险
  */
 function renderVerticalText(value: string): string {
   if (!/[\d\-〇。，、；：！？ ]/.test(value)) return escapeGujiHtml(value)
@@ -87,17 +93,22 @@ function formatGujiRevision(revision: number): string {
   return `第${formatChineseNumber(Math.floor(revision))}修`
 }
 
+type VerticalToken =
+  | { kind: 'char'; ch: string; weight: number }
+  | { kind: 'inlineJiazhu'; right: string; left: string; weight: number }
+
 type ColumnCell =
   | { kind: 'empty' }
   | { kind: 'rollHeader'; title: string; subtitle: string }
   | { kind: 'section'; text: string; sub?: string }
-  | { kind: 'personLead'; name: string; tail: string }
+  | { kind: 'personLead'; name: string; tokens: VerticalToken[]; tight: boolean }
   | { kind: 'name'; text: string }
-  | { kind: 'body'; text: string; indent: boolean }
+  | { kind: 'body'; tokens: VerticalToken[]; indent: boolean; tight: boolean }
   | { kind: 'jiazhu'; rightLine: string; leftLine: string }
 
 interface LeafSpread {
-  volumeLabel: string
+  earLabel: string
+  banxinLabel: string
   rightHalf: ColumnCell[]
   leftHalf: ColumnCell[]
 }
@@ -122,8 +133,8 @@ const FONT_PRESETS: Record<
     accent: '"STKaiti", "Kaiti SC", "KaiTi", "STFangsong", serif',
     bodyWeight: 500,
     nameWeight: 700,
-    letterSpacingEm: 0.09,
-    jiazhuSpacingEm: 0.04,
+    letterSpacingEm: 0.05,
+    jiazhuSpacingEm: 0.03,
   },
   songti: {
     body: '"STZhongsong", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif',
@@ -132,8 +143,8 @@ const FONT_PRESETS: Record<
     accent: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif',
     bodyWeight: 400,
     nameWeight: 700,
-    letterSpacingEm: 0.09,
-    jiazhuSpacingEm: 0.04,
+    letterSpacingEm: 0.05,
+    jiazhuSpacingEm: 0.03,
   },
   kaiti: {
     body: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", "Songti SC", serif',
@@ -142,25 +153,27 @@ const FONT_PRESETS: Record<
     accent: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif',
     bodyWeight: 500,
     nameWeight: 700,
-    letterSpacingEm: 0.08,
-    jiazhuSpacingEm: 0.03,
+    letterSpacingEm: 0.045,
+    jiazhuSpacingEm: 0.025,
   },
 }
 
+// 清刻十二行密排善本几何参数（A4 占栏比 ~62.6%、B5 占栏比 ~60%，墨饱字满且全组合零溢出）
 const PAPER_LAYOUT = {
   a4: {
     name: 'A4',
     leafWidthMm: 248,
     leafHeightMm: 182,
-    topMarginMm: 20,
-    bottomMarginMm: 9.5,
-    sideMarginMm: 9,
-    banxinWidthMm: 14.5,
-    columnsPerHalf: 10,
-    fontSizePx: 18,
-    noteFontSizePx: 11,
-    charsPerCol: 22,
-    jiazhuCharsPerSubCol: 32,
+    topMarginMm: 19.5,
+    bottomMarginMm: 9,
+    sideMarginMm: 9.5,
+    banxinWidthMm: 14,
+    columnsPerHalf: 12,
+    fontSizePx: 21,
+    noteFontSizePx: 11.2,
+    charsPerCol: 19.6,
+    jiazhuCharsPerSubCol: 31,
+    indentMm: 8.8,
   },
   b5: {
     name: 'B5',
@@ -168,13 +181,14 @@ const PAPER_LAYOUT = {
     leafHeightMm: 154,
     topMarginMm: 16.5,
     bottomMarginMm: 8,
-    sideMarginMm: 7.5,
-    banxinWidthMm: 13,
-    columnsPerHalf: 9,
-    fontSizePx: 15.8,
-    noteFontSizePx: 9.8,
-    charsPerCol: 20,
-    jiazhuCharsPerSubCol: 28,
+    sideMarginMm: 8,
+    banxinWidthMm: 12.8,
+    columnsPerHalf: 11,
+    fontSizePx: 18.8,
+    noteFontSizePx: 10,
+    charsPerCol: 18.0,
+    jiazhuCharsPerSubCol: 27,
+    indentMm: 7.8,
   },
 } as const
 
@@ -190,83 +204,328 @@ const CHINESE_DIGIT_CHAR = new Set(Array.from('〇一二三四五六七八九'))
 
 /** 估算竖排单字光学占位，让含标点行与纯汉字行底端齐整平齐。 */
 function glyphVerticalWeight(ch: string, punctStyle: GujiPunctStyle): number {
-  if (HALF_HEIGHT_PUNCT.has(ch)) return punctStyle === 'zhudian' ? 0.58 : 1.02
-  if (COLON_PUNCT.has(ch)) return punctStyle === 'zhudian' ? 0.78 : 1.02
+  if (HALF_HEIGHT_PUNCT.has(ch)) return punctStyle === 'zhudian' ? 0.56 : 1.02
+  if (COLON_PUNCT.has(ch)) return punctStyle === 'zhudian' ? 0.76 : 1.02
   if (BRACKET_PUNCT.has(ch)) return 0.96
-  if (ch === ' ') return 0.36
-  if (/^\d$/.test(ch)) return 0.74
+  if (ch === ' ') return 0.34
+  if (/^\d$/.test(ch)) return 0.72
   if (ch === '-') return 0.58
-  return 1.05
+  return 1.04
 }
 
-/** 避免把四字汉字纪年（如「一八八二年」）从中间截断分列。 */
-function findSafeLineEnd(glyphs: string[], start: number, tentativeEnd: number): number {
+/** 检测四位汉字纪年（如「一九三八年」）在某位置是否被从中间切断。 */
+function isFourDigitYearAt(glyphs: string[], index: number): boolean {
+  return (
+    index >= 0 &&
+    index + 3 < glyphs.length &&
+    CHINESE_DIGIT_CHAR.has(glyphs[index]) &&
+    CHINESE_DIGIT_CHAR.has(glyphs[index + 1]) &&
+    CHINESE_DIGIT_CHAR.has(glyphs[index + 2]) &&
+    CHINESE_DIGIT_CHAR.has(glyphs[index + 3])
+  )
+}
+
+/** 避免把四字汉字纪年从中间截断分列，同时严格执行中文避头尾。 */
+function findSafeGlyphEnd(glyphs: string[], start: number, tentativeEnd: number): number {
   let end = tentativeEnd
   if (end >= glyphs.length) return glyphs.length
 
-  // 先把禁放行首的闭标点吸纳到本行末尾
   while (end < glyphs.length && NO_LINE_START.has(glyphs[end])) end += 1
   if (end >= glyphs.length) return glyphs.length
 
-  // 行尾不孤留开括号
   while (end > start + 2 && NO_LINE_END.has(glyphs[end - 1])) end -= 1
 
-  // 四位汉字纪年保护：若断点落入 [〇-九]{4}年 内部，将断点前移至纪年首字之前
   const minKeep = start + Math.max(4, Math.floor((end - start) * 0.6))
   for (let offset = 1; offset <= 3; offset += 1) {
     const yearStart = end - offset
-    if (yearStart >= minKeep && yearStart + 3 < glyphs.length) {
-      const isFourDigits =
-        CHINESE_DIGIT_CHAR.has(glyphs[yearStart]) &&
-        CHINESE_DIGIT_CHAR.has(glyphs[yearStart + 1]) &&
-        CHINESE_DIGIT_CHAR.has(glyphs[yearStart + 2]) &&
-        CHINESE_DIGIT_CHAR.has(glyphs[yearStart + 3])
-      if (isFourDigits) {
-        end = yearStart
-        break
-      }
+    if (yearStart >= minKeep && isFourDigitYearAt(glyphs, yearStart)) {
+      end = yearStart
+      break
     }
   }
-
   return end
 }
 
-function splitGlyphLines(text: string, capacityUnits: number, punctStyle: GujiPunctStyle): string[] {
-  const glyphs = Array.from(text)
-  if (glyphs.length === 0) return []
-  const lines: string[] = []
+/**
+ * 将行内双行夹注文本智能一分为二（右小行 + 左小行）：
+ * 1. 优先在语义逗号「，」处分列（左右重量比 28%–72% 时）；
+ * 2. 否则按光学中点分列，且严禁把四位汉字纪年（如「一九三八年」）劈开，并尽量把紧随纪年的「年」字保留同行。
+ */
+function splitInlineJiazhu(inner: string, punctStyle: GujiPunctStyle): { right: string; left: string } {
+  const glyphs = Array.from(inner)
+  const weights = glyphs.map(ch => glyphVerticalWeight(ch, punctStyle))
+  const total = weights.reduce((sum, w) => sum + w, 0)
+
+  // 1. 优先寻找最接近中点的逗号断点
+  let bestCommaSplit = -1
+  let bestCommaDist = Number.POSITIVE_INFINITY
+  let running = 0
+  for (let i = 0; i < glyphs.length - 1; i += 1) {
+    running += weights[i]
+    if (glyphs[i] === '，' || glyphs[i] === '；') {
+      const ratio = running / total
+      if (ratio >= 0.28 && ratio <= 0.72) {
+        const dist = Math.abs(ratio - 0.5)
+        if (dist < bestCommaDist) {
+          bestCommaDist = dist
+          bestCommaSplit = i + 1
+        }
+      }
+    }
+  }
+  if (bestCommaSplit > 0) {
+    return {
+      right: glyphs.slice(0, bestCommaSplit).join(''),
+      left: glyphs.slice(bestCommaSplit).join(''),
+    }
+  }
+
+  // 2. 光学中点分列 + 四位纪年完整保护
+  let acc = 0
+  let mid = 0
+  while (mid < glyphs.length && acc < total / 2) {
+    acc += weights[mid]
+    mid += 1
+  }
+  while (mid < glyphs.length && NO_LINE_START.has(glyphs[mid])) mid += 1
+  while (mid > 1 && NO_LINE_END.has(glyphs[mid - 1])) mid -= 1
+
+  // 若断点落在四位纪年内部，移动至纪年之前或紧随「年」字之后
+  for (let offset = 1; offset <= 3; offset += 1) {
+    const yearStart = mid - offset
+    if (isFourDigitYearAt(glyphs, yearStart)) {
+      const yearEnd = yearStart + 4 + (glyphs[yearStart + 4] === '年' ? 1 : 0)
+      if (yearStart >= 2 && yearEnd >= glyphs.length) {
+        mid = yearStart
+      } else if (yearEnd < glyphs.length) {
+        const beforeDist = Math.abs(yearStart - glyphs.length / 2)
+        const afterDist = Math.abs(yearEnd - glyphs.length / 2)
+        mid = afterDist <= beforeDist ? yearEnd : yearStart
+      } else {
+        mid = yearStart
+      }
+      break
+    }
+  }
+
+  // 若断点恰好落在四位纪年与「年」之间，把「年」归入右小行
+  if (mid >= 4 && mid < glyphs.length && glyphs[mid] === '年' && isFourDigitYearAt(glyphs, mid - 4)) {
+    mid += 1
+  }
+
+  if (mid <= 0 || mid >= glyphs.length) {
+    return { right: inner, left: '' }
+  }
+  return {
+    right: glyphs.slice(0, mid).join(''),
+    left: glyphs.slice(mid).join(''),
+  }
+}
+
+/**
+ * 将正文拆分为竖排原子 token 序列；当 inlineJiazhu 启用时，
+ * 把长度 >= 2 的中文圆括号注记（如配偶生卒）转为真正的行内双行小字夹注。
+ */
+function tokenizeVerticalContent(
+  text: string,
+  enableInlineJiazhu: boolean,
+  punctStyle: GujiPunctStyle,
+  maxInlineWeight: number,
+): VerticalToken[] {
+  const tokens: VerticalToken[] = []
+  const pushPlain = (plain: string) => {
+    for (const ch of Array.from(plain)) {
+      tokens.push({ kind: 'char', ch, weight: glyphVerticalWeight(ch, punctStyle) })
+    }
+  }
+
+  if (!enableInlineJiazhu) {
+    pushPlain(text)
+    return tokens
+  }
+
+  const parenRe = /（([^（）]{2,})）/g
+  let last = 0
+  let match: RegExpExecArray | null = parenRe.exec(text)
+  while (match !== null) {
+    if (match.index > last) pushPlain(text.slice(last, match.index))
+    const inner = match[1]
+    const { right, left } = splitInlineJiazhu(inner, punctStyle)
+    const rightWeight = Array.from(right).reduce((sum, c) => sum + glyphVerticalWeight(c, punctStyle), 0)
+    const leftWeight = Array.from(left).reduce((sum, c) => sum + glyphVerticalWeight(c, punctStyle), 0)
+    const blockWeight = Math.max(rightWeight, leftWeight) * 0.56 + 0.34
+
+    // 极长括号注记安全兜底：超过单栏可承载阈值时保留平排，防止单块溢出栏底
+    if (blockWeight <= maxInlineWeight) {
+      tokens.push({ kind: 'inlineJiazhu', right, left, weight: blockWeight })
+    } else {
+      pushPlain(match[0])
+    }
+    last = match.index + match[0].length
+    match = parenRe.exec(text)
+  }
+  if (last < text.length) pushPlain(text.slice(last))
+  return tokens
+}
+
+function renderVerticalTokens(tokens: VerticalToken[]): string {
+  let out = ''
+  let plainBuf = ''
+  const flushPlain = () => {
+    if (plainBuf) {
+      out += renderVerticalText(plainBuf)
+      plainBuf = ''
+    }
+  }
+  for (const token of tokens) {
+    if (token.kind === 'char') {
+      plainBuf += token.ch
+    } else {
+      flushPlain()
+      out += `<span class="inline-jiazhu"><span class="ij-sub ij-sub--r">${renderVerticalText(token.right)}</span>${token.left ? `<span class="ij-sub ij-sub--l">${renderVerticalText(token.left)}</span>` : ''}</span>`
+    }
+  }
+  flushPlain()
+  return out
+}
+
+function isTokenFourDigitYearAt(tokens: VerticalToken[], index: number): boolean {
+  if (index < 0 || index + 3 >= tokens.length) return false
+  for (let k = 0; k < 4; k += 1) {
+    const t = tokens[index + k]
+    if (t.kind !== 'char' || !CHINESE_DIGIT_CHAR.has(t.ch)) return false
+  }
+  return true
+}
+
+function findSafeTokenEnd(tokens: VerticalToken[], start: number, tentativeEnd: number): number {
+  let end = tentativeEnd
+  if (end >= tokens.length) return tokens.length
+
+  while (end < tokens.length) {
+    const t = tokens[end]
+    if (t.kind === 'char' && NO_LINE_START.has(t.ch)) end += 1
+    else break
+  }
+  if (end >= tokens.length) return tokens.length
+
+  while (end > start + 2) {
+    const prev = tokens[end - 1]
+    if (prev.kind === 'char' && NO_LINE_END.has(prev.ch)) end -= 1
+    else break
+  }
+
+  const minKeep = start + Math.max(4, Math.floor((end - start) * 0.6))
+  for (let offset = 1; offset <= 3; offset += 1) {
+    const yearStart = end - offset
+    if (yearStart >= minKeep && isTokenFourDigitYearAt(tokens, yearStart)) {
+      end = yearStart
+      break
+    }
+  }
+  return end
+}
+
+function countVisibleChars(tokens: VerticalToken[]): number {
+  let count = 0
+  for (const token of tokens) {
+    if (token.kind === 'inlineJiazhu') count += 4
+    else if (!NO_LINE_START.has(token.ch) && token.ch !== ' ') count += 1
+  }
+  return count
+}
+
+interface WrappedTokenLine {
+  tokens: VerticalToken[]
+  tight: boolean
+}
+
+/**
+ * 竖排光学分行 + 段末防孤字回拉：
+ * 1. 先按单栏光学容量贪心分行并严格执行避头尾与四位纪年保护；
+ * 2. 若末栏仅孤留 1–2 个有效汉字，先尝试微收字距（.guji-col--tight）并入前栏；
+ *    若并入将超出安全阈值，则温和重平衡末两栏，杜绝单字独霸一栏的印前瑕疵。
+ */
+function splitTokensWithWidowControl(
+  tokens: VerticalToken[],
+  firstCap: number,
+  contCap: number,
+  punctStyle: GujiPunctStyle,
+): WrappedTokenLine[] {
+  if (tokens.length === 0) return []
+  const lines: WrappedTokenLine[] = []
   let start = 0
-  while (start < glyphs.length) {
+  let lineIndex = 0
+
+  while (start < tokens.length) {
+    const cap = lineIndex === 0 ? firstCap : contCap
     let used = 0
     let cursor = start
-    while (cursor < glyphs.length) {
-      const w = glyphVerticalWeight(glyphs[cursor], punctStyle)
-      if (cursor > start && used + w > capacityUnits) break
+    while (cursor < tokens.length) {
+      const w = tokens[cursor].weight
+      if (cursor > start && used + w > cap) break
       used += w
       cursor += 1
     }
-    const end = findSafeLineEnd(glyphs, start, cursor)
-    lines.push(glyphs.slice(start, end).join(''))
+    const end = findSafeTokenEnd(tokens, start, cursor)
+    lines.push({ tokens: tokens.slice(start, end), tight: false })
     start = end
+    lineIndex += 1
+  }
+
+  if (lines.length < 2) return lines
+  const last = lines[lines.length - 1]
+  if (countVisibleChars(last.tokens) > 2) return lines
+
+  const prevIdx = lines.length - 2
+  const prev = lines[prevIdx]
+  const prevCap = prevIdx === 0 ? firstCap : contCap
+  const merged = [...prev.tokens, ...last.tokens]
+  const mergedWeight = merged.reduce((sum, token) => sum + token.weight, 0)
+  const pullFactor = punctStyle === 'zhudian' ? 1.07 : 1.045
+
+  if (mergedWeight <= prevCap * pullFactor) {
+    lines[prevIdx] = { tokens: merged, tight: true }
+    lines.pop()
+    return lines
+  }
+
+  // 无法直接吸收时，将末两栏温和重平衡（保证末栏至少 3–4 字且前栏不超容）
+  const targetFirst = Math.min(prevCap, mergedWeight * 0.64)
+  let acc = 0
+  let split = 0
+  while (split < merged.length && acc < targetFirst) {
+    acc += merged[split].weight
+    split += 1
+  }
+  split = findSafeTokenEnd(merged, 0, split)
+  const tailPart = merged.slice(split)
+  if (split > 2 && countVisibleChars(tailPart) >= 3) {
+    lines[prevIdx] = { tokens: merged.slice(0, split), tight: false }
+    lines[lines.length - 1] = { tokens: tailPart, tight: false }
   }
   return lines
 }
 
 function buildBodyColumns(
   text: string,
-  capacityUnits: number,
+  firstCap: number,
+  contCap: number,
   punctStyle: GujiPunctStyle,
+  enableInlineJiazhu: boolean,
   indentAll = false,
   indentFirstOnly = false,
 ): ColumnCell[] {
-  return splitGlyphLines(text, capacityUnits, punctStyle).map((line, index) => ({
+  const tokens = tokenizeVerticalContent(text, enableInlineJiazhu, punctStyle, contCap * 0.72)
+  return splitTokensWithWidowControl(tokens, firstCap, contCap, punctStyle).map((line, index) => ({
     kind: 'body',
-    text: line,
+    tokens: line.tokens,
     indent: indentAll || (indentFirstOnly && index === 0),
+    tight: line.tight,
   }))
 }
 
-/** 将附记与另系文字排入「真·双行小字夹注」：每一栏内右行先读、左行续读，末栏均衡折半。 */
+/** 将附记与另系文字排入整栏「真·双行小字夹注」：每一栏内右行先读、左行续读，末栏均衡折半。 */
 function buildJiazhuColumns(noteText: string, subColCap: number, punctStyle: GujiPunctStyle): ColumnCell[] {
   const glyphs = Array.from(noteText)
   if (glyphs.length === 0) return []
@@ -287,7 +546,7 @@ function buildJiazhuColumns(noteText: string, subColCap: number, punctStyle: Guj
         acc += weights[splitAt]
         splitAt += 1
       }
-      splitAt = findSafeLineEnd(glyphs, cursor, splitAt)
+      splitAt = findSafeGlyphEnd(glyphs, cursor, splitAt)
       cells.push({
         kind: 'jiazhu',
         rightLine: glyphs.slice(cursor, splitAt).join(''),
@@ -303,7 +562,7 @@ function buildJiazhuColumns(noteText: string, subColCap: number, punctStyle: Guj
       rightEnd += 1
     }
     if (rightEnd === cursor) rightEnd += 1
-    rightEnd = findSafeLineEnd(glyphs, cursor, rightEnd)
+    rightEnd = findSafeGlyphEnd(glyphs, cursor, rightEnd)
 
     let leftUsed = 0
     let leftEnd = rightEnd
@@ -312,7 +571,7 @@ function buildJiazhuColumns(noteText: string, subColCap: number, punctStyle: Guj
       leftEnd += 1
     }
     if (leftEnd === rightEnd && leftEnd < glyphs.length) leftEnd += 1
-    leftEnd = findSafeLineEnd(glyphs, rightEnd, leftEnd)
+    leftEnd = findSafeGlyphEnd(glyphs, rightEnd, leftEnd)
 
     cells.push({
       kind: 'jiazhu',
@@ -326,42 +585,49 @@ function buildJiazhuColumns(noteText: string, subColCap: number, punctStyle: Guj
 
 /**
  * 仿清刻宗谱行传体例：人物首行顶格起头（古籍空心鱼眼圈 + 粗体名讳），直接续接生平传文，
- * 续行垂足低一格，附记与另系排入双行小字夹注，行款齐整有致。
+ * 续行垂足低一格；配偶生卒等注释自动排入行内双行小字夹注，附记与另系排入整栏双行夹注。
  */
-function buildPersonCells(entry: BookPersonEntry, layout: PaperLayout, punctStyle: GujiPunctStyle): ColumnCell[] {
+function buildPersonCells(
+  entry: BookPersonEntry,
+  layout: PaperLayout,
+  punctStyle: GujiPunctStyle,
+  enableInlineJiazhu: boolean,
+): ColumnCell[] {
   const biography = formatBookPersonBiography(entry, { includeIdentityInProse: true })
   const notes = formatBookPersonNotes(entry)
 
   const cells: ColumnCell[] = []
   const nameGlyphs = Array.from(entry.name)
-  const continuationCap = Math.max(12, layout.charsPerCol - 2.4)
+  const continuationCap = Math.max(11, layout.charsPerCol - 1.9)
 
   if (biography.startsWith(entry.name) && nameGlyphs.length <= layout.charsPerCol - 4) {
     const tailText = biography.slice(entry.name.length)
-    const tailGlyphs = Array.from(tailText)
-    // 首行扣除行首空心圆圈与名讳占位
     const firstColTailCap = Math.max(3, layout.charsPerCol - nameGlyphs.length * 1.12 - 1.35)
-    let used = 0
-    let cut = 0
-    while (cut < tailGlyphs.length) {
-      const w = glyphVerticalWeight(tailGlyphs[cut], punctStyle)
-      if (cut > 0 && used + w > firstColTailCap) break
-      used += w
-      cut += 1
-    }
-    cut = findSafeLineEnd(tailGlyphs, 0, cut)
-    cells.push({
-      kind: 'personLead',
-      name: entry.name,
-      tail: tailGlyphs.slice(0, cut).join(''),
-    })
-    const restText = tailGlyphs.slice(cut).join('')
-    if (restText.length > 0) {
-      cells.push(...buildBodyColumns(restText, continuationCap, punctStyle, true))
+    const tokens = tokenizeVerticalContent(tailText, enableInlineJiazhu, punctStyle, continuationCap * 0.72)
+    const wrapped = splitTokensWithWidowControl(tokens, firstColTailCap, continuationCap, punctStyle)
+    if (wrapped.length > 0) {
+      cells.push({
+        kind: 'personLead',
+        name: entry.name,
+        tokens: wrapped[0].tokens,
+        tight: wrapped[0].tight,
+      })
+      for (let i = 1; i < wrapped.length; i += 1) {
+        cells.push({
+          kind: 'body',
+          tokens: wrapped[i].tokens,
+          indent: true,
+          tight: wrapped[i].tight,
+        })
+      }
+    } else {
+      cells.push({ kind: 'personLead', name: entry.name, tokens: [], tight: false })
     }
   } else {
     cells.push({ kind: 'name', text: entry.name })
-    cells.push(...buildBodyColumns(biography, continuationCap, punctStyle, true))
+    cells.push(
+      ...buildBodyColumns(biography, continuationCap, continuationCap, punctStyle, enableInlineJiazhu, true, false),
+    )
   }
 
   for (const note of notes) {
@@ -372,6 +638,7 @@ function buildPersonCells(entry: BookPersonEntry, layout: PaperLayout, punctStyl
 
 interface FlowUnit {
   volumeLabel: string
+  sectionLabel: string
   cells: ColumnCell[]
   newLeafBefore?: boolean
   minRemainingCols?: number
@@ -388,14 +655,20 @@ function paginateSpreads(units: FlowUnit[], columnsPerHalf: number): LeafSpread[
   const leafCapacity = columnsPerHalf * 2
   const spreads: LeafSpread[] = []
   let buffer: ColumnCell[] = []
-  let currentLabel = ''
+  let leafVolume = ''
+  let leafSections: string[] = []
 
   const flush = () => {
     if (buffer.length === 0) return
     const rightHalf = padHalf(buffer.slice(0, columnsPerHalf), columnsPerHalf)
     const leftHalf = padHalf(buffer.slice(columnsPerHalf, leafCapacity), columnsPerHalf)
-    spreads.push({ volumeLabel: currentLabel, rightHalf, leftHalf })
+    const uniqueSections = [...new Set(leafSections.filter(Boolean))]
+    const earLabel = uniqueSections[0] || leafVolume
+    const banxinLabel =
+      uniqueSections.length <= 1 ? earLabel : `${uniqueSections[0]}至${uniqueSections[uniqueSections.length - 1]}`
+    spreads.push({ earLabel, banxinLabel, rightHalf, leftHalf })
     buffer = []
+    leafSections = []
   }
 
   for (const unit of units) {
@@ -407,14 +680,15 @@ function paginateSpreads(units: FlowUnit[], columnsPerHalf: number): LeafSpread[
       flush()
     }
 
-    if (buffer.length === 0) currentLabel = unit.volumeLabel
+    if (buffer.length === 0) leafVolume = unit.volumeLabel
 
     let cursor = 0
     while (cursor < unit.cells.length) {
       if (buffer.length === leafCapacity) {
         flush()
-        currentLabel = unit.volumeLabel
+        leafVolume = unit.volumeLabel
       }
+      leafSections.push(unit.sectionLabel)
       const space = leafCapacity - buffer.length
       buffer.push(...unit.cells.slice(cursor, cursor + space))
       cursor += space
@@ -433,11 +707,11 @@ function renderColumnCell(cell: ColumnCell): string {
     case 'section':
       return `<div class="guji-col guji-col--section"><div class="section-cartouche"><h2>${renderVerticalText(cell.text)}</h2></div>${cell.sub ? `<span class="section-divider" aria-hidden="true"></span><span class="section-count">${renderVerticalText(cell.sub)}</span>` : ''}</div>`
     case 'personLead':
-      return `<div class="guji-col guji-col--lead"><div class="person-lead-line"><span class="person-mark" aria-hidden="true"></span><h3 class="person-name">${renderVerticalText(cell.name)}</h3><span class="person-tail">${renderVerticalText(cell.tail)}</span></div></div>`
+      return `<div class="guji-col guji-col--lead${cell.tight ? ' guji-col--tight' : ''}"><div class="person-lead-line"><span class="person-mark" aria-hidden="true"></span><h3 class="person-name">${renderVerticalText(cell.name)}</h3><span class="person-tail">${renderVerticalTokens(cell.tokens)}</span></div></div>`
     case 'name':
       return `<div class="guji-col guji-col--name"><span class="person-mark" aria-hidden="true"></span><h3 class="person-name">${renderVerticalText(cell.text)}</h3></div>`
     case 'body':
-      return `<div class="guji-col guji-col--body${cell.indent ? ' guji-col--indent' : ''}"><p>${renderVerticalText(cell.text)}</p></div>`
+      return `<div class="guji-col guji-col--body${cell.indent ? ' guji-col--indent' : ''}${cell.tight ? ' guji-col--tight' : ''}"><p>${renderVerticalTokens(cell.tokens)}</p></div>`
     case 'jiazhu':
       return `<div class="guji-col guji-col--jiazhu"><div class="jiazhu-grid"><span class="jiazhu-line">${renderVerticalText(cell.rightLine)}</span><span class="jiazhu-line">${renderVerticalText(cell.leftLine)}</span></div></div>`
     default:
@@ -449,17 +723,14 @@ function renderColumnCell(cell: ColumnCell): string {
 const UPPER_FISH_TAIL = `<svg class="fish-tail fish-tail--upper" viewBox="0 0 48 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1.1" d="M0 1.2h48"/><path fill="currentColor" d="M0 3.2h48v18.6c-7.5-3.2-15.4-6.4-24-9.8-8.6 3.4-16.5 6.6-24 9.8V3.2Z"/><path fill="#ffffff" d="M24 6.2L27.4 9.2L24 12.2L20.6 9.2Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M0.8 26.2C9.2 22.8 16.8 19.6 24 16.6c7.2 3 14.8 6.2 23.2 9.6"/><circle cx="24" cy="22.8" r="1.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1" d="M0 31.8h48M0 35.4h48"/></svg>`
 const LOWER_FISH_TAIL = `<svg class="fish-tail fish-tail--lower" viewBox="0 0 48 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M0 4.6h48M0 8.2h48"/><circle cx="24" cy="17.2" r="1.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M0.8 13.8C9.2 17.2 16.8 20.4 24 23.4c7.2-3 14.8-6.2 23.2-9.6"/><path fill="currentColor" d="M0 36.8h48V18.2c-7.5 3.2-15.4 6.4-24 9.8-8.6-3.4-16.5-6.6-24-9.8v18.6Z"/><path fill="#ffffff" d="M24 33.8L27.4 30.8L24 27.8L20.6 30.8Z"/><path fill="none" stroke="currentColor" stroke-width="1.1" d="M0 38.8h48"/></svg>`
 
-// 封面扉叶四角古籍回纹饰（细若游丝，端庄不繁复）
-const COVER_CORNER_SVG = `<svg class="cover-corner-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1.15" d="M1.5 22.5V1.5h21M5.5 18.5v-13h13M9.5 14.5v-5h5v2.5h-2.5"/></svg>`
-
-function renderBanxin(title: string, volumeLabel: string, leafNumber: number, showFishTail: boolean): string {
+function renderBanxin(title: string, banxinLabel: string, leafNumber: number, showFishTail: boolean): string {
   const leafChinese = formatChineseNumber(leafNumber)
   return `<aside class="banxin" aria-label="版心">
     <div class="banxin-nose banxin-nose--top" aria-hidden="true"></div>
     ${showFishTail ? UPPER_FISH_TAIL : '<div class="banxin-rule" aria-hidden="true"></div>'}
     <div class="banxin-body">
       <span class="banxin-title">${renderVerticalText(title)}</span>
-      <span class="banxin-vol">${renderVerticalText(volumeLabel)}</span>
+      <span class="banxin-vol">${renderVerticalText(banxinLabel)}</span>
     </div>
     ${showFishTail ? LOWER_FISH_TAIL : '<div class="banxin-rule" aria-hidden="true"></div>'}
     <div class="banxin-footer">
@@ -469,24 +740,23 @@ function renderBanxin(title: string, volumeLabel: string, leafNumber: number, sh
   </aside>`
 }
 
-function renderBookEar(volumeLabel: string): string {
-  const glyphs = Array.from(volumeLabel)
-  const earText = glyphs.length > 4 ? glyphs.slice(0, 4).join('') : volumeLabel
+function renderBookEar(earLabel: string): string {
+  const glyphs = Array.from(earLabel)
+  const earText = glyphs.length > 4 ? glyphs.slice(0, 4).join('') : earLabel
   return `<div class="book-ear" aria-hidden="true"><span>${renderVerticalText(earText)}</span></div>`
 }
 
 function renderSealStamp(label: string): string {
   const chars = Array.from(label)
   if (chars.length === 4) {
-    // 金石朱文 2×2 篆刻方印：右列自上而下为前二字，左列自上而下为后二字，中设细界格
-    return `<svg class="cover-stamp cover-stamp--square" viewBox="0 0 68 68" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
-      <rect x="2.5" y="2.5" width="63" height="63" rx="2.2" fill="#ffffff" stroke="currentColor" stroke-width="3.2"/>
-      <rect x="6.5" y="6.5" width="55" height="55" rx="0.8" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.45"/>
-      <line x1="34" y1="8" x2="34" y2="60" stroke="currentColor" stroke-width="0.75" opacity="0.42"/>
-      <text x="48" y="27.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[0])}</text>
-      <text x="48" y="53.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[1])}</text>
-      <text x="20" y="27.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[2])}</text>
-      <text x="20" y="53.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[3])}</text>
+    // 篆韵朱文 2×2 方印：厚印边 + 中界细线 + 长方篆刻满格结体（右列前二字，左列后二字）
+    return `<svg class="cover-stamp cover-stamp--square" viewBox="0 0 72 72" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      <rect x="3" y="3" width="66" height="66" rx="1.8" fill="#ffffff" stroke="currentColor" stroke-width="4.2"/>
+      <line x1="36" y1="6.5" x2="36" y2="65.5" stroke="currentColor" stroke-width="1.05" opacity="0.55"/>
+      <g transform="translate(51.5, 22) scale(0.82, 1.16)"><text x="0" y="7.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[0])}</text></g>
+      <g transform="translate(51.5, 51) scale(0.82, 1.16)"><text x="0" y="7.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[1])}</text></g>
+      <g transform="translate(20.5, 22) scale(0.82, 1.16)"><text x="0" y="7.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[2])}</text></g>
+      <g transform="translate(20.5, 51) scale(0.82, 1.16)"><text x="0" y="7.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[3])}</text></g>
     </svg>`
   }
   return `<div class="cover-stamp" aria-hidden="true"><span>${escapeGujiHtml(label)}</span></div>`
@@ -511,10 +781,6 @@ function renderCoverLeaf(model: PublicationBookModel, generatedDate: string): st
   return `<section class="book-leaf book-leaf--cover" aria-label="封面书牌叶">
   <div class="leaf-outer leaf-outer--cover">
     <div class="leaf-inner leaf-inner--cover">
-      <span class="cover-corner cover-corner--tl" aria-hidden="true">${COVER_CORNER_SVG}</span>
-      <span class="cover-corner cover-corner--tr" aria-hidden="true">${COVER_CORNER_SVG}</span>
-      <span class="cover-corner cover-corner--bl" aria-hidden="true">${COVER_CORNER_SVG}</span>
-      <span class="cover-corner cover-corner--br" aria-hidden="true">${COVER_CORNER_SVG}</span>
       <div class="cover-panel cover-panel--left">
         <p class="cover-colophon">${renderVerticalText(colophon)}</p>
         ${renderSealStamp(sealLabel)}
@@ -535,7 +801,7 @@ function renderCoverLeaf(model: PublicationBookModel, generatedDate: string): st
 </section>`
 }
 
-export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options: GujiBookOptions = {}): string {
+export function buildGujiBookFromModel(model: PublicationBookModel, options: GujiBookOptions = {}): GujiBookResult {
   const layout = PAPER_LAYOUT[options.paper === 'b5' ? 'b5' : 'a4']
   const style: GujiBorderStyle = options.style === 'wusilan' ? 'wusilan' : 'zhusilan'
   const fontKey: GujiFontStyle =
@@ -543,22 +809,23 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
   const punctStyle: GujiPunctStyle = options.punctStyle === 'ink' ? 'ink' : 'zhudian'
   const fontPreset = FONT_PRESETS[fontKey]
   const showFishTail = options.showFishTail !== false
+  const enableInlineJiazhu = options.inlineJiazhu !== false
 
   const palette =
     style === 'wusilan'
       ? {
           rule: '#21201d',
           ruleSoft: 'rgba(33, 32, 29, 0.56)',
-          ink: '#171614',
-          note: '#48453f',
+          ink: '#151412',
+          note: '#46433d',
           stamp: '#a3261e',
           cartoucheBg: '#21201d',
         }
       : {
           rule: '#9c251e',
           ruleSoft: 'rgba(156, 37, 30, 0.52)',
-          ink: '#181614',
-          note: '#4a453f',
+          ink: '#161412',
+          note: '#47423c',
           stamp: '#a3261e',
           cartoucheBg: '#96221b',
         }
@@ -567,12 +834,16 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
   const generatedDate = options.generatedDate ?? `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
 
   const units: FlowUnit[] = []
+  const prefaceIndentCap = Math.max(11, layout.charsPerCol - 1.9)
+  const prefaceFullCap = Math.max(12, layout.charsPerCol - 0.6)
 
   if (model.preface) {
     const { description, hallName, ancestralOrigin, familyMotto, revisionNotes } = model.preface
     const prefaceCells: ColumnCell[] = [{ kind: 'section', text: '谱序' }]
     if (description) {
-      prefaceCells.push(...buildBodyColumns(description, layout.charsPerCol - 2.2, punctStyle, false, true))
+      prefaceCells.push(
+        ...buildBodyColumns(description, prefaceIndentCap, prefaceFullCap, punctStyle, false, false, true),
+      )
     }
     const identityLines = [
       ...(hallName !== undefined ? [`堂号：${hallName}`] : []),
@@ -580,27 +851,30 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
       ...(familyMotto !== undefined ? [`家训：${familyMotto}`] : []),
     ]
     for (const line of identityLines) {
-      prefaceCells.push(...buildBodyColumns(line, layout.charsPerCol - 2.2, punctStyle, true, false))
+      prefaceCells.push(...buildBodyColumns(line, prefaceIndentCap, prefaceIndentCap, punctStyle, false, true, false))
     }
     if (revisionNotes) {
       prefaceCells.push(
         ...buildJiazhuColumns(`〔修订说明：${revisionNotes}〕`, layout.jiazhuCharsPerSubCol, punctStyle),
       )
     }
-    units.push({ volumeLabel: '谱序', cells: prefaceCells, newLeafBefore: true })
+    units.push({ volumeLabel: '谱序', sectionLabel: '谱序', cells: prefaceCells, newLeafBefore: true })
   }
 
   let startedLineage = false
   for (const generation of model.generations) {
     const countLabel = `凡${formatChineseNumber(generation.entries.length)}人`
-    const firstEntryCells = generation.entries[0] ? buildPersonCells(generation.entries[0], layout, punctStyle) : []
+    const firstEntryCells = generation.entries[0]
+      ? buildPersonCells(generation.entries[0], layout, punctStyle, enableInlineJiazhu)
+      : []
     const leadCells: ColumnCell[] = [
       ...(!startedLineage ? [{ kind: 'rollHeader' as const, title: model.title, subtitle: '世系传略' }] : []),
       { kind: 'section', text: generation.chineseLabel, sub: countLabel },
       ...firstEntryCells,
     ]
     units.push({
-      volumeLabel: generation.chineseLabel,
+      volumeLabel: '世系传略',
+      sectionLabel: generation.chineseLabel,
       cells: leadCells,
       newLeafBefore: !startedLineage,
       minRemainingCols: Math.min(leadCells.length, 3),
@@ -609,8 +883,9 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
 
     for (let index = 1; index < generation.entries.length; index += 1) {
       units.push({
-        volumeLabel: generation.chineseLabel,
-        cells: buildPersonCells(generation.entries[index], layout, punctStyle),
+        volumeLabel: '世系传略',
+        sectionLabel: generation.chineseLabel,
+        cells: buildPersonCells(generation.entries[index], layout, punctStyle, enableInlineJiazhu),
       })
     }
   }
@@ -619,10 +894,13 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
     let startedAppendix = false
     for (const section of model.marriedOutGenerations) {
       const countLabel = `凡${formatChineseNumber(section.entries.length)}人`
-      const firstCells = section.entries[0] ? buildPersonCells(section.entries[0], layout, punctStyle) : []
+      const firstCells = section.entries[0]
+        ? buildPersonCells(section.entries[0], layout, punctStyle, enableInlineJiazhu)
+        : []
       const label = startedAppendix ? section.chineseLabel : `外嫁支录·${section.chineseLabel}`
       units.push({
         volumeLabel: '外嫁支录',
+        sectionLabel: '外嫁支录',
         cells: [{ kind: 'section', text: label, sub: countLabel }, ...firstCells],
         newLeafBefore: !startedAppendix,
         minRemainingCols: Math.min(firstCells.length + 1, 3),
@@ -631,7 +909,8 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
       for (let index = 1; index < section.entries.length; index += 1) {
         units.push({
           volumeLabel: '外嫁支录',
-          cells: buildPersonCells(section.entries[index], layout, punctStyle),
+          sectionLabel: '外嫁支录',
+          cells: buildPersonCells(section.entries[index], layout, punctStyle, enableInlineJiazhu),
         })
       }
     }
@@ -639,16 +918,18 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
 
   if (model.otherEntries.length > 0) {
     const countLabel = `凡${formatChineseNumber(model.otherEntries.length)}人`
-    const firstOtherCells = buildPersonCells(model.otherEntries[0], layout, punctStyle)
+    const firstOtherCells = buildPersonCells(model.otherEntries[0], layout, punctStyle, enableInlineJiazhu)
     units.push({
       volumeLabel: '其他人物',
+      sectionLabel: '其他人物',
       cells: [{ kind: 'section', text: '其他人物', sub: countLabel }, ...firstOtherCells],
       newLeafBefore: true,
     })
     for (let index = 1; index < model.otherEntries.length; index += 1) {
       units.push({
         volumeLabel: '其他人物',
-        cells: buildPersonCells(model.otherEntries[index], layout, punctStyle),
+        sectionLabel: '其他人物',
+        cells: buildPersonCells(model.otherEntries[index], layout, punctStyle, enableInlineJiazhu),
       })
     }
   }
@@ -659,12 +940,12 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
     .map((spread, index) => {
       const leafNum = index + 1
       // DOM 严格按中文阅读顺序排列（右半叶 → 版心 → 左半叶），CSS Grid 定位左右对称
-      return `<section class="book-leaf" aria-label="${escapeGujiHtml(spread.volumeLabel)}书叶">
-  ${renderBookEar(spread.volumeLabel)}
+      return `<section class="book-leaf" aria-label="${escapeGujiHtml(spread.earLabel)}书叶">
+  ${renderBookEar(spread.earLabel)}
   <div class="leaf-outer">
     <div class="leaf-inner">
       <div class="half-leaf half-leaf--right">${spread.rightHalf.map(renderColumnCell).join('')}</div>
-      ${renderBanxin(model.title, spread.volumeLabel, leafNum, showFishTail)}
+      ${renderBanxin(model.title, spread.banxinLabel, leafNum, showFishTail)}
       <div class="half-leaf half-leaf--left">${spread.leftHalf.map(renderColumnCell).join('')}</div>
     </div>
   </div>
@@ -672,7 +953,7 @@ export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options:
     })
     .join('\n')
 
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -714,20 +995,33 @@ body {
   text-orientation: upright;
   font-family: var(--font-display);
   font-variant-numeric: lining-nums tabular-nums;
-  font-size: 0.9em;
+  font-size: 0.84em;
   letter-spacing: 0.02em;
 }
 .v-dash {
+  position: relative;
+  display: inline-block;
+  inline-size: 0.65em;
+  color: transparent;
   text-orientation: upright;
+}
+.v-dash::after {
+  content: "·";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rule);
+  opacity: 0.72;
   font-family: var(--font-display);
-  font-size: 0.84em;
 }
 .v-zero {
   font-family: "STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif;
 }
 .v-space {
   display: inline-block;
-  inline-size: 0.28em;
+  inline-size: 0.24em;
   overflow: hidden;
 }
 .v-punc {
@@ -740,24 +1034,52 @@ body[data-punct-style="zhudian"] .guji-col--body .v-punc--pause {
   display: inline-block;
   color: var(--stamp);
   font-family: "STZhongsong", "Noto Serif SC", "STSong", serif;
-  font-size: 0.78em;
-  inline-size: 0.48em;
+  font-size: 0.76em;
+  inline-size: 0.46em;
   line-height: 1;
-  transform: translateX(0.16em);
+  transform: translateX(0.15em);
 }
 body[data-punct-style="zhudian"] .guji-col--lead .v-punc--colon,
 body[data-punct-style="zhudian"] .guji-col--body .v-punc--colon {
   display: inline-block;
   color: var(--stamp);
   font-family: "STZhongsong", "Noto Serif SC", "STSong", serif;
-  font-size: 0.8em;
-  inline-size: 0.7em;
+  font-size: 0.78em;
+  inline-size: 0.68em;
   line-height: 1;
   transform: translateX(0.05em);
 }
 body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   color: var(--stamp);
   opacity: 0.86;
+}
+
+/* 行内双行小字夹注（右先左后双轨内嵌于正文单栏内） */
+.inline-jiazhu {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.08em;
+  vertical-align: middle;
+  margin-inline: 0.14em;
+  color: var(--note);
+}
+.ij-sub {
+  display: block;
+  font-size: 0.54em;
+  font-weight: ${fontPreset.bodyWeight};
+  line-height: 1.06;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+body[data-punct-style="zhudian"] .ij-sub .v-punc {
+  display: inline;
+  font-size: 1em;
+  inline-size: auto;
+  transform: none;
+  color: var(--stamp);
+  opacity: 0.85;
 }
 
 .book-leaf {
@@ -845,7 +1167,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   flex: 1 1 0;
   min-width: 0;
   height: 100%;
-  padding: 3.4mm 0 2.6mm;
+  padding: 3mm 0 2.4mm;
   border-left: 0.6px solid var(--rule-soft);
   writing-mode: vertical-rl;
   text-orientation: mixed;
@@ -860,15 +1182,15 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 
 /* 卷端题行（开卷首栏） */
 .guji-col--roll {
-  padding-top: 3.6mm;
-  gap: 2.6mm;
+  padding-top: 3.4mm;
+  gap: 2.4mm;
 }
 .roll-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.02em;
+  font-size: 0.96em;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   line-height: 1.1;
   color: var(--ink);
   white-space: nowrap;
@@ -876,78 +1198,78 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 .roll-sep {
   display: block;
   width: 0.75px;
-  height: 4.5mm;
+  height: 4mm;
   background: var(--rule-soft);
   flex-shrink: 0;
 }
 .roll-sub {
   margin: 0;
   font-family: var(--font-accent);
-  font-size: 0.84em;
+  font-size: 0.78em;
   font-weight: 500;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   line-height: 1.1;
   color: var(--rule);
 }
 
 /* 卷首 / 世次双线阴文书牌 */
 .guji-col--section {
-  gap: 2.4mm;
-  padding-top: 3.2mm;
+  gap: 2.2mm;
+  padding-top: 3mm;
 }
 .section-cartouche {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2.8mm 1.35mm;
+  padding: 2.4mm 1.1mm;
   background: var(--cartouche-bg);
   color: #ffffff;
   outline: 0.7px solid var(--rule);
-  outline-offset: 1.4px;
+  outline-offset: 1.3px;
   box-shadow: inset 0 0 0 0.7px rgba(255, 255, 255, 0.42);
 }
 .section-cartouche h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.94em;
+  font-size: 0.86em;
   font-weight: 700;
-  letter-spacing: 0.24em;
-  line-height: 1.02;
+  letter-spacing: 0.2em;
+  line-height: 1;
 }
 .section-divider {
   display: block;
   width: 0.65px;
-  height: 3.2mm;
+  height: 3mm;
   background: var(--rule-soft);
   flex-shrink: 0;
 }
 .section-count {
   color: var(--rule);
   font-family: var(--font-accent);
-  font-size: 0.74em;
+  font-size: 0.68em;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   line-height: 1.15;
 }
 
 /* 人物首行（古籍空心鱼眼圈 + 粗体名讳 + 续接传文） */
 .guji-col--lead {
-  padding-top: 3.2mm;
+  padding-top: 3mm;
 }
 .person-lead-line {
   margin: 0;
   font-size: 1em;
   font-weight: ${fontPreset.bodyWeight};
-  line-height: 1.15;
+  line-height: 1.1;
   letter-spacing: ${fontPreset.letterSpacingEm}em;
   white-space: nowrap;
 }
 .person-mark {
   display: inline-block;
-  width: 0.46em;
-  height: 0.46em;
-  margin-bottom: 0.34em;
-  border: 1.35px solid var(--rule);
+  width: 0.44em;
+  height: 0.44em;
+  margin-bottom: 0.3em;
+  border: 1.4px solid var(--rule);
   border-radius: 50%;
   background: var(--paper);
   vertical-align: middle;
@@ -958,7 +1280,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   font-family: var(--font-name);
   font-size: 1.02em;
   font-weight: ${fontPreset.nameWeight};
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   color: var(--ink);
 }
 .person-tail {
@@ -967,27 +1289,29 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 }
 .guji-col--name {
   gap: 1.8mm;
-  padding-top: 3.2mm;
+  padding-top: 3mm;
 }
 .guji-col--name .person-mark {
   margin-bottom: 0;
   flex-shrink: 0;
 }
 
-/* 正文与垂足低一格续行 */
+/* 正文、垂足低一格续行与防孤字微紧排 */
 .guji-col--body p {
   margin: 0;
   font-size: 1em;
   font-weight: ${fontPreset.bodyWeight};
-  line-height: 1.15;
+  line-height: 1.1;
   letter-spacing: ${fontPreset.letterSpacingEm}em;
   white-space: nowrap;
 }
-.guji-col--indent { padding-top: 9.2mm; }
+.guji-col--indent { padding-top: ${layout.indentMm}mm; }
+.guji-col--tight .person-lead-line,
+.guji-col--tight p { letter-spacing: 0.012em; }
 
-/* 真·双行小字夹注 */
+/* 整栏双行小字夹注（用于附记、另系归属与修订说明） */
 .guji-col--jiazhu {
-  padding: 9.2mm 0.85mm 2.6mm;
+  padding: ${layout.indentMm}mm 0.6mm 2.4mm;
   writing-mode: horizontal-tb;
   display: block;
 }
@@ -997,7 +1321,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   direction: rtl;
   width: 100%;
   height: 100%;
-  gap: 0.45mm;
+  gap: 0.3mm;
 }
 .jiazhu-line {
   writing-mode: vertical-rl;
@@ -1007,7 +1331,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   color: var(--note);
   font-size: ${layout.noteFontSizePx}px;
   font-weight: ${fontPreset.bodyWeight};
-  line-height: 1.14;
+  line-height: 1.1;
   letter-spacing: ${fontPreset.jiazhuSpacingEm}em;
   white-space: nowrap;
   overflow: hidden;
@@ -1074,9 +1398,9 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 }
 .banxin-vol {
   font-family: var(--font-accent);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
 }
 .banxin-footer {
   padding: 2.2mm 0 1.8mm;
@@ -1092,7 +1416,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   letter-spacing: 0.12em;
 }
 
-/* 传统清刊武英殿风三栏牌记扉叶（双线题签栏 + 四角回纹 + 金石朱文印） */
+/* 极简清刻三栏牌记扉叶（去繁琐角饰 + 双线题签栏 + 篆韵朱文方印） */
 .leaf-inner--cover {
   position: relative;
   display: grid;
@@ -1103,20 +1427,6 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   border: 0.75px solid var(--rule);
   overflow: hidden;
 }
-.cover-corner {
-  position: absolute;
-  width: 6.2mm;
-  height: 6.2mm;
-  color: var(--rule-soft);
-  pointer-events: none;
-  z-index: 2;
-}
-.cover-corner-svg { display: block; width: 100%; height: 100%; }
-.cover-corner--tl { top: 1.8mm; left: 1.8mm; }
-.cover-corner--tr { top: 1.8mm; right: 1.8mm; transform: scaleX(-1); }
-.cover-corner--bl { bottom: 1.8mm; left: 1.8mm; transform: scaleY(-1); }
-.cover-corner--br { bottom: 1.8mm; right: 1.8mm; transform: scale(-1); }
-
 .cover-panel {
   display: flex;
   height: 100%;
@@ -1169,7 +1479,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 }
 .cover-title--xl { font-size: 38px; letter-spacing: 0.24em; }
 .cover-title--lg { font-size: 30px; letter-spacing: 0.16em; }
-.cover-title--md { font-size: 24px; letter-spacing: 0.1em; }
+.cover-title--md { font-size: 25px; letter-spacing: 0.1em; }
 .cover-title--sm { font-size: 20px; letter-spacing: 0.06em; }
 .cover-subtitle-rule {
   display: block;
@@ -1220,7 +1530,7 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
   display: block;
   writing-mode: vertical-rl;
   text-orientation: mixed;
-  font-family: "STXinwei", "STLiti", "STZhongsong", "Noto Serif SC", serif;
+  font-family: "STLiti", "STXinwei", "STZhongsong", "Noto Serif SC", serif;
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -1228,8 +1538,8 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 }
 .cover-stamp--square {
   display: block;
-  width: 13.5mm;
-  height: 13.5mm;
+  width: 14.5mm;
+  height: 14.5mm;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1237,8 +1547,8 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 }
 .cover-stamp--square .seal-ch {
   fill: currentColor;
-  font-family: "STXinwei", "STLiti", "STZhongsong", "Noto Serif SC", serif;
-  font-size: 22.5px;
+  font-family: "STLiti", "STXinwei", "STZhongsong", "Noto Serif SC", serif;
+  font-size: 23.5px;
   font-weight: 700;
 }
 
@@ -1263,12 +1573,17 @@ body[data-punct-style="zhudian"] .jiazhu-line .v-punc {
 }
 </style>
 </head>
-<body data-border-style="${style}" data-font-style="${fontKey}" data-punct-style="${punctStyle}">
+<body data-border-style="${style}" data-font-style="${fontKey}" data-punct-style="${punctStyle}" data-inline-jiazhu="${enableInlineJiazhu ? 'on' : 'off'}">
 ${cover}
 ${body}
 </body>
 </html>
 `
+  return { html, leafCount: spreads.length + 1 }
+}
+
+export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options: GujiBookOptions = {}): string {
+  return buildGujiBookFromModel(model, options).html
 }
 
 export function buildPublicationGujiHtml(data: PublicationData, options?: GujiBookOptions): string {
