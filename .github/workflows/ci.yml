@@ -16,7 +16,7 @@ on:
 jobs:
   lint:
     name: ESLint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -33,7 +33,7 @@ jobs:
 
   frontend:
     name: Frontend Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       TZ: Asia/Shanghai
     defaults:
@@ -52,7 +52,7 @@ jobs:
 
   backend:
     name: Backend Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: backend
@@ -78,7 +78,13 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: bash ./mvnw test -q
+      - name: Run backend tests
+        run: |
+          MVN="mvn"
+          command -v mvn >/dev/null 2>&1 || MVN="bash ./mvnw"
+          $MVN -B -q -Daether.connector.http.retryHandler.count=3 -Djava.net.preferIPv4Stack=true test-compile || \
+            $MVN -B -q -U -s ../release/maven-settings.xml test-compile
+          $MVN -B -q test
         env:
           DB_URL: jdbc:mysql://localhost:3306/genealogy?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
           DB_USERNAME: genealogy
@@ -87,7 +93,7 @@ jobs:
 
   e2e:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [frontend, backend]
     services:
       mysql:
@@ -113,12 +119,24 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
+      - name: Build backend jar
+        working-directory: backend
+        run: |
+          MVN="mvn"
+          command -v mvn >/dev/null 2>&1 || MVN="bash ./mvnw"
+          $MVN -B -q -DskipTests -Daether.connector.http.retryHandler.count=3 -Djava.net.preferIPv4Stack=true package || \
+            $MVN -B -q -U -s ../release/maven-settings.xml -DskipTests package
       - name: Start backend
         working-directory: backend
         run: |
-          nohup bash ./mvnw spring-boot:run -q \
-            -Dspring-boot.run.arguments="--server.port=8080" \
-            > ../backend.log 2>&1 &
+          jar_file=$(find target -maxdepth 1 -name '*.jar' | head -n 1)
+          if [ -z "$jar_file" ]; then
+            echo "Backend jar not found in target/"
+            ls -la target/
+            exit 1
+          fi
+          nohup java -jar "$jar_file" --server.port=8080 > ../backend.log 2>&1 &
+          echo $! > ../backend.pid
         env:
           DB_URL: jdbc:mysql://localhost:3306/genealogy?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
           DB_USERNAME: genealogy
@@ -142,11 +160,17 @@ jobs:
       - name: Wait for backend
         run: |
           backend_ready=false
+          backend_pid=$(cat backend.pid)
           for i in $(seq 1 60); do
             if curl -sf http://localhost:8080/api/health > /dev/null 2>&1; then
               echo "Backend is ready"
               backend_ready=true
               break
+            fi
+            if ! kill -0 "$backend_pid" 2>/dev/null; then
+              echo "Backend process ($backend_pid) exited unexpectedly"
+              cat backend.log
+              exit 1
             fi
             echo "Waiting for backend... ($i/60)"
             sleep 5

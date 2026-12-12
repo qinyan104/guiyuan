@@ -100,9 +100,9 @@ class BranchStewardshipServiceTest {
         when(personRepository.findByPublicationIdAndPersonId(1L, "p2")).thenReturn(Optional.of(root));
         when(branchMergeService.collectSubtreeIds(1L, 10L))
                 .thenReturn(new BranchMergeService.SubtreeResult(Set.of(10L), Set.of(100L)));
-        when(personRepository.findByPublicationId(1L)).thenReturn(List.of(root));
-        when(familyRepository.findByPublicationId(1L)).thenReturn(List.of(fam));
-        when(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(100L)).thenReturn(List.of(fm));
+        when(personRepository.findAllById(Set.of(10L))).thenReturn(List.of(root));
+        when(familyRepository.findAllById(Set.of(100L))).thenReturn(List.of(fam));
+        when(familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(List.of(100L))).thenReturn(List.of(fm));
         when(userRepository.findById(9L)).thenReturn(Optional.of(steward));
 
         when(publicationRepository.save(any(Publication.class))).thenAnswer(inv -> {

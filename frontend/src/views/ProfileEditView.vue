@@ -356,7 +356,7 @@ function genderLabel(g: string) {
 .profile-edit-root {
   width: 100%;
   min-height: 100%;
-  padding: 2rem;
+  padding: 28px;
   box-sizing: border-box;
 }
 .profile-edit-view {
@@ -365,33 +365,33 @@ function genderLabel(g: string) {
 }
 .bento-card {
   background: var(--surface, #fff);
-  border: 1px solid var(--border, rgba(0,0,0,0.08));
-  border-radius: 16px;
-  padding: 1.5rem;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-xl);
+  padding: 20px;
   backdrop-filter: blur(12px);
 }
 .field {
-  margin-bottom: 1rem;
+  margin-bottom: 14px;
 }
 .field label {
   display: block;
-  font-size: 0.8rem;
+  font-size: 11.2px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   opacity: 0.7;
-  margin-bottom: 0.35rem;
+  margin-bottom: 4.9px;
 }
 .field input[type="text"],
 .field select,
 .field textarea {
   width: 100%;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--border, rgba(0,0,0,0.12));
-  border-radius: 8px;
+  padding: 8.4px 11.2px;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-md);
   background: var(--surface, #fff);
-  color: var(--text, #1a1a1a);
-  font-size: 0.9rem;
+  color: var(--color-neutral-9, #1a1a1a);
+  font-size: 12.6px;
   font-family: inherit;
   box-sizing: border-box;
 }
@@ -404,12 +404,12 @@ function genderLabel(g: string) {
 .field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1rem;
+  gap: 14px;
 }
 .checkbox-field label {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   text-transform: none;
   font-weight: 500;
   opacity: 1;
@@ -422,7 +422,7 @@ function genderLabel(g: string) {
 .avatar-upload {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 14px;
 }
 .avatar-preview {
   width: 64px;
@@ -439,27 +439,27 @@ function genderLabel(g: string) {
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: 10.5px;
+  margin-top: 14px;
 }
 
 .preview-panel {
   position: sticky;
-  top: 2rem;
+  top: 28px;
 }
 .preview-header {
-  margin-bottom: 1rem;
+  margin-bottom: 14px;
 }
 .preview-label {
-  font-size: 0.75rem;
+  font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   opacity: 0.5;
 }
 .person-card-preview {
-  border: 1px solid var(--border, rgba(0,0,0,0.06));
-  border-radius: 12px;
-  padding: 1.25rem;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-lg);
+  padding: 17.5px;
   background: var(--surface-alt, rgba(0,0,0,0.02));
 }
 .person-card-preview.is-deceased {
@@ -470,7 +470,7 @@ function genderLabel(g: string) {
   height: 56px;
   border-radius: 50%;
   overflow: hidden;
-  margin-bottom: 0.75rem;
+  margin-bottom: 10.5px;
 }
 .card-avatar img {
   width: 100%;
@@ -480,30 +480,30 @@ function genderLabel(g: string) {
 .avatar-placeholder {
   width: 100%;
   height: 100%;
-  background: var(--accent, #6366f1);
+  background: var(--color-accent);
   color: var(--color-text-on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  font-size: 17.5px;
   font-weight: 500;
 }
 .card-info {
-  margin-bottom: 0.75rem;
+  margin-bottom: 10.5px;
 }
 .card-name {
-  font-size: 1.1rem;
+  font-size: 15.4px;
   font-weight: 500;
-  margin: 0 0 0.35rem;
+  margin: 0 0 4.9px;
 }
 .card-gender {
-  font-size: 0.8rem;
+  font-size: 11.2px;
   opacity: 0.6;
-  margin-right: 0.5rem;
+  margin-right: 8px;
 }
 .card-status {
-  font-size: 0.75rem;
-  padding: 0.1rem 0.5rem;
+  font-size: 10.5px;
+  padding: 1.4px 8px;
   border-radius: 9999px;
   font-weight: 500;
 }
@@ -516,32 +516,32 @@ function genderLabel(g: string) {
   color: var(--color-neutral-6);
 }
 .card-details {
-  border-top: 1px solid var(--border, rgba(0,0,0,0.06));
-  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-card-stroke);
+  padding-top: 10.5px;
 }
 .detail-row {
   display: flex;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  margin-bottom: 0.35rem;
+  gap: 8px;
+  font-size: 11.9px;
+  margin-bottom: 4.9px;
 }
 .detail-row .label {
   opacity: 0.5;
   flex-shrink: 0;
-  min-width: 2rem;
+  min-width: 28px;
 }
 .detail-row.note .label {
-  min-width: 2rem;
+  min-width: 28px;
 }
 .pending-banner,
 .success-banner {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
-  border-radius: 12px;
-  margin-bottom: 1.5rem;
-  font-size: 0.9rem;
+  gap: 10.5px;
+  padding: 14px 17.5px;
+  border-radius: var(--radius-lg);
+  margin-bottom: 20px;
+  font-size: 12.6px;
 }
 .pending-banner {
   background: var(--color-warning-muted);
@@ -555,37 +555,37 @@ function genderLabel(g: string) {
 }
 .empty-state {
   text-align: center;
-  padding: 4rem 2rem;
+  padding: 64px 28px;
   opacity: 0.6;
 }
 .empty-icon {
-  margin-bottom: 1rem;
+  margin-bottom: 14px;
 }
 .empty-state h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.25rem;
+  margin: 0 0 8px;
+  font-size: 17.5px;
 }
 .empty-state p {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 12.6px;
 }
 .loading-state {
   display: flex;
   justify-content: center;
-  padding: 4rem;
+  padding: 64px;
 }
 .spinner {
   width: 24px;
   height: 24px;
-  border: 3px solid var(--border, rgba(0,0,0,0.1));
-  border-top-color: var(--accent, #6366f1);
+  border: 3px solid var(--color-card-stroke);
+  border-top-color: var(--color-accent);
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
 }
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .edit-layout {
     grid-template-columns: 1fr;
   }

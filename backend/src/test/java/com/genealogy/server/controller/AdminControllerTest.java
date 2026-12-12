@@ -9,6 +9,7 @@ import com.genealogy.server.model.User;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BackupService;
 import com.genealogy.server.service.ConsistencyService;
+import com.genealogy.server.service.PhotoService;
 import com.genealogy.server.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,9 @@ public class AdminControllerTest {
 
     @MockBean
     private ConsistencyService consistencyService;
+
+    @MockBean
+    private PhotoService photoService;
 
     @Test
     public void testListUsers() throws Exception {
@@ -188,6 +192,56 @@ public class AdminControllerTest {
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("密码长度需为8-100位")));
 
         verify(userService, never()).resetPassword(eq(1L), anyString());
+    }
+
+    @Test
+    public void testAdminCannotCreateAdminAccount() throws Exception {
+        when(userService.isSuperAdmin("admin")).thenReturn(false);
+
+        mockMvc.perform(post("/api/admin/users")
+                .requestAttr("currentUsername", "admin")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"newadmin\",\"password\":\"Strong123\",\"role\":\"ADMIN\"}"))
+                .andExpect(status().isForbidden());
+
+        verify(userService, never()).createUser(anyString(), anyString(), any(), anyString());
+    }
+
+    @Test
+    public void testAdminCannotDeleteAdminOrSelf() throws Exception {
+        User otherAdmin = new User();
+        otherAdmin.setId(2L);
+        otherAdmin.setUsername("otheradmin");
+        otherAdmin.setRole("ADMIN");
+
+        when(userService.isSuperAdmin("admin")).thenReturn(false);
+        when(userService.findById(2L)).thenReturn(Optional.of(otherAdmin));
+
+        mockMvc.perform(delete("/api/admin/users/2")
+                .requestAttr("currentUsername", "admin"))
+                .andExpect(status().isForbidden());
+
+        verify(userService, never()).deleteUser(2L);
+        verify(auditLogService, never()).record(anyString(), eq("ADMIN_DELETE_USER"), anyString(), any(), any());
+    }
+
+    @Test
+    public void testAdminCannotResetAdminPassword() throws Exception {
+        User otherAdmin = new User();
+        otherAdmin.setId(2L);
+        otherAdmin.setUsername("otheradmin");
+        otherAdmin.setRole("ADMIN");
+
+        when(userService.isSuperAdmin("admin")).thenReturn(false);
+        when(userService.findById(2L)).thenReturn(Optional.of(otherAdmin));
+
+        mockMvc.perform(put("/api/admin/users/2/password")
+                .requestAttr("currentUsername", "admin")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newPassword\":\"Strong123\"}"))
+                .andExpect(status().isForbidden());
+
+        verify(userService, never()).resetPassword(eq(2L), anyString());
     }
 
     @Test

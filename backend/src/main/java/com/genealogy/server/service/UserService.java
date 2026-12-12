@@ -13,11 +13,14 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.util.HashUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -34,36 +37,50 @@ public class UserService {
     private final PersonRepository personRepository;
     private final PublicationAccessRepository publicationAccessRepository;
     private final RefreshTokenService refreshTokenService;
+    private final PhotoService photoService;
     private final Object bootstrapLock = new Object();
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
 
     public UserService(UserRepository userRepository,
                        BCryptPasswordEncoder passwordEncoder,
                        PersonClaimRepository personClaimRepository,
                        PersonRepository personRepository,
                        PublicationAccessRepository publicationAccessRepository,
-                       RefreshTokenService refreshTokenService) {
+                       RefreshTokenService refreshTokenService, PhotoService photoService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.personClaimRepository = personClaimRepository;
         this.personRepository = personRepository;
         this.publicationAccessRepository = publicationAccessRepository;
         this.refreshTokenService = refreshTokenService;
+        this.photoService = photoService;
     }
 
-    @Transactional
     public User register(RegisterRequest request) {
         synchronized (bootstrapLock) {
-            if (userRepository.existsByUsername(request.getUsername())) {
-                throw new BadRequestException("用户名已存在");
+            if (transactionManager != null) {
+                return new TransactionTemplate(transactionManager).execute(status -> doRegister(request));
             }
-            long userCount = userRepository.count();
-            User user = new User();
-            user.setUsername(request.getUsername());
-            user.setPassword(passwordEncoder.encode(request.getPassword()));
-            user.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
-            user.setRole(userCount == 0 ? "SUPER_ADMIN" : "USER");
-            return userRepository.save(user);
+            return doRegister(request);
         }
+    }
+
+    private User doRegister(RegisterRequest request) {
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new BadRequestException("用户名已存在");
+        }
+        long userCount = userRepository.count();
+        User user = new User();
+        user.setUsername(request.getUsername());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
+        user.setRole(userCount == 0 ? "SUPER_ADMIN" : "USER");
+        return userRepository.save(user);
     }
 
     /**
@@ -170,6 +187,7 @@ public class UserService {
     }
 
     private void deleteUserLinks(Long userId) {
+        photoService.deletePhotosForUser(userId);
         publicationAccessRepository.deleteByUserId(userId);
         personClaimRepository.deleteByUserId(userId);
     }

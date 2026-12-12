@@ -45,6 +45,8 @@ export interface Person {
   isMountPoint?: boolean
   mountPointTarget?: MountPointTarget
   primaryParentFamilyId?: string
+  /** 服务端人物行级版本号；仅用于单人物原子保存的并发校验，不参与业务渲染。 */
+  rowVersion?: number
 }
 
 export interface FamilyUnit {

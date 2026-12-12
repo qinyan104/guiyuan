@@ -19,6 +19,7 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -79,12 +80,16 @@ public class BranchStewardshipService {
         }
 
         BranchMergeService.SubtreeResult subtree = branchMergeService.collectSubtreeIds(masterPubId, rootPerson.getId());
-        List<Person> sourcePersons = personRepository.findByPublicationId(masterPubId).stream()
-                .filter(p -> subtree.personDbIds().contains(p.getId()))
-                .toList();
-        List<Family> sourceFamilies = familyRepository.findByPublicationId(masterPubId).stream()
-                .filter(f -> subtree.familyDbIds().contains(f.getId()))
-                .toList();
+        List<Person> sourcePersons = subtree.personDbIds().isEmpty()
+                ? List.of()
+                : personRepository.findAllById(subtree.personDbIds()).stream()
+                    .filter(p -> masterPubId.equals(p.getPublicationId()))
+                    .toList();
+        List<Family> sourceFamilies = subtree.familyDbIds().isEmpty()
+                ? List.of()
+                : familyRepository.findAllById(subtree.familyDbIds()).stream()
+                    .filter(f -> masterPubId.equals(f.getPublicationId()))
+                    .toList();
 
         Publication branch = new Publication();
         branch.setUserId(operator.getUserId());
@@ -114,7 +119,16 @@ public class BranchStewardshipService {
             }
         }
 
+        Map<Long, List<FamilyMember>> sourceMembersByFamily = new HashMap<>();
+        if (!sourceFamilies.isEmpty()) {
+            List<Long> sourceFamilyIds = sourceFamilies.stream().map(Family::getId).toList();
+            for (FamilyMember m : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(sourceFamilyIds)) {
+                sourceMembersByFamily.computeIfAbsent(m.getFamilyDbId(), ignored -> new ArrayList<>()).add(m);
+            }
+        }
+
         String focusFamilyId = null;
+        List<FamilyMember> membersToSave = new ArrayList<>();
         for (Family srcFam : sourceFamilies) {
             Family copyFam = new Family();
             copyFam.setPublicationId(branch.getId());
@@ -122,7 +136,7 @@ public class BranchStewardshipService {
             copyFam.setBranchMode(srcFam.getBranchMode());
             copyFam = familyRepository.save(copyFam);
 
-            List<FamilyMember> members = familyMemberRepository.findByFamilyDbIdOrderBySortOrder(srcFam.getId());
+            List<FamilyMember> members = sourceMembersByFamily.getOrDefault(srcFam.getId(), List.of());
             for (FamilyMember m : members) {
                 Long mappedPersonDbId = personDbIdMap.get(m.getPersonDbId());
                 if (mappedPersonDbId == null) {
@@ -134,7 +148,7 @@ public class BranchStewardshipService {
                 copyMember.setRole(m.getRole());
                 copyMember.setRelationType(m.getRelationType());
                 copyMember.setSortOrder(m.getSortOrder());
-                familyMemberRepository.save(copyMember);
+                membersToSave.add(copyMember);
                 if (focusFamilyId == null && "adult".equals(m.getRole()) && mappedPersonDbId.equals(newRootPersonDbId)) {
                     focusFamilyId = copyFam.getFamilyId();
                 }
@@ -142,6 +156,9 @@ public class BranchStewardshipService {
             if (focusFamilyId == null) {
                 focusFamilyId = copyFam.getFamilyId();
             }
+        }
+        if (!membersToSave.isEmpty()) {
+            familyMemberRepository.saveAll(membersToSave);
         }
         if (focusFamilyId != null) {
             branch.setFocusFamilyId(focusFamilyId);
@@ -152,6 +169,8 @@ public class BranchStewardshipService {
         rootPerson.setTargetPublicationId(branch.getId());
         rootPerson.setTargetRootPersonId(newRootPersonDbId);
         personRepository.save(rootPerson);
+        master.setUpdatedAt(java.time.LocalDateTime.now());
+        publicationRepository.save(master);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("branchPublicationId", branch.getId());
@@ -176,8 +195,8 @@ public class BranchStewardshipService {
             throw new com.genealogy.server.exception.ForbiddenException("无权访问挂载支谱");
         }
 
-        Map<String, Map<String, Object>> people = new LinkedHashMap<>();
-        Map<String, Map<String, Object>> families = new LinkedHashMap<>();
+        Map<String, com.genealogy.server.types.Person> people = new LinkedHashMap<>();
+        Map<String, com.genealogy.server.types.FamilyUnit> families = new LinkedHashMap<>();
         String prefix = "branch_" + targetPubId + "_";
         treeLoader.loadMountSubtree(targetPubId, mountPerson.getTargetRootPersonId(), prefix, people, families, subject);
 
@@ -242,6 +261,9 @@ public class BranchStewardshipService {
                 || mountPerson.getTargetRootPersonId() == null) {
             throw new BadRequestException("总谱节点未有效挂载当前支谱");
         }
+        if (mountPerson.getId() != null) {
+            personRepository.findByIdForUpdate(mountPerson.getId());
+        }
         String resolvedMountPersonId = mountPerson.getPersonId();
         long targetRevision = branch.getRevision() != null ? branch.getRevision() : 0L;
         Optional<BranchSyncRequest> existing = syncRequestRepository
@@ -259,7 +281,17 @@ public class BranchStewardshipService {
         req.setTargetRevision(targetRevision);
         req.setSummary(summary != null ? summary.trim() : null);
         req.setStatus("PENDING");
-        req = syncRequestRepository.save(req);
+        try {
+            req = syncRequestRepository.save(req);
+        } catch (DataIntegrityViolationException e) {
+            Optional<BranchSyncRequest> concurrent = syncRequestRepository
+                    .findFirstByBranchPublicationIdAndMasterPublicationIdAndMountPersonIdAndTargetRevisionAndStatusOrderByIdAsc(
+                            branchPubId, masterPubId, resolvedMountPersonId, targetRevision, "PENDING");
+            if (concurrent.isPresent()) {
+                return toSyncMap(concurrent.get());
+            }
+            throw new ConflictException("已存在待处理的同步请求");
+        }
         return toSyncMap(req);
     }
 
@@ -417,6 +449,7 @@ public class BranchStewardshipService {
         }
         for (Long oldPersonDbId : masterSubtreePersonIds) {
             if (!oldPersonDbId.equals(mount.getId()) && !syncedTargetPersonDbIds.contains(oldPersonDbId)) {
+                photoService.deletePhotosForPersons(List.of(oldPersonDbId));
                 personRepository.deleteById(oldPersonDbId);
             }
         }
@@ -454,15 +487,19 @@ public class BranchStewardshipService {
     }
 
     private void syncPhoto(Person source, Person target) {
+        Long previousPhotoId = target.getPhotoId();
         if (source.getPhotoId() == null) {
             target.setPhotoId(null);
-            return;
+        } else {
+            Photo cloned = photoService.clonePhotoForPerson(source.getPhotoId(), target.getId());
+            if (cloned == null) {
+                throw new ConflictException("人物照片不存在，无法完成归宗");
+            }
+            target.setPhotoId(cloned.getId());
         }
-        Photo cloned = photoService.clonePhotoForPerson(source.getPhotoId(), target.getId());
-        if (cloned == null) {
-            throw new ConflictException("人物照片不存在，无法完成归宗");
+        if (previousPhotoId != null && !previousPhotoId.equals(target.getPhotoId())) {
+            photoService.deletePhotoForPerson(previousPhotoId, target.getId());
         }
-        target.setPhotoId(cloned.getId());
     }
 
     @Transactional

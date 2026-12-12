@@ -303,7 +303,7 @@ function avatarLetter(name: string): string {
             </div>
 
             <!-- Swap Button -->
-            <button class="kinship-swap" type="button" title="交换 A/B" @click="swap">
+            <button class="kinship-swap" type="button" title="交换 A/B" aria-label="交换 A/B" @click="swap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="7 17 3 13 7 9" /><polyline points="17 7 21 11 17 15" />
                 <line x1="3" y1="13" x2="21" y2="13" /><line x1="21" y1="11" x2="3" y2="11" />
@@ -477,7 +477,7 @@ function avatarLetter(name: string): string {
   top: 0;
   z-index: 4;
   display: flex; align-items: flex-start; justify-content: space-between;
-  padding: 22px 24px 18px;
+  padding: 24px 24px 20px;
   background: color-mix(in srgb, var(--bg-panel-strong, var(--color-panel-bg)) 94%, transparent);
   border-bottom: 1px solid var(--color-card-stroke);
   backdrop-filter: blur(16px);
@@ -510,8 +510,8 @@ function avatarLetter(name: string): string {
   font-size: 11px;
   font-weight: 500;
   color: var(--color-accent);
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-accent-muted);
   flex-shrink: 0;
 }
@@ -519,11 +519,11 @@ function avatarLetter(name: string): string {
 .kinship-dialog__close {
   display: inline-flex; align-items: center; justify-content: center;
   width: 32px; height: 32px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--color-neutral-2); border: 1px solid transparent;
   color: var(--color-neutral-6);
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease, transform 150ms ease;
+  transition: background var(--duration-fast) ease, color var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 .kinship-dialog__close:hover {
   background: var(--color-accent-muted);
@@ -535,7 +535,7 @@ function avatarLetter(name: string): string {
 .kinship-dialog__body {
   display: flex;
   flex-direction: column;
-  padding: 22px 24px 26px;
+  padding: 24px 24px 24px;
 }
 
 /* ── Selectors Row ── */
@@ -574,14 +574,14 @@ function avatarLetter(name: string): string {
 
 .kinship-selector__input {
   width: 100%;
-  padding: 10px 12px 10px 36px;
+  padding: 10px 12px 10px 40px;
   border: 1.5px solid var(--line-soft, var(--color-card-stroke));
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   font-size: var(--text-copy-14); font-family: inherit;
   background: var(--bg-paper, var(--color-neutral-1));
   color: var(--text-main, var(--color-neutral-9));
   outline: none;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 .kinship-selector__input:focus {
   border-color: var(--accent-amber, var(--color-warning));
@@ -592,16 +592,16 @@ function avatarLetter(name: string): string {
 .kinship-selected-person {
   display: flex; align-items: center; gap: 12px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   border: 1.5px solid var(--line-soft, var(--color-card-stroke));
   background: var(--bg-paper, var(--color-neutral-1));
   cursor: pointer;
-  transition: border-color 150ms;
+  transition: border-color var(--duration-fast);
 }
 .kinship-selected-person:hover { border-color: var(--accent-amber, var(--color-warning)); }
 
 .kinship-selected-person__avatar {
-  width: 40px; height: 40px; border-radius: 11px;
+  width: 40px; height: 40px; border-radius: var(--radius-lg);
   display: flex; align-items: center; justify-content: center;
   font-size: var(--text-copy-16); font-weight: 500; flex-shrink: 0;
 }
@@ -627,7 +627,7 @@ function avatarLetter(name: string): string {
   position: absolute; top: calc(100% + 4px); left: 0; right: 0;
   background: var(--bg-panel-strong, var(--color-panel-bg));
   border: 1px solid var(--line-soft, var(--color-card-stroke));
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   max-height: 260px; overflow-y: auto;
   z-index: 10;
   box-shadow: var(--shadow-whisper), var(--shadow-ring);
@@ -635,18 +635,18 @@ function avatarLetter(name: string): string {
 
 .kinship-dropdown__item {
   display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 9px 14px;
+  width: 100%; padding: 8px 14px;
   text-align: left; background: none; border: none;
   font-size: var(--text-copy-14); font-family: inherit;
   cursor: pointer; color: var(--text-main);
-  transition: background 120ms ease;
+  transition: background var(--duration-fast) ease;
 }
 .kinship-dropdown__item:hover { background: var(--color-warning-muted); }
-.kinship-dropdown__item:first-child { border-radius: 12px 12px 0 0; }
-.kinship-dropdown__item:last-child { border-radius: 0 0 12px 12px; }
+.kinship-dropdown__item:first-child { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.kinship-dropdown__item:last-child { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 
 .kinship-dropdown__avatar {
-  width: 28px; height: 28px; border-radius: 8px;
+  width: 28px; height: 28px; border-radius: var(--radius-md);
   display: flex; align-items: center; justify-content: center;
   font-size: var(--text-caption-10); font-weight: 500; flex-shrink: 0;
 }
@@ -662,15 +662,15 @@ function avatarLetter(name: string): string {
 
 /* ── Swap Button ── */
 .kinship-swap {
-  flex-shrink: 0; margin-top: 19px;
+  flex-shrink: 0; margin-top: 20px;
   display: inline-flex; align-items: center; justify-content: center;
   width: 38px; height: 38px;
   border: 1.5px solid var(--line-soft, var(--color-card-stroke));
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--bg-paper, var(--color-neutral-1));
   cursor: pointer;
   color: var(--text-soft, var(--color-neutral-6));
-  transition: all 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: all var(--duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .kinship-swap:hover {
   border-color: var(--accent-amber, var(--color-warning));
@@ -697,7 +697,7 @@ function avatarLetter(name: string): string {
   display: flex; align-items: center; justify-content: center;
   gap: 0; padding: 16px 12px;
   background: color-mix(in srgb, var(--color-neutral-2) 58%, transparent);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line-soft, var(--color-card-stroke));
   overflow-x: auto;
 }
@@ -708,7 +708,7 @@ function avatarLetter(name: string): string {
 }
 
 .kinship-path-node__avatar {
-  width: 36px; height: 36px; border-radius: 10px;
+  width: 36px; height: 36px; border-radius: var(--radius-md);
   display: flex; align-items: center; justify-content: center;
   font-size: var(--text-copy-13); font-weight: 500;
 }
@@ -721,7 +721,7 @@ function avatarLetter(name: string): string {
 .kinship-path-node__tag {
   position: absolute; top: -6px;
   font-size: var(--text-caption-10); font-weight: 500; letter-spacing: 0.05em;
-  padding: 1px 6px; border-radius: 8px;
+  padding: 1px 6px; border-radius: var(--radius-md);
   white-space: nowrap;
 }
 .kinship-path-node__tag--a { background: var(--color-male-muted); color: var(--color-male); right: 50%; transform: translateX(50%); }
@@ -807,8 +807,8 @@ function avatarLetter(name: string): string {
 }
 
 .kinship-chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 12px; border-radius: 20px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 12px; border-radius: var(--radius-xl);
   font-size: var(--text-label-12); font-weight: 500;
   background: var(--color-neutral-2);
   color: var(--text-sub, var(--color-neutral-7));
@@ -822,7 +822,7 @@ function avatarLetter(name: string): string {
 /* ── Empty State ── */
 .kinship-empty {
   order: 2;
-  text-align: center; padding: 34px 0 12px;
+  text-align: center; padding: 32px 0 12px;
 }
 .kinship-empty__icon { margin-bottom: 14px; }
 .kinship-empty p {
@@ -837,8 +837,8 @@ function avatarLetter(name: string): string {
 }
 
 /* ── Transition ── */
-.kinship-fade-enter-active { transition: opacity 0.25s ease; }
-.kinship-fade-leave-active { transition: opacity 0.2s ease; }
+.kinship-fade-enter-active { transition: opacity var(--duration-normal) ease; }
+.kinship-fade-leave-active { transition: opacity var(--duration-normal) ease; }
 .kinship-fade-enter-from,
 .kinship-fade-leave-to { opacity: 0; }
 
@@ -846,8 +846,8 @@ function avatarLetter(name: string): string {
 @media (max-width: 600px) {
   .kinship-overlay { padding: 12px; }
   .kinship-dialog { max-height: calc(100dvh - 24px); }
-  .kinship-dialog__header { padding: 18px 18px 14px; }
-  .kinship-dialog__body { padding: 16px 18px 20px; }
+  .kinship-dialog__header { padding: 20px 20px 14px; }
+  .kinship-dialog__body { padding: 16px 20px 20px; }
   .kinship-selectors { flex-direction: column; }
   .kinship-swap { transform: rotate(90deg); margin-top: 8px; align-self: center; }
   .kinship-swap:hover { transform: rotate(90deg) scale(1.06); }

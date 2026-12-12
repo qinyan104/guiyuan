@@ -20,9 +20,22 @@ const PUB_WITH_PERSON = {
   },
 }
 
+function isPublicationSaveUrl(url: string, publicationId: number): boolean {
+  const base = `/api/publications/${publicationId}`
+  return url.endsWith(base) || url.endsWith(`${base}/patch`) || url.includes(`${base}/people/`)
+}
+
+function waitForPublicationSave(page: Page, publicationId: number) {
+  return page.waitForResponse(
+    response => isPublicationSaveUrl(response.url(), publicationId)
+      && response.request().method() === 'PUT'
+      && response.ok(),
+  )
+}
+
 async function openPersonEditor(page: Page) {
   const personCard = page.locator('.person-card').first()
-  const editor = page.locator('.ak-overlay')
+  const editor = page.getByRole('dialog', { name: '编辑人物' })
   await expect(personCard).toBeVisible({ timeout: 15000 })
 
   // The workbench selects the focus person during load. Depending on the
@@ -85,30 +98,34 @@ test.describe('Workbench / Person Editing', () => {
     await page.goto(`/publication/${publicationId}`)
     await expect(page.locator('.app-shell')).toBeVisible()
     await openPersonEditor(page)
-    await expect(page.locator('.ak-card')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '编辑人物' })).toBeVisible()
   })
 
   test('should edit person name and see change reflected', async ({ page }) => {
     await page.goto(`/publication/${publicationId}`)
     await expect(page.locator('.app-shell')).toBeVisible()
-    const { personCard } = await openPersonEditor(page)
+    await openPersonEditor(page)
 
     // Edit the name in the editor
-    const nameInput = page.locator('.ak-inp--hero')
+    const nameInput = page.getByPlaceholder('姓名', { exact: true })
     await expect(nameInput).toBeVisible()
     await nameInput.fill('始祖公-已编辑')
 
-    // Close editor
-    await page.locator('.ak-bar__btn.ak-bar__done').click()
-    await expect(page.locator('.ak-overlay')).not.toBeVisible()
+    // Close editor and wait for atomic person save to persist
+    const firstSave = waitForPublicationSave(page, publicationId)
+    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: '编辑人物' })).not.toBeVisible()
+    await firstSave
 
     // Verify the name is reflected in the person card on canvas
     await expect(page.locator('.person-card__name').filter({ hasText: '始祖公-已编辑' })).toBeVisible({ timeout: 5000 })
 
     // Restore original name for subsequent tests
     await openPersonEditor(page)
-    await page.locator('.ak-inp--hero').fill(ROOT_PERSON_NAME)
-    await page.locator('.ak-bar__btn.ak-bar__done').click()
+    await page.getByPlaceholder('姓名', { exact: true }).fill(ROOT_PERSON_NAME)
+    const restoreSave = waitForPublicationSave(page, publicationId)
+    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await restoreSave
   })
 
   test('should add a spouse and verify spouse appears', async ({ page }) => {
@@ -118,17 +135,19 @@ test.describe('Workbench / Person Editing', () => {
     await openPersonEditor(page)
 
     // Click "+ 添加配偶" button
-    const addSpouseBtn = page.locator('.ak-rel__add').filter({ hasText: '添加配偶' })
+    const addSpouseBtn = page.getByRole('button', { name: '添加配偶' })
     await expect(addSpouseBtn).toBeVisible()
     await addSpouseBtn.click()
 
     // A spouse chip should appear in the spouse row
     // The spouse row is the first .ak-rel__row
-    const spouseRow = page.locator('.ak-rel__row').first()
-    await expect(spouseRow.locator('.ak-pchp')).toBeVisible({ timeout: 5000 })
+    const spouseRow = page.locator('.ped-rel-row').first()
+    await expect(spouseRow.locator('.ped-person-chip')).toBeVisible({ timeout: 5000 })
 
     // Close editor
-    await page.locator('.ak-bar__btn.ak-bar__done').click()
+    const savePromise = waitForPublicationSave(page, publicationId)
+    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await savePromise
   })
 
   test('should add a child and verify child appears in the list', async ({ page }) => {
@@ -138,15 +157,17 @@ test.describe('Workbench / Person Editing', () => {
     await openPersonEditor(page)
 
     // Click "+ 添子" button to add a male child
-    const addChildBtn = page.locator('.ak-rel__add').filter({ hasText: '添子' })
+    const addChildBtn = page.getByRole('button', { name: '添子', exact: false })
     await expect(addChildBtn).toBeVisible()
     await addChildBtn.click()
 
     // Adding a child selects it in the editor so it can be named immediately.
-    await expect(page.locator('.ak-inp--hero')).toHaveValue('待命名儿子', { timeout: 5000 })
+    await expect(page.getByPlaceholder('姓名', { exact: true })).toHaveValue('待命名儿子', { timeout: 5000 })
 
     // Close editor
-    await page.locator('.ak-bar__btn.ak-bar__done').click()
+    const savePromise = waitForPublicationSave(page, publicationId)
+    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await savePromise
   })
 
   test('should delete a person with confirmation dialog', async ({ page }) => {
@@ -181,7 +202,7 @@ test.describe('Workbench / Person Editing', () => {
       await openPersonEditor(page)
 
       // Click "删除此人" button
-      const deleteBtn = page.locator('.ak-del').filter({ hasText: '删除此人' })
+      const deleteBtn = page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '删除人物' })
       await expect(deleteBtn).toBeVisible()
       await deleteBtn.click()
 
@@ -193,7 +214,7 @@ test.describe('Workbench / Person Editing', () => {
       await page.locator('.confirm-dialog button[data-role="confirm"]').click()
 
       // The editor stays open on the next valid selection after deletion.
-      await expect(page.locator('.ak-inp--hero')).toHaveValue('保留人物', { timeout: 5000 })
+      await expect(page.getByPlaceholder('姓名', { exact: true })).toHaveValue('保留人物', { timeout: 5000 })
       await expect(page.locator('[data-person-id="p_del"]')).not.toBeVisible()
     } finally {
       await authenticatedRequest(page.request, authToken, `/api/publications/${deletePubId}`, { method: 'DELETE' }).catch(() => {})

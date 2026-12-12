@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { listReviews, approveReview, rejectReview, batchReview, type ReviewItem } from '../api/review'
+import { getUserErrorMessage } from '../api/http'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
+import BaseTag from '../components/BaseTag.vue'
+import AppIcon from '../components/AppIcon.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
 
 const props = defineProps<{ pubId: number }>()
 
 const reviews = ref<ReviewItem[]>([])
 const loading = ref(true)
+const errorMessage = ref('')
 const activeTab = ref<'all' | 'pending' | 'approved' | 'rejected'>('pending')
 const expandedId = ref<number | null>(null)
 
@@ -22,11 +27,13 @@ const selectedIds = ref<Set<number>>(new Set())
 
 async function loadReviews() {
   loading.value = true
+  errorMessage.value = ''
   try {
     const statusParam = activeTab.value === 'all' ? undefined : activeTab.value
     reviews.value = await listReviews(props.pubId, statusParam)
-  } catch {
+  } catch (err) {
     reviews.value = []
+    errorMessage.value = `加载审批列表失败：${getUserErrorMessage(err, '未知错误')}`
   } finally {
     loading.value = false
   }
@@ -65,25 +72,27 @@ function requestReject(id: number) {
 async function confirmApprove() {
   if (approveTargetId.value === null) return
   try {
+    errorMessage.value = ''
     await approveReview(props.pubId, approveTargetId.value)
     showApproveConfirm.value = false
     approveTargetId.value = null
     await loadReviews()
-  } catch {
-    // error
+  } catch (err) {
+    errorMessage.value = `审批通过失败：${getUserErrorMessage(err, '未知错误')}`
   }
 }
 
 async function confirmReject() {
   if (rejectTargetId.value === null || !rejectReason.value.trim()) return
   try {
+    errorMessage.value = ''
     await rejectReview(props.pubId, rejectTargetId.value, rejectReason.value.trim())
     showRejectDialog.value = false
     rejectTargetId.value = null
     rejectReason.value = ''
     await loadReviews()
-  } catch {
-    // error
+  } catch (err) {
+    errorMessage.value = `拒绝操作失败：${getUserErrorMessage(err, '未知错误')}`
   }
 }
 
@@ -107,12 +116,13 @@ async function handleBatch(action: 'approve' | 'reject') {
   const ids = Array.from(selectedIds.value)
   if (ids.length === 0) return
   try {
+    errorMessage.value = ''
     const reason = action === 'reject' ? '批量拒绝' : undefined
     await batchReview(props.pubId, ids, action, reason)
     selectedIds.value.clear()
     await loadReviews()
-  } catch {
-    // error
+  } catch (err) {
+    errorMessage.value = `批量操作失败：${getUserErrorMessage(err, '未知错误')}`
   }
 }
 
@@ -121,6 +131,13 @@ function statusLabel(s: string) {
   if (s === 'approved') return '已通过'
   if (s === 'rejected') return '已拒绝'
   return s
+}
+
+function statusVariant(s: string): 'warning' | 'success' | 'error' | 'neutral' {
+  if (s === 'pending') return 'warning'
+  if (s === 'approved') return 'success'
+  if (s === 'rejected') return 'error'
+  return 'neutral'
 }
 
 function fieldLabel(f: string) {
@@ -147,6 +164,7 @@ function formatTime(t: string | null) {
   <div class="admin-reviews-root">
     <div class="admin-reviews-view">
       <PoeticHeader eyebrow="族谱管理" title="审批中心" />
+      <p v-if="errorMessage" class="review-error" role="alert">{{ errorMessage }}</p>
       <div v-if="selectedIds.size > 0" class="batch-actions">
         <span class="selected-count">已选 {{ selectedIds.size }} 条</span>
         <button class="btn btn--sm btn--success" @click="handleBatch('approve')">批量通过</button>
@@ -173,9 +191,12 @@ function formatTime(t: string | null) {
       </div>
 
       <!-- Empty -->
-      <div v-else-if="reviews.length === 0" class="empty-state">
-        <p>{{ activeTab === 'pending' ? '暂无待审批的修改' : '暂无记录' }}</p>
-      </div>
+      <BaseEmptyState
+        v-else-if="reviews.length === 0"
+        icon="check-circle"
+        size="sm"
+        :title="activeTab === 'pending' ? '暂无待审批的修改' : '暂无记录'"
+      />
 
       <!-- Review List -->
       <div v-else class="review-list">
@@ -200,7 +221,7 @@ function formatTime(t: string | null) {
               <span class="submitter">由 {{ item.submitterName }} 提交</span>
             </div>
             <div class="review-meta">
-              <span class="badge" :class="item.status">{{ statusLabel(item.status) }}</span>
+              <BaseTag :variant="statusVariant(item.status)">{{ statusLabel(item.status) }}</BaseTag>
               <span class="time">{{ formatTime(item.createdAt) }}</span>
             </div>
           </div>
@@ -214,7 +235,7 @@ function formatTime(t: string | null) {
                   <div class="diff-value">{{ item.oldValue || '(空)' }}</div>
                 </div>
                 <div class="diff-arrow">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg>
+                  <AppIcon name="arrow-right" :size="20" />
                 </div>
                 <div class="diff-new">
                   <div class="diff-label">新值</div>
@@ -228,11 +249,11 @@ function formatTime(t: string | null) {
 
               <div v-if="item.status === 'pending'" class="detail-actions">
                 <button class="btn btn--success" @click="requestApprove(item.id)">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <AppIcon name="check" :size="14" :stroke-width="2.5" />
                   通过
                 </button>
                 <button class="btn btn--warning" @click="requestReject(item.id)">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+                  <AppIcon name="close" :size="14" :stroke-width="2.5" />
                   拒绝
                 </button>
               </div>
@@ -271,7 +292,7 @@ function formatTime(t: string | null) {
         @cancel="showRejectDialog = false"
         @update:model-value="(v: boolean) => { if (!v) showRejectDialog = false }"
       />
-      <div v-if="showRejectDialog" class="reject-input-overlay" @click.self="showRejectDialog = false">
+      <div v-if="showRejectDialog" class="reject-input-overlay" role="dialog" aria-modal="true" aria-label="填写拒绝原因" @click.self="showRejectDialog = false" @keydown.escape="showRejectDialog = false">
         <div class="reject-input-card">
           <h3>填写拒绝原因</h3>
           <textarea v-model="rejectReason" rows="3" placeholder="请说明拒绝理由，将反馈给提交人..." autofocus></textarea>
@@ -289,7 +310,7 @@ function formatTime(t: string | null) {
 .admin-reviews-root {
   width: 100%;
   min-height: 100%;
-  padding: 2rem;
+  padding: 28px;
   box-sizing: border-box;
 }
 .admin-reviews-view {
@@ -299,32 +320,32 @@ function formatTime(t: string | null) {
 .batch-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
 }
 .selected-count {
-  font-size: 0.85rem;
+  font-size: 11.9px;
   opacity: 0.6;
-  margin-right: 0.25rem;
+  margin-right: 3.5px;
 }
 .glass-tabs {
   display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
+  gap: 8px;
+  margin-bottom: 20px;
   flex-wrap: wrap;
 }
 .glass-tab {
-  padding: 0.5rem 1rem;
+  padding: 8px 14px;
   border: 1px solid var(--color-card-stroke);
   border-radius: 9999px;
   background: var(--color-neutral-1);
   color: var(--color-neutral-10);
-  font-size: 0.85rem;
+  font-size: 11.9px;
   font-weight: 500;
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  transition: all 0.15s;
+  gap: 5.6px;
+  transition: all var(--duration-fast);
 }
 .glass-tab:hover {
   background: var(--color-neutral-2);
@@ -335,20 +356,20 @@ function formatTime(t: string | null) {
   border-color: transparent;
 }
 .tab-count {
-  font-size: 0.75rem;
+  font-size: 10.5px;
   opacity: 0.7;
 }
 .review-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 8px;
 }
 .review-item {
   background: var(--color-neutral-1);
   border: 1px solid var(--color-card-stroke);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  transition: all 0.15s;
+  transition: all var(--duration-fast);
 }
 .review-item:hover {
   border-color: var(--color-neutral-4);
@@ -356,9 +377,9 @@ function formatTime(t: string | null) {
 .review-row {
   display: flex;
   align-items: center;
-  padding: 0.75rem 1rem;
+  padding: 10.5px 14px;
   cursor: pointer;
-  gap: 0.75rem;
+  gap: 10.5px;
 }
 .review-checkbox {
   flex-shrink: 0;
@@ -371,67 +392,49 @@ function formatTime(t: string | null) {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 8.4px;
   flex-wrap: wrap;
 }
 .person-name {
   font-weight: 500;
-  font-size: 0.9rem;
+  font-size: 12.6px;
 }
 .field-tag {
-  font-size: 0.75rem;
-  padding: 0.1rem 0.5rem;
+  font-size: 10.5px;
+  padding: 1.4px 8px;
   background: var(--color-neutral-2);
   border-radius: 9999px;
   opacity: 0.7;
 }
 .submitter {
-  font-size: 0.8rem;
+  font-size: 11.2px;
   opacity: 0.5;
 }
 .review-meta {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 10.5px;
   flex-shrink: 0;
 }
-.badge {
-  font-size: 0.75rem;
-  padding: 0.15rem 0.5rem;
-  border-radius: 9999px;
-  font-weight: 500;
-}
-.badge.pending {
-  background: var(--color-warning-bg);
-  color: var(--color-warning-text);
-}
-.badge.approved {
-  background: var(--color-success-bg);
-  color: var(--color-success-text);
-}
-.badge.rejected {
-  background: var(--color-error-bg);
-  color: var(--color-error-text);
-}
 .time {
-  font-size: 0.8rem;
+  font-size: 11.2px;
   opacity: 0.5;
 }
 .review-detail {
-  padding: 0 1rem 1rem;
+  padding: 0 14px 14px;
   border-top: 1px solid var(--color-card-stroke);
 }
 .diff-view {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 0;
+  gap: 14px;
+  padding: 10.5px 0;
 }
 .diff-old, .diff-new {
   flex: 1;
-  padding: 0.75rem;
-  border-radius: 8px;
-  font-size: 0.85rem;
+  padding: 10.5px;
+  border-radius: var(--radius-md);
+  font-size: 11.9px;
 }
 .diff-old {
   background: var(--color-error-bg);
@@ -442,11 +445,11 @@ function formatTime(t: string | null) {
   border: 1px solid var(--color-success-border);
 }
 .diff-label {
-  font-size: 0.7rem;
+  font-size: 9.8px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   opacity: 0.6;
-  margin-bottom: 0.25rem;
+  margin-bottom: 3.5px;
 }
 .diff-value {
   word-break: break-all;
@@ -456,69 +459,66 @@ function formatTime(t: string | null) {
   opacity: 0.4;
 }
 .reject-reason {
-  margin-top: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  margin-top: 8px;
+  padding: 8px 10.5px;
   background: var(--color-error-bg);
-  border-radius: 8px;
-  font-size: 0.85rem;
+  border-radius: var(--radius-md);
+  font-size: 11.9px;
   color: var(--color-error-text);
 }
 .detail-actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: 8px;
+  margin-top: 10.5px;
 }
 .select-all-row {
-  padding: 0.75rem 0;
+  padding: 10.5px 0;
   display: flex;
   justify-content: center;
 }
 .reject-input-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.4);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--z-modal);
 }
 .reject-input-card {
   background: var(--color-neutral-1);
-  border-radius: 16px;
-  padding: 1.5rem;
+  border-radius: var(--radius-xl);
+  padding: 20px;
   width: 90%;
   max-width: 420px;
   box-shadow: var(--shadow-whisper);
 }
 .reject-input-card h3 {
-  margin: 0 0 1rem;
-  font-size: 1.1rem;
+  margin: 0 0 14px;
+  font-size: 15.4px;
 }
 .reject-input-card textarea {
   width: 100%;
-  padding: 0.75rem;
+  padding: 10.5px;
   border: 1px solid var(--color-card-stroke);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 12.6px;
   resize: vertical;
   box-sizing: border-box;
 }
 .reject-input-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-.empty-state {
-  text-align: center;
-  padding: 3rem;
-  opacity: 0.5;
+  gap: 8px;
+  margin-top: 14px;
 }
 .loading-state {
   display: flex;
   justify-content: center;
-  padding: 3rem;
+  padding: 40px;
 }
 .spinner {
   width: 24px;
@@ -533,7 +533,7 @@ function formatTime(t: string | null) {
 }
 .expand-enter-active,
 .expand-leave-active {
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
 }
 .expand-enter-from,
 .expand-leave-to {

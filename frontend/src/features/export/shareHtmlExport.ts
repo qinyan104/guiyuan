@@ -22,11 +22,12 @@ interface EncryptedPayload {
 
 function arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
-  let binary = ''
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i])
+  const chunkSize = 8192
+  const chunks: string[] = []
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)))
   }
-  return btoa(binary)
+  return btoa(chunks.join(''))
 }
 
 async function encryptPayload(jsonString: string, password: string): Promise<EncryptedPayload> {
@@ -96,11 +97,8 @@ function buildStatsHtml(pub: PublicationData): string {
   return parts.join(' \u00b7 ')
 }
 
-import { buildEmbeddedScript } from './shareHtmlRuntime'
-export { buildEmbeddedScript } from './shareHtmlRuntime'
-
-import { buildHtmlTemplate } from './shareHtmlTemplate'
-export { buildHtmlTemplate } from './shareHtmlTemplate'
+import { buildEmbeddedScript, buildHtmlTemplate } from './shareViewerTemplate'
+export { buildEmbeddedScript, buildHtmlTemplate } from './shareViewerTemplate'
 
 function isThemeMode(value: unknown): value is ThemeMode {
   return typeof value === 'string' && THEME_PRESETS.some(preset => preset.id === value)

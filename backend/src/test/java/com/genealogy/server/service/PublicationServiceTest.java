@@ -1,5 +1,9 @@
 package com.genealogy.server.service;
 
+import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.dto.UpdatePersonRequest;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Photo;
@@ -156,7 +160,7 @@ class PublicationServiceTest {
 
         Map<String, Object> publicationData = buildPublicationData("/api/photos/7");
 
-        Long publicationId = publicationService.createPublication(1L, "李氏族谱", "测试导入", publicationData, null, null);
+        Long publicationId = publicationService.createPublication(1L, "李氏族谱", "测试导入", PayloadJson.convert(publicationData, PublicationData.class), null, null);
 
         assertThat(publicationId).isEqualTo(100L);
 
@@ -191,7 +195,7 @@ class PublicationServiceTest {
             return family;
         });
 
-        publicationService.updatePublication(100L, 0L, "李氏族谱", "更新", buildPublicationData("/api/photos/7"), null, null);
+        publicationService.updatePublication(100L, 0L, "李氏族谱", "更新", PayloadJson.convert(buildPublicationData("/api/photos/7"), PublicationData.class), null, null);
 
         verify(photoService, never()).handlePersonAvatar(anyLong(), any(), anyBoolean());
         assertThat(existingPerson.getPhotoId()).isEqualTo(7L);
@@ -214,7 +218,7 @@ class PublicationServiceTest {
 
         when(publicationAccessRepository.findByUserId(1L)).thenReturn(List.of());
         when(publicationRepository.findByUserIdOrderByUpdatedAtDesc(1L)).thenReturn(List.of(publication));
-        when(publicationRepository.findAllById(any())).thenReturn(List.of(publication));
+        when(publicationRepository.findAccessibleByUserId(1L)).thenReturn(List.of(publication));
         when(auditLogRepository.findLatestByTargetIds(
                 eq("publication"),
                 any(),
@@ -222,7 +226,8 @@ class PublicationServiceTest {
         ))
                 .thenReturn(List.of(latestLog));
 
-        List<Map<String, Object>> result = publicationService.listPublications(1L);
+        List<Map<String, Object>> result = publicationService.listPublications(1L).stream()
+                .map(PayloadJson::legacyMap).toList();
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0))
@@ -270,7 +275,7 @@ class PublicationServiceTest {
 
         try {
             publicationService.createPublication(1L, "李氏族谱", "旧数据导入",
-                    buildPublicationData("/uploads/" + fileName), null, null);
+                    PayloadJson.convert(buildPublicationData("/uploads/" + fileName), PublicationData.class), null, null);
 
             ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
             verify(personRepository, atLeast(2)).save(personCaptor.capture());
@@ -316,7 +321,7 @@ class PublicationServiceTest {
                 0L,
                 "Main Publication",
                 "Updated",
-                buildPublicationData("/api/photos/7", true, 9L, 42L),
+                PayloadJson.convert(buildPublicationData("/api/photos/7", true, 9L, 42L), PublicationData.class),
                 null,
                 null
         );
@@ -342,7 +347,7 @@ class PublicationServiceTest {
         
         // Mock the federated data loader
         doAnswer(invocation -> {
-            Map<String, Map<String, Object>> people = invocation.getArgument(3);
+            Map<String, com.genealogy.server.types.Person> people = invocation.getArgument(3);
             Map<String, Object> personJson = new LinkedHashMap<>();
             personJson.put("id", "p1");
             personJson.put("name", "Mounted Person");
@@ -352,11 +357,11 @@ class PublicationServiceTest {
             mountTarget.put("publicationTitle", "Branch Publication");
             mountTarget.put("rootPersonId", 42L);
             personJson.put("mountPointTarget", mountTarget);
-            people.put("p1", personJson);
+            people.put("p1", PayloadJson.convert(personJson, com.genealogy.server.types.Person.class));
             return null;
         }).when(treeLoader).loadFederatedData(any(), any(Integer.class), any(String.class), any(Map.class), any(Map.class), any());
 
-        Map<String, Object> response = publicationService.loadPublication(100L);
+        Map<String, Object> response = PayloadJson.legacyMap(publicationService.loadPublication(100L));
 
         Map<String, Object> publicationJson = (Map<String, Object>) response.get("publication");
         Map<String, Object> people = (Map<String, Object>) publicationJson.get("people");
@@ -385,7 +390,7 @@ class PublicationServiceTest {
                 4L,
                 "Updated",
                 "",
-                Map.of("focusFamilyId", "", "people", Map.of(), "families", Map.of()),
+                PayloadJson.convert(Map.of("focusFamilyId", "", "people", Map.of(), "families", Map.of()), PublicationData.class),
                 "{}",
                 "{}"))
             .isInstanceOf(ConflictException.class)
@@ -404,9 +409,25 @@ class PublicationServiceTest {
                 7L,
                 9L,
                 "p1",
-                Map.of("name", "New Name")))
+                PayloadJson.convert(Map.of("name", "New Name"), UpdatePersonRequest.class)))
             .isInstanceOf(ConflictException.class)
             .hasMessageContaining("数据已过期");
+    }
+
+    @Test
+    void loadPublicationPreservesStoredJsonNullInfoAndOmitsAbsentInfo() {
+        Publication publication = new Publication();
+        publication.setId(100L);
+        publication.setPublicationInfoJson(" \nnull\t");
+        when(publicationRepository.findById(100L)).thenReturn(Optional.of(publication));
+        ObjectMapper mapper = new ObjectMapper();
+        com.fasterxml.jackson.databind.JsonNode storedNull = mapper.valueToTree(publicationService.loadPublication(100L));
+        assertThat(storedNull.at("/publication").has("info")).isTrue();
+        assertThat(storedNull.at("/publication/info").isNull()).isTrue();
+
+        publication.setPublicationInfoJson(null);
+        com.fasterxml.jackson.databind.JsonNode absent = mapper.valueToTree(publicationService.loadPublication(100L));
+        assertThat(absent.at("/publication").has("info")).isFalse();
     }
 
     private Map<String, Object> buildPublicationData(String avatarUrl) {

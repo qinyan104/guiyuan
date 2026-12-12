@@ -1,5 +1,7 @@
 package com.genealogy.server.types;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,13 +10,16 @@ import java.util.Map;
 /**
  * 归源家庭单元的类型化表示
  */
+@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = FamilyUnitDeserializer.class)
+@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record FamilyUnit(
     String id,
     List<String> adults,
     List<String> children,
     String branchMode,   // "married-out" / "uxorilocal" / null
-    Map<String, String> childRelations,
-    Map<String, String> adultRelations
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> childRelations,
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> adultRelations
 ) {
     public FamilyUnit(String id, List<String> adults, List<String> children, String branchMode) {
         this(id, adults, children, branchMode, Map.of(), Map.of());
@@ -27,14 +32,10 @@ public record FamilyUnit(
         if (adultRelations == null) adultRelations = new LinkedHashMap<>();
     }
 
-    @SuppressWarnings("unchecked")
     public static FamilyUnit fromMap(String id, Map<String, Object> map) {
-        List<String> adults = (List<String>) map.getOrDefault("adults", List.of());
-        List<String> children = (List<String>) map.getOrDefault("children", List.of());
-        String branchMode = (String) map.get("branchMode");
-        Map<String, String> childRelations = toStringMap(map.get("childRelations"));
-        Map<String, String> adultRelations = toStringMap(map.get("adultRelations"));
-        return new FamilyUnit(id, new ArrayList<>(adults), new ArrayList<>(children), branchMode, childRelations, adultRelations);
+        FamilyUnit family = PayloadJson.convert(map, FamilyUnit.class);
+        return new FamilyUnit(id, family.adults(), family.children(), family.branchMode(),
+                family.childRelations(), family.adultRelations());
     }
 
     public Map<String, Object> toMap() {
@@ -48,15 +49,4 @@ public record FamilyUnit(
         return map;
     }
 
-    private static Map<String, String> toStringMap(Object raw) {
-        Map<String, String> result = new LinkedHashMap<>();
-        if (raw instanceof Map<?, ?> rawMap) {
-            for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
-                if (entry.getKey() != null && entry.getValue() != null) {
-                    result.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
-                }
-            }
-        }
-        return result;
-    }
 }

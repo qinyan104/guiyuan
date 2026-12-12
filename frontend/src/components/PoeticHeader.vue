@@ -36,13 +36,13 @@ defineProps<{
 <style scoped>
 .poetic-header {
   position: relative;
-  margin-bottom: 1.5rem;
-  padding: 0.5rem 0 0.8rem 1.8rem;
+  margin-bottom: 20px;
+  padding: 8px 0 11.2px 25.2px;
   border-bottom: 1px solid var(--line-soft, var(--color-card-stroke));
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 3rem;
+  gap: 40px;
 }
 
 .poetic-header__main {
@@ -52,9 +52,9 @@ defineProps<{
 .poetic-header__extra {
   flex: 1;
   max-width: 500px;
-  padding-left: 2rem;
+  padding-left: 28px;
   border-left: 1px solid var(--line-soft, var(--color-card-stroke));
-  margin-bottom: 0.2rem;
+  margin-bottom: 2.8px;
 }
 
 /* 朱砂血脉线 */
@@ -62,8 +62,8 @@ defineProps<{
   content: '';
   position: absolute;
   left: 0;
-  top: 0.6rem;
-  bottom: 1rem;
+  top: 8.4px;
+  bottom: 14px;
   width: 3px;
   background: linear-gradient(to bottom, var(--color-accent-deep), var(--color-accent), transparent);
   border-radius: 99px;
@@ -71,17 +71,17 @@ defineProps<{
 }
 
 .poetic-eyebrow {
-  font-size: 0.7rem;
+  font-size: 9.8px;
   letter-spacing: 0.4em;
   color: var(--accent-amber, var(--color-warning));
-  margin-bottom: 0.5rem;
+  margin-bottom: 8px;
   font-weight: 700;
   text-transform: uppercase;
   opacity: 0.7;
 }
 
 .poetic-title {
-  font-size: 2.2rem;
+  font-size: 30.8px;
   line-height: 1;
   font-family: var(--font-serif);
   color: var(--text-main, var(--color-neutral-9));
@@ -100,7 +100,7 @@ defineProps<{
 
 /* Extra 插槽内的引用样式 */
 .poetic-header__extra :deep(.poetic-quote) {
-  font-size: 0.9rem;
+  font-size: 12.6px;
   line-height: 1.8;
   color: var(--text-soft, var(--color-neutral-6));
   margin: 0;

@@ -77,9 +77,20 @@ public class Person {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    /** 行级乐观锁版本号：单人编辑以它做 CAS 判定，避免整谱 revision 的误冲突。 */
+    @Column(name = "row_version", nullable = false)
+    private Long rowVersion = 0L;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
+        if (rowVersion == null) rowVersion = 0L;
+    }
+
+    /** 任何经由 ORM 的人物行更新都会推进自身版本号，与写入通道无关。 */
+    @PreUpdate
+    protected void onUpdate() {
+        rowVersion = (rowVersion == null ? 0L : rowVersion) + 1;
     }
 
     public Long getId() { return id; }
@@ -133,4 +144,7 @@ public class Person {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public Long getRowVersion() { return rowVersion; }
+    public void setRowVersion(Long rowVersion) { this.rowVersion = rowVersion; }
 }

@@ -9,11 +9,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -29,9 +33,18 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private final ConcurrentMap<String, Instant> ipBlocked = new ConcurrentHashMap<>();
 
     private final ObjectMapper objectMapper;
+    private final List<IpAddressMatcher> trustedProxies;
 
     public LoginRateLimitFilter(ObjectMapper objectMapper) {
+        this(objectMapper, "127.0.0.1,::1");
+    }
+
+    @Autowired
+    public LoginRateLimitFilter(ObjectMapper objectMapper,
+            @Value("${app.security.trusted-proxies:127.0.0.1,::1}") String trustedProxies) {
         this.objectMapper = objectMapper;
+        this.trustedProxies = Arrays.stream(trustedProxies.split(","))
+                .map(String::trim).filter(value -> !value.isEmpty()).map(IpAddressMatcher::new).toList();
     }
 
     @Override
@@ -80,8 +93,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         if (ipAttempts.size() >= MAX_TRACKED_IPS) {
             ipAttempts.entrySet().stream().findAny().ifPresent(entry -> ipAttempts.remove(entry.getKey(), entry.getValue()));
         }
-        List<Instant> attempts = ipAttempts.computeIfAbsent(ip, k -> new java.util.ArrayList<>());
-        synchronized (attempts) {
+        ipAttempts.compute(ip, (k, existing) -> {
+            List<Instant> attempts = existing != null ? existing : new java.util.ArrayList<>();
             attempts.removeIf(t -> t.plusMillis(WINDOW_MS).isBefore(now));
             attempts.add(now);
             if (attempts.size() >= IP_LIMIT) {
@@ -89,10 +102,10 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                     ipBlocked.keySet().stream().findAny().ifPresent(ipBlocked::remove);
                 }
                 ipBlocked.put(ip, now.plusMillis(BLOCK_MS));
-                attempts.clear();
-                ipAttempts.remove(ip, attempts);
+                return null;
             }
-        }
+            return attempts;
+        });
     }
 
     private void writeRateLimitResponse(HttpServletResponse response, Instant blockExpiry) throws IOException {
@@ -105,23 +118,48 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     private String getClientIp(HttpServletRequest request) {
         String remoteAddr = request.getRemoteAddr();
-        // Only trust X-Forwarded-For if the direct client is a loopback/proxy address.
-        // This prevents attackers from spoofing the header to bypass rate limiting.
+        // Only configured proxy addresses may supply the original client IP.
         if (isTrustedProxy(remoteAddr)) {
-            String realIp = request.getHeader("X-Real-IP");
-            if (realIp != null && !realIp.isBlank()) {
-                return realIp.trim();
-            }
             String xff = request.getHeader("X-Forwarded-For");
             if (xff != null && !xff.isBlank()) {
-                return xff.split(",")[0].trim();
+                String[] hops = xff.split(",", -1);
+                String candidate = remoteAddr;
+                // Proxies append their peer: stop at the nearest untrusted hop, not a spoofable prefix.
+                for (int i = hops.length - 1; i >= 0; i--) {
+                    candidate = hops[i].trim();
+                    if (!isIpLiteral(candidate)) return remoteAddr;
+                    if (!isTrustedProxy(candidate)) return candidate;
+                }
+                return candidate;
+            }
+            String realIp = request.getHeader("X-Real-IP");
+            if (realIp != null && isIpLiteral(realIp.trim())) {
+                return realIp.trim();
             }
         }
         return remoteAddr;
     }
 
-    private static boolean isTrustedProxy(String ip) {
-        return "127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip);
+    private boolean isTrustedProxy(String ip) {
+        return ip != null && trustedProxies.stream().anyMatch(proxy -> proxy.matches(ip));
+    }
+
+    private boolean isIpLiteral(String ip) {
+        if (ip.contains(":")) {
+            if (!ip.matches("[0-9a-fA-F:.]+")) return false;
+            try {
+                new IpAddressMatcher(ip);
+                return true;
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
+        String[] octets = ip.split("\\.", -1);
+        if (octets.length != 4) return false;
+        for (String octet : octets) {
+            if (!octet.matches("[0-9]{1,3}") || Integer.parseInt(octet) > 255) return false;
+        }
+        return true;
     }
 
     private static boolean isLoginPath(HttpServletRequest request) {

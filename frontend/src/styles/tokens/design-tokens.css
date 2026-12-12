@@ -62,6 +62,27 @@
   --color-warning-muted: rgba(180, 138, 68, 0.1);
   --color-error-muted: rgba(181, 61, 88, 0.1);
 
+  /* 语义色完整套件 — 背景 / 边框 / 文字 / 悬浮 / 极淡
+     组件中所有状态色块（徽章、diff 对比、提示条）必须引用这一组，
+     禁止再自行拼写 rgba()，以免出现未定义变量导致样式失效。 */
+  --color-success-bg: rgba(61, 127, 94, 0.1);
+  --color-success-border: rgba(61, 127, 94, 0.28);
+  --color-success-text: #2c6147;
+  --color-success-ghost: rgba(61, 127, 94, 0.2);
+  --color-success-subtle: rgba(61, 127, 94, 0.08);
+
+  --color-warning-bg: rgba(180, 138, 68, 0.12);
+  --color-warning-border: rgba(180, 138, 68, 0.28);
+  --color-warning-text: #8a6528;
+  --color-warning-ghost: rgba(180, 138, 68, 0.2);
+  --color-warning-subtle: rgba(180, 138, 68, 0.08);
+
+  --color-error-bg: rgba(181, 61, 88, 0.1);
+  --color-error-border: rgba(181, 61, 88, 0.28);
+  --color-error-text: #9c2f47;
+  --color-error-ghost: rgba(181, 61, 88, 0.2);
+  --color-error-subtle: rgba(181, 61, 88, 0.08);
+
   /* ═══════════════════════════════════════════════════════════════════════════
      族谱专用 Token
      ═══════════════════════════════════════════════════════════════════════════ */
@@ -144,6 +165,7 @@
   --text-copy-14: 14px; /* 默认正文基准 */
   --text-copy-15: 15px;
   --text-copy-16: 16px;
+  --text-title-18: 18px;
   --text-title-20: 20px;
   --text-title-24: 24px;
   --text-title-28: 28px;
@@ -161,6 +183,23 @@
      间距 & 圆角
      ═══════════════════════════════════════════════════════════════════════════ */
 
+  /* 间距尺度 — 4px 基准。组件里的 padding / margin / gap 只允许用这一组，
+     禁止出现 3px / 7px / 9px / 11px / 13px / 15px / 21px 这类凑出来的数值。
+     2px 与 1px 保留给描边、细线、微调，不参与尺度序列。 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* 圆角尺度 — 只有这五档。禁止 var(--radius-sm) 这类与令牌矛盾的 fallback。 */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -175,6 +214,17 @@
   --shadow-ring: 0 0 0 1px rgba(28, 27, 24, 0.05);
   --shadow-accent: 0 12px 32px rgba(198, 60, 46, 0.15); /* 朱砂着色阴影 — CTA/印章 */
 
+  /* 浮起 / 模态 — 大面积表面的悬浮阴影，同样使用品牌暖黑而非纯黑 */
+  --shadow-float: 0 12px 32px rgba(28, 26, 23, 0.08);
+  --shadow-modal: 0 24px 48px rgba(28, 26, 23, 0.12);
+
+  /* ═══════════════════════════════════════════════════════════════════════════
+     模态遮罩 — 所有弹窗统一引用，禁止各弹窗自定模糊半径与遮罩色
+     ═══════════════════════════════════════════════════════════════════════════ */
+
+  --overlay-scrim: var(--color-overlay);
+  --overlay-blur: 8px;
+
   /* ═══════════════════════════════════════════════════════════════════════════
      动效 (Spring Curves & Tactile Micro-motion)
      ═══════════════════════════════════════════════════════════════════════════ */
@@ -184,14 +234,29 @@
   --ease-spring-gentle: cubic-bezier(0.34, 1.56, 0.64, 1); /* 弹性温和回弹 — 悬停/弹出 */
   --ease-spring-stiff: cubic-bezier(0.175, 0.885, 0.32, 1.275); /* 清脆回弹 — 点击/切换 */
 
-  --duration-fast: 150ms;
-  --duration-normal: 250ms;
+  /* 时长尺度 — 只有这五档。禁止 var(--duration-fast) / var(--duration-normal) / 180ms 这类零散值。
+     var(--duration-fast) 与 var(--duration-fast) 语义相同，必须统一写成 var(--duration-fast)。 */
+  --duration-fast: var(--duration-fast);
+  --duration-normal: var(--duration-normal);
   --duration-slow: 400ms;
   --duration-panel: 260ms; /* 浮动面板 / 下拉菜单 */
-  --duration-sheet: 280ms; /* 侧边抽屉 / 底部 sheet */
+  --duration-sheet: var(--duration-slow); /* 侧边抽屉 / 底部 sheet */
 
   /* ═══════════════════════════════════════════════════════════════════════════
      层级 (z-index)
+     ═══════════════════════════════════════════════════════════════════════════ */
+
+  /* ═══════════════════════════════════════════════════════════════════════════
+     响应式断点 — 全项目唯一允许的 max-width 取值
+
+     CSS 媒体查询不支持 var()，因此这里以注释形式约束而非变量。
+     组件 <style> 中只允许出现 480 / 640 / 960 / 1280 四个断点，
+     需要新断点时先在本处登记，不要在组件里自行发明数值。
+
+       480px  — 手机竖屏：单列布局、抽屉全屏化
+       640px  — 手机横屏 / 小平板：双列降为单列、工具栏换行
+       960px  — 平板 / 小笔记本：侧边栏收起、网格降列
+       1280px — 笔记本：宽表格与多列面板的拥挤阈值
      ═══════════════════════════════════════════════════════════════════════════ */
 
   --z-popover: 1000; /* 下拉菜单 / popover */
@@ -354,6 +419,25 @@
   --color-success-muted: rgba(99, 178, 135, 0.12);
   --color-warning-muted: rgba(223, 177, 91, 0.12);
   --color-error-muted: rgba(220, 108, 133, 0.12);
+
+  /* 语义色完整套件 — 暗色适配（文字提亮以保证对比度） */
+  --color-success-bg: rgba(99, 178, 135, 0.14);
+  --color-success-border: rgba(99, 178, 135, 0.34);
+  --color-success-text: #8fd0ac;
+  --color-success-ghost: rgba(99, 178, 135, 0.26);
+  --color-success-subtle: rgba(99, 178, 135, 0.12);
+
+  --color-warning-bg: rgba(223, 177, 91, 0.14);
+  --color-warning-border: rgba(223, 177, 91, 0.34);
+  --color-warning-text: #e9c583;
+  --color-warning-ghost: rgba(223, 177, 91, 0.26);
+  --color-warning-subtle: rgba(223, 177, 91, 0.12);
+
+  --color-error-bg: rgba(220, 108, 133, 0.14);
+  --color-error-border: rgba(220, 108, 133, 0.34);
+  --color-error-text: #f095a8;
+  --color-error-ghost: rgba(220, 108, 133, 0.26);
+  --color-error-subtle: rgba(220, 108, 133, 0.12);
 
   /* 族谱专用 — 暗色适配 */
   --color-male: #578bbf;

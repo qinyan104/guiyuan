@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublicationLoadResult } from '../api/publication'
 import type { PublicationState } from '../composables/usePublicationState'
 import { defaultSettings } from '../data/sampleFamily'
@@ -16,10 +16,11 @@ vi.mock('vue-router', () => ({
 vi.mock('../api/publication', () => ({
   getPublication: vi.fn(),
   updatePublication: vi.fn(),
+  patchPublication: vi.fn(),
   createPublication: vi.fn(),
 }))
 
-import { getPublication, updatePublication } from '../api/publication'
+import { getPublication, patchPublication, updatePublication } from '../api/publication'
 import { getConflictDraft, saveConflictDraft } from '../features/conflict/conflictDraft'
 import PublicationLayout from './PublicationLayout.vue'
 
@@ -66,6 +67,8 @@ describe('PublicationLayout conflict handling', () => {
     vi.resetAllMocks()
     localStorage.clear()
     vi.mocked(getPublication).mockImplementation(async () => structuredClone(mockPublicationData))
+    // 载入完成后会建立增量同步基线，默认保存走增量接口
+    vi.mocked(patchPublication).mockImplementation(async () => ({ newRevision: 6 }))
   })
 
   async function waitForLoadBaseline() {
@@ -76,7 +79,7 @@ describe('PublicationLayout conflict handling', () => {
 
   it('switches to conflict state and stops autosave retries until reload', async () => {
     vi.useFakeTimers()
-    vi.mocked(updatePublication).mockRejectedValueOnce({
+    vi.mocked(patchPublication).mockRejectedValueOnce({
       response: {
         status: 409,
         data: { message: 'Publication is stale. Reload before saving.' },
@@ -114,13 +117,15 @@ describe('PublicationLayout conflict handling', () => {
     expect(savedDraft.serverRevision).toBe(5)
 
     // Verify autosave is paused: calling saveToServer again should bail
-    // due to syncStatus === 'conflict' guard (won't call updatePublication again)
+    // due to syncStatus === 'conflict' guard (won't send another request)
+    vi.mocked(patchPublication).mockClear()
     vi.mocked(updatePublication).mockClear()
     await getLayoutVm(wrapper)
       .saveToServer()
       .catch(() => {
         // Expected no-op while already in conflict state.
       })
+    expect(vi.mocked(patchPublication)).not.toHaveBeenCalled()
     expect(vi.mocked(updatePublication)).not.toHaveBeenCalled()
 
     vi.useRealTimers()
@@ -128,7 +133,7 @@ describe('PublicationLayout conflict handling', () => {
 
   it('does not schedule another autosave after only the server revision changes', async () => {
     vi.useFakeTimers()
-    vi.mocked(updatePublication).mockResolvedValue(6)
+    vi.mocked(patchPublication).mockResolvedValue({ newRevision: 6 })
 
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
@@ -143,12 +148,12 @@ describe('PublicationLayout conflict handling', () => {
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
 
-    expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
 
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
 
-    expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
 
     vi.useRealTimers()
   })
@@ -156,15 +161,15 @@ describe('PublicationLayout conflict handling', () => {
   it('queues another autosave when real edits happen during an in-flight save', async () => {
     vi.useFakeTimers()
 
-    let resolveFirstSave!: (revision: number) => void
-    vi.mocked(updatePublication)
+    let resolveFirstSave!: (response: { newRevision: number }) => void
+    vi.mocked(patchPublication)
       .mockImplementationOnce(
         () =>
-          new Promise<number>(resolve => {
+          new Promise<{ newRevision: number }>(resolve => {
             resolveFirstSave = resolve
           }),
       )
-      .mockResolvedValueOnce(7)
+      .mockResolvedValueOnce({ newRevision: 7 })
 
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
@@ -179,20 +184,20 @@ describe('PublicationLayout conflict handling', () => {
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
 
-    expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
 
     publicationContext.publication.subtitle = 'Changed subtitle during sync'
     await wrapper.vm.$nextTick()
 
-    expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
 
-    resolveFirstSave(6)
+    resolveFirstSave({ newRevision: 6 })
     await flushPromises()
     await vi.runOnlyPendingTimersAsync()
     await flushPromises()
 
-    expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(updatePublication).mock.calls[1]?.[1].subtitle).toBe('Changed subtitle during sync')
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(patchPublication).mock.calls[1]?.[1].subtitle).toBe('Changed subtitle during sync')
 
     vi.useRealTimers()
   })
@@ -306,7 +311,6 @@ describe('PublicationLayout conflict handling', () => {
 
   it('autosaves a person replacement without serializing on every watcher run', async () => {
     vi.useFakeTimers()
-    vi.mocked(updatePublication).mockResolvedValue(6)
 
     const wrapper = mount(PublicationLayout, {
       global: { stubs: { RouterView: true } },
@@ -314,7 +318,7 @@ describe('PublicationLayout conflict handling', () => {
 
     await waitForLoadBaseline()
     vi.clearAllTimers()
-    vi.mocked(updatePublication).mockClear()
+    vi.mocked(patchPublication).mockClear()
 
     const publicationContext = getLayoutVm(wrapper).pub
     publicationContext.publication.people.p1 = {
@@ -327,8 +331,108 @@ describe('PublicationLayout conflict handling', () => {
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
 
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(patchPublication).mock.calls[0]?.[1].people.p1?.name).toBe('Changed person')
+
+    vi.useRealTimers()
+  })
+
+  it('only sends changed entities in the incremental save', async () => {
+    vi.useFakeTimers()
+
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: true } },
+    })
+
+    await waitForLoadBaseline()
+    vi.clearAllTimers()
+    vi.mocked(patchPublication).mockClear()
+
+    // 准备一个含两人一家庭的文档，只改其中一人
+    const publicationContext = getLayoutVm(wrapper).pub
+    publicationContext.publication.people.p1 = { id: 'p1', name: '甲', gender: 'male' }
+    publicationContext.publication.people.p2 = { id: 'p2', name: '乙', gender: 'male' }
+    publicationContext.publication.families.f1 = { id: 'f1', adults: ['p1'], children: [] }
+
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+
+    // 首次保存（新增实体）后基线前移
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
+    vi.mocked(patchPublication).mockClear()
+
+    // 真实编辑器是整体替换人物对象，这里保持一致
+    publicationContext.publication.people.p2 = {
+      ...publicationContext.publication.people.p2,
+      name: '乙改名',
+    }
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+
+    expect(vi.mocked(patchPublication)).toHaveBeenCalledTimes(1)
+    const body = vi.mocked(patchPublication).mock.calls[0]?.[1]
+    expect(Object.keys(body?.people ?? {})).toEqual(['p2'])
+    expect(body?.families).toEqual({})
+    expect(body?.deletedPersonIds).toEqual([])
+    // 上一次保存成功后服务器版本已推进到 6
+    expect(body?.revision).toBe(6)
+
+    vi.useRealTimers()
+  })
+
+  it('does not autosave when user accessRole is VIEWER', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getPublication).mockResolvedValueOnce({
+      ...structuredClone(mockPublicationData),
+      accessRole: 'VIEWER',
+    })
+
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: true } },
+    })
+
+    await waitForLoadBaseline()
+    vi.clearAllTimers()
+    vi.mocked(patchPublication).mockClear()
+
+    const publicationContext = getLayoutVm(wrapper).pub
+    publicationContext.publication.title = 'Viewer mutation attempt'
+
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(3500)
+    await flushPromises()
+
+    expect(vi.mocked(patchPublication)).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('preserves and autosaves edits made before baselineReady finishes', async () => {
+    vi.useFakeTimers()
+    vi.mocked(updatePublication).mockResolvedValue({ newRevision: 6 })
+
+    const wrapper = mount(PublicationLayout, {
+      global: { stubs: { RouterView: true } },
+    })
+
+    // Load finishes and hides overlay, but 1500ms deferred baseline init has not run yet
+    await flushPromises()
+
+    const publicationContext = getLayoutVm(wrapper).pub
+    publicationContext.publication.title = 'Early edit before baseline'
+    await wrapper.vm.$nextTick()
+
+    // Now baseline init runs and schedules autosave
+    await vi.advanceTimersByTimeAsync(1600)
+    await flushPromises()
+
+    // Advance past autosave debounce
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+
     expect(vi.mocked(updatePublication)).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(updatePublication).mock.calls[0]?.[1].people.p1.name).toBe('Changed person')
+    expect(vi.mocked(updatePublication).mock.calls[0]?.[1].title).toBe('Early edit before baseline')
 
     vi.useRealTimers()
   })

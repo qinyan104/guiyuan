@@ -3,6 +3,8 @@ import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseButton from '../components/BaseButton.vue'
 import { useTimelineData } from '../composables/useTimelineData'
 import { useBackToTop } from '../composables/useBackToTop'
 
@@ -133,12 +135,15 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
       </section>
 
       <!-- Empty State -->
-      <div v-if="allEvents.length === 0" class="empty-state">
-        <div class="empty-seal">纪</div>
-        <p class="empty-title">暂无带年份的族人纪事</p>
-        <p class="empty-desc">在画布中为先祖人物补充生卒年或干支纪年后，编年史将在此自动排定朝代纪年与时空长卷。</p>
-        <button class="back-link-btn" @click="goBack">前往画布补充</button>
-      </div>
+      <BaseEmptyState
+        v-if="allEvents.length === 0"
+        seal="纪"
+        size="lg"
+        title="暂无带年份的族人纪事"
+        description="在画布中为先祖人物补充生卒年或干支纪年后，编年史将在此自动排定朝代纪年与时空长卷。"
+      >
+        <BaseButton variant="secondary" @click="goBack">前往画布补充</BaseButton>
+      </BaseEmptyState>
 
       <!-- Main Content Area -->
       <template v-else>
@@ -319,11 +324,11 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 .timeline-root {
   min-height: 100vh;
   width: 100%;
-  background-color: var(--color-canvas-bg, var(--color-neutral-1));
+  background-color: var(--color-canvas-bg);
   color: var(--color-neutral-9);
   box-sizing: border-box;
   position: relative;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, color var(--duration-normal) ease;
 }
 
 .page-container {
@@ -339,18 +344,18 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 18px;
+  padding: 10px 20px;
   background: var(--workbench-header-bg, var(--color-panel-bg));
   border: 1px solid var(--workbench-header-border, var(--color-card-stroke));
-  border-radius: var(--radius-2xl, 16px);
+  border-radius: var(--radius-2xl);
   box-shadow: var(--workbench-header-shadow, var(--shadow-whisper));
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
   position: sticky;
   top: 14px;
-  z-index: 50;
+  z-index: var(--z-popover);
   margin-bottom: 24px;
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .topbar-left {
@@ -368,11 +373,11 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   font-size: 12.5px;
   font-weight: 600;
   color: var(--color-neutral-8);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  background: var(--color-card-fill);
   border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -395,7 +400,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   min-width: 0;
 }
 
@@ -411,7 +416,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .topbar-crumb-sep {
   color: var(--color-neutral-5);
-  font-size: 12px;
+  font-size: var(--text-label-12);
 }
 
 .topbar-page-label {
@@ -431,8 +436,8 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 .view-switch-pill {
   display: flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-md, 8px);
+  padding: 4px;
+  border-radius: var(--radius-md);
   background: var(--color-neutral-3);
   border: 1px solid var(--color-neutral-4);
 }
@@ -441,15 +446,15 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 0;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-neutral-7);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .switch-btn:hover {
@@ -457,7 +462,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 }
 
 .switch-btn.active {
-  background: var(--color-card-fill, var(--color-neutral-2));
+  background: var(--color-card-fill);
   color: var(--color-neutral-10);
   box-shadow: var(--shadow-ring);
 }
@@ -468,13 +473,13 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   align-items: flex-start;
   gap: 20px;
   padding: 24px 28px;
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-xl, 16px);
+  background: var(--color-card-fill);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-whisper);
   margin-bottom: 24px;
   position: relative;
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .hero-seal {
@@ -482,12 +487,12 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   height: 48px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   background: var(--color-accent-muted);
   border: 1.5px solid var(--color-accent);
   color: var(--color-accent);
   font-family: var(--font-serif);
-  font-size: 24px;
+  font-size: var(--text-title-24);
   font-weight: 700;
   box-shadow: var(--shadow-accent);
   flex-shrink: 0;
@@ -520,7 +525,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .hero-narrative {
   font-family: var(--font-serif);
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-7);
   margin: 0;
   line-height: 1.8;
@@ -536,13 +541,13 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   display: flex;
   gap: 32px;
   padding: 20px 28px;
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-lg, 12px);
+  background: var(--color-card-fill);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-lg);
   margin-bottom: 24px;
   flex-wrap: wrap;
   box-shadow: var(--shadow-whisper);
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .metric-item {
@@ -560,7 +565,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 }
 
 .metric-num small {
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 500;
   color: var(--color-neutral-6);
 }
@@ -589,14 +594,14 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .filter-pill {
   padding: 6px 14px;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-neutral-4);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  background: var(--color-card-fill);
   color: var(--color-neutral-7);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .filter-pill:hover {
@@ -607,7 +612,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .filter-pill.active {
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
   border-color: var(--color-accent);
 }
 
@@ -620,10 +625,10 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 .gen-select {
   padding: 6px 12px;
   border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  border-radius: var(--radius-sm);
+  background: var(--color-card-fill);
   color: var(--color-neutral-8);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 600;
   outline: none;
   color-scheme: light dark;
@@ -645,13 +650,13 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 .timeline-search {
   padding: 6px 10px 6px 28px;
   border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  border-radius: var(--radius-sm);
+  background: var(--color-card-fill);
   color: var(--color-neutral-9);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   outline: none;
   width: 170px;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   color-scheme: light dark;
 }
 
@@ -664,7 +669,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 /* ── Timeline (Chronological Feed) ── */
 .timeline {
   position: relative;
-  padding-left: 36px;
+  padding-left: 40px;
 }
 
 .timeline::before {
@@ -690,7 +695,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   display: flex;
   align-items: flex-start;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
   margin-left: -36px;
   padding-left: 2px;
 }
@@ -701,16 +706,16 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   height: 20px;
   border-radius: 50%;
   background: var(--color-accent);
-  border: 3px solid var(--color-canvas-bg, var(--color-neutral-1));
+  border: 3px solid var(--color-canvas-bg);
   box-shadow: 0 0 0 2px var(--color-accent-muted);
   margin-top: 2px;
-  transition: border-color 0.25s ease;
+  transition: border-color var(--duration-normal) ease;
 }
 
 .era-title-block {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .era-title-row {
@@ -721,7 +726,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .era-head h2 {
   font-family: var(--font-serif);
-  font-size: 18px;
+  font-size: var(--text-title-18);
   font-weight: 700;
   color: var(--color-neutral-10);
   margin: 0;
@@ -729,7 +734,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .dynasty-badge {
   padding: 1px 8px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   background: var(--color-accent-muted);
   border: 1px solid var(--color-accent);
   color: var(--color-accent);
@@ -738,7 +743,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 }
 
 .era-summary {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   margin: 0;
 }
@@ -753,13 +758,13 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 18px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  background: var(--color-card-fill, var(--color-neutral-2));
+  padding: 12px 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-card-fill);
   cursor: pointer;
   text-align: left;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   box-shadow: var(--shadow-whisper);
 }
 
@@ -779,7 +784,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   height: 28px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
   font-weight: 700;
   font-family: var(--font-serif);
@@ -820,7 +825,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .event-year {
   font-family: var(--font-serif);
-  font-size: 15px;
+  font-size: var(--text-copy-15);
   font-weight: 700;
   color: var(--color-neutral-10);
   font-variant-numeric: tabular-nums;
@@ -831,16 +836,16 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   color: var(--color-neutral-7);
   background: var(--color-neutral-3);
   padding: 1px 6px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
 }
 
 .event-gen-tag {
-  font-size: 10px;
+  font-size: var(--text-caption-10);
   font-weight: 600;
   color: var(--color-accent);
   background: var(--color-accent-muted);
   padding: 1px 6px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
 }
 
 .event-desc-line {
@@ -851,7 +856,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 }
 
 .event-name {
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 700;
   color: var(--color-neutral-10);
 }
@@ -870,11 +875,11 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 .event-hint {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-size: 11px;
   color: var(--color-neutral-6);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--duration-fast) ease;
   flex-shrink: 0;
 }
 
@@ -885,12 +890,12 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 /* ── Mode 2: 先祖长河 (Lifespan Spectrum) ── */
 .spectrum-view {
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-lg, 12px);
+  background: var(--color-card-fill);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-lg);
   padding: 24px;
   box-shadow: var(--shadow-whisper);
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .spectrum-intro {
@@ -901,7 +906,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .spectrum-intro p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   color: var(--color-neutral-7);
   line-height: 1.6;
 }
@@ -918,9 +923,9 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   align-items: center;
   gap: 16px;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--duration-fast) ease;
 }
 
 .spectrum-row:hover {
@@ -939,12 +944,12 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: var(--color-male-muted);
   color: var(--color-male);
   border: 1px solid var(--color-male);
   font-family: var(--font-serif);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -963,7 +968,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 }
 
 .spectrum-name {
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 700;
   color: var(--color-neutral-10);
   white-space: nowrap;
@@ -980,7 +985,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   position: relative;
   height: 20px;
   background: var(--color-neutral-3);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
 }
 
 .spectrum-bar {
@@ -988,7 +993,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   top: 2px;
   bottom: 2px;
   min-width: 14px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--color-accent-gradient);
   display: flex;
   align-items: center;
@@ -1003,7 +1008,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .spectrum-bar-text {
   font-size: 9.5px;
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -1019,60 +1024,17 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 }
 
 /* ── Empty State ── */
-.empty-state {
-  text-align: center;
-  padding: 64px 24px;
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-lg, 12px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  box-shadow: var(--shadow-whisper);
-}
-
-.empty-seal {
-  width: 52px;
-  height: 52px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-lg, 12px);
-  background: var(--color-neutral-3);
-  border: 1.5px solid var(--color-neutral-4);
-  color: var(--color-neutral-6);
-  font-family: var(--font-serif);
-  font-size: 26px;
-  font-weight: 700;
-}
-
-.empty-title {
-  font-family: var(--font-serif);
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--color-neutral-10);
-  margin: 0;
-}
-
-.empty-desc {
-  font-size: 13.5px;
-  color: var(--color-neutral-7);
-  max-width: 440px;
-  margin: 0;
-  line-height: 1.6;
-}
-
 .back-link-btn {
   margin-top: 8px;
   padding: 8px 20px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
   border: none;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .back-link-btn:hover {
@@ -1082,8 +1044,8 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
 .no-match {
   text-align: center;
-  padding: 36px 0;
-  font-size: 13px;
+  padding: 40px 0;
+  font-size: var(--text-copy-13);
   color: var(--color-neutral-6);
 }
 
@@ -1092,17 +1054,17 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   position: fixed;
   bottom: 24px;
   right: 28px;
-  padding: 7px 14px;
-  font-size: 12px;
+  padding: 8px 14px;
+  font-size: var(--text-label-12);
   font-weight: 600;
   color: var(--color-neutral-8);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  background: var(--color-card-fill);
   border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   cursor: pointer;
   box-shadow: var(--shadow-whisper);
-  transition: all 0.15s ease;
-  z-index: 90;
+  transition: all var(--duration-fast) ease;
+  z-index: var(--z-popover);
 }
 
 .top-btn:hover {
@@ -1110,9 +1072,9 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   color: var(--color-neutral-1);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .page-container {
-    padding: 12px 14px 60px;
+    padding: 12px 14px 64px;
   }
   .topbar {
     flex-direction: column;

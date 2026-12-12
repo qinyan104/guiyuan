@@ -208,7 +208,7 @@ function getGenderClass(g: Gender) {
 .ped-rel-label {
   width: 36px;
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 600;
   color: var(--color-neutral-9);
   padding-top: 4px;
@@ -224,15 +224,15 @@ function getGenderClass(g: Gender) {
 }
 
 .ped-add-btn {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-accent);
   border: none;
   background: transparent;
   cursor: pointer;
   font-family: inherit;
   padding: 4px 8px;
-  border-radius: var(--radius-sm, 6px);
-  transition: all var(--duration-fast, 150ms);
+  border-radius: var(--radius-sm);
+  transition: all var(--duration-fast);
 }
 
 .ped-add-btn:hover {
@@ -240,21 +240,21 @@ function getGenderClass(g: Gender) {
 }
 
 .ped-nil {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-5);
   padding: 4px 0;
 }
 
 .ped-aux-btn {
   font-size: 11px;
-  padding: 3px 8px;
-  border-radius: var(--radius-sm, 6px);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   color: var(--color-neutral-7);
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .ped-aux-btn:hover {
@@ -268,7 +268,7 @@ function getGenderClass(g: Gender) {
 }
 
 .ped-aux-btn--danger:hover {
-  background: var(--color-error-muted, rgba(239, 68, 68, 0.1));
+  background: var(--color-error-muted);
   border-color: var(--color-error-muted);
 }
 
@@ -278,14 +278,14 @@ function getGenderClass(g: Gender) {
   align-items: center;
   gap: 6px;
   padding: 4px 10px 4px 6px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   cursor: pointer;
   font-family: inherit;
   font-size: 12.5px;
   color: var(--color-neutral-10);
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .ped-person-chip:hover {
@@ -359,9 +359,9 @@ function getGenderClass(g: Gender) {
 }
 
 .ped-rel-tag {
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
+  font-size: var(--text-caption-10);
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
   background: var(--color-accent-muted);
   color: var(--color-accent);
   font-weight: 600;
@@ -383,13 +383,13 @@ function getGenderClass(g: Gender) {
 .ped-child-chip-group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .ped-rel-cycle-btn {
   font-size: 10.5px;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   color: var(--color-neutral-6);

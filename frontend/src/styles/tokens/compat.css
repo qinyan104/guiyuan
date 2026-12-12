@@ -74,7 +74,7 @@
 
   /* ── 按钮 ── */
   --btn-primary-bg: var(--color-accent);
-  --btn-primary-color: var(--color-text-on-accent, #fff);
+  --btn-primary-color: var(--color-text-on-accent);
   --btn-primary-hover-bg: var(--color-accent-light);
   --btn-secondary-bg: var(--color-neutral-2);
   --btn-secondary-color: var(--color-neutral-9);
@@ -122,7 +122,7 @@
 
   /* ── 按钮变体 ── */
   --accent-btn-bg: var(--color-accent);
-  --accent-btn-color: var(--color-text-on-accent, #fff);
+  --accent-btn-color: var(--color-text-on-accent);
 
   /* ── 状态色 ── */
   --status-success-bg: rgba(94, 159, 126, 0.12);
@@ -144,7 +144,6 @@
   --shell-bg-image: none;
   --workspace-bg: var(--color-neutral-1);
   --workspace-border: var(--color-neutral-4);
-  --font-mono: var(--font-mono);
 }
 
 /* ═══════════════════════════════════════════════════════════

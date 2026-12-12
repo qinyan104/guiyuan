@@ -16,6 +16,8 @@ import com.genealogy.server.service.PublicationService;
 import com.genealogy.server.service.PublicationViewProjector;
 import com.genealogy.server.service.ShareLinkService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import com.genealogy.server.service.PhotoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -67,6 +69,15 @@ public class SharePublicationControllerTest {
     private PhotoRepository photoRepository;
 
     @MockBean
+    private PhotoService photoService;
+
+    @BeforeEach
+    void configurePhotoReader() {
+        when(photoService.readPhotoData(any(Photo.class)))
+                .thenAnswer(invocation -> ((Photo) invocation.getArgument(0)).getData());
+    }
+
+    @MockBean
     private PersonRepository personRepository;
 
     @MockBean
@@ -79,15 +90,12 @@ public class SharePublicationControllerTest {
         ShareSubject subject = new ShareSubject(1L, 10L, false, null);
         when(shareTokenResolver.resolveSubject("token123")).thenReturn(subject);
 
-        Map<String, Object> fullData = new LinkedHashMap<>();
-        fullData.put("publicationId", 10L);
-        fullData.put("title", "王氏族谱");
-        fullData.put("persons", List.of());
+        var fullData = com.genealogy.server.types.PayloadJson.convert(Map.of(
+                "id", 10L, "revision", 0L, "publication", Map.of("title", "王氏族谱", "people", Map.of(), "families", Map.of()),
+                "settings", Map.of()), com.genealogy.server.dto.PublicationDetailResponse.class);
         when(publicationService.loadPublication(10L, subject)).thenReturn(fullData);
 
-        Map<String, Object> redacted = new LinkedHashMap<>();
-        redacted.put("publicationId", 10L);
-        redacted.put("title", "王氏族谱");
+        var redacted = fullData;
         when(viewProjector.projectRedacted(eq(fullData), eq(subject), eq("token123")))
                 .thenReturn(redacted);
 
@@ -95,8 +103,8 @@ public class SharePublicationControllerTest {
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.publicationId").value(10))
-                .andExpect(jsonPath("$.data.title").value("王氏族谱"));
+                .andExpect(jsonPath("$.data.id").value(10))
+                .andExpect(jsonPath("$.data.publication.title").value("王氏族谱"));
     }
 
     // --- getMeta ---

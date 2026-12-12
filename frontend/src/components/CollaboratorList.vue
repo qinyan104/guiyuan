@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppSelect from './AppSelect.vue'
+import BaseEmptyState from './BaseEmptyState.vue'
 import type { AccessRecord } from '../api/accessManage'
 import { FALLBACK_REDACTION_PROFILE } from '../features/collaboration/useCollaborators'
 
@@ -39,10 +40,13 @@ function parseProfile(profileStr?: string) {
       <span>加载中...</span>
     </div>
 
-    <div v-else-if="records.length === 0" class="empty-state">
-      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.3"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
-      <span>暂无协作者，在上方搜索并邀请他人。</span>
-    </div>
+    <BaseEmptyState
+      v-else-if="records.length === 0"
+      icon="users"
+      size="sm"
+      title="暂无协作者"
+      description="在上方搜索并邀请他人。"
+    />
 
     <div v-else class="user-list">
       <div v-for="record in records" :key="record.id" class="user-card">
@@ -71,7 +75,7 @@ function parseProfile(profileStr?: string) {
                 :options="[{value:'EDITOR',label:'编辑者'},{value:'VIEWER',label:'浏览者'}]"
                 @change="(v: string) => $emit('role-change', record, v as 'EDITOR' | 'VIEWER')"
               />
-              <button class="btn btn--text btn--danger" title="移除协作者" @click="$emit('remove', record)">
+              <button class="btn btn--text btn--danger" title="移除协作者" aria-label="移除协作者" @click="$emit('remove', record)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
               </button>
             </template>
@@ -106,37 +110,37 @@ function parseProfile(profileStr?: string) {
 </template>
 
 <style scoped>
-.expand-enter-active, .expand-leave-active { transition: all 0.2s ease; overflow: hidden; }
+.expand-enter-active, .expand-leave-active { transition: all var(--duration-normal) ease; overflow: hidden; }
 .expand-enter-from, .expand-leave-to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
 .section-header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.section-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-neutral-9); }
-.loading-state, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 20px; color: var(--color-neutral-6); font-size: 13px; }
+.section-title { margin: 0; font-size: var(--text-copy-14); font-weight: 600; color: var(--color-neutral-9); }
+.loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 20px; color: var(--color-neutral-6); font-size: var(--text-copy-13); }
 .spinner { width: 24px; height: 24px; border: 2px solid var(--color-neutral-3); border-top-color: var(--color-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .user-list { display: flex; flex-direction: column; gap: 6px; }
-.user-card { background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-lg); padding: 14px 18px; transition: all 0.2s ease; }
-.user-card:hover { border-color: var(--color-neutral-5); box-shadow: 0 2px 8px rgba(0,0,0,0.04); transform: translateY(-1px); }
+.user-card { background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-lg); padding: 14px 20px; transition: all var(--duration-normal) ease; }
+.user-card:hover { border-color: var(--color-neutral-5); box-shadow: var(--shadow-float); transform: translateY(-1px); }
 .user-card-main { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .user-card-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.user-avatar { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 500; flex-shrink: 0; color: #fff; }
+.user-avatar { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--text-copy-16); font-weight: 500; flex-shrink: 0; color: #fff; }
 .user-avatar.owner { background: var(--color-accent-gradient); box-shadow: 0 2px 8px rgba(196, 58, 49, 0.1); }
 .user-avatar.editor { background: linear-gradient(135deg, #3d6896, #2d5178); box-shadow: 0 2px 8px rgba(61, 104, 150, 0.1); }
 .user-avatar.viewer { background: linear-gradient(135deg, #787670, #5c5a55); box-shadow: var(--shadow-whisper); }
 .user-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.user-name { font-size: 14px; font-weight: 500; color: var(--color-neutral-9); }
-.user-username { font-size: 12px; color: var(--color-neutral-6); }
+.user-name { font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
+.user-username { font-size: var(--text-label-12); color: var(--color-neutral-6); }
 .user-card-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.role-label { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+.role-label { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 999px; font-size: var(--text-label-12); font-weight: 500; }
 .owner-badge { background: rgba(196, 58, 49, 0.08); color: var(--color-accent); }
 .privacy-section { margin-top: 14px; padding: 14px 16px; background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); }
-.privacy-header { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--color-neutral-7); margin-bottom: 12px; }
+.privacy-header { display: flex; align-items: center; gap: 6px; font-size: var(--text-label-12); font-weight: 500; color: var(--color-neutral-7); margin-bottom: 12px; }
 .privacy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .privacy-field { display: flex; flex-direction: column; gap: 6px; }
 .privacy-field > span { font-size: 11px; font-weight: 500; color: var(--color-neutral-6); }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; border-radius: var(--radius-md); font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; border: 1px solid transparent; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; border-radius: var(--radius-md); font-size: var(--text-copy-13); font-weight: 500; cursor: pointer; transition: all var(--duration-fast); border: 1px solid transparent; }
 .btn--text { padding: 4px 8px; background: transparent; color: var(--color-neutral-7); }
 .btn--text:hover { background: var(--color-neutral-2); color: var(--color-neutral-9); }
 .btn--danger { color: var(--color-error); }
 .btn--danger:hover { background: var(--color-error-muted); }
-@media (max-width: 760px) { .user-card-main, .user-card-right { align-items: flex-start; flex-direction: column; } .privacy-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .user-card-main, .user-card-right { align-items: flex-start; flex-direction: column; } .privacy-grid { grid-template-columns: 1fr; } }
 </style>

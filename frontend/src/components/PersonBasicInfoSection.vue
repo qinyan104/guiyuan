@@ -166,7 +166,7 @@ watch(
 .ped-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
 }
@@ -180,7 +180,7 @@ watch(
 .ped-inp {
   width: 100%;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
   font-size: 13.5px;
@@ -188,7 +188,7 @@ watch(
   box-sizing: border-box;
   outline: none !important;
   box-shadow: none !important;
-  transition: border-color var(--duration-fast, 150ms) var(--ease-breath);
+  transition: border-color var(--duration-fast) var(--ease-breath);
 }
 
 .ped-inp:focus,
@@ -218,7 +218,7 @@ watch(
   background: var(--color-panel-bg);
   color: var(--color-neutral-8);
   border-radius: 999px;
-  padding: 1px 7px;
+  padding: 1px 8px;
   font-size: 10.5px;
   cursor: pointer;
   white-space: nowrap;

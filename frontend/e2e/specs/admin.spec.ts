@@ -1,10 +1,10 @@
-import { test, expect } from '@playwright/test'
-import { authenticatedRequest, loginPage, loginViaApi } from '../helpers/auth'
+import { test, expect, type APIRequestContext } from '@playwright/test'
+import { authenticatedRequest, loginPage, loginViaApi, TEST_PASSWORD } from '../helpers/auth'
 
 const ADMIN_USER = 'root'
 const ADMIN_PASS = '123456'
 const NEW_USERNAME = 'e2e_admin_test_user'
-const NEW_PASSWORD = 'admin_test_pass'
+const NEW_PASSWORD = TEST_PASSWORD
 const NEW_NICKNAME = '测试协修'
 let authToken = ''
 
@@ -17,15 +17,18 @@ test.describe('Admin User Management', () => {
   })
 
   /** Helper: clean up the test user via API if it exists */
-  async function cleanupTestUser(request: any) {
+  async function cleanupTestUser(request: APIRequestContext) {
     const token = await loginViaApi(request, ADMIN_USER, ADMIN_PASS)
-    const listResp = await authenticatedRequest(request, token, '/api/admin/users')
+    const listResp = await authenticatedRequest(
+      request, token, `/api/admin/users?query=${encodeURIComponent(NEW_USERNAME)}&size=100`,
+    )
+    expect(listResp.ok()).toBeTruthy()
     const listBody = await listResp.json()
-    if (listBody.code === 200 && Array.isArray(listBody.data)) {
-      const found = listBody.data.find((u: any) => u.username === NEW_USERNAME)
-      if (found) {
-        await authenticatedRequest(request, token, `/api/admin/users/${found.id}`, { method: 'DELETE' }).catch(() => {})
-      }
+    expect(listBody.code).toBe(200)
+    const found = listBody.data.items.find((user: { id: number; username: string }) => user.username === NEW_USERNAME)
+    if (found) {
+      const response = await authenticatedRequest(request, token, `/api/admin/users/${found.id}`, { method: 'DELETE' })
+      expect(response.ok()).toBeTruthy()
     }
   }
 
@@ -84,10 +87,12 @@ test.describe('Admin User Management', () => {
 
   test('should delete a user and verify it is removed', async ({ page }) => {
     // Ensure the test user exists before attempting to delete
-    await authenticatedRequest(page.request, authToken, '/api/admin/users', {
+    await cleanupTestUser(page.request)
+    const created = await authenticatedRequest(page.request, authToken, '/api/admin/users', {
       method: 'POST',
       data: { username: NEW_USERNAME, password: NEW_PASSWORD, nickname: NEW_NICKNAME, role: 'USER' },
-    }).catch(() => null)
+    })
+    expect(created.ok()).toBeTruthy()
 
     await page.goto('/dashboard/admin/users')
     await expect(page.locator('.admin-users-view-root')).toBeVisible()

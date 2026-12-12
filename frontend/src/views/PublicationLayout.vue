@@ -102,6 +102,8 @@ const {
   recoveryDraft,
   lastSyncedSignature,
   buildPersistedSignature,
+  captureSyncBaseline,
+  clearSyncBaseline,
   clearScheduledSave,
   scheduleAutosave,
   markDirty,
@@ -176,6 +178,12 @@ function initializeLargeStateAfterPaint(
     const editedBeforeBaseline = dirtyBeforeBaselineReady
     dirtyBeforeBaselineReady = false
     lastSyncedSignature.value = editedBeforeBaseline ? '' : signature
+    if (editedBeforeBaseline) {
+      // 本地改动尚未入服务器，不能把它当作同步基线，否则下次保存会漏发这些改动
+      clearSyncBaseline()
+    } else {
+      captureSyncBaseline()
+    }
     history.initializeHistoryBaseline({
       trackedStateSerialized: signature,
       createSnapshot: () => {
@@ -316,6 +324,7 @@ function markOpenPerformance(stage: string) {
 
 // 加载进度的计算和阶段文案由 usePublicationLoading 统一维护。
 let loadGeneration = 0
+let loadAbortController: AbortController | null = null
 
 function normalizeAccessRole(raw: string | null | undefined): PublicationAccessRole | null {
   if (raw === 'OWNER' || raw === 'EDITOR' || raw === 'VIEWER') return raw
@@ -350,6 +359,10 @@ async function load(force = false) {
   }
 
   const myGeneration = ++loadGeneration
+  loadAbortController?.abort()
+  loadAbortController = new AbortController()
+  const myAbortSignal = loadAbortController.signal
+  persistence.resetForPublicationSwitch()
   stopLayoutWorker()
   loading.value = true
   baselineReady.value = false
@@ -361,11 +374,17 @@ async function load(force = false) {
   markOpenPerformance('load-start')
 
   try {
-    const result = await getPublication(targetId, event => {
-      if (myGeneration === loadGeneration) reportDownloadProgress(event)
-    })
+    const result = await getPublication(
+      targetId,
+      event => {
+        if (myGeneration === loadGeneration) reportDownloadProgress(event)
+      },
+      myAbortSignal,
+    )
     if (myGeneration !== loadGeneration) return
-    currentAccessRole.value = await resolveAccessRole(targetId, result.accessRole)
+    const resolvedRole = await resolveAccessRole(targetId, result.accessRole)
+    if (myGeneration !== loadGeneration) return
+    currentAccessRole.value = resolvedRole
     markOpenPerformance('response-received')
 
     loadingProgress.value = 70
@@ -484,7 +503,7 @@ async function reloadFromServerAfterConflict() {
 }
 
 function isSynced() {
-  return syncStatus.value === 'saved'
+  return syncStatus.value === 'saved' && !dirtyBeforeBaselineReady
 }
 
 async function confirmLeaveWithUnsavedChanges() {
@@ -502,7 +521,7 @@ async function confirmLeaveWithUnsavedChanges() {
 }
 
 function protectBrowserLeave(event: BeforeUnloadEvent) {
-  if (syncStatus.value === 'saved') return
+  if (isSynced()) return
   saveRecoverySnapshot('关闭页面前保存的本地恢复副本')
   event.preventDefault()
   event.returnValue = ''
@@ -518,6 +537,8 @@ onBeforeRouteLeave(confirmLeaveWithUnsavedChanges)
 onBeforeRouteUpdate((to, from) => (to.params.id === from.params.id ? true : confirmLeaveWithUnsavedChanges()))
 
 function applyStoredDraft(draft: ConflictDraft) {
+  // 草稿是本地状态，与服务端基线不再一致，下次保存回退到整份提交
+  clearSyncBaseline()
   if (!baselineReady.value) {
     clearBaselineInit()
     lastSyncedSignature.value = buildPersistedSignature()
@@ -596,6 +617,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  loadAbortController?.abort()
   window.removeEventListener('beforeunload', protectBrowserLeave)
   document.removeEventListener('visibilitychange', preserveRecoveryWhenHidden)
   history.disposeHistory()
@@ -699,13 +721,13 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   align-items: center;
   justify-content: center;
   background: var(--bg-shell, #f5f0e8);
-  z-index: 1000;
+  z-index: var(--z-modal);
   color: var(--text-soft, #888);
 }
 
 .overlay-fade-enter-active,
 .overlay-fade-leave-active {
-  transition: opacity 0.18s ease;
+  transition: opacity var(--duration-fast) ease;
 }
 
 .overlay-fade-enter-from,
@@ -718,10 +740,10 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 26px 32px;
+  padding: 24px 32px;
   background: var(--bg-paper, #ffffff);
   border: 1px solid var(--border-color, rgba(122, 95, 65, 0.16));
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   box-shadow: 0 14px 36px rgba(70, 48, 24, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
   min-width: 300px;
   max-width: 420px;
@@ -737,13 +759,13 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 }
 
 .loading-title {
-  font-family: var(--font-serif, 'Noto Serif SC', serif);
+  font-family: var(--font-serif);
   font-size: 15.5px;
   font-weight: 600;
   color: var(--text-main, #241a10);
   margin: 0 0 6px;
   letter-spacing: 0.03em;
-  transition: all 0.25s ease;
+  transition: all var(--duration-normal) ease;
 }
 
 .loading-subtitle {
@@ -775,7 +797,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   height: 100%;
   background: linear-gradient(90deg, #B23023, #C63C2E, #E06D53);
   border-radius: 999px;
-  transition: width 0.15s cubic-bezier(0.2, 0.8, 0.4, 1);
+  transition: width var(--duration-fast) cubic-bezier(0.2, 0.8, 0.4, 1);
   position: relative;
   overflow: visible;
 }
@@ -841,16 +863,16 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 }
 
 .loading-tip {
-  margin-top: 15px;
+  margin-top: 16px;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: rgba(198, 60, 46, 0.08);
-  color: var(--color-accent, #c63c2e);
+  color: var(--color-accent);
   font-size: 11.5px;
   display: flex;
   align-items: center;
   gap: 6px;
-  animation: tip-fade-in 0.3s ease-out;
+  animation: tip-fade-in var(--duration-slow) ease-out;
 }
 
 @keyframes ring-rotate-clockwise {
@@ -864,27 +886,27 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 }
 
 .loading-overlay--error {
-  background: var(--color-neutral-1, #f5f0e8);
+  background: var(--color-neutral-1);
   text-align: center;
-  gap: 1rem;
+  gap: 14px;
 }
 
 .loading-overlay--error strong {
   color: var(--color-neutral-10, #1f1d1a);
-  font-family: var(--font-serif, serif);
-  font-size: var(--text-title-24, 24px);
+  font-family: var(--font-serif);
+  font-size: var(--text-title-24);
   font-weight: 500;
 }
 
 .sync-conflict-banner {
   position: sticky;
   top: 0;
-  z-index: 100;
+  z-index: var(--z-popover);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
+  gap: 14px;
+  padding: 10.5px 14px;
   background: #fff3cd;
   border-bottom: 1px solid #ffc107;
   color: #856404;
@@ -894,12 +916,12 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 .conflict-draft-notice {
   position: sticky;
   top: 0;
-  z-index: 99;
+  z-index: var(--z-popover);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
+  gap: 14px;
+  padding: 10.5px 14px;
   background: #eef7ff;
   border-bottom: 1px solid #7db7e8;
   color: #204d73;
@@ -909,24 +931,24 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 .conflict-draft-notice__text {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 2.8px;
 }
 
 .conflict-draft-notice__text small {
   color: #416983;
-  font-size: 0.78rem;
+  font-size: 10.92px;
   font-weight: 500;
 }
 
 .conflict-draft-notice__actions {
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .conflict-draft-notice button {
-  padding: 0.25rem 0.75rem;
+  padding: 3.5px 10.5px;
   border: 1px solid #2d6f9f;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: #fff;
   color: #204d73;
   cursor: pointer;
@@ -946,19 +968,19 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 .sync-conflict-banner__text {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 2.8px;
 }
 
 .sync-conflict-banner__text small {
   color: #6f5700;
-  font-size: 0.78rem;
+  font-size: 10.92px;
   font-weight: 500;
 }
 
 .sync-conflict-banner button {
-  padding: 0.25rem 0.75rem;
+  padding: 3.5px 10.5px;
   border: 1px solid #856404;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: #fff;
   color: #856404;
   cursor: pointer;

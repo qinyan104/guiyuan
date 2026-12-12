@@ -194,8 +194,8 @@ function handleSelectPerson(personId: string) {
 .spinner {
   width: 32px;
   height: 32px;
-  border: 3px solid var(--border-light, #e0e0e0);
-  border-top-color: var(--accent, #4a90d9);
+  border: 3px solid var(--color-neutral-4);
+  border-top-color: var(--color-accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -209,13 +209,13 @@ function handleSelectPerson(personId: string) {
 }
 
 .error-icon {
-  font-size: 48px;
+  font-size: var(--text-display-48);
   line-height: 1;
 }
 
 .share-error h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 17.5px;
   color: var(--text-primary, #333);
 }
 
@@ -229,22 +229,22 @@ function handleSelectPerson(personId: string) {
   align-items: center;
   justify-content: space-between;
   padding: 16px 24px;
-  background: var(--glass-panel-bg, rgba(255,255,255,0.85));
+  background: var(--color-panel-glass-bg);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border-light, #e8e6e0);
+  border-bottom: 1px solid var(--color-neutral-4);
   z-index: 10;
 }
 
 .share-header-content h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 17.5px;
   font-weight: 500;
   color: var(--text-primary, #333);
 }
 
 .share-header-content .subtitle {
   margin: 4px 0 0;
-  font-size: 0.875rem;
+  font-size: 12.25px;
   color: var(--text-secondary, #666);
 }
 
@@ -257,9 +257,9 @@ function handleSelectPerson(personId: string) {
 
 .tag {
   padding: 2px 10px;
-  font-size: 0.75rem;
-  background: var(--tag-bg, rgba(0,0,0,0.04));
-  border-radius: 12px;
+  font-size: 10.5px;
+  background: var(--color-neutral-3);
+  border-radius: var(--radius-lg);
   color: var(--text-secondary, #666);
 }
 
@@ -272,10 +272,10 @@ function handleSelectPerson(personId: string) {
 .share-footer {
   padding: 8px 24px;
   text-align: center;
-  font-size: 0.75rem;
-  color: var(--text-tertiary, #999);
-  background: var(--glass-panel-bg, rgba(255,255,255,0.85));
-  border-top: 1px solid var(--border-light, #e8e6e0);
+  font-size: 10.5px;
+  color: var(--color-neutral-6, #999);
+  background: var(--color-panel-glass-bg);
+  border-top: 1px solid var(--color-neutral-4);
 }
 
 @media (max-width: 640px) {
@@ -287,11 +287,11 @@ function handleSelectPerson(personId: string) {
   }
 
   .share-header-content h1 {
-    font-size: 1rem;
+    font-size: var(--text-copy-14);
   }
 
   .share-header-content .subtitle {
-    font-size: 0.8rem;
+    font-size: 11.2px;
   }
 
   .meta-tags {
@@ -300,12 +300,12 @@ function handleSelectPerson(personId: string) {
 
   .tag {
     padding: 2px 8px;
-    font-size: 0.7rem;
+    font-size: 9.8px;
   }
 
   .share-footer {
     padding: 8px 16px;
-    font-size: 0.72rem;
+    font-size: 10.08px;
   }
 
   .share-overlay {
@@ -319,11 +319,11 @@ function handleSelectPerson(personId: string) {
   }
 
   .share-error h2 {
-    font-size: 1.1rem;
+    font-size: 15.4px;
   }
 
   .share-error p {
-    font-size: 0.9rem;
+    font-size: 12.6px;
   }
 
   .error-icon {

@@ -1,5 +1,7 @@
 package com.genealogy.server.performance;
 
+import com.genealogy.server.types.PayloadJson;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
@@ -85,8 +87,8 @@ class PublicationLoadPerformanceProbe {
 
         entityManager.clear();
         statistics.clear();
-        Map<String, Map<String, Object>> people = new LinkedHashMap<>();
-        Map<String, Map<String, Object>> families = new LinkedHashMap<>();
+        Map<String, com.genealogy.server.types.Person> people = new LinkedHashMap<>();
+        Map<String, com.genealogy.server.types.FamilyUnit> families = new LinkedHashMap<>();
         long treeStart = System.nanoTime();
         treeLoader.loadFederatedData(fixture.masterPublicationId, 3, "", people, families);
         printMeasurement("tree loading", elapsedMillis(treeStart), statistics, people.size(), families.size(), 0);
@@ -96,7 +98,7 @@ class PublicationLoadPerformanceProbe {
         entityManager.clear();
         statistics.clear();
         long fullStart = System.nanoTime();
-        Map<String, Object> response = publicationService.loadPublication(fixture.masterPublicationId);
+        Map<String, Object> response = PayloadJson.legacyMap(publicationService.loadPublication(fixture.masterPublicationId));
         long loadMillis = elapsedMillis(fullStart);
         long serializationStart = System.nanoTime();
         int responseBytes = objectMapper.writeValueAsBytes(response).length;

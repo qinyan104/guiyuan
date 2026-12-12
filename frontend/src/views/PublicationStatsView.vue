@@ -270,11 +270,11 @@ function goPerson(personId: string) {
 .chronicle-root {
   min-height: 100vh;
   width: 100%;
-  background-color: var(--color-canvas-bg, var(--color-neutral-1));
+  background-color: var(--color-canvas-bg);
   color: var(--color-neutral-9);
   box-sizing: border-box;
   position: relative;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, color var(--duration-normal) ease;
 }
 
 .page-container {
@@ -290,18 +290,18 @@ function goPerson(personId: string) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 18px;
+  padding: 10px 20px;
   background: var(--workbench-header-bg, var(--color-panel-bg));
   border: 1px solid var(--workbench-header-border, var(--color-card-stroke));
-  border-radius: var(--radius-2xl, 16px);
+  border-radius: var(--radius-2xl);
   box-shadow: var(--workbench-header-shadow, var(--shadow-whisper));
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
   position: sticky;
   top: 14px;
-  z-index: 50;
+  z-index: var(--z-popover);
   margin-bottom: 24px;
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .topbar-left {
@@ -319,11 +319,11 @@ function goPerson(personId: string) {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--color-neutral-8);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  background: var(--color-card-fill);
   border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -346,7 +346,7 @@ function goPerson(personId: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   min-width: 0;
 }
 
@@ -362,7 +362,7 @@ function goPerson(personId: string) {
 
 .topbar-crumb-sep {
   color: var(--color-neutral-5);
-  font-size: 12px;
+  font-size: var(--text-label-12);
 }
 
 .topbar-page-label {
@@ -385,13 +385,13 @@ function goPerson(personId: string) {
   align-items: flex-start;
   gap: 20px;
   padding: 24px 28px;
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-xl, 16px);
+  background: var(--color-card-fill);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-whisper);
   margin-bottom: 24px;
   position: relative;
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .hero-seal {
@@ -399,12 +399,12 @@ function goPerson(personId: string) {
   height: 48px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   background: var(--color-accent-muted);
   border: 1.5px solid var(--color-accent);
   color: var(--color-accent);
   font-family: var(--font-serif);
-  font-size: 24px;
+  font-size: var(--text-title-24);
   font-weight: 700;
   box-shadow: var(--shadow-accent);
   flex-shrink: 0;
@@ -435,7 +435,7 @@ function goPerson(personId: string) {
 
 .hero-narrative {
   font-family: var(--font-serif);
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-7);
   margin: 0 0 4px;
   line-height: 1.8;
@@ -453,9 +453,9 @@ function goPerson(personId: string) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 10px 18px;
-  border-radius: var(--radius-lg, 12px);
+  gap: 4px;
+  padding: 10px 20px;
+  border-radius: var(--radius-lg);
   background: var(--color-accent-muted);
   border: 1.5px solid var(--color-accent);
   flex-shrink: 0;
@@ -470,7 +470,7 @@ function goPerson(personId: string) {
 
 .hall-name {
   font-family: var(--font-serif);
-  font-size: 16px;
+  font-size: var(--text-copy-16);
   color: var(--color-accent);
   font-weight: 800;
 }
@@ -486,13 +486,13 @@ function goPerson(personId: string) {
   display: flex;
   gap: 28px;
   padding: 20px 28px;
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-lg, 12px);
+  background: var(--color-card-fill);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-lg);
   margin-bottom: 24px;
   flex-wrap: wrap;
   box-shadow: var(--shadow-whisper);
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .metric-item {
@@ -503,14 +503,14 @@ function goPerson(personId: string) {
 
 .metric-num {
   font-family: var(--font-serif);
-  font-size: 24px;
+  font-size: var(--text-title-24);
   font-weight: 700;
   color: var(--color-neutral-10);
   line-height: 1;
 }
 
 .metric-num small {
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 500;
   color: var(--color-neutral-6);
 }
@@ -524,13 +524,13 @@ function goPerson(personId: string) {
 
 /* ── Panels ── */
 .panel {
-  background: var(--color-card-fill, var(--color-neutral-2));
-  border: 1px solid var(--color-card-stroke, var(--color-neutral-4));
-  border-radius: var(--radius-lg, 12px);
+  background: var(--color-card-fill);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-lg);
   padding: 24px;
   margin-bottom: 24px;
   box-shadow: var(--shadow-whisper);
-  transition: background-color 0.25s ease, border-color 0.25s ease;
+  transition: background-color var(--duration-normal) ease, border-color var(--duration-normal) ease;
 }
 
 .panel-head {
@@ -551,11 +551,11 @@ function goPerson(personId: string) {
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-accent-muted);
   color: var(--color-accent);
   font-family: var(--font-serif);
-  font-size: 15px;
+  font-size: var(--text-copy-15);
   font-weight: 700;
 }
 
@@ -585,14 +585,14 @@ function goPerson(personId: string) {
   background: var(--color-accent-muted);
   border: 1px solid var(--color-accent);
   padding: 2px 8px;
-  border-radius: var(--radius-sm, 5px);
+  border-radius: var(--radius-sm);
   font-weight: 600;
 }
 
 .panel-chip {
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: var(--radius-sm, 5px);
+  border-radius: var(--radius-sm);
   background: var(--color-neutral-3);
   color: var(--color-neutral-7);
   font-weight: 600;
@@ -619,7 +619,7 @@ function goPerson(personId: string) {
 }
 
 .gen-name strong {
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 700;
   color: var(--color-neutral-10);
 }
@@ -636,29 +636,29 @@ function goPerson(personId: string) {
 .gen-bar-track {
   height: 22px;
   background: var(--color-neutral-3);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .gen-bar-fill {
   height: 100%;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: var(--color-accent-gradient);
   display: flex;
   align-items: center;
   padding: 0 10px;
-  transition: width 0.3s ease;
+  transition: width var(--duration-slow) ease;
 }
 
 .gen-bar-inner-text {
   font-size: 11px;
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
   font-weight: 700;
   white-space: nowrap;
 }
 
 .gen-val {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 700;
   color: var(--color-neutral-8);
   text-align: right;
@@ -684,11 +684,11 @@ function goPerson(personId: string) {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-accent-muted);
   border: 1px solid var(--color-accent);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .longevity-badge:hover {
@@ -697,22 +697,22 @@ function goPerson(personId: string) {
 }
 
 .longevity-tag {
-  font-size: 10px;
-  color: var(--color-text-on-accent, #fff);
+  font-size: var(--text-caption-10);
+  color: var(--color-text-on-accent);
   background: var(--color-accent);
   padding: 2px 6px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   font-weight: 600;
 }
 
 .longevity-name {
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 700;
   color: var(--color-neutral-10);
 }
 
 .longevity-years {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-accent);
   font-weight: 700;
 }
@@ -737,21 +737,21 @@ function goPerson(personId: string) {
 }
 
 .bar-label {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-7);
 }
 
 .bar-track {
   height: 14px;
   background: var(--color-neutral-3);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  border-radius: var(--radius-sm, 4px);
-  transition: width 0.3s ease;
+  border-radius: var(--radius-sm);
+  transition: width var(--duration-slow) ease;
 }
 
 .bar-fill--warm {
@@ -779,10 +779,10 @@ function goPerson(personId: string) {
   align-items: center;
   gap: 4px;
   padding: 10px 4px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-neutral-3);
   border: 1px solid var(--color-neutral-4);
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .word-seal:hover {
@@ -793,7 +793,7 @@ function goPerson(personId: string) {
 
 .word-char {
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: var(--text-title-20);
   font-weight: 800;
   color: var(--color-accent);
 }
@@ -816,15 +816,15 @@ function goPerson(personId: string) {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-neutral-3);
   border: 1px solid var(--color-neutral-4);
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .surname-card:hover {
   border-color: var(--color-neutral-5);
-  background: var(--color-card-hover-fill, var(--color-neutral-1));
+  background: var(--color-card-hover-fill);
   transform: translateY(-1px);
 }
 
@@ -833,18 +833,18 @@ function goPerson(personId: string) {
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-card-fill, var(--color-neutral-2));
+  border-radius: var(--radius-md);
+  background: var(--color-card-fill);
   color: var(--color-neutral-8);
   font-family: var(--font-serif);
-  font-size: 15px;
+  font-size: var(--text-copy-15);
   font-weight: 700;
   border: 1px solid var(--color-neutral-4);
 }
 
 .surname-seal--main {
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
   border-color: var(--color-accent);
 }
 
@@ -855,7 +855,7 @@ function goPerson(personId: string) {
 }
 
 .surname-name {
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 700;
   color: var(--color-neutral-10);
 }
@@ -885,9 +885,9 @@ function goPerson(personId: string) {
   color: var(--color-neutral-6);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .page-container {
-    padding: 12px 14px 60px;
+    padding: 12px 14px 64px;
   }
   .topbar {
     flex-direction: column;

@@ -280,6 +280,7 @@ watch(
       @download-svg="fileOps.downloadSvg"
       @export-json="fileOps.exportJson"
       @export-share-html="fileOps.exportShareHtml"
+      @export-pdf="fileOps.exportPdf"
       @export-gedcom="handleExportGedcom"
       @logout="goBackToList"
       @go-back="goBackToList"
@@ -457,20 +458,20 @@ watch(
 .editor-workspace {
   position: relative;
   min-height: calc(100vh - 140px);
-  border-radius: 32px;
+  border-radius: var(--radius-2xl);
   overflow: hidden;
   background: var(--color-canvas-bg);
   border: 1px solid var(--color-card-stroke);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 960px) {
   .app-shell {
     padding: 8px 8px 20px;
   }
 
   .editor-workspace {
     min-height: calc(100vh - 128px);
-    border-radius: 24px;
+    border-radius: var(--radius-2xl);
   }
 }
 </style>

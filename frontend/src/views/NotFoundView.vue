@@ -28,8 +28,8 @@
 
 .not-found__shell {
   width: min(620px, 100%);
-  padding: 34px;
-  border-radius: 30px;
+  padding: 32px;
+  border-radius: var(--radius-2xl);
   border: 1px solid rgba(20, 19, 18, 0.08);
   background: rgba(249, 248, 245, 0.88);
   box-shadow: 0 24px 48px rgba(20, 19, 18, 0.08);
@@ -37,7 +37,7 @@
 }
 
 .not-found__eyebrow {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
   color: var(--color-accent);
   font-family: var(--font-mono);
   letter-spacing: 0.16em;
@@ -45,7 +45,7 @@
 
 .not-found__shell h1 {
   margin-bottom: 14px;
-  font-size: clamp(2.5rem, 8vw, 4.4rem);
+  font-size: clamp(35px, 8vw, 61.6px);
   line-height: 0.96;
   letter-spacing: -0.05em;
 }
@@ -60,7 +60,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 30px;
+  margin-top: 32px;
 }
 
 .not-found__button {
@@ -68,7 +68,7 @@
   align-items: center;
   justify-content: center;
   min-height: 46px;
-  padding: 0 18px;
+  padding: 0 20px;
   border-radius: 999px;
   border: 1px solid rgba(20, 19, 18, 0.08);
   background: rgba(255, 255, 255, 0.56);
@@ -83,8 +83,8 @@
 
 @media (max-width: 640px) {
   .not-found__shell {
-    padding: 24px 18px;
-    border-radius: 22px;
+    padding: 24px 20px;
+    border-radius: var(--radius-xl);
   }
 
   .not-found__actions > * {

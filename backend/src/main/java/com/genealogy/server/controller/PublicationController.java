@@ -7,6 +7,15 @@ import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.dto.ApiResponse;
 import com.genealogy.server.dto.PublicationSnapshot;
+import com.genealogy.server.dto.PublicationCreatedResponse;
+import com.genealogy.server.dto.PublicationDetailResponse;
+import com.genealogy.server.dto.PublicationListResponse;
+import com.genealogy.server.dto.PublicationHistoryResponse;
+import com.genealogy.server.dto.RevisionResponse;
+import com.genealogy.server.dto.ShareLinkRequest;
+import com.genealogy.server.dto.ShareLinkResponses;
+import com.genealogy.server.types.PayloadJson;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.repository.AuditLogRepository;
 import com.genealogy.server.service.AuditLogService;
@@ -50,13 +59,15 @@ public class PublicationController {
     private final PublicationAuthorizationService authorizationService;
     private final ShareLinkService shareLinkService;
     private final com.genealogy.server.service.PublicationViewProjector viewProjector;
+    private final com.genealogy.server.service.PhotoService photoService;
 
     public PublicationController(PublicationService publicationService, CurrentUserResolver currentUserResolver,
                                  AuditLogRepository auditLogRepository,
                                  AuditLogService auditLogService, ObjectMapper objectMapper,
                                  PublicationAuthorizationService authorizationService,
                                  ShareLinkService shareLinkService,
-                                 com.genealogy.server.service.PublicationViewProjector viewProjector) {
+                                 com.genealogy.server.service.PublicationViewProjector viewProjector,
+                                 com.genealogy.server.service.PhotoService photoService) {
         this.publicationService = publicationService;
         this.currentUserResolver = currentUserResolver;
         this.auditLogRepository = auditLogRepository;
@@ -65,18 +76,19 @@ public class PublicationController {
         this.authorizationService = authorizationService;
         this.shareLinkService = shareLinkService;
         this.viewProjector = viewProjector;
+        this.photoService = photoService;
     }
 
     @Operation(summary = "获取族谱列表", description = "获取当前用户的所有族谱")
     @GetMapping
-    public ApiResponse<List<Map<String, Object>>> list(HttpServletRequest request) {
+    public ApiResponse<List<PublicationListResponse>> list(HttpServletRequest request) {
         Long userId = currentUserResolver.requireUserId(request);
         return ApiResponse.success(publicationService.listPublications(userId));
     }
 
     @Operation(summary = "获取族谱详情", description = "根据ID获取族谱详细数据")
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> get(
+    public ResponseEntity<ApiResponse<PublicationDetailResponse>> get(
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id,
             @RequestParam(defaultValue = "true") boolean expandMounts,
             HttpServletRequest request) {
@@ -104,14 +116,14 @@ public class PublicationController {
                 }
             }
 
-            Map<String, Object> data = expandMounts
+            PublicationDetailResponse data = expandMounts
                     ? publicationService.loadPublication(id, subject)
                     : publicationService.loadPublication(id, subject, false);
             long loadMs = elapsedMillis(startedAt) - authMs;
             long redactStartedAt = System.nanoTime();
 
             // 前端需要知道当前角色以决定是否进入只读模式；详情接口本身就是权限边界，直接返回。
-            data.put("accessRole", access.map(com.genealogy.server.model.PublicationAccess::getRole)
+            data = data.withAccessRole(access.map(com.genealogy.server.model.PublicationAccess::getRole)
                     .orElse("OWNER"));
 
             // Apply redaction if the user is a VIEWER
@@ -119,9 +131,9 @@ public class PublicationController {
                 data = viewProjector.projectRedacted(data, access.get().getRedactionProfile(), null);
             }
 
-            Object revisionValue = data.get("revision");
-            long revision = revisionValue instanceof Number number
-                    ? number.longValue()
+            Long revisionValue = data.revision();
+            long revision = revisionValue != null
+                    ? revisionValue
                     : publicationService.getPublicationRevision(id);
             String etag = buildEtag(id, revision, variant);
             long redactMs = elapsedMillis(redactStartedAt);
@@ -173,29 +185,31 @@ public class PublicationController {
 
     @Operation(summary = "创建族谱", description = "创建新的族谱")
     @PostMapping
-    public ApiResponse<Map<String, Object>> create(@Valid @RequestBody(required = false) PublicationSnapshot body, HttpServletRequest request) {
+    public ApiResponse<PublicationCreatedResponse> create(@Valid @RequestBody(required = false) PublicationSnapshot body, HttpServletRequest request) {
         if (body == null) {
             throw new BadRequestException("族谱内容不能为空");
         }
         String username = currentUserResolver.requireUser(request).getUsername();
         Long userId = currentUserResolver.requireUserId(request);
+        photoService.requireReadableAvatars(body.getPublication(), currentUserResolver.requireSubject(request));
         String settingsJson = serializeSettings(body.getSettings());
         String infoJson = serializeSettings(body.getInfo());
         Long pubId = publicationService.createPublication(userId, body.getTitle(), body.getSubtitle(),
                 body.getPublication(), settingsJson, infoJson);
         auditLogService.record(username, "CREATE_PUB", "创建族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」", pubId);
-        return ApiResponse.success("族谱已创建", Map.of("id", pubId));
+        return ApiResponse.success("族谱已创建", new PublicationCreatedResponse(pubId));
     }
 
     @Operation(summary = "更新族谱", description = "更新族谱数据和设置")
     @PutMapping("/{id}")
-    public ApiResponse<Map<String, Object>> update(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, @Valid @RequestBody(required = false) PublicationSnapshot body, HttpServletRequest request) {
+    public ApiResponse<RevisionResponse> update(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, @Valid @RequestBody(required = false) PublicationSnapshot body, HttpServletRequest request) {
         String username = currentUserResolver.requireUser(request).getUsername();
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.EDIT);
         if (body == null) {
             throw new BadRequestException("族谱内容不能为空");
         }
+        photoService.requireReadableAvatars(body.getPublication(), subject);
         String settingsJson = serializeSettings(body.getSettings());
         String infoJson = serializeSettings(body.getInfo());
         var result = publicationService.updatePublication(id, body.getRevision(), body.getTitle(), body.getSubtitle(),
@@ -206,12 +220,36 @@ public class PublicationController {
                 ? personDiff
                 : "保存族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」";
         auditLogService.record(username, "UPDATE_PUB", detail, id);
-        return ApiResponse.success("族谱已保存", Map.of("newRevision", newRevision));
+        return ApiResponse.success("族谱已保存", RevisionResponse.ofSave(newRevision, result.personVersions()));
+    }
+
+    @Operation(summary = "增量更新族谱", description = "只提交发生变化的人员与家庭，未提交的实体保持原样")
+    @PutMapping("/{id}/patch")
+    public ApiResponse<RevisionResponse> patch(
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id,
+            @Valid @RequestBody(required = false) com.genealogy.server.dto.PublicationPatchRequest body,
+            HttpServletRequest request) {
+        if (body == null) {
+            throw new BadRequestException("增量更新内容不能为空");
+        }
+        String username = currentUserResolver.requireUser(request).getUsername();
+        UserSubject subject = currentUserResolver.requireSubject(request);
+        authorizationService.require(subject, id, AccessPermission.EDIT);
+        photoService.requireReadablePeople(body.getPeople(), subject);
+        String settingsJson = body.getSettings() == null ? null : serializeSettings(body.getSettings());
+        String infoJson = body.getInfo() == null ? null : serializeSettings(body.getInfo());
+        var result = publicationService.patchPublication(id, body, settingsJson, infoJson);
+        String personDiff = result.personDiff();
+        String detail = (personDiff != null && !personDiff.equals("[]"))
+                ? personDiff
+                : "增量保存族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」";
+        auditLogService.record(username, "UPDATE_PUB_PATCH", detail, id);
+        return ApiResponse.success("族谱已保存", RevisionResponse.ofSave(result.newRevision(), result.personVersions()));
     }
 
     @Operation(summary = "更新族谱信息", description = "更新族谱的标题、副标题等元数据")
     @PutMapping("/{id}/metadata")
-    public ApiResponse<Map<String, Object>> updateMetadata(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, @Valid @RequestBody(required = false) com.genealogy.server.dto.UpdateMetadataRequest body, HttpServletRequest request) {
+    public ApiResponse<RevisionResponse> updateMetadata(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, @Valid @RequestBody(required = false) com.genealogy.server.dto.UpdateMetadataRequest body, HttpServletRequest request) {
         if (body == null) {
             throw new BadRequestException("族谱信息不能为空");
         }
@@ -221,15 +259,15 @@ public class PublicationController {
         String infoJson = serializeSettings(body.getInfo());
         Long newRevision = publicationService.updatePublicationMetadata(id, body.getRevision(), body.getTitle(), body.getSubtitle(), infoJson);
         auditLogService.record(username, "UPDATE_PUB_META", "更新族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」的信息", id);
-        return ApiResponse.success("族谱信息已更新", Map.of("newRevision", newRevision));
+        return ApiResponse.success("族谱信息已更新", new RevisionResponse(newRevision));
     }
 
     @Operation(summary = "更新人物信息", description = "更新族谱中指定人物的详细信息")
     @PutMapping("/{pubId}/people/{personId}")
-    public ApiResponse<Map<String, Object>> updatePerson(
+    public ApiResponse<RevisionResponse> updatePerson(
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             @Parameter(description = "人物ID") @PathVariable String personId,
-            @RequestBody Map<String, Object> body,
+            @Valid @RequestBody(required = false) com.genealogy.server.dto.UpdatePersonRequest body,
             HttpServletRequest request) {
         String username = currentUserResolver.requireUser(request).getUsername();
         UserSubject subject = currentUserResolver.requireSubject(request);
@@ -238,15 +276,26 @@ public class PublicationController {
             throw new BadRequestException("人物更新内容不能为空");
         }
 
-        Long expectedRevision = resolveExpectedRevision(body);
+        Long expectedPersonVersion = body.getExpectedPersonVersion();
+        if (expectedPersonVersion != null && expectedPersonVersion < 0) {
+            throw new BadRequestException("expectedPersonVersion 必须是大于等于 0 的整数");
+        }
+
+        Long expectedRevision = body.getExpectedRevision() != null ? body.getExpectedRevision() : body.getRevision();
+        // 人物行级保存只比对人物版本；只有退回整谱 revision 语义时才要求它。
+        if (expectedPersonVersion == null && (expectedRevision == null || expectedRevision < 0)) {
+            throw new BadRequestException("expectedRevision 必须是大于等于 0 的整数");
+        }
+        photoService.requireReadableAvatar(body.getAvatarUrl(), subject);
         var result = publicationService.updatePerson(pubId, expectedRevision, personId, body);
         Long newRevision = result.newRevision();
         String personDiff = result.personDiff();
         String detail = (personDiff != null && !personDiff.equals("[]"))
                 ? personDiff
-                : "更新人物「" + body.getOrDefault("name", personId) + "」的详细信息";
+                : "更新人物「" + (body.getName() != null ? body.getName() : personId) + "」的详细信息";
         auditLogService.record(username, "UPDATE_PERSON", detail, pubId);
-        return ApiResponse.success("个人信息已更新", Map.of("newRevision", newRevision));
+        return ApiResponse.success("个人信息已更新",
+                new RevisionResponse(newRevision, result.personVersion()));
     }
 
     @Operation(summary = "删除族谱", description = "删除指定族谱")
@@ -262,59 +311,54 @@ public class PublicationController {
 
     @Operation(summary = "获取族谱历史", description = "获取族谱的变更历史记录")
     @GetMapping("/{id}/history")
-    public ApiResponse<List<Map<String, Object>>> history(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, HttpServletRequest request) {
+    public ApiResponse<List<PublicationHistoryResponse>> history(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.HISTORY_READ);
-        List<Map<String, Object>> logs = auditLogRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc("publication", id)
-                .stream()
-                .limit(50)
-                .map(log -> {
-                    Map<String, Object> m = new java.util.LinkedHashMap<>();
-                    m.put("id", log.getId());
-                    m.put("username", log.getUsername());
-                    m.put("action", log.getAction());
-                    m.put("detail", log.getDetail());
-                    m.put("createdAt", log.getCreatedAt());
-                    return m;
-                })
-                .collect(java.util.stream.Collectors.toList());
+        var access = authorizationService.getAccess(subject.getUserId(), id);
+        boolean viewer = access.isPresent() && "VIEWER".equals(access.get().getRole());
+        List<PublicationHistoryResponse> logs = auditLogRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc("publication", id)
+                .stream().limit(50)
+                .map(entry -> new PublicationHistoryResponse(entry.getId(), entry.getUsername(), entry.getAction(),
+                        viewer ? viewProjector.projectHistoryDetail(entry.getDetail(), access.get().getRedactionProfile())
+                                : entry.getDetail(), entry.getCreatedAt()))
+                .toList();
         return ApiResponse.success(logs);
     }
 
     @Operation(summary = "创建分享链接", description = "为族谱创建公开分享链接")
-    @SuppressWarnings("unchecked")
     @PostMapping("/{id}/shares")
-    public ApiResponse<Map<String, Object>> createShareLink(
+    public ApiResponse<ShareLinkResponses.Created> createShareLink(
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id,
-            @RequestBody Map<String, Object> body,
+            @RequestBody ShareLinkRequest body,
             HttpServletRequest request) {
         String username = currentUserResolver.requireUser(request).getUsername();
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.MANAGE_SHARES);
 
-        Map<String, Object> payload = body != null ? body : Map.of();
-        boolean allowExport = Boolean.TRUE.equals(payload.get("allowExport"));
-        int expiresInDays = resolveExpiresInDays(payload);
-        Object rawRedactionProfile = payload.get("redactionProfile");
-        if (rawRedactionProfile != null && !(rawRedactionProfile instanceof Map<?, ?>)) {
+        ShareLinkRequest payload = body != null ? body : new ShareLinkRequest(null, null, null);
+        boolean allowExport = payload.allowsExport();
+        int expiresInDays = payload.resolvedExpiresInDays();
+        JsonNode rawRedactionProfile = payload.redactionProfile();
+        if (rawRedactionProfile != null && !rawRedactionProfile.isNull() && !rawRedactionProfile.isObject()) {
             throw new BadRequestException("分享脱敏配置必须是对象");
         }
-        Map<String, Object> redactionProfile = (Map<String, Object>) rawRedactionProfile;
-
-        Map<String, Object> result = shareLinkService.createShareLink(
-                id, subject.getUserId(), allowExport, redactionProfile, Duration.ofDays(expiresInDays));
+        // The generic redaction configuration belongs to ShareLinkService's existing boundary.
+        var result = shareLinkService.createShareLink(id, subject.getUserId(), allowExport,
+                rawRedactionProfile == null || rawRedactionProfile.isNull() ? null : PayloadJson.legacyMap(rawRedactionProfile),
+                Duration.ofDays(expiresInDays));
         auditLogService.record(username, "CREATE_SHARE_LINK", "创建分享链接", id);
-        return ApiResponse.success("分享链接已创建", result);
+        return ApiResponse.success("分享链接已创建", objectMapper.convertValue(result, ShareLinkResponses.Created.class));
     }
 
     @Operation(summary = "获取分享链接列表", description = "获取族谱的所有分享链接")
     @GetMapping("/{id}/shares")
-    public ApiResponse<List<Map<String, Object>>> listShareLinks(
+    public ApiResponse<List<ShareLinkResponses.Entry>> listShareLinks(
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.MANAGE_SHARES);
-        return ApiResponse.success(shareLinkService.listShareLinks(id));
+        return ApiResponse.success(shareLinkService.listShareLinks(id).stream()
+                .map(value -> objectMapper.convertValue(value, ShareLinkResponses.Entry.class)).toList());
     }
 
     @Operation(summary = "撤销分享链接", description = "撤销指定的分享链接")
@@ -335,7 +379,7 @@ public class PublicationController {
      * 解析分享链接有效期（天）。缺失、为 null、空白或非数字时统一回退到 30 天，
      * 避免 {@code null}/非法输入触发 500。
      */
-    static Long resolveExpectedRevision(Map<String, Object> body) {
+    static Long resolveExpectedRevision(Map<String, ?> body) {
         if (body == null || !body.containsKey("expectedRevision") || body.get("expectedRevision") == null) {
             return null;
         }
@@ -353,7 +397,7 @@ public class PublicationController {
         throw new BadRequestException("expectedRevision 必须是整数");
     }
 
-    static int resolveExpiresInDays(Map<String, Object> body) {
+    static int resolveExpiresInDays(Map<String, ?> body) {
         Object raw = body == null ? null : body.get("expiresInDays");
         Integer days = null;
         if (raw instanceof Number number) {

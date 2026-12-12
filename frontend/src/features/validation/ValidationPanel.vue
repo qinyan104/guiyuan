@@ -133,6 +133,7 @@ watch(() => props.pubId, runValidation)
           class="finding-locate"
           type="button"
           title="在画布中定位此人"
+          aria-label="在画布中定位此人"
           @click.stop="locatePerson(finding.personId)"
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -156,7 +157,7 @@ watch(() => props.pubId, runValidation)
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 24px 24px;
+  padding: 20px 24px 24px;
 }
 
 /* Toolbar */
@@ -177,15 +178,15 @@ watch(() => props.pubId, runValidation)
 .vp-summary-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 4px 10px;
   border: 1px solid var(--color-card-stroke);
   border-radius: 999px;
   background: var(--color-panel-bg);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-7);
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms) var(--ease-breath);
+  transition: all var(--duration-fast) var(--ease-breath);
 }
 
 .vp-summary-chip:hover {
@@ -249,15 +250,15 @@ watch(() => props.pubId, runValidation)
 .vp-refresh-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 4px 10px;
   border: 1px solid var(--color-card-stroke);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-7);
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .vp-refresh-btn:hover:not(:disabled) {
@@ -284,15 +285,15 @@ watch(() => props.pubId, runValidation)
   padding: 10px 14px;
   background: rgba(224, 65, 56, 0.08);
   border: 1px solid rgba(224, 65, 56, 0.2);
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-label-12);
   color: #e04138;
 }
 
 /* Empty State */
 .vp-empty {
   text-align: center;
-  padding: 36px 16px;
+  padding: 40px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -312,20 +313,20 @@ watch(() => props.pubId, runValidation)
 
 .vp-empty-title {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: var(--text-copy-15);
   font-weight: 600;
   color: var(--color-neutral-9);
 }
 
 .vp-empty-desc {
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
 }
 
 .vp-filter-empty {
   text-align: center;
   padding: 28px 16px;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   color: var(--color-neutral-6);
 }
 
@@ -347,10 +348,10 @@ watch(() => props.pubId, runValidation)
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .vp-finding.finding--clickable {
@@ -360,7 +361,7 @@ watch(() => props.pubId, runValidation)
 .vp-finding.finding--clickable:hover {
   background: var(--color-neutral-2);
   border-color: var(--color-neutral-5);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-float);
 }
 
 .finding--error {
@@ -379,7 +380,7 @@ watch(() => props.pubId, runValidation)
   font-size: 11px;
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
   margin-top: 1px;
 }
@@ -406,15 +407,15 @@ watch(() => props.pubId, runValidation)
 
 .finding-message {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 500;
   color: var(--color-neutral-9);
   line-height: 1.5;
 }
 
 .finding-suggestion {
-  margin: 5px 0 0;
-  font-size: 12px;
+  margin: 4px 0 0;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-7);
   line-height: 1.45;
   display: flex;
@@ -423,12 +424,12 @@ watch(() => props.pubId, runValidation)
 }
 
 .suggestion-tag {
-  font-size: 10px;
+  font-size: var(--text-caption-10);
   font-weight: 600;
   background: var(--color-accent-muted);
   color: var(--color-accent);
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
@@ -445,14 +446,14 @@ watch(() => props.pubId, runValidation)
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--color-card-stroke);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: transparent;
   font-size: 11.5px;
   color: var(--color-neutral-7);
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .finding-locate:hover {

@@ -66,7 +66,7 @@ public class GedcomImportService {
             userId,
             data.title(),
             data.subtitle(),
-            data.toMap(),
+            data,
             settingsJson,
             infoJson
         );
@@ -87,48 +87,30 @@ public class GedcomImportService {
         PublicationData gedcomData = convertToPublicationData(parsed);
 
         // 加载现有数据
-        Map<String, Object> existingMap = publicationService.loadPublication(pubId);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> pubJson = (Map<String, Object>) existingMap.get("publication");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> people = (Map<String, Object>) pubJson.get("people");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> families = (Map<String, Object>) pubJson.get("families");
+        var existing = publicationService.loadPublication(pubId);
+        PublicationData document = existing.publication();
+        Map<String, Person> people = new LinkedHashMap<>(document.people());
+        Map<String, FamilyUnit> families = new LinkedHashMap<>(document.families());
         Map<String, String> personIds = allocateImportIds(people.keySet(), gedcomData.people().keySet(), "p");
         Map<String, String> familyIds = allocateImportIds(families.keySet(), gedcomData.families().keySet(), "f");
 
-        // Preserve existing maps, including photo and mount-point metadata.
-        // ponytail: imports append records; cross-file person matching requires explicit review.
-        gedcomData.people().forEach((id, person) -> {
-            Map<String, Object> data = person.toMap();
-            data.put("id", personIds.get(id));
-            people.put(personIds.get(id), data);
-        });
+        // Imports append records; keep existing photo and mount metadata intact.
+        gedcomData.people().forEach((id, person) -> people.put(personIds.get(id),
+                person.toBuilder().id(personIds.get(id)).build()));
         gedcomData.families().forEach((id, family) -> {
             String familyId = familyIds.get(id);
             families.put(familyId, new FamilyUnit(familyId,
                     family.adults().stream().map(personIds::get).toList(),
-                    family.children().stream().map(personIds::get).toList(),
-                    family.branchMode()).toMap());
+                    family.children().stream().map(personIds::get).toList(), family.branchMode()));
         });
         int newPersons = gedcomData.people().size();
         int newFamilies = gedcomData.families().size();
 
-        // 更新现有族谱
-        @SuppressWarnings("unchecked")
-        Map<String, Object> settings = (Map<String, Object>) existingMap.get("settings");
-        String settingsJson = settings != null ? objectMapper.writeValueAsString(settings) : defaultSettingsJson();
-        String infoJson = pubJson.get("info") != null ? objectMapper.writeValueAsString(pubJson.get("info")) : null;
-
-        publicationService.updatePublication(
-            pubId,
-            (Long) existingMap.get("revision"),
-            (String) pubJson.get("title"),
-            (String) pubJson.get("subtitle"),
-            pubJson,
-            settingsJson,
-            infoJson
-        );
+        String settingsJson = existing.settings() != null
+                ? objectMapper.writeValueAsString(existing.settings()) : defaultSettingsJson();
+        String infoJson = document.info() != null ? objectMapper.writeValueAsString(document.info()) : null;
+        publicationService.updatePublication(pubId, existing.revision(), document.title(), document.subtitle(),
+                document.withEntities(people, families), settingsJson, infoJson);
 
         List<String> warnings = new ArrayList<>(parsed.warnings());
         warnings.add(0, String.format("合并完成：新增 %d 个人物，%d 个家庭", newPersons, newFamilies));
@@ -307,7 +289,7 @@ public class GedcomImportService {
 
         // 校验每个人物的日期
         for (Person person : data.people().values()) {
-            DataValidationService.validatePersonDates(person.toMap());
+            DataValidationService.validatePersonDates(person);
             DataValidationService.validatePersonLifeStatus(person.toMap());
         }
     }

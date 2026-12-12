@@ -6,6 +6,7 @@ import type { ApiResponse } from '../types/api'
 
 const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  timeout: 30000,
   withCredentials: true,
 })
 
@@ -31,7 +32,40 @@ export interface PublicRequestConfig extends AxiosRequestConfig {
   skipAuth?: true
 }
 
-let refreshPromise: Promise<string> | null = null
+export interface RefreshAuthPayload {
+  token: string
+  username?: string
+  role?: string
+}
+
+let refreshPromise: Promise<RefreshAuthPayload> | null = null
+
+export function runSharedTokenRefreshFull(): Promise<RefreshAuthPayload> {
+  if (!refreshPromise) {
+    refreshPromise = http
+      .post<ApiResponse<RefreshAuthPayload>>('/auth/refresh')
+      .then(r => {
+        const body = r.data
+        const payload = body?.data
+        if (body?.code !== 200 || !payload || typeof payload.token !== 'string' || payload.token.length === 0) {
+          throw new Error(body?.message || '刷新登录凭证无效')
+        }
+        setAccessToken(payload.token)
+        return payload
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
+async function runSharedTokenRefresh(): Promise<string> {
+  const payload = await runSharedTokenRefreshFull()
+  return payload.token
+}
+
+;(http as { __sharedRefresh?: typeof runSharedTokenRefreshFull }).__sharedRefresh = runSharedTokenRefreshFull
 
 export function shouldRetryAuthRefresh(config: { url?: string } | AxiosRequestConfig): boolean {
   const url = config.url ?? ''
@@ -90,19 +124,7 @@ http.interceptors.response.use(
       original._retry = true
 
       try {
-        if (!refreshPromise) {
-          refreshPromise = http
-            .post<{ data: { token: string } }>('/auth/refresh')
-            .then(r => {
-              setAccessToken(r.data.data.token)
-              return r.data.data.token
-            })
-            .finally(() => {
-              refreshPromise = null
-            })
-        }
-
-        const newToken = await refreshPromise
+        const newToken = await runSharedTokenRefresh()
         original.headers.Authorization = `Bearer ${newToken}`
         return http(original)
       } catch {

@@ -40,6 +40,7 @@ class UserServiceTest {
     @Mock private PersonRepository personRepository;
     @Mock private PublicationAccessRepository publicationAccessRepository;
     @Mock private RefreshTokenService refreshTokenService;
+    @Mock private PhotoService photoService;
     @InjectMocks private UserService userService;
 
     // ---- Helper ----

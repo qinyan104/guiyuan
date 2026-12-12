@@ -320,20 +320,20 @@ async function handleCreateFromDashboard() {
 }
 
 .dashboard-header {
-  margin-bottom: 2rem;
+  margin-bottom: 28px;
   padding: 0 8px;
 }
 
 .header-meta {
   font-family: monospace;
-  font-size: 0.75rem;
+  font-size: 10.5px;
   letter-spacing: 0.2em;
   color: var(--color-neutral-6);
-  margin-bottom: 0.5rem;
+  margin-bottom: 8px;
 }
 
 .header-title {
-  font-size: 2.2rem;
+  font-size: 30.8px;
   font-family: var(--font-serif);
   font-weight: 500;
   color: var(--color-neutral-9);
@@ -349,10 +349,10 @@ async function handleCreateFromDashboard() {
 }
 
 .bento-card {
-  border-radius: 24px;
+  border-radius: var(--radius-2xl);
   overflow: hidden;
   position: relative;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+  transition: transform var(--duration-slow) cubic-bezier(0.16, 1, 0.3, 1), box-shadow var(--duration-slow) ease;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -421,7 +421,7 @@ async function handleCreateFromDashboard() {
 
 /* ── Specific Card Styles ── */
 .card-eyebrow {
-  font-size: 0.7rem;
+  font-size: 9.8px;
   letter-spacing: 0.25em;
   color: var(--color-accent);
   font-weight: 500;
@@ -446,7 +446,7 @@ async function handleCreateFromDashboard() {
   -webkit-backdrop-filter: blur(12px) saturate(120%);
   border: 1px solid var(--color-glass-border-highlight);
   border-radius: var(--radius-xl);
-  padding: 2rem;
+  padding: 28px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -464,7 +464,7 @@ async function handleCreateFromDashboard() {
   bottom: 8%;
   width: 4px;
   background: var(--color-accent-gradient);
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   opacity: 0.8;
 }
 [data-theme="dark"] .hero-bg-layer {
@@ -480,16 +480,16 @@ async function handleCreateFromDashboard() {
 
 .hero-pub-title {
   font-family: var(--font-serif);
-  font-size: 3rem;
+  font-size: 42px;
   font-weight: 500;
   color: var(--color-neutral-9);
-  margin: 1rem 0 0.5rem;
+  margin: 14px 0 8px;
 }
 
 .hero-pub-subtitle {
-  font-size: 1rem;
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-6);
-  margin: 0 0 2rem;
+  margin: 0 0 28px;
 }
 
 .hero-footer {
@@ -502,9 +502,9 @@ async function handleCreateFromDashboard() {
 .hero-date {
   font-family: monospace;
   color: var(--color-neutral-6);
-  font-size: 0.85rem;
+  font-size: 11.9px;
   letter-spacing: 0.05em;
-  padding-bottom: 0.5rem;
+  padding-bottom: 8px;
 }
 
 
@@ -513,7 +513,7 @@ async function handleCreateFromDashboard() {
 .card-dark {
   background: var(--card-dark-bg, var(--color-neutral-8));
   color: var(--card-dark-color, var(--color-card-fill));
-  padding: 2rem;
+  padding: 28px;
   justify-content: space-between;
   border: none;
 }
@@ -527,7 +527,7 @@ async function handleCreateFromDashboard() {
 }
 .stat-value {
   font-family: var(--font-serif);
-  font-size: 4.5rem;
+  font-size: 63px;
   line-height: 1;
   font-weight: 400;
   color: var(--color-accent);
@@ -547,13 +547,13 @@ async function handleCreateFromDashboard() {
   -webkit-text-fill-color: transparent;
 }
 .stat-value.small {
-  font-size: 3.5rem;
+  font-size: 49px;
 }
 .stat-label {
-  font-size: 0.85rem;
+  font-size: 11.9px;
   letter-spacing: 0.1em;
   opacity: 0.6;
-  margin-top: 0.5rem;
+  margin-top: 8px;
 }
 .stat-icon {
   width: 48px;
@@ -590,31 +590,31 @@ async function handleCreateFromDashboard() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 10.5px;
 }
 .action-title {
   font-weight: 500;
   letter-spacing: 0.1em;
-  font-size: 1rem;
+  font-size: var(--text-copy-14);
 }
 
 /* History Box */
 .card-history {
-  padding: 1.5rem;
+  padding: 20px;
 }
 .history-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
+  margin-bottom: 14px;
 }
 .link-btn {
   background: none;
   border: none;
   color: var(--color-neutral-6);
-  font-size: 0.8rem;
+  font-size: 11.2px;
   cursor: pointer;
-  transition: color 0.2s;
+  transition: color var(--duration-normal);
   padding: 0;
 }
 .link-btn:hover {
@@ -648,10 +648,10 @@ async function handleCreateFromDashboard() {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 1.2rem;
-  padding: 0.85rem 1rem;
-  border-radius: 8px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  gap: 16.8px;
+  padding: 11.9px 14px;
+  border-radius: var(--radius-md);
+  transition: all var(--duration-normal) cubic-bezier(0.16, 1, 0.3, 1);
   cursor: pointer;
   z-index: 1;
 }
@@ -665,7 +665,7 @@ async function handleCreateFromDashboard() {
   border-radius: 50%;
   background: var(--color-accent);
   box-shadow: 0 0 0 4px var(--color-card-fill);
-  transition: transform 0.2s;
+  transition: transform var(--duration-normal);
 }
 [data-theme="dark"] .history-thread {
   box-shadow: 0 0 0 4px var(--color-card-fill);
@@ -685,7 +685,7 @@ async function handleCreateFromDashboard() {
   display: inline-block;
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--color-neutral-3);
   color: var(--color-neutral-7);
   margin-top: 2px;
@@ -718,7 +718,7 @@ async function handleCreateFromDashboard() {
 }
 .history-title {
   font-weight: 500;
-  font-size: 0.95rem;
+  font-size: 13.3px;
   color: var(--color-neutral-9);
   white-space: nowrap;
   overflow: hidden;
@@ -729,13 +729,13 @@ async function handleCreateFromDashboard() {
 .empty-hint {
   text-align: center;
   color: var(--color-neutral-6);
-  font-size: 0.85rem;
-  padding: 2rem 0;
+  font-size: 11.9px;
+  padding: 28px 0;
 }
 
 /* Users Box */
 .card-users {
-  padding: 1.5rem;
+  padding: 20px;
   justify-content: space-between;
 }
 .users-avatars {
@@ -756,7 +756,7 @@ async function handleCreateFromDashboard() {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
+  font-size: 11.2px;
   font-weight: bold;
 }
 
@@ -788,7 +788,7 @@ async function handleCreateFromDashboard() {
   align-items: center;
   justify-content: center;
   color: var(--color-neutral-6);
-  gap: 1.5rem;
+  gap: 20px;
 }
 .spinner {
   width: 40px;
@@ -807,7 +807,7 @@ async function handleCreateFromDashboard() {
 }
 
 /* Responsive Grid */
-@media (max-width: 1200px) {
+@media (max-width: 1280px) {
   .card-history { grid-column: span 12; grid-row: span 2; }
   .card-users { grid-column: span 6; }
   .card-backup { grid-column: span 6; }
@@ -837,9 +837,9 @@ async function handleCreateFromDashboard() {
   width: 100%;
   background: var(--color-card-fill);
   backdrop-filter: blur(40px) saturate(180%);
-  border-radius: 32px;
+  border-radius: var(--radius-2xl);
   border: 1px solid var(--color-error-ghost);
-  box-shadow: 0 32px 64px rgba(0,0,0,0.08);
+  box-shadow: var(--shadow-modal);
   padding: 48px 40px;
   text-align: center;
 }
@@ -854,14 +854,14 @@ async function handleCreateFromDashboard() {
 }
 .error-title {
   font-family: var(--font-serif);
-  font-size: 1.5rem;
+  font-size: 21px;
   font-weight: 500;
   color: var(--color-neutral-9);
   margin: 0 0 8px;
 }
 .error-desc {
   color: var(--color-neutral-6);
-  font-size: 0.95rem;
+  font-size: 13.3px;
   margin: 0 0 24px;
   line-height: 1.6;
 }
@@ -884,9 +884,9 @@ async function handleCreateFromDashboard() {
   width: 100%;
   background: var(--color-card-fill);
   backdrop-filter: blur(40px) saturate(180%);
-  border-radius: 32px;
+  border-radius: var(--radius-2xl);
   border: 1px solid var(--color-neutral-2);
-  box-shadow: 0 32px 64px rgba(0,0,0,0.08);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
   text-align: center;
 }
@@ -914,23 +914,23 @@ async function handleCreateFromDashboard() {
   align-items: center;
   justify-content: center;
   background: var(--color-accent-gradient);
-  border-radius: 20px;
+  border-radius: var(--radius-xl);
   font-family: var(--font-serif);
-  font-size: 2rem;
+  font-size: var(--text-title-28);
   color: var(--color-text-on-accent);
   margin-bottom: 24px;
   box-shadow: var(--shadow-whisper);
 }
 .welcome-title {
   font-family: var(--font-serif);
-  font-size: 1.8rem;
+  font-size: 25.2px;
   font-weight: 500;
   color: var(--color-neutral-9);
   margin: 0 0 12px;
 }
 .welcome-desc {
   color: var(--color-neutral-6);
-  font-size: 1rem;
+  font-size: var(--text-copy-14);
   margin: 0 0 32px;
   line-height: 1.6;
 }
@@ -947,12 +947,12 @@ async function handleCreateFromDashboard() {
 .dialog-overlay {
   position: fixed;
   inset: 0;
-  background: var(--color-overlay);
+  background: var(--overlay-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: var(--z-modal);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(var(--overlay-blur));
 }
 
 .dialog-panel {

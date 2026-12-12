@@ -46,10 +46,7 @@ public class GenealogyValidationEngine {
      * @return 校验发现列表，按严重级别排序（ERROR > WARNING > INFO）
      */
     public List<ValidationFinding> validate(Long pubId) {
-        Map<String, Object> data = publicationService.loadPublication(pubId);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> pubJson = (Map<String, Object>) data.get("publication");
-        PublicationData pubData = PublicationData.fromMap(pubJson);
+        PublicationData pubData = publicationService.loadPublication(pubId).publication();
         GenealogyGraph graph = GenealogyGraph.from(pubData);
 
         List<ValidationFinding> allFindings = new ArrayList<>();

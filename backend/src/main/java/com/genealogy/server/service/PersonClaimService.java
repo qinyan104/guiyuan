@@ -15,6 +15,7 @@ import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -147,7 +148,11 @@ public class PersonClaimService {
         claim.setUserId(userId);
         claim.setStatus("PENDING");
         claim.setVerifyNote(verifyNote != null ? verifyNote.trim() : null);
-        claim = claimRepository.save(claim);
+        try {
+            claim = claimRepository.save(claim);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("该人物已被其他用户认领");
+        }
 
         return toClaimMap(claim, person.getName(), null);
     }
@@ -159,8 +164,9 @@ public class PersonClaimService {
             personNames.put(p.getId(), p.getName());
         }
         Map<Long, User> users = new HashMap<>();
-        for (PersonClaim claim : claims) {
-            users.computeIfAbsent(claim.getUserId(), id -> userRepository.findById(id).orElse(null));
+        Set<Long> userIds = claims.stream().map(PersonClaim::getUserId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        if (!userIds.isEmpty()) {
+            userRepository.findAllById(userIds).forEach(u -> users.put(u.getId(), u));
         }
 
         return claims.stream()
@@ -178,6 +184,11 @@ public class PersonClaimService {
             throw new ConflictException("该认领申请已处理");
         }
 
+        // 对关联人物加行锁，串行化同一人物的并发审批与邀请兑换
+        final Long personDbId = claim.getPersonDbId();
+        Optional<Person> lockedPerson = personRepository.findByIdForUpdate(personDbId)
+                .or(() -> personRepository.findById(personDbId));
+
         Optional<PersonClaim> active = claimRepository
                 .findByPublicationIdAndPersonDbIdAndStatus(publicationId, claim.getPersonDbId(), "ACTIVE");
         if (active.isPresent() && !active.get().getId().equals(claimId)) {
@@ -186,10 +197,14 @@ public class PersonClaimService {
 
         claim.setStatus("ACTIVE");
         claim.setReviewedBy(reviewerUserId);
-        claim = claimRepository.save(claim);
+        try {
+            claim = claimRepository.save(claim);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("该人物已被其他用户认领");
+        }
         ensureViewerAccess(publicationId, claim.getUserId());
 
-        String personName = personRepository.findById(claim.getPersonDbId()).map(Person::getName).orElse("未知");
+        String personName = lockedPerson.map(Person::getName).orElse("未知");
         return toClaimMap(claim, personName, userRepository.findById(claim.getUserId()).orElse(null));
     }
 
@@ -231,7 +246,9 @@ public class PersonClaimService {
             Long selfPersonDbId = selfClaim.getPersonDbId();
             selfPersonDbIds.add(selfPersonDbId);
             familyScope.add(selfPersonDbId);
-            for (FamilyMember fm : familyMemberRepository.findByPersonDbId(selfPersonDbId)) {
+        }
+        if (!selfPersonDbIds.isEmpty()) {
+            for (FamilyMember fm : familyMemberRepository.findByPersonDbIdIn(selfPersonDbIds)) {
                 relatedFamilyIds.add(fm.getFamilyDbId());
             }
         }
@@ -254,7 +271,8 @@ public class PersonClaimService {
     }
 
     private Person requirePersonInPublication(Long publicationId, Long personDbId) {
-        Person person = personRepository.findById(personDbId)
+        Person person = personRepository.findByIdForUpdate(personDbId)
+                .or(() -> personRepository.findById(personDbId))
                 .orElseThrow(() -> new NotFoundException("人物记录不存在"));
         if (!publicationId.equals(person.getPublicationId())) {
             throw new BadRequestException("人物不属于当前族谱");

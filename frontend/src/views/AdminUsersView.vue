@@ -18,6 +18,8 @@ import BaseDialog from '../components/BaseDialog.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseButton from '../components/BaseButton.vue'
 import { useToast } from '../composables/useToast'
 
 const { lexicon } = useLexiconStore()
@@ -368,13 +370,14 @@ function formatDate(dateStr: string) {
             </span>
             <span class="col-date">{{ formatDate(user.createdAt) }}</span>
             <div class="col-ops">
-              <button class="icon-btn reset" title="重置密码" @click="resetUserId = user.id; resetNewPassword = ''">
+              <button class="icon-btn reset" title="重置密码" aria-label="重置密码" @click="resetUserId = user.id; resetNewPassword = ''">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6" /><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /></svg>
               </button>
               <button
                 v-if="!isProtected(user)"
                 class="icon-btn danger"
                 title="删除编委"
+                aria-label="删除编委"
                 @click="deleteUserId = user.id"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></svg>
@@ -391,16 +394,17 @@ function formatDate(dateStr: string) {
       </div>
 
       <!-- Empty State -->
-      <div v-if="!loading && displayedUsers.length === 0" class="empty-state">
-        <div class="empty-icon">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-        </div>
-        <p class="empty-title">{{ searchQuery ? "未找到匹配账号" : "暂无此类账号" }}</p>
-        <p class="empty-desc">{{ searchQuery ? "尝试其他用户名、字号或卷号" : "该角色下还没有编委账号" }}</p>
-        <button v-if="searchQuery" class="btn btn--sm" style="margin-top: 14px;" @click="searchQuery = ''">
+      <BaseEmptyState
+        v-if="!loading && displayedUsers.length === 0"
+        icon="search"
+        size="lg"
+        :title="searchQuery ? '未找到匹配账号' : '暂无此类账号'"
+        :description="searchQuery ? '尝试其他用户名、字号或卷号' : '该角色下还没有编委账号'"
+      >
+        <BaseButton v-if="searchQuery" variant="secondary" size="sm" @click="searchQuery = ''">
           清空搜索条件
-        </button>
-      </div>
+        </BaseButton>
+      </BaseEmptyState>
 
       <BaseDialog
         :visible="showCreateForm"
@@ -441,6 +445,7 @@ function formatDate(dateStr: string) {
               type="button"
               class="pwd-toggle-btn"
               :title="showPasswordPlain ? '隐藏明文' : '显示明文'"
+              :aria-label="showPasswordPlain ? '隐藏明文' : '显示明文'"
               @click="showPasswordPlain = !showPasswordPlain"
             >
               <svg v-if="showPasswordPlain" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
@@ -591,7 +596,7 @@ function formatDate(dateStr: string) {
   padding: 16px 24px;
   align-items: center;
   border-bottom: 1px solid var(--color-neutral-3);
-  transition: background 0.15s ease;
+  transition: background var(--duration-fast) ease;
 }
 
 .table-row:last-child {
@@ -664,8 +669,8 @@ function formatDate(dateStr: string) {
 .role-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
+  gap: 4px;
+  padding: 4px 12px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
@@ -695,7 +700,7 @@ function formatDate(dateStr: string) {
 .role-select :deep(.app-select__trigger) {
   border-color: transparent;
   border-radius: 999px;
-  padding: 5px 8px 5px 12px;
+  padding: 4px 8px 4px 12px;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -738,7 +743,7 @@ function formatDate(dateStr: string) {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .icon-btn.reset {
@@ -789,7 +794,7 @@ function formatDate(dateStr: string) {
 
 .glass-pop-enter-active,
 .glass-pop-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s var(--ease-breath);
+  transition: opacity var(--duration-normal) ease, transform var(--duration-normal) var(--ease-breath);
 }
 
 .glass-pop-enter-from,
@@ -826,9 +831,9 @@ function formatDate(dateStr: string) {
   padding: 8px 14px;
   background: var(--color-card-fill);
   border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-whisper);
-  transition: all var(--duration-fast, 180ms) var(--ease-breath);
+  transition: all var(--duration-fast) var(--ease-breath);
 }
 
 .search-bar:focus-within {
@@ -845,7 +850,7 @@ function formatDate(dateStr: string) {
   flex: 1;
   border: none !important;
   background: transparent !important;
-  font-size: var(--text-copy-14, 14px);
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-9);
   outline: none !important;
   box-shadow: none !important;
@@ -880,7 +885,7 @@ function formatDate(dateStr: string) {
   align-items: center;
   justify-content: center;
   line-height: 1;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .search-clear:hover {
@@ -893,7 +898,7 @@ function formatDate(dateStr: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   padding: 2px 4px;
 }
@@ -903,7 +908,7 @@ function formatDate(dateStr: string) {
   border: none;
   color: var(--color-accent);
   cursor: pointer;
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   padding: 0;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -923,10 +928,10 @@ function formatDate(dateStr: string) {
   background: transparent;
   border: none;
   color: var(--color-accent);
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   cursor: pointer;
   padding: 2px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .quick-gen-btn:hover {
   background: var(--color-accent-muted);
@@ -940,7 +945,7 @@ function formatDate(dateStr: string) {
 
 .reset-input {
   width: 100%;
-  padding-right: 38px !important;
+  padding-right: 40px !important;
 }
 
 .pwd-toggle-btn {
@@ -955,7 +960,7 @@ function formatDate(dateStr: string) {
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .pwd-toggle-btn:hover {
   color: var(--color-neutral-9);
@@ -963,7 +968,7 @@ function formatDate(dateStr: string) {
 }
 
 .field-hint {
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-5);
   line-height: 1.4;
 }
@@ -975,39 +980,10 @@ function formatDate(dateStr: string) {
   justify-content: center;
   gap: 16px;
   color: var(--color-neutral-6);
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
 }
 
 /* ── Empty State ── */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 64px 24px;
-  text-align: center;
-}
-
-.empty-icon {
-  color: var(--color-neutral-4);
-  margin-bottom: 16px;
-  opacity: 0.6;
-}
-
-.empty-title {
-  font-family: var(--font-serif);
-  font-size: var(--text-title-18);
-  font-weight: 500;
-  color: var(--color-neutral-7);
-  margin: 0 0 8px;
-}
-
-.empty-desc {
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-5);
-  margin: 0;
-}
-
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── 响应式 ── */

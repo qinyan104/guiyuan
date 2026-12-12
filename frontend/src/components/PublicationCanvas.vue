@@ -473,8 +473,18 @@ function resolvePerson(personId: string): Person {
 
 const CARD_TO_SCREEN_RATIO = 1
 
+const cardByPersonId = computed(() => {
+  const map = new Map<string, (typeof props.layout.cards)[number]>()
+  for (const card of props.layout.cards) {
+    if (!map.has(card.personId)) {
+      map.set(card.personId, card)
+    }
+  }
+  return map
+})
+
 function getCardScreenPosition(personId: string) {
-  const card = props.layout.cards.find(item => item.personId === personId)
+  const card = cardByPersonId.value.get(personId)
   if (!card) return null
   return {
     x: (card.x + card.width / 2) * localZoom * CARD_TO_SCREEN_RATIO + localPanX,
@@ -483,7 +493,7 @@ function getCardScreenPosition(personId: string) {
 }
 
 function revealPerson(personId: string, options: RevealPersonOptions = {}) {
-  const card = props.layout.cards.find(item => item.personId === personId)
+  const card = cardByPersonId.value.get(personId)
   if (!card || !viewportRef.value) return false
 
   const result = calculateRevealPan({
@@ -793,7 +803,7 @@ function resetView() {
         >
           <defs>
             <filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--color-shadow, #6d4f31)" :flood-opacity="settings.cardShadowOpacity / 100" />
+              <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--color-neutral-8, #6d4f31)" :flood-opacity="settings.cardShadowOpacity / 100" />
             </filter>
             <!-- Ou Grid Pattern -->
             <pattern v-if="isOu" id="ou-grid" width="40" height="40" patternUnits="userSpaceOnUse">
@@ -891,7 +901,7 @@ function resetView() {
 .publication-stage {
   position: relative;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   filter: var(--filter-paper);
   transform-origin: center;
 }
@@ -919,7 +929,7 @@ function resetView() {
   stroke-linecap: butt;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 960px) {
   .canvas-viewport {
     min-height: calc(100vh - 152px);
   }

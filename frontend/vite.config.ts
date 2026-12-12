@@ -1,9 +1,20 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { shareViewerWatch } from './share-viewer/watchPlugin'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), shareViewerWatch()],
   base: '/',
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-vue': ['vue', 'vue-router', 'pinia'],
+          'vendor-libs': ['axios', 'html-to-image'],
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

@@ -207,7 +207,7 @@ class BranchMergeTest {
         masterPublication.setId(MASTER_PUB_ID);
         masterPublication.setRevision(0L);
         when(publicationRepository.findById(MASTER_PUB_ID)).thenReturn(Optional.of(masterPublication));
-        when(familyMemberRepository.findByFamilyDbIdOrderBySortOrder(30L))
+        when(familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(List.of(30L)))
                 .thenReturn(List.of(adultMember, childMember));
         when(personRepository.findById(200L)).thenReturn(Optional.of(branchRoot));
         when(personRepository.findAllById(any())).thenReturn(List.of(branchRoot, branchChild));
@@ -265,9 +265,10 @@ class BranchMergeTest {
         assertThat(mergedFamily.getFamilyId()).isEqualTo("merged_2_family-1");
         assertThat(mergedFamily.getBranchMode()).isEqualTo("uxorilocal");
 
-        ArgumentCaptor<FamilyMember> familyMemberCaptor = ArgumentCaptor.forClass(FamilyMember.class);
-        verify(familyMemberRepository, times(2)).save(familyMemberCaptor.capture());
-        List<FamilyMember> mergedMembers = familyMemberCaptor.getAllValues();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<FamilyMember>> familyMemberCaptor = ArgumentCaptor.forClass(List.class);
+        verify(familyMemberRepository).saveAll(familyMemberCaptor.capture());
+        List<FamilyMember> mergedMembers = familyMemberCaptor.getValue();
         assertThat(mergedMembers).extracting(FamilyMember::getRole).containsExactly("adult", "child");
         assertThat(mergedMembers).extracting(FamilyMember::getPersonDbId)
                 .containsExactly(mountPoint.getId(), mergedChild.getId());

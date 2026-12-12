@@ -1,7 +1,9 @@
-import http, { unwrapApiResponse } from './http'
-import type { ApiResponse } from '../types/api'
-import type { PublicationData, PublicationSettings, PublicationInfo } from '../types/family'
+import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
+import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
 import { formatValidationIssues, validatePublicationData } from '../features/validation/draftSchema'
+import type { ApiResponse } from '../types/api'
+import type { PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
+import http, { unwrapApiResponse } from './http'
 
 export interface PublicationSummary {
   id: number
@@ -60,12 +62,13 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
 export async function getPublication(
   id: number,
   onDownloadProgress?: (event: PublicationDownloadProgress) => void,
+  signal?: AbortSignal,
 ): Promise<PublicationLoadResult> {
   const result = await unwrapApiResponse(
-    http.get<ApiResponse<PublicationLoadResult>>(
-      `/publications/${id}`,
-      onDownloadProgress ? { onDownloadProgress } : undefined,
-    ),
+    http.get<ApiResponse<PublicationLoadResult>>(`/publications/${id}`, {
+      ...(onDownloadProgress ? { onDownloadProgress } : {}),
+      ...(signal ? { signal } : {}),
+    }),
   )
   return validatePublicationLoadResult(result)
 }
@@ -87,13 +90,20 @@ export async function createPublication(
   return created.id
 }
 
+/** 整份保存 / 增量保存的响应：除新版本号外，还回传本次落库人物的最新行级版本。 */
+export interface PublicationSaveResponse {
+  newRevision: number
+  /** `personId -> rowVersion`；旧后端不返回该字段。 */
+  personVersions?: Record<string, number> | null
+}
+
 export async function updatePublication(
   id: number,
   publication: PublicationData,
   settings: PublicationSettings,
-): Promise<number> {
-  const result = await unwrapApiResponse(
-    http.put<ApiResponse<{ newRevision: number }>>(`/publications/${id}`, {
+): Promise<PublicationSaveResponse> {
+  return unwrapApiResponse(
+    http.put<ApiResponse<PublicationSaveResponse>>(`/publications/${id}`, {
       revision: publication.revision,
       title: publication.title,
       subtitle: publication.subtitle,
@@ -102,7 +112,35 @@ export async function updatePublication(
       info: publication.info,
     }),
   )
-  return result.newRevision
+}
+
+export async function patchPublication(id: number, patch: PublicationPatchBody): Promise<PublicationSaveResponse> {
+  return unwrapApiResponse(http.put<ApiResponse<PublicationSaveResponse>>(`/publications/${id}/patch`, patch))
+}
+
+export interface UpdatePublicationPersonResult {
+  newRevision: number
+  personVersion?: number
+}
+
+/**
+ * 单人物原子保存：仅携带该人物的资料字段与行级版本。
+ *
+ * 与整体保存的关键区别是并发语义：只要这一个人物没被别人改过就能写入，
+ * 其他远亲推进整谱 revision 不再使本次保存失败。
+ */
+export async function updatePublicationPerson(
+  id: number,
+  personId: string,
+  payload: PersonAtomicPayload,
+): Promise<UpdatePublicationPersonResult> {
+  const result = await unwrapApiResponse(
+    http.put<ApiResponse<UpdatePublicationPersonResult>>(
+      `/publications/${id}/people/${encodeURIComponent(personId)}`,
+      payload,
+    ),
+  )
+  return result
 }
 
 export async function updatePublicationMetadata(

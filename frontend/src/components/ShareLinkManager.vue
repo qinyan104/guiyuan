@@ -201,7 +201,7 @@ onMounted(load)
 
 .manager-header h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-copy-14);
 }
 
 .error-msg {
@@ -209,8 +209,8 @@ onMounted(load)
   margin-bottom: 12px;
   background: var(--color-error-subtle);
   color: var(--color-error);
-  border-radius: 8px;
-  font-size: 0.875rem;
+  border-radius: var(--radius-md);
+  font-size: 12.25px;
 }
 
 .new-token-card {
@@ -218,11 +218,11 @@ onMounted(load)
   margin-bottom: 16px;
   background: var(--color-warning-subtle);
   border: 1px solid var(--color-warning);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
 .token-warning {
-  font-size: 0.875rem;
+  font-size: 12.25px;
   font-weight: 500;
   color: var(--color-warning);
   margin-bottom: 8px;
@@ -231,13 +231,13 @@ onMounted(load)
 .token-url {
   padding: 8px 12px;
   background: rgba(0,0,0,0.04);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   margin-bottom: 12px;
   word-break: break-all;
 }
 
 .token-url code {
-  font-size: 0.8rem;
+  font-size: 11.2px;
 }
 
 .token-actions {
@@ -253,28 +253,28 @@ onMounted(load)
   padding: 12px;
   margin-bottom: 16px;
   background: rgba(0,0,0,0.02);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
 .form-field {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.875rem;
+  font-size: 12.25px;
 }
 
 .form-field input[type="number"] {
   width: 60px;
   padding: 4px 8px;
   border: 1px solid var(--color-neutral-5);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 
 .loading, .empty {
   text-align: center;
   padding: 16px;
   color: var(--color-neutral-6);
-  font-size: 0.875rem;
+  font-size: 12.25px;
 }
 
 .links-list {
@@ -289,7 +289,7 @@ onMounted(load)
   justify-content: space-between;
   padding: 10px 12px;
   background: rgba(0,0,0,0.02);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 .link-info {
@@ -301,22 +301,22 @@ onMounted(load)
 
 
 .link-meta {
-  font-size: 0.8rem;
+  font-size: 11.2px;
   color: var(--color-neutral-7);
 }
 
 .btn {
   padding: 6px 14px;
   border: 1px solid var(--color-neutral-5);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-neutral-1);
   cursor: pointer;
-  font-size: 0.8rem;
+  font-size: 11.2px;
 }
 
 .btn--sm {
   padding: 4px 10px;
-  font-size: 0.75rem;
+  font-size: 10.5px;
 }
 
 .btn--primary {

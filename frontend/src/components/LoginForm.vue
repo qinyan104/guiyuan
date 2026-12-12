@@ -320,7 +320,7 @@ async function onSubmit() {
 /* ── 右侧表单区 ── */
 .form-section {
   flex: 1;
-  padding: 56px 52px;
+  padding: 64px 48px;
   display: flex;
   align-items: center;
   background: var(--color-neutral-1);
@@ -387,7 +387,7 @@ async function onSubmit() {
 
 .input-group label {
   display: block;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -402,13 +402,13 @@ async function onSubmit() {
 .input-group input {
   width: 100%;
   padding: 12px 16px;
-  font-size: 15px;
+  font-size: var(--text-copy-15);
   color: var(--color-neutral-9);
   background: var(--color-neutral-2);
   border: 1px solid var(--color-neutral-3);
   outline: none;
   font-weight: 500;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   margin-top: 6px;
   transition: border-color var(--duration-fast) var(--ease-breath),
               box-shadow var(--duration-fast) var(--ease-breath);
@@ -589,13 +589,13 @@ async function onSubmit() {
   }
 
   .brand-section {
-    padding: 36px 32px;
+    padding: 40px 32px;
     border-right: none;
     border-bottom: 1px solid var(--color-neutral-4);
   }
 
   .form-section {
-    padding: 36px 32px;
+    padding: 40px 32px;
   }
 
   .hero-title {

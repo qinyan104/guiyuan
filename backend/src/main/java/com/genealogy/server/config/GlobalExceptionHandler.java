@@ -6,6 +6,7 @@ import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.exception.GoneException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.exception.PersonVersionConflictException;
 import com.genealogy.server.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -63,6 +65,12 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     public ApiResponse<Void> handleConflict(ConflictException e) {
         return ApiResponse.error(409, e.getMessage());
+    }
+
+    @ExceptionHandler(PersonVersionConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ApiResponse<Map<String, Object>> handlePersonVersionConflict(PersonVersionConflictException e) {
+        return new ApiResponse<>(409, e.getMessage(), e.latestPerson());
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

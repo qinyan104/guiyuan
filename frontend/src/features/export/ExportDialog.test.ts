@@ -12,7 +12,7 @@ describe('ExportDialog', () => {
     })
 
     const tabLabels = wrapper.findAll('.tab-btn').map(button => button.text())
-    expect(tabLabels).toEqual(['PNG 图片', '矢量 SVG', '导出 HTML'])
+    expect(tabLabels).toEqual(['PNG 图片', '矢量 SVG', '导出 HTML', '导出 PDF'])
 
     const text = wrapper.text()
     expect(text).not.toContain('单页矢量 PDF')
@@ -39,6 +39,10 @@ describe('ExportDialog', () => {
     await wrapper.get('.btn.btn--primary').trigger('click')
 
     expect(wrapper.emitted('export-share-html')).toEqual([[{ password: 'secret123', theme: 'pine' }]])
+
+    await wrapper.get('.tab-btn:nth-child(4)').trigger('click')
+    await wrapper.get('.btn.btn--primary').trigger('click')
+    expect(wrapper.emitted('export-pdf')).toEqual([[{ theme: 'pine' }]])
   })
 
   it('shows large genealogy alert when personCount or dimensions are high', () => {

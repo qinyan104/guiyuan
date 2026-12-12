@@ -4,7 +4,14 @@ import FeedbackStrip from '../components/FeedbackStrip.vue'
 import { ref, computed, onMounted } from 'vue'
 import { getRole, getUsername, isSuperAdmin } from '../api/auth'
 import { getUserErrorMessage } from '../api/http'
-import { changeNickname, changePassword, uploadAvatar, getMyProfile, updateMyProfileName } from '../api/profile'
+import {
+  changeNickname,
+  changePassword,
+  uploadAvatar,
+  getMyProfile,
+  getMyAccount,
+  updateMyProfileName,
+} from '../api/profile'
 import { downloadBackup, adminRestoreDatabase } from '../api/admin'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import UserAvatar from '../components/UserAvatar.vue'
@@ -35,7 +42,12 @@ onMounted(async () => {
     }
   } catch {
     hasClaimedProfile.value = false
-    profileNameDraft.value = currentUsername.value
+    try {
+      const account = await getMyAccount()
+      profileNameDraft.value = account.nickname?.trim() || currentUsername.value
+    } catch {
+      profileNameDraft.value = currentUsername.value
+    }
   }
 })
 
@@ -363,12 +375,12 @@ async function handleRestore() {
 .root {
   width: 100%;
   box-sizing: border-box;
-  padding: 20px clamp(18px, 3vw, 34px) 48px;
+  padding: 20px clamp(20px, 3vw, 32px) 48px;
 }
 
 .eyebrow {
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   color: var(--color-accent);
   font-size: var(--text-label-12);
   font-weight: 700;
@@ -383,7 +395,7 @@ async function handleRestore() {
 }
 
 .page-head {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .account-summary__main h1 {
@@ -395,7 +407,7 @@ async function handleRestore() {
 }
 
 .account-summary__main p {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   color: var(--color-neutral-6);
   font-size: var(--text-copy-14);
 }
@@ -469,11 +481,11 @@ async function handleRestore() {
 
 .settings-card {
   border-radius: var(--radius-lg);
-  padding: 22px;
+  padding: 24px;
 }
 
 .settings-card--compact {
-  padding: 18px;
+  padding: 20px;
 }
 
 .card-head,
@@ -482,11 +494,11 @@ async function handleRestore() {
   justify-content: space-between;
   gap: 16px;
   align-items: flex-start;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .role-badge {
-  padding: 5px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--color-card-stroke);
   border-radius: 999px;
   color: var(--color-neutral-6);
@@ -550,7 +562,7 @@ async function handleRestore() {
 
 .field {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   margin-bottom: 12px;
   color: var(--color-neutral-7);
   font-size: var(--text-label-12);
@@ -643,7 +655,7 @@ input:disabled {
 .btn--danger {
   background: var(--color-error);
   border-color: var(--color-error);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
 }
 
 .admin-panel {
@@ -658,7 +670,7 @@ input:disabled {
 .database-action {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 18px;
+  gap: 20px;
   align-items: center;
 }
 
@@ -719,7 +731,7 @@ input:disabled {
 .msg.ok { color: var(--color-success); }
 .msg.err { color: var(--color-error); }
 
-@media (max-width: 820px) {
+@media (max-width: 960px) {
   .account-layout,
   .profile-card,
   .account-facts,
@@ -733,7 +745,7 @@ input:disabled {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 480px) {
   .root {
     padding-inline: 16px;
   }

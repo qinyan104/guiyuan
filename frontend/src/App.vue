@@ -76,7 +76,7 @@ onMounted(async () => {
   justify-content: center;
   gap: 16px;
   background: var(--color-neutral-1);
-  z-index: 2000;
+  z-index: var(--z-modal);
 }
 
 .app-loading-spinner {

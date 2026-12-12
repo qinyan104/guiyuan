@@ -2,10 +2,17 @@ package com.genealogy.server.service;
 
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.auth.AccessSubject;
+import com.genealogy.server.dto.PublicationPatchRequest;
+import com.genealogy.server.dto.PublicationDetailResponse;
+import com.genealogy.server.dto.PublicationListResponse;
+import com.genealogy.server.dto.UpdatePersonRequest;
+import com.genealogy.server.types.PublicationData;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.exception.PersonVersionConflictException;
 import com.genealogy.server.model.Family;
+import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Publication;
 import com.genealogy.server.model.PublicationAccess;
@@ -21,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,7 +38,7 @@ import java.util.Map;
 public class PublicationService {
 
     private static final Logger log = LoggerFactory.getLogger(PublicationService.class);
-    private static final String FEDERATED_ID_PREFIX = "branch_";
+    static final String FEDERATED_ID_PREFIX = "branch_";
 
     private final PublicationRepository publicationRepository;
     private final PersonRepository personRepository;
@@ -45,7 +53,16 @@ public class PublicationService {
     private final PublicationQueryService queryService;
     private final PublicationPersonWriter personWriter;
 
-    public record SaveResult(Long newRevision, String personDiff) {}
+    public record SaveResult(Long newRevision, String personDiff, Long personVersion,
+                             Map<String, Long> personVersions) {
+        public SaveResult(Long newRevision, String personDiff) {
+            this(newRevision, personDiff, null, null);
+        }
+
+        public SaveResult(Long newRevision, String personDiff, Long personVersion) {
+            this(newRevision, personDiff, personVersion, null);
+        }
+    }
 
     public PublicationService(PublicationRepository publicationRepository, PersonRepository personRepository,
                               FamilyRepository familyRepository, FamilyMemberRepository familyMemberRepository,
@@ -82,25 +99,31 @@ public class PublicationService {
             throw new ConflictException("数据已过期，请刷新页面。");
         }
     }
+
+    private void markPublicationUpdated(Publication publication) {
+        // 子实体变更也必须触发根实体的 @Version；相同时间戳不能让 Hibernate 跳过更新。
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        publication.setUpdatedAt(now.equals(publication.getUpdatedAt()) ? now.plusNanos(1) : now);
+    }
     /**
      * @see PublicationQueryService#listPublications(Long)
      */
-    public List<Map<String, Object>> listPublications(Long userId) {
+    public List<PublicationListResponse> listPublications(Long userId) {
         return queryService.listPublications(userId);
     }
 
     /**
      * @see PublicationQueryService#loadPublication(Long)
      */
-    public Map<String, Object> loadPublication(Long publicationId) {
+    public PublicationDetailResponse loadPublication(Long publicationId) {
         return queryService.loadPublication(publicationId);
     }
 
-    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject) {
+    public PublicationDetailResponse loadPublication(Long publicationId, AccessSubject subject) {
         return queryService.loadPublication(publicationId, subject);
     }
 
-    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
+    public PublicationDetailResponse loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
         return queryService.loadPublication(publicationId, subject, expandMounts);
     }
 
@@ -114,16 +137,16 @@ public class PublicationService {
 
     @Transactional
     public Long createPublication(Long userId, String title, String subtitle,
-                                  Map<String, Object> publicationData, String settingsJson,
+                                  PublicationData publicationData, String settingsJson,
                                   String infoJson) {
-        Map<String, Object> localPublicationData = localPublicationData(publicationData);
+        PublicationData localPublicationData = localPublicationData(publicationData);
         Publication publication = new Publication();
         publication.setUserId(userId);
         publication.setTitle(title != null ? title : "Untitled publication");
         publication.setSubtitle(subtitle != null ? subtitle : "");
         publication.setSettingsJson(settingsJson);
         publication.setPublicationInfoJson(infoJson);
-        String focusFamilyId = (String) localPublicationData.get("focusFamilyId");
+        String focusFamilyId = localPublicationData.focusFamilyId();
         publication.setFocusFamilyId(isFederatedId(focusFamilyId) ? null : focusFamilyId);
         publication = publicationRepository.save(publication);
 
@@ -141,9 +164,9 @@ public class PublicationService {
 
     @Transactional
     public SaveResult updatePublication(Long publicationId, Long expectedRevision, String title, String subtitle,
-                                  Map<String, Object> publicationData, String settingsJson,
+                                  PublicationData publicationData, String settingsJson,
                                   String infoJson) {
-        Map<String, Object> localPublicationData = localPublicationData(publicationData);
+        PublicationData localPublicationData = localPublicationData(publicationData);
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
 
@@ -157,10 +180,11 @@ public class PublicationService {
         }
         publication.setSettingsJson(settingsJson);
         publication.setPublicationInfoJson(infoJson);
-        String focusFamilyId = (String) localPublicationData.get("focusFamilyId");
+        String focusFamilyId = localPublicationData.focusFamilyId();
         if (!isFederatedId(focusFamilyId)) {
             publication.setFocusFamilyId(focusFamilyId);
         }
+        markPublicationUpdated(publication);
         publicationRepository.save(publication);
 
         List<Person> existingPersons = personRepository.findByPublicationId(publicationId);
@@ -169,20 +193,115 @@ public class PublicationService {
             dbPersonCache.put(person.getPersonId(), person);
         }
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> people = (Map<String, Object>) localPublicationData.get("people");
-        String diff = personDiffService.computePersonDiff(people, dbPersonCache);
+        PublicationData document = localPublicationData;
+        String diff = personDiffService.computePersonDiff(document.people(), dbPersonCache);
 
         personWriter.savePersonsAndFamilies(
                 publicationId,
-                localPublicationData,
+                document,
                 existingPersons,
                 familyRepository.findByPublicationId(publicationId),
                 false
         );
         publicationRepository.flush();
 
-        return new SaveResult(publication.getRevision(), diff);
+        return new SaveResult(publication.getRevision(), diff, null,
+                collectPersonVersions(publicationId, document.people().keySet()));
+    }
+
+    /**
+     * 收集本次写入涉及的人物在落库后的行级版本。
+     *
+     * <p>整份保存与增量保存都会经过 ORM 写入，{@code @PreUpdate} 会把被改动人物的
+     * {@code row_version} 递增；前端如果还在用旧值做 CAS，紧接着的单人原子保存会
+     * 自己把自己顶成 409。因此在返回里带上真实版本，前端据此刷新令牌。
+     *
+     * <p>查询走一次 {@code findByPublicationId}：这些实体本来就在当前持久化上下文里，
+     * 返回的是同一个受管实例，拿到的是 flush 之后的最新版本号。联邦挂载人物只读，跳过。
+     */
+    private Map<String, Long> collectPersonVersions(Long publicationId, Collection<String> personIds) {
+        Map<String, Long> versions = new LinkedHashMap<>();
+        if (personIds == null || personIds.isEmpty()) {
+            return versions;
+        }
+        for (Person person : personRepository.findByPublicationId(publicationId)) {
+            if (!personIds.contains(person.getPersonId())) continue;
+            if (isFederatedId(person.getPersonId())) continue;
+            if (person.getRowVersion() == null) continue;
+            versions.put(person.getPersonId(), person.getRowVersion());
+        }
+        return versions;
+    }
+
+    /**
+     * 增量更新族谱：只写入补丁中的人员/家庭，并删除显式声明删除的实体。
+     *
+     * <p>校验在「数据库当前状态 + 补丁」合并出的完整视图上执行，
+     * 因此引用完整性、主父母家庭与环状世系的约束与整份保存完全一致，
+     * 而网络传输量与数据库写入量只与本次实际改动相关。
+     *
+     * @param settingsJson 版式设置 JSON；null 表示不修改
+     * @param infoJson     族谱信息 JSON；null 表示不修改
+     */
+    @Transactional
+    public SaveResult patchPublication(Long publicationId, PublicationPatchRequest patch,
+                                       String settingsJson, String infoJson) {
+        Publication publication = publicationRepository.findById(publicationId)
+                .orElseThrow(() -> new NotFoundException("Publication not found"));
+
+        verifyRevision(publication, patch.getRevision());
+
+        List<Person> existingPersons = personRepository.findByPublicationId(publicationId);
+        List<Family> existingFamilies = familyRepository.findByPublicationId(publicationId);
+        Map<Long, List<FamilyMember>> membersByFamilyDbId = PublicationPatchMerger.groupByFamily(
+                existingFamilies.isEmpty()
+                        ? List.of()
+                        : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(
+                                existingFamilies.stream().map(Family::getId).toList()));
+
+        PublicationData merged = PublicationPatchMerger.merge(
+                existingPersons, existingFamilies, membersByFamilyDbId, patch);
+        personWriter.validatePublicationData(merged);
+
+        Map<String, Person> dbPersonCache = new HashMap<>();
+        for (Person person : existingPersons) {
+            dbPersonCache.put(person.getPersonId(), person);
+        }
+        String diff = personDiffService.computePersonDiff(merged.people(), dbPersonCache);
+
+        personWriter.applyPatch(
+                publicationId,
+                patch.getPeople(),
+                patch.getFamilies(),
+                patch.getDeletedPersonIds(),
+                patch.getDeletedFamilyIds(),
+                existingPersons,
+                existingFamilies,
+                false
+        );
+
+        if (patch.getTitle() != null) {
+            publication.setTitle(patch.getTitle());
+        }
+        if (patch.getSubtitle() != null) {
+            publication.setSubtitle(patch.getSubtitle());
+        }
+        if (settingsJson != null) {
+            publication.setSettingsJson(settingsJson);
+        }
+        if (infoJson != null) {
+            publication.setPublicationInfoJson(infoJson);
+        }
+        if (patch.getFocusFamilyId() != null && !isFederatedId(patch.getFocusFamilyId())) {
+            String focusFamilyId = patch.getFocusFamilyId().isBlank() ? null : patch.getFocusFamilyId();
+            publication.setFocusFamilyId(focusFamilyId);
+        }
+        markPublicationUpdated(publication);
+        publicationRepository.save(publication);
+        publicationRepository.flush();
+
+        return new SaveResult(publication.getRevision(), diff, null,
+                collectPersonVersions(publicationId, patch.getPeople().keySet()));
     }
 
     @Transactional
@@ -192,90 +311,96 @@ public class PublicationService {
         }
         shareLinkRepository.deleteByPublicationId(publicationId);
         publicationAccessRepository.deleteByPublicationId(publicationId);
-        List<Family> families = familyRepository.findByPublicationId(publicationId);
-        for (Family family : families) {
-            familyMemberRepository.deleteByFamilyDbId(family.getId());
-        }
+        familyMemberRepository.deleteByPublicationId(publicationId);
         familyRepository.deleteByPublicationId(publicationId);
+        photoService.deletePhotosForPublication(publicationId);
         personRepository.deleteByPublicationId(publicationId);
         publicationRepository.deleteById(publicationId);
     }
 
     @Transactional
-    public SaveResult updatePerson(Long publicationId, Long expectedRevision, String personId, Map<String, Object> data) {
+    public SaveResult updatePerson(Long publicationId, Long expectedRevision, String personId, UpdatePersonRequest data) {
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
 
-        verifyRevision(publication, expectedRevision);
+        // 传了人物行级版本就只锁这一个人物：远亲的编辑推进 publication.revision 不再导致冲突。
+        Long expectedPersonVersion = data.getExpectedPersonVersion();
+        boolean personLevel = expectedPersonVersion != null;
+        if (!personLevel) {
+            verifyRevision(publication, expectedRevision);
+        }
 
         if (isFederatedId(personId)) {
             throw new BadRequestException("挂载分支人物为只读，请进入来源族谱编辑。");
         }
 
-        Person person = personRepository.findByPublicationIdAndPersonId(publicationId, personId)
+        Person person = (personLevel
+                ? personRepository.findByPublicationIdAndPersonIdForUpdate(publicationId, personId)
+                : personRepository.findByPublicationIdAndPersonId(publicationId, personId))
                 .orElseThrow(() -> new NotFoundException("Person not found"));
+
+        if (personLevel && expectedPersonVersion != currentPersonVersion(person)) {
+            throw new PersonVersionConflictException(personConflictPayload(personId, person));
+        }
 
         String diff = personDiffService.computeSinglePersonDiff(person, data, personId);
 
-        if (data.containsKey("name")) {
-            person.setName((String) data.get("name"));
+        if (data.hasField("name")) {
+            person.setName(data.getName());
         }
-        if (data.containsKey("gender")) {
-            person.setGender((String) data.get("gender"));
+        if (data.hasField("gender")) {
+            person.setGender(data.getGender());
         }
-        if (data.containsKey("birth")) {
-            person.setBirth((String) data.get("birth"));
+        if (data.hasField("birth")) {
+            person.setBirth(data.getBirth());
         }
-        if (data.containsKey("death")) {
-            person.setDeath((String) data.get("death"));
+        if (data.hasField("death")) {
+            person.setDeath(data.getDeath());
         }
-        if (data.containsKey("birthYear")) {
-            Object v = data.get("birthYear");
-            person.setBirthYear(v instanceof Number n ? n.intValue() : null);
+        if (data.hasField("birthYear")) {
+            person.setBirthYear(parseOptionalYear(data.getBirthYear(), "birthYear"));
         }
-        if (data.containsKey("deathYear")) {
-            Object v = data.get("deathYear");
-            person.setDeathYear(v instanceof Number n ? n.intValue() : null);
+        if (data.hasField("deathYear")) {
+            person.setDeathYear(parseOptionalYear(data.getDeathYear(), "deathYear"));
         }
-        if (data.containsKey("birthCalendar")) {
-            person.setBirthCalendar((String) data.get("birthCalendar"));
+        if (data.hasField("birthCalendar")) {
+            person.setBirthCalendar(normalizeOptionalCalendar(data.getBirthCalendar(), "birthCalendar"));
         }
-        if (data.containsKey("deathCalendar")) {
-            person.setDeathCalendar((String) data.get("deathCalendar"));
+        if (data.hasField("deathCalendar")) {
+            person.setDeathCalendar(normalizeOptionalCalendar(data.getDeathCalendar(), "deathCalendar"));
         }
-        if (data.containsKey("deceased")) {
-            person.setDeceased((Boolean) data.get("deceased"));
+        if (data.hasField("deceased")) {
+            person.setDeceased(data.getDeceased());
         }
         // 如果 death 有值，自动推断为已故（避免前端未传 deceased 导致数据不一致）
         if (person.getDeath() != null && !person.getDeath().isBlank()) {
             person.setDeceased(true);
         }
-        Map<String, Object> validationMap = new HashMap<>();
-        validationMap.put("name", person.getName());
-        validationMap.put("birth", person.getBirth());
-        validationMap.put("death", person.getDeath());
-        validationMap.put("deceased", person.getDeceased());
-        DataValidationService.validatePersonDates(validationMap);
-        DataValidationService.validatePersonLifeStatus(validationMap);
-        if (data.containsKey("age")) {
-            person.setAge((String) data.get("age"));
+        var validationPerson = com.genealogy.server.types.Person.builder().name(person.getName())
+                .birth(person.getBirth()).death(person.getDeath()).deceased(person.getDeceased()).build();
+        DataValidationService.validatePersonDates(validationPerson);
+        DataValidationService.validatePersonLifeStatus(validationPerson);
+        if (data.hasField("age")) {
+            person.setAge(data.getAge());
         }
-        if (data.containsKey("titleName")) {
-            person.setTitleName((String) data.get("titleName"));
+        if (data.hasField("titleName")) {
+            person.setTitleName(data.getTitleName());
         }
-        if (data.containsKey("clan")) {
-            person.setClan((String) data.get("clan"));
+        if (data.hasField("clan")) {
+            person.setClan(data.getClan());
         }
-        if (data.containsKey("note")) {
-            person.setNote((String) data.get("note"));
+        if (data.hasField("note")) {
+            person.setNote(data.getNote());
         }
-        if (data.containsKey("highlightRole")) {
-            person.setHighlightRole((String) data.get("highlightRole"));
+        if (data.hasField("highlightRole")) {
+            person.setHighlightRole(data.getHighlightRole());
         }
-        personWriter.applyMountPointMetadata(person, data);
+        personWriter.applyMountPointMetadata(person, data.getIsMountPoint(), data.getMountPointTarget(),
+                data.getTargetPublicationId(), data.getTargetRootPersonId());
 
-        if (data.containsKey("avatarUrl")) {
-            String avatarUrl = (String) data.get("avatarUrl");
+        if (data.hasField("avatarUrl")) {
+            Long previousPhotoId = person.getPhotoId();
+            String avatarUrl = data.getAvatarUrl();
             if (avatarUrl == null || avatarUrl.isEmpty()) {
                 person.setPhotoId(null);
             } else {
@@ -284,23 +409,65 @@ public class PublicationService {
                     person.setPhotoId(photoId);
                 }
             }
+            if (previousPhotoId != null && !previousPhotoId.equals(person.getPhotoId())) {
+                photoService.deletePhotoForPerson(previousPhotoId, person.getId());
+            }
         }
 
         personRepository.save(person);
 
         if (person.getPhotoId() != null) {
             final Long personDbId = person.getId();
-            photoRepository.findById(person.getPhotoId()).ifPresent(photo -> {
-                if (!personDbId.equals(photo.getPersonDbId())) {
-                    photo.setPersonDbId(personDbId);
-                    photoRepository.save(photo);
+            photoRepository.findPersonDbIdById(person.getPhotoId()).ifPresent(ownerId -> {
+                if (!personDbId.equals(ownerId)) {
+                    photoRepository.updatePersonDbId(person.getPhotoId(), personDbId);
                 }
             });
         }
 
-        publication.setUpdatedAt(java.time.LocalDateTime.now());
+        if (personLevel) {
+            // @PreUpdate 已递增 row_version；先落库，再用原子自增推进整谱修订号。
+            // 不能在这里碰 publication 实体：脏写会让 JPA 拿旧 version 去 UPDATE，重新变成粗粒度冲突。
+            personRepository.flush();
+            if (publicationRepository.bumpRevision(publicationId) == 0) {
+                throw new NotFoundException("Publication not found");
+            }
+            Long newRevision = publicationRepository.findRevisionValueById(publicationId).orElse(null);
+            return new SaveResult(newRevision, diff, currentPersonVersion(person));
+        }
+        markPublicationUpdated(publication);
         publication = publicationRepository.save(publication);
-        return new SaveResult(publication.getRevision(), diff);
+        publicationRepository.flush();
+        return new SaveResult(publication.getRevision(), diff, currentPersonVersion(person));
+    }
+
+    private static long currentPersonVersion(Person person) {
+        return person.getRowVersion() == null ? 0L : person.getRowVersion();
+    }
+
+    /** 冲突响应携带最新人物快照，前端可直接提示并比对而无需整谱重载。 */
+    private Map<String, Object> personConflictPayload(String personId, Person person) {
+        var snapshot = com.genealogy.server.types.Person.builder()
+                .id(personId).dbId(person.getId()).name(person.getName()).gender(person.getGender());
+        if (person.getBirth() != null) snapshot.birth(person.getBirth());
+        if (person.getDeath() != null) snapshot.death(person.getDeath());
+        if (person.getBirthYear() != null) snapshot.birthYear(person.getBirthYear());
+        if (person.getDeathYear() != null) snapshot.deathYear(person.getDeathYear());
+        if (person.getBirthCalendar() != null) snapshot.birthCalendar(person.getBirthCalendar());
+        if (person.getDeathCalendar() != null) snapshot.deathCalendar(person.getDeathCalendar());
+        if (person.getDeceased() != null) snapshot.deceased(person.getDeceased());
+        if (person.getAge() != null) snapshot.age(person.getAge());
+        if (person.getTitleName() != null) snapshot.titleName(person.getTitleName());
+        if (person.getClan() != null) snapshot.clan(person.getClan());
+        if (person.getNote() != null) snapshot.note(person.getNote());
+        if (person.getHighlightRole() != null) snapshot.highlightRole(person.getHighlightRole());
+        if (person.getPhotoId() != null) snapshot.avatarUrl("/api/photos/" + person.getPhotoId());
+        snapshot.rowVersion(currentPersonVersion(person));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("personId", personId);
+        payload.put("personVersion", currentPersonVersion(person));
+        payload.put("person", snapshot.build());
+        return payload;
     }
 
     @Transactional
@@ -326,36 +493,48 @@ public class PublicationService {
             publication.setSubtitle(subtitle);
         }
         publication.setPublicationInfoJson(infoJson);
+        markPublicationUpdated(publication);
         publicationRepository.save(publication);
+        publicationRepository.flush();
         return publication.getRevision();
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> localPublicationData(Map<String, Object> data) {
-        Map<String, Object> localData = new LinkedHashMap<>(data);
-        localData.put("people", filterFederatedEntries((Map<String, Object>) data.get("people")));
-        localData.put("families", filterFederatedEntries((Map<String, Object>) data.get("families")));
-        return localData;
+    private PublicationData localPublicationData(PublicationData data) {
+        return data.withEntities(filterFederatedEntries(data.people()), filterFederatedEntries(data.families()));
     }
 
-    private Map<String, Object> filterFederatedEntries(Map<String, Object> entries) {
-        if (entries == null) {
-            return null;
-        }
-        Map<String, Object> localEntries = new LinkedHashMap<>();
+    private <T> Map<String, T> filterFederatedEntries(Map<String, T> entries) {
+        if (entries == null) return null;
+        Map<String, T> localEntries = new LinkedHashMap<>();
         entries.forEach((id, value) -> {
-            if (!isFederatedId(id)) {
-                localEntries.put(id, value);
-            }
+            if (!isFederatedId(id)) localEntries.put(id, value);
         });
         return localEntries;
     }
 
-    private boolean isFederatedId(String id) {
+    static boolean isFederatedId(String id) {
         return id != null && id.startsWith(FEDERATED_ID_PREFIX);
     }
 
     public BranchMergeService.SubtreeResult collectSubtreeIds(Long rootPersonDbId) {
         return branchMergeService.collectSubtreeIds(rootPersonDbId);
+    }
+
+    private Integer parseOptionalYear(Integer value, String fieldName) {
+        if (value != null && (value < -9999 || value > 99999)) {
+            throw new BadRequestException(fieldName + " 数值超出有效范围");
+        }
+        return value;
+    }
+
+    private String normalizeOptionalCalendar(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!("solar".equals(normalized) || "lunar".equals(normalized) || "unknown".equals(normalized))) {
+            throw new BadRequestException(fieldName + " 必须是 solar、lunar 或 unknown");
+        }
+        return normalized;
     }
 }

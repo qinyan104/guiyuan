@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { useFocusTrap } from '../composables/useFocusTrap'
 import { usePersonPhoto } from '../composables/usePersonPhoto'
 import { useFeedback } from '../composables/useFeedback'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
@@ -81,6 +82,10 @@ const emit = defineEmits<{
   (e: 'apply-note-suggestion', v: string): void
   (e: 'delete-person'): void
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+const openRef = toRef(props, 'open')
+useFocusTrap(dialogRef, openRef, () => emit('close'))
 
 function updatePersonField(field: EditablePersonField, event: Event) {
   const target = event.target as HTMLInputElement
@@ -186,7 +191,7 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <Transition name="ped-fade">
       <div v-if="open" class="ped-overlay" @click.self="$emit('close')">
-        <article class="ped-card" role="dialog" aria-label="编辑人物" @click.stop>
+        <article ref="dialogRef" class="ped-card" role="dialog" aria-modal="true" aria-label="编辑人物" tabindex="-1" @click.stop>
           <!-- Clean Header -->
           <header class="ped-header">
             <div class="ped-header-left">
@@ -194,7 +199,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="ped-header-right">
-              <button class="ped-close-btn" title="关闭 (Esc)" @click="$emit('close')">
+              <button class="ped-close-btn" title="关闭 (Esc)" aria-label="关闭" @click="$emit('close')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
             </div>
@@ -383,11 +388,11 @@ onBeforeUnmount(() => {
 .ped-overlay {
   position: fixed;
   inset: 0;
-  z-index: var(--z-modal, 1000);
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-overlay, rgba(20, 19, 18, 0.45));
+  background: var(--color-overlay);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   padding: 20px;
@@ -399,9 +404,9 @@ onBeforeUnmount(() => {
   max-width: 92vw;
   max-height: 88vh;
   background: var(--color-panel-bg);
-  border-radius: var(--radius-xl, 20px);
+  border-radius: var(--radius-xl);
   border: 1px solid var(--color-card-stroke);
-  box-shadow: var(--shadow-whisper, 0 24px 60px rgba(0, 0, 0, 0.16));
+  box-shadow: var(--shadow-whisper);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -436,7 +441,7 @@ onBeforeUnmount(() => {
 .ped-close-btn {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   background: transparent;
   color: var(--color-neutral-6);
@@ -444,7 +449,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--duration-fast, 150ms) var(--ease-breath);
+  transition: all var(--duration-fast) var(--ease-breath);
 }
 
 .ped-close-btn:hover {
@@ -473,7 +478,7 @@ onBeforeUnmount(() => {
   gap: 20px;
   border-right: 1px solid var(--color-card-stroke);
   overflow-y: auto;
-  background: var(--color-neutral-1, rgba(0, 0, 0, 0.01));
+  background: var(--color-neutral-1);
 }
 
 .ped-avatar-container {
@@ -490,13 +495,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all var(--duration-fast, 150ms) var(--ease-breath);
+  transition: all var(--duration-fast) var(--ease-breath);
 }
 
 .ped-avatar-wrap:not(.has-avatar) {
   width: 90px;
   height: 90px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px dashed var(--color-neutral-4);
   background: var(--color-neutral-2);
 }
@@ -531,7 +536,7 @@ onBeforeUnmount(() => {
   border: none;
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .ped-change-photo-btn:hover {
   color: var(--color-accent);
@@ -579,7 +584,7 @@ onBeforeUnmount(() => {
   outline: none !important;
   box-shadow: none !important;
   width: 100%;
-  transition: border-color var(--duration-fast, 150ms);
+  transition: border-color var(--duration-fast);
 }
 
 .ped-inp--hero:focus {
@@ -597,7 +602,7 @@ onBeforeUnmount(() => {
 .ped-context-chip {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 999px;
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
@@ -625,7 +630,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -666,7 +671,7 @@ onBeforeUnmount(() => {
 
 .ped-group {
   background: var(--color-neutral-1);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-lg);
   padding: 16px;
   border: 1px solid var(--color-card-stroke);
   display: flex;
@@ -691,7 +696,7 @@ onBeforeUnmount(() => {
 .ped-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
 }
@@ -706,7 +711,7 @@ onBeforeUnmount(() => {
 .ped-inp {
   width: 100%;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
   font-size: 13.5px;
@@ -714,7 +719,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   outline: none !important;
   box-shadow: none !important;
-  transition: border-color var(--duration-fast, 150ms) var(--ease-breath);
+  transition: border-color var(--duration-fast) var(--ease-breath);
 }
 
 .ped-inp:focus,
@@ -738,9 +743,9 @@ onBeforeUnmount(() => {
 .ped-suggestion-btn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 2px 8px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   border: none;
   background: var(--color-accent-muted);
   color: var(--color-accent);
@@ -748,7 +753,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   cursor: pointer;
   width: fit-content;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .ped-suggestion-btn:hover {
@@ -760,7 +765,7 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 76px;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   color: var(--color-neutral-10);
@@ -769,7 +774,7 @@ onBeforeUnmount(() => {
   font-family: inherit;
   resize: vertical;
   box-sizing: border-box;
-  transition: border-color var(--duration-fast, 150ms);
+  transition: border-color var(--duration-fast);
 }
 
 .ped-textarea:focus {
@@ -800,13 +805,13 @@ onBeforeUnmount(() => {
 
 .ped-chip-btn {
   font-size: 12px;
-  padding: 5px 12px;
-  border-radius: var(--radius-sm, 6px);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
   color: var(--color-neutral-8);
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .ped-chip-btn:hover:not(:disabled) {
@@ -828,7 +833,7 @@ onBeforeUnmount(() => {
 
 .ped-chip-btn.is-active {
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent);
   border-color: var(--color-accent);
 }
 
@@ -847,15 +852,15 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 7px 24px;
-  border-radius: var(--radius-md, 8px);
+  padding: 8px 24px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-accent);
   background: var(--color-accent);
   color: #fff;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .ped-done-btn:hover {
@@ -878,13 +883,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--color-error-muted, rgba(239, 68, 68, 0.2));
-  background: var(--color-error-muted, rgba(239, 68, 68, 0.05));
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-error-muted);
+  background: var(--color-error-muted);
   color: var(--color-error);
   font-size: 12px;
   cursor: pointer;
-  transition: all var(--duration-fast, 150ms);
+  transition: all var(--duration-fast);
 }
 
 .ped-delete-btn:hover {
@@ -895,7 +900,7 @@ onBeforeUnmount(() => {
 /* ── Transition ── */
 .ped-fade-enter-active,
 .ped-fade-leave-active {
-  transition: opacity 220ms var(--ease-breath);
+  transition: opacity var(--duration-normal) var(--ease-breath);
 }
 
 .ped-fade-enter-from,
@@ -904,11 +909,11 @@ onBeforeUnmount(() => {
 }
 
 .ped-fade-enter-active .ped-card {
-  animation: ped-scale-up 240ms var(--ease-breath) forwards;
+  animation: ped-scale-up var(--duration-normal) var(--ease-breath) forwards;
 }
 
 .ped-fade-leave-active .ped-card {
-  animation: ped-scale-down 160ms ease-in forwards;
+  animation: ped-scale-down var(--duration-fast) ease-in forwards;
 }
 
 @keyframes ped-scale-up {

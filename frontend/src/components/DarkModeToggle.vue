@@ -131,13 +131,13 @@ onBeforeUnmount(() => {
   right: 0;
   width: 180px;
   padding: 8px;
-  border-radius: 20px;
-  background: var(--glass-panel-bg, rgba(255, 255, 255, 0.85));
+  border-radius: var(--radius-xl);
+  background: var(--color-panel-glass-bg);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--glass-border-highlight, rgba(255, 255, 255, 0.8));
   box-shadow: var(--shadow-whisper), var(--shadow-ring);
-  z-index: 9999;
+  z-index: var(--z-critical);
   transform-origin: top right;
 }
 
@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
 }
 
 .popover-title {
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   color: var(--color-neutral-6);
   padding: 6px 12px 6px;
   font-weight: 600;
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
 .popover-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .theme-popover-item {
@@ -168,10 +168,10 @@ onBeforeUnmount(() => {
   padding: 8px 10px;
   border: none;
   background: transparent;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   color: var(--color-neutral-9);
-  font-size: var(--text-copy-13, 13px);
+  font-size: var(--text-copy-13);
   text-align: left;
   transition: background var(--duration-fast) var(--ease-breath);
 }
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
 .theme-popover-item.is-active {
   font-weight: 600;
   color: var(--color-accent);
-  background: var(--color-accent-subtle, rgba(198, 60, 46, 0.08));
+  background: var(--color-accent-muted);
 }
 
 .color-dot {
@@ -211,7 +211,7 @@ onBeforeUnmount(() => {
 
 .check-mark {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 700;
 }
 

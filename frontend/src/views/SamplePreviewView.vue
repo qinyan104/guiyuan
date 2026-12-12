@@ -200,7 +200,7 @@ function handleUpdateZoom(zoom: number) {
   justify-content: space-between;
   padding: 12px 20px;
   border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08));
-  background: var(--glass-panel-bg, rgba(255,255,255,0.6));
+  background: var(--color-panel-glass-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
@@ -220,13 +220,13 @@ function handleUpdateZoom(zoom: number) {
   gap: 6px;
   background: none;
   border: 1px solid var(--border-color, rgba(0,0,0,0.1));
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 6px 12px;
-  font-size: 0.85rem;
+  font-size: 11.9px;
   font-weight: 500;
   color: var(--text-sub, #666);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--duration-normal);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -251,19 +251,19 @@ function handleUpdateZoom(zoom: number) {
 }
 
 .sample-badge {
-  font-size: 0.7rem;
+  font-size: 9.8px;
   font-weight: 500;
   letter-spacing: 0.1em;
   color: #fff;
   background: var(--accent-signal, #a96e35);
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
 .sample-title {
   font-family: var(--font-serif);
-  font-size: 1.15rem;
+  font-size: 16.1px;
   font-weight: 500;
   color: var(--text-main, #1a1a1a);
   margin: 0;
@@ -273,7 +273,7 @@ function handleUpdateZoom(zoom: number) {
 }
 
 .sample-subtitle {
-  font-size: 0.8rem;
+  font-size: 11.2px;
   color: var(--text-soft, #888);
   white-space: nowrap;
   overflow: hidden;
@@ -292,12 +292,12 @@ function handleUpdateZoom(zoom: number) {
   background: var(--text-main, #1a1a1a);
   color: var(--bg-panel, #fff);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 8px 16px;
-  font-size: 0.85rem;
+  font-size: 11.9px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all var(--duration-normal);
   white-space: nowrap;
 }
 .clone-btn:hover:not(:disabled) {
@@ -330,21 +330,21 @@ function handleUpdateZoom(zoom: number) {
   justify-content: center;
   gap: 6px;
   padding: 8px 16px;
-  font-size: 0.78rem;
+  font-size: 10.92px;
   color: var(--text-soft, #888);
   border-top: 1px solid var(--border-color, rgba(0,0,0,0.06));
-  background: var(--glass-panel-bg, rgba(255,255,255,0.4));
+  background: var(--color-panel-glass-bg);
   flex-shrink: 0;
 }
 .preview-hint kbd {
   display: inline-block;
   padding: 1px 6px;
   font-family: inherit;
-  font-size: 0.75rem;
+  font-size: 10.5px;
   font-weight: 500;
   background: var(--bg-panel, #fff);
   border: 1px solid var(--border-color, rgba(0,0,0,0.12));
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   margin: 0 2px;
 }
 

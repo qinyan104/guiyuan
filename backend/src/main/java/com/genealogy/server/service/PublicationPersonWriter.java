@@ -4,6 +4,9 @@ import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.FamilyUnit;
+import com.genealogy.server.types.MountPointTarget;
 import com.genealogy.server.repository.FamilyMemberRepository;
 import com.genealogy.server.repository.FamilyRepository;
 import com.genealogy.server.repository.PersonRepository;
@@ -55,8 +58,7 @@ public class PublicationPersonWriter {
      * @param existingFamilies       当前已存在的家庭（创建场景传空集合）
      * @param cloneReferencedPhotos  是否克隆被引用的照片；首次导入时为 true
      */
-    @SuppressWarnings("unchecked")
-    public void savePersonsAndFamilies(Long publicationId, Map<String, Object> data,
+    public void savePersonsAndFamilies(Long publicationId, PublicationData data,
                                        List<Person> existingPersons, List<Family> existingFamilies,
                                        boolean cloneReferencedPhotos) {
         validatePublicationData(data);
@@ -66,64 +68,19 @@ public class PublicationPersonWriter {
             remainingPeople.put(person.getPersonId(), person);
         }
         Map<String, Long> personIdToDbId = new HashMap<>();
-        Map<String, Object> people = (Map<String, Object>) data.get("people");
+        var people = data.people();
         if (people != null) {
-            for (Map.Entry<String, Object> entry : people.entrySet()) {
+            for (var entry : people.entrySet()) {
                 String personId = entry.getKey();
-                Map<String, Object> personData = (Map<String, Object>) entry.getValue();
+                var personData = entry.getValue();
 
                 Person entity = remainingPeople.remove(personId);
-                boolean isNew = entity == null;
-                if (isNew) {
-                    entity = new Person();
-                    entity.setPublicationId(publicationId);
-                    entity.setPersonId(personId);
-                }
-                entity.setName((String) personData.getOrDefault("name", "Unknown"));
-                entity.setGender((String) personData.getOrDefault("gender", "unknown"));
-                entity.setBirth((String) personData.get("birth"));
-                String death = (String) personData.get("death");
-                entity.setDeath(death);
-                entity.setBirthYear(toInteger(personData.get("birthYear")));
-                entity.setDeathYear(toInteger(personData.get("deathYear")));
-                entity.setBirthCalendar(normalizeCalendar((String) personData.get("birthCalendar")));
-                entity.setDeathCalendar(normalizeCalendar((String) personData.get("deathCalendar")));
-                boolean deceasedFromData = personData.containsKey("deceased")
-                        && Boolean.TRUE.equals(personData.get("deceased"));
-                entity.setDeceased(death != null && !death.isBlank() || deceasedFromData);
-                entity.setAge((String) personData.get("age"));
-                entity.setTitleName((String) personData.get("titleName"));
-                entity.setClan((String) personData.get("clan"));
-                entity.setNote((String) personData.get("note"));
-                entity.setHighlightRole((String) personData.get("highlightRole"));
-                String primaryParentFamilyId = (String) personData.get("primaryParentFamilyId");
-                entity.setPrimaryParentFamilyId(
-                        primaryParentFamilyId != null && !primaryParentFamilyId.isBlank()
-                                ? primaryParentFamilyId.trim()
-                                : null);
-                applyMountPointMetadata(entity, personData);
-
-                if (isNew) {
-                    entity = personRepository.save(entity);
+                if (entity == null) {
+                    entity = newPerson(publicationId, personId, personData, cloneReferencedPhotos);
+                } else {
+                    applyPersonData(entity, personData, cloneReferencedPhotos);
                 }
                 personIdToDbId.put(personId, entity.getId());
-
-                if (personData.containsKey("avatarUrl")) {
-                    String avatarUrl = (String) personData.get("avatarUrl");
-                    if (avatarUrl == null || avatarUrl.isBlank()) {
-                        entity.setPhotoId(null);
-                    } else {
-                        String currentAvatarUrl = entity.getPhotoId() == null ? null : "/api/photos/" + entity.getPhotoId();
-                        if (!avatarUrl.equals(currentAvatarUrl)) {
-                            Long photoId = photoService.handlePersonAvatar(
-                                    entity.getId(), avatarUrl, cloneReferencedPhotos);
-                            if (photoId != null) {
-                                entity.setPhotoId(photoId);
-                                personRepository.save(entity);
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -141,37 +98,18 @@ public class PublicationPersonWriter {
             remainingFamilies.put(family.getFamilyId(), family);
         }
 
-        Map<String, Object> families = (Map<String, Object>) data.get("families");
+        var families = data.families();
         if (families != null) {
-            for (Map.Entry<String, Object> entry : families.entrySet()) {
+            for (var entry : families.entrySet()) {
                 String familyId = entry.getKey();
-                Map<String, Object> familyData = (Map<String, Object>) entry.getValue();
+                var familyData = entry.getValue();
 
                 Family familyEntity = remainingFamilies.remove(familyId);
-                boolean isNew = familyEntity == null;
-                if (isNew) {
-                    familyEntity = new Family();
-                    familyEntity.setPublicationId(publicationId);
-                    familyEntity.setFamilyId(familyId);
+                if (familyEntity == null) {
+                    familyEntity = newFamily(publicationId, familyId, familyData.branchMode());
                 }
-                familyEntity.setBranchMode((String) familyData.get("branchMode"));
-                if (isNew) {
-                    familyEntity = familyRepository.save(familyEntity);
-                }
-
-                List<FamilyMember> desiredMembers = new ArrayList<>();
-                Map<String, String> adultRelations = toRelationMap(familyData.get("adultRelations"));
-                Map<String, String> childRelations = toRelationMap(familyData.get("childRelations"));
-                collectMembers(desiredMembers, familyEntity.getId(), familyData.get("adults"), "adult", adultRelations, personIdToDbId);
-                collectMembers(desiredMembers, familyEntity.getId(), familyData.get("children"), "child", childRelations, personIdToDbId);
-
-                List<FamilyMember> currentMembers = membersByFamilyId.getOrDefault(familyEntity.getId(), List.of());
-                if (!sameFamilyMembers(currentMembers, desiredMembers)) {
-                    if (!currentMembers.isEmpty()) {
-                        familyMemberRepository.deleteByFamilyDbId(familyEntity.getId());
-                    }
-                    familyMemberRepository.saveAll(desiredMembers);
-                }
+                applyFamilyData(familyEntity, familyData, personIdToDbId,
+                        membersByFamilyId.getOrDefault(familyEntity.getId(), List.of()));
             }
         }
 
@@ -181,18 +119,244 @@ public class PublicationPersonWriter {
             }
         }
         familyRepository.deleteAll(remainingFamilies.values());
+        if (!remainingPeople.isEmpty()) {
+            List<Long> deletedPersonIds = remainingPeople.values().stream()
+                    .map(Person::getId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (!deletedPersonIds.isEmpty()) {
+                photoService.deletePhotosForPersons(deletedPersonIds);
+            }
+        }
         personRepository.deleteAll(remainingPeople.values());
     }
 
-    @SuppressWarnings("unchecked")
-    private void collectMembers(List<FamilyMember> target, Long familyDbId, Object rawIds,
+    /**
+     * 应用增量补丁：只写入补丁中出现的人员/家庭，并删除显式声明删除的实体。
+     *
+     * <p>与 {@link #savePersonsAndFamilies} 的全量覆盖相反，未出现在补丁中的实体保持原样，
+     * 因此客户端快照陈旧时不会误删他人数据。字段映射与家庭成员重建复用同一套逻辑。
+     *
+     * @param deletedPersonIds 需要删除的人员 personId（已由调用方完成一致性校验）
+     * @param deletedFamilyIds 需要删除的家庭 familyId（已由调用方完成一致性校验）
+     */
+    public void applyPatch(Long publicationId,
+                           Map<String, com.genealogy.server.types.Person> peopleData,
+                           Map<String, FamilyUnit> familiesData,
+                           List<String> deletedPersonIds,
+                           List<String> deletedFamilyIds,
+                           List<Person> existingPersons,
+                           List<Family> existingFamilies,
+                           boolean cloneReferencedPhotos) {
+        Map<String, Person> personByPersonId = new HashMap<>();
+        Map<String, Long> personIdToDbId = new HashMap<>();
+        for (Person person : existingPersons) {
+            personByPersonId.put(person.getPersonId(), person);
+            personIdToDbId.put(person.getPersonId(), person.getId());
+        }
+
+        if (peopleData != null) {
+            for (var entry : peopleData.entrySet()) {
+                String personId = entry.getKey();
+                if (isFederated(personId) || entry.getValue() == null) {
+                    continue;
+                }
+                var personData = entry.getValue();
+                Person entity = personByPersonId.get(personId);
+                if (entity == null) {
+                    entity = newPerson(publicationId, personId, personData, cloneReferencedPhotos);
+                } else {
+                    applyPersonData(entity, personData, cloneReferencedPhotos);
+                }
+                personIdToDbId.put(personId, entity.getId());
+            }
+        }
+
+        Map<String, Family> familyByFamilyId = new HashMap<>();
+        for (Family family : existingFamilies) {
+            familyByFamilyId.put(family.getFamilyId(), family);
+        }
+
+        if (familiesData != null) {
+            for (var entry : familiesData.entrySet()) {
+                String familyId = entry.getKey();
+                if (isFederated(familyId) || entry.getValue() == null) {
+                    continue;
+                }
+                var familyData = entry.getValue();
+                Family familyEntity = familyByFamilyId.get(familyId);
+                if (familyEntity == null) {
+                    familyEntity = newFamily(publicationId, familyId, familyData.branchMode());
+                }
+                List<FamilyMember> currentMembers = familyMemberRepository
+                        .findByFamilyDbIdOrderBySortOrder(familyEntity.getId());
+                applyFamilyData(familyEntity, familyData, personIdToDbId, currentMembers);
+            }
+        }
+
+        if (deletedFamilyIds != null && !deletedFamilyIds.isEmpty()) {
+            List<Family> familiesToDelete = new ArrayList<>();
+            for (String familyId : deletedFamilyIds) {
+                if (isFederated(familyId)) {
+                    continue;
+                }
+                Family family = familyByFamilyId.get(familyId);
+                if (family != null) {
+                    familiesToDelete.add(family);
+                }
+            }
+            if (!familiesToDelete.isEmpty()) {
+                familyMemberRepository.deleteByFamilyDbIdIn(
+                        familiesToDelete.stream().map(Family::getId).toList());
+                familyRepository.deleteAll(familiesToDelete);
+            }
+        }
+
+        if (deletedPersonIds != null && !deletedPersonIds.isEmpty()) {
+            List<Person> personsToDelete = new ArrayList<>();
+            for (String personId : deletedPersonIds) {
+                if (isFederated(personId)) {
+                    continue;
+                }
+                Person person = personByPersonId.get(personId);
+                if (person != null) {
+                    personsToDelete.add(person);
+                }
+            }
+            if (!personsToDelete.isEmpty()) {
+                List<Long> personDbIds = personsToDelete.stream()
+                        .map(Person::getId)
+                        .filter(Objects::nonNull)
+                        .toList();
+                if (!personDbIds.isEmpty()) {
+                    // 先清掉残留成员关系，避免外键约束失败（校验已保证正常情况下不会残留）
+                    familyMemberRepository.deleteByPersonDbIdIn(personDbIds);
+                    photoService.deletePhotosForPersons(personDbIds);
+                }
+                personRepository.deleteAll(personsToDelete);
+            }
+        }
+    }
+
+    /**
+     * 新建人物：必须先填好正文字段再 save。
+     *
+     * <p>Person 主键是 IDENTITY，save() 会立即执行 INSERT，
+     * 此时未赋值的必填列（如 name）会直接触发约束错误，所以头像（依赖已存在的 id）只能放到 save 之后。
+     */
+    private Person newPerson(Long publicationId, String personId, com.genealogy.server.types.Person personData,
+                             boolean cloneReferencedPhotos) {
+        Person entity = new Person();
+        entity.setPublicationId(publicationId);
+        entity.setPersonId(personId);
+        applyPersonFields(entity, personData);
+        entity = personRepository.save(entity);
+        applyPersonAvatar(entity, personData, cloneReferencedPhotos);
+        return entity;
+    }
+
+    private Family newFamily(Long publicationId, String familyId, String branchMode) {
+        Family entity = new Family();
+        entity.setPublicationId(publicationId);
+        entity.setFamilyId(familyId);
+        entity.setBranchMode(branchMode);
+        return familyRepository.save(entity);
+    }
+
+    /**
+     * 将前端人物 JSON 映射到实体字段（含头像处理）。
+     *
+     * <p>全量保存与增量补丁共用此方法，避免两条写入路径的字段语义漂移。
+     */
+    private void applyPersonData(Person entity, com.genealogy.server.types.Person personData, boolean cloneReferencedPhotos) {
+        applyPersonFields(entity, personData);
+        applyPersonAvatar(entity, personData, cloneReferencedPhotos);
+    }
+
+    /** 只映射正文列；新实体在 save 前调用，避免必填列未赋值。 */
+    private void applyPersonFields(Person entity, com.genealogy.server.types.Person personData) {
+        entity.setName(personData.name());
+        entity.setGender(personData.gender());
+        entity.setBirth(personData.birth());
+        String death = personData.death();
+        entity.setDeath(death);
+        entity.setBirthYear(personData.birthYear());
+        entity.setDeathYear(personData.deathYear());
+        entity.setBirthCalendar(normalizeCalendar(personData.birthCalendar()));
+        entity.setDeathCalendar(normalizeCalendar(personData.deathCalendar()));
+        boolean deceasedFromData = Boolean.TRUE.equals(personData.deceased());
+        entity.setDeceased(death != null && !death.isBlank() || deceasedFromData);
+        entity.setAge(personData.age());
+        entity.setTitleName(personData.titleName());
+        entity.setClan(personData.clan());
+        entity.setNote(personData.note());
+        entity.setHighlightRole(personData.highlightRole());
+        String primaryParentFamilyId = personData.primaryParentFamilyId();
+        entity.setPrimaryParentFamilyId(
+                primaryParentFamilyId != null && !primaryParentFamilyId.isBlank()
+                        ? primaryParentFamilyId.trim()
+                        : null);
+        applyMountPointMetadata(entity, personData);
+    }
+
+    /** 头像需要人物已入库（用到 id），因此单独一步。 */
+    private void applyPersonAvatar(Person entity, com.genealogy.server.types.Person personData, boolean cloneReferencedPhotos) {
+        if (personData.hasField("avatarUrl")) {
+            Long previousPhotoId = entity.getPhotoId();
+            String avatarUrl = personData.avatarUrl();
+            if (avatarUrl == null || avatarUrl.isBlank()) {
+                entity.setPhotoId(null);
+            } else {
+                String currentAvatarUrl = entity.getPhotoId() == null ? null : "/api/photos/" + entity.getPhotoId();
+                if (!avatarUrl.equals(currentAvatarUrl)) {
+                    Long photoId = photoService.handlePersonAvatar(
+                            entity.getId(), avatarUrl, cloneReferencedPhotos);
+                    if (photoId != null) {
+                        entity.setPhotoId(photoId);
+                        personRepository.save(entity);
+                    }
+                }
+            }
+            if (previousPhotoId != null && !previousPhotoId.equals(entity.getPhotoId())) {
+                photoService.deletePhotoForPerson(previousPhotoId, entity.getId());
+            }
+        }
+    }
+
+    /**
+     * 将前端家庭 JSON 映射到实体与成员关系；成员集合未变化时不重建，避免无谓写入。
+     */
+    private void applyFamilyData(Family familyEntity, FamilyUnit familyData,
+                                Map<String, Long> personIdToDbId, List<FamilyMember> currentMembers) {
+        familyEntity.setBranchMode(familyData.branchMode());
+
+        List<FamilyMember> desiredMembers = new ArrayList<>();
+        Map<String, String> adultRelations = familyData.adultRelations();
+        Map<String, String> childRelations = familyData.childRelations();
+        collectMembers(desiredMembers, familyEntity.getId(), familyData.adults(), "adult", adultRelations, personIdToDbId);
+        collectMembers(desiredMembers, familyEntity.getId(), familyData.children(), "child", childRelations, personIdToDbId);
+
+        if (!sameFamilyMembers(currentMembers, desiredMembers)) {
+            if (!currentMembers.isEmpty()) {
+                familyMemberRepository.deleteByFamilyDbId(familyEntity.getId());
+            }
+            familyMemberRepository.saveAll(desiredMembers);
+        }
+    }
+
+    private boolean isFederated(String id) {
+        return id != null && id.startsWith(PublicationService.FEDERATED_ID_PREFIX);
+    }
+
+    private void collectMembers(List<FamilyMember> target, Long familyDbId, List<String> ids,
                                 String role, Map<String, String> relations, Map<String, Long> personIdToDbId) {
-        if (!(rawIds instanceof List<?> ids)) {
+        if (ids == null) {
             return;
         }
         for (int i = 0; i < ids.size(); i++) {
-            Object rawId = ids.get(i);
-            Long personDbId = personIdToDbId.get(rawId);
+            String rawId = ids.get(i);
+            String memberId = rawId != null ? rawId.trim() : null;
+            Long personDbId = memberId != null && !memberId.isEmpty() ? personIdToDbId.get(memberId) : null;
             if (personDbId == null) {
                 continue;
             }
@@ -200,23 +364,11 @@ public class PublicationPersonWriter {
             member.setFamilyDbId(familyDbId);
             member.setPersonDbId(personDbId);
             member.setRole(role);
-            String relationType = rawId != null ? relations.get(String.valueOf(rawId)) : null;
+            String relationType = relations.get(memberId);
             member.setRelationType(relationType != null && !relationType.isBlank() ? relationType.trim() : null);
             member.setSortOrder(i);
             target.add(member);
         }
-    }
-
-    private Map<String, String> toRelationMap(Object raw) {
-        Map<String, String> map = new HashMap<>();
-        if (raw instanceof Map<?, ?> rawMap) {
-            for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
-                if (entry.getKey() != null && entry.getValue() != null) {
-                    map.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
-                }
-            }
-        }
-        return map;
     }
 
     private boolean sameFamilyMembers(List<FamilyMember> current, List<FamilyMember> desired) {
@@ -239,18 +391,16 @@ public class PublicationPersonWriter {
      * <p>支持同一人物出现在多个家庭（如再婚、过继、兼祧），
      * 校验主显示父母家庭合法性、同家庭去重及环状世系。
      */
-    @SuppressWarnings("unchecked")
-    public void validatePublicationData(Map<String, Object> data) {
-        Map<String, Object> people = (Map<String, Object>) data.get("people");
+    public void validatePublicationData(PublicationData data) {
+        var people = data.people();
         if (people != null) {
-            for (Object value : people.values()) {
-                Map<String, Object> person = (Map<String, Object>) value;
+            for (var person : people.values()) {
                 DataValidationService.validatePersonDates(person);
                 DataValidationService.validatePersonLifeStatus(person);
             }
         }
 
-        Map<String, Object> families = (Map<String, Object>) data.get("families");
+        var families = data.families();
         if (families == null) {
             return;
         }
@@ -259,15 +409,11 @@ public class PublicationPersonWriter {
         Map<String, List<String>> childToParents = new HashMap<>();
         List<String> errors = new ArrayList<>();
 
-        for (Map.Entry<String, Object> entry : families.entrySet()) {
+        for (var entry : families.entrySet()) {
             String familyId = entry.getKey();
-            Map<String, Object> familyData = (Map<String, Object>) entry.getValue();
-            List<String> adults = familyData.get("adults") instanceof List<?> rawAdults
-                    ? rawAdults.stream().filter(Objects::nonNull).map(String::valueOf).toList()
-                    : List.of();
-            List<String> children = familyData.get("children") instanceof List<?> rawChildren
-                    ? rawChildren.stream().filter(Objects::nonNull).map(String::valueOf).toList()
-                    : List.of();
+            var familyData = entry.getValue();
+            List<String> adults = familyData.adults().stream().filter(Objects::nonNull).toList();
+            List<String> children = familyData.children().stream().filter(Objects::nonNull).toList();
 
             Set<String> seenAdults = new HashSet<>();
             for (String adultId : adults) {
@@ -298,11 +444,11 @@ public class PublicationPersonWriter {
         }
 
         if (people != null) {
-            for (Map.Entry<String, Object> entry : people.entrySet()) {
+            for (var entry : people.entrySet()) {
                 String personId = entry.getKey();
-                Map<String, Object> person = (Map<String, Object>) entry.getValue();
-                Object rawPrimary = person.get("primaryParentFamilyId");
-                if (rawPrimary instanceof String primaryFamilyId && !primaryFamilyId.isBlank()) {
+                var person = entry.getValue();
+                String primaryFamilyId = person.primaryParentFamilyId();
+                if (primaryFamilyId != null && !primaryFamilyId.isBlank()) {
                     Set<String> memberFamilies = childToFamilies.getOrDefault(personId, Set.of());
                     if (!memberFamilies.contains(primaryFamilyId)) {
                         errors.add("人物 " + personId + " 的主父母家庭 " + primaryFamilyId + " 无效");
@@ -322,57 +468,29 @@ public class PublicationPersonWriter {
      *
      * <p>非挂载点时清空目标，避免残留脏数据。
      */
-    @SuppressWarnings("unchecked")
-    public void applyMountPointMetadata(Person entity, Map<String, Object> personData) {
-        boolean isMountPoint = Boolean.TRUE.equals(personData.get("isMountPoint"));
+    public void applyMountPointMetadata(Person entity, com.genealogy.server.types.Person personData) {
+        applyMountPointMetadata(entity, personData.isMountPoint(), personData.mountPointTarget(),
+                personData.targetPublicationId(), personData.targetRootPersonId());
+    }
+
+    public void applyMountPointMetadata(Person entity, Boolean mountPoint, MountPointTarget target,
+                                       Long flatPublicationId, Long flatRootPersonId) {
+        boolean isMountPoint = Boolean.TRUE.equals(mountPoint);
         entity.setIsMountPoint(isMountPoint);
-
-        Long targetPublicationId = null;
-        Long targetRootPersonId = null;
-        Object rawTarget = personData.get("mountPointTarget");
-        if (rawTarget instanceof Map<?, ?> rawTargetMap) {
-            Map<String, Object> targetMap = (Map<String, Object>) rawTargetMap;
-            targetPublicationId = toLong(targetMap.get("publicationId"));
-            targetRootPersonId = toLong(targetMap.get("rootPersonId"));
-            if (targetRootPersonId == null) {
-                targetRootPersonId = toLong(targetMap.get("targetRootPersonId"));
-            }
-            if (targetRootPersonId == null) {
-                targetRootPersonId = toLong(targetMap.get("personId"));
-            }
-        }
-
-        if (targetPublicationId == null) {
-            targetPublicationId = toLong(personData.get("targetPublicationId"));
-        }
-        if (targetRootPersonId == null) {
-            targetRootPersonId = toLong(personData.get("targetRootPersonId"));
-        }
-
+        Long targetPublicationId = target == null ? null : target.publicationId();
+        Long targetRootPersonId = target == null ? null : target.rootPersonId();
+        if (targetPublicationId == null) targetPublicationId = flatPublicationId;
+        if (targetRootPersonId == null) targetRootPersonId = flatRootPersonId;
         if (isMountPoint) {
+            if (targetPublicationId == null || targetRootPersonId == null) {
+                throw new BadRequestException("挂载点必须提供有效的目标族谱 ID 和目标根人物 ID");
+            }
             entity.setTargetPublicationId(targetPublicationId);
             entity.setTargetRootPersonId(targetRootPersonId);
         } else {
             entity.setTargetPublicationId(null);
             entity.setTargetRootPersonId(null);
         }
-    }
-
-    private Integer toInteger(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Integer.parseInt(text.trim());
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        return null;
     }
 
     private String normalizeCalendar(String value) {
@@ -385,20 +503,5 @@ public class PublicationPersonWriter {
         };
     }
 
-    private Long toLong(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.parseLong(text.trim());
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        return null;
-    }
+
 }

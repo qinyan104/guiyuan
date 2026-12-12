@@ -62,7 +62,7 @@ class PublicationPersonWriterMultiFamilyTest {
                         "childRelations", Map.of("p5", "adoptive"))
         ));
 
-        writer.validatePublicationData(data);
+        writer.validatePublicationData(com.genealogy.server.types.PublicationData.fromMap(data));
     }
 
     @Test
@@ -77,7 +77,7 @@ class PublicationPersonWriterMultiFamilyTest {
                 )
         );
 
-        assertThatThrownBy(() -> writer.validatePublicationData(data))
+        assertThatThrownBy(() -> writer.validatePublicationData(com.genealogy.server.types.PublicationData.fromMap(data)))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("主父母家庭");
     }
@@ -95,7 +95,7 @@ class PublicationPersonWriterMultiFamilyTest {
                 )
         );
 
-        assertThatThrownBy(() -> writer.validatePublicationData(data))
+        assertThatThrownBy(() -> writer.validatePublicationData(com.genealogy.server.types.PublicationData.fromMap(data)))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("循环祖先引用");
     }
@@ -131,7 +131,7 @@ class PublicationPersonWriterMultiFamilyTest {
                 )
         );
 
-        writer.savePersonsAndFamilies(1L, data, List.of(), List.of(), false);
+        writer.savePersonsAndFamilies(1L, com.genealogy.server.types.PublicationData.fromMap(data), List.of(), List.of(), false);
 
         ArgumentCaptor<List<FamilyMember>> membersCaptor = ArgumentCaptor.forClass(List.class);
         verify(familyMemberRepository).saveAll(membersCaptor.capture());

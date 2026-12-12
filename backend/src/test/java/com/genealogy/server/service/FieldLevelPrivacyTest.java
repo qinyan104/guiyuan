@@ -1,5 +1,8 @@
 package com.genealogy.server.service;
 
+import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.dto.PublicationDetailResponse;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +55,7 @@ public class FieldLevelPrivacyTest {
         // Profile: Dates = LIVING, others = NONE
         String profile = "{\"dates\":\"LIVING\", \"note\":\"NONE\", \"photo\":\"NONE\"}";
         
-        Map<String, Object> redacted = viewProjector.projectRedacted(testData, profile, null);
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), profile, null));
         Map<String, Object> people = getPeople(redacted);
         
         Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
@@ -68,7 +71,7 @@ public class FieldLevelPrivacyTest {
         // Profile: Note = ALL
         String profile = "{\"note\":\"ALL\"}";
         
-        Map<String, Object> redacted = viewProjector.projectRedacted(testData, profile, null);
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), profile, null));
         Map<String, Object> people = getPeople(redacted);
         
         Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
@@ -83,7 +86,7 @@ public class FieldLevelPrivacyTest {
         // Profile: Photo = LIVING
         String profile = "{\"photo\":\"LIVING\"}";
         
-        Map<String, Object> redacted = viewProjector.projectRedacted(testData, profile, null);
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), profile, null));
         Map<String, Object> people = getPeople(redacted);
         
         Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
@@ -106,7 +109,7 @@ public class FieldLevelPrivacyTest {
     @Test
     void testRedaction_DefaultProfile() {
         // Default is dates: LIVING, note: LIVING
-        Map<String, Object> redacted = viewProjector.projectRedacted(testData, (String)null, null);
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), (String)null, null));
         Map<String, Object> people = getPeople(redacted);
         
         Map<String, Object> p1 = (Map<String, Object>) people.get("p1");

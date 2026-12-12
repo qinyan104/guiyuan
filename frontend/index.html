@@ -4,25 +4,39 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="查看归源数字档案，了解先祖源流与世代传承" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'" />
     <meta property="og:title" content="归源数字档案" />
     <meta property="og:description" content="点击查看归源数字档案" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/og-image.png" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/og-image.png" />
     <title>归源 | 数字档案馆</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- 字体非阻塞加载：先以系统字体渲染，避免 Google Fonts 慢/不可达时首屏卡白 -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
+    <!-- 首屏兜底样式：仅覆盖 JS 尚未挂载前的闪烁，随后由 style.css / design-tokens.css 接管 -->
     <style>
       body {
-        font-family: 'Manrope', 'Noto Serif SC', system-ui, -apple-system, sans-serif;
         margin: 0;
-        background: var(--color-neutral-1, #FAFAF9);
-        color: var(--color-neutral-9, #1C1917);
-        transition: background 0.4s ease, color 0.4s ease;
+        background: #faf9f6;
+        color: #1c1a17;
       }
-      h1, h2, h3, .brand-title { font-weight: 600; letter-spacing: -0.02em; }
     </style>
   </head>
   <body>

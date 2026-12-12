@@ -146,7 +146,7 @@ class PersonClaimServiceTest {
 
         when(claimRepository.findAllByPublicationIdAndUserIdAndStatus(1L, 7L, "ACTIVE"))
                 .thenReturn(List.of(selfClaim));
-        when(familyMemberRepository.findByPersonDbId(10L)).thenReturn(List.of(selfInParentFamily));
+        when(familyMemberRepository.findByPersonDbIdIn(Set.of(10L))).thenReturn(List.of(selfInParentFamily));
         when(familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(Set.of(50L)))
                 .thenReturn(List.of(father, selfInParentFamily, brother));
         when(claimRepository.findByPublicationIdAndStatus(1L, "ACTIVE"))

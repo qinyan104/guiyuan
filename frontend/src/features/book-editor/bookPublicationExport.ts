@@ -22,13 +22,15 @@ const CHILD_RELATION_LABELS: Record<ChildRelationType, string> = {
 }
 
 const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
-const CHINESE_UNITS = ['', '十', '百', '千']
+const CHINESE_UNITS = ['', '十', '百', '千', '万', '十万', '百万', '千万', '亿']
 const CHINESE_YEAR_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九']
 
 function chineseNumber(value: number): string {
+  if (!Number.isFinite(value)) return ''
   if (value < 1) return String(value)
+  if (value >= 1e9) return String(Math.floor(value))
   const digits: string[] = []
-  let remaining = value
+  let remaining = Math.floor(value)
   let unit = 0
   let zeroPending = false
 

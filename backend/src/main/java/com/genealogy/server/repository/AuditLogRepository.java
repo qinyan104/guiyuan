@@ -22,7 +22,9 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             Collection<String> actions
     );
 
-    @Query("SELECT a FROM AuditLog a WHERE a.targetType = :targetType AND a.targetId IN :targetIds AND a.action IN :actions ORDER BY a.createdAt DESC")
+    @Query("SELECT a FROM AuditLog a WHERE a.targetType = :targetType AND a.targetId IN :targetIds AND a.action IN :actions " +
+           "AND a.id = (SELECT MAX(a2.id) FROM AuditLog a2 WHERE a2.targetType = a.targetType AND a2.targetId = a.targetId AND a2.action IN :actions) " +
+           "ORDER BY a.createdAt DESC")
     List<AuditLog> findLatestByTargetIds(@Param("targetType") String targetType,
                                           @Param("targetIds") Collection<Long> targetIds,
                                           @Param("actions") Collection<String> actions);

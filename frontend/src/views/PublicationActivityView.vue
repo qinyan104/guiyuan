@@ -200,10 +200,10 @@ onMounted(loadActivities)
   background: var(--color-neutral-1);
   color: var(--color-neutral-7);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 500;
   white-space: nowrap;
-  transition: all 0.15s;
+  transition: all var(--duration-fast);
   width: fit-content;
 }
 
@@ -221,7 +221,7 @@ onMounted(loadActivities)
 .activity-eyebrow {
   margin: 0 0 4px;
   color: var(--color-accent);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -238,7 +238,7 @@ onMounted(loadActivities)
 .activity-heading p {
   margin: 0;
   color: var(--color-neutral-6);
-  font-size: 14px;
+  font-size: var(--text-copy-14);
 }
 
 /* ── Loading / Empty ── */
@@ -250,7 +250,7 @@ onMounted(loadActivities)
   gap: 12px;
   padding: 48px 24px;
   color: var(--color-neutral-5);
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-xl);
@@ -264,11 +264,11 @@ onMounted(loadActivities)
 }
 
 .activity-summary__item {
-  padding: 18px 20px;
+  padding: 20px 20px;
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-lg);
-  transition: box-shadow 0.2s;
+  transition: box-shadow var(--duration-normal);
 }
 
 .activity-summary__item:hover {
@@ -287,7 +287,7 @@ onMounted(loadActivities)
 
 .activity-summary__item strong {
   color: var(--color-neutral-10);
-  font-size: 18px;
+  font-size: var(--text-title-18);
   font-weight: 500;
   font-family: var(--font-serif);
 }
@@ -314,23 +314,23 @@ onMounted(loadActivities)
 .activity-filter {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 15px;
+  gap: 8px;
+  padding: 8px 16px;
   border: 1px solid var(--color-neutral-4);
   border-radius: 999px;
   background: var(--color-neutral-1);
   color: var(--color-neutral-7);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   font-weight: 500;
-  transition: all 0.15s ease;
+  transition: all var(--duration-fast) ease;
 }
 
 .activity-filter small {
   color: var(--color-neutral-5);
   font-size: 11px;
   background: var(--color-neutral-3);
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
   min-width: 20px;
   text-align: center;
@@ -355,7 +355,7 @@ onMounted(loadActivities)
 /* ── Timeline Entry ── */
 .activity-entry {
   display: flex;
-  gap: 18px;
+  gap: 20px;
   position: relative;
 }
 
@@ -424,20 +424,20 @@ onMounted(loadActivities)
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 500;
   flex-shrink: 0;
 }
 
 .activity-entry__meta strong {
   color: var(--color-neutral-9);
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   font-weight: 500;
 }
 
 .activity-entry__meta time {
   color: var(--color-neutral-5);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-family: monospace;
 }
 
@@ -445,7 +445,7 @@ onMounted(loadActivities)
 .activity-tag {
   margin-left: auto;
   border-radius: 999px;
-  padding: 3px 10px;
+  padding: 4px 10px;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -487,7 +487,7 @@ onMounted(loadActivities)
 }
 
 .activity-diff__person > strong {
-  font-size: 14px;
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-10);
   font-family: var(--font-serif);
 }
@@ -497,7 +497,7 @@ onMounted(loadActivities)
   grid-template-columns: 80px 1fr 1fr;
   gap: 10px;
   align-items: baseline;
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   padding: 6px 0;
 }
 
@@ -507,26 +507,26 @@ onMounted(loadActivities)
 
 .activity-diff__field > span {
   color: var(--color-neutral-5);
-  font-size: 12px;
+  font-size: var(--text-label-12);
   font-weight: 500;
 }
 
 .activity-diff__field del {
   color: var(--color-accent);
   background: rgba(196, 58, 49, 0.06);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 2px 8px;
   text-decoration: line-through;
-  font-size: 12px;
+  font-size: var(--text-label-12);
 }
 
 .activity-diff__field b {
   color: var(--color-success);
   background: var(--color-success-muted);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 2px 8px;
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--text-label-12);
 }
 
 /* ── Plain detail text ── */
@@ -537,12 +537,12 @@ onMounted(loadActivities)
   border-radius: var(--radius-md);
   background: var(--color-neutral-1);
   color: var(--color-neutral-7);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
   line-height: 1.6;
 }
 
 /* ── Responsive ── */
-@media (max-width: 720px) {
+@media (max-width: 640px) {
 
 
   .activity-summary {

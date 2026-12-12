@@ -23,4 +23,19 @@ public interface FamilyMemberRepository extends JpaRepository<FamilyMember, Long
     @Transactional
     @Query("DELETE FROM FamilyMember fm WHERE fm.familyDbId = :familyDbId")
     void deleteByFamilyDbId(@Param("familyDbId") Long familyDbId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM FamilyMember fm WHERE fm.familyDbId IN :familyDbIds")
+    void deleteByFamilyDbIdIn(@Param("familyDbIds") Collection<Long> familyDbIds);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM FamilyMember fm WHERE fm.familyDbId IN (SELECT f.id FROM Family f WHERE f.publicationId = :publicationId)")
+    void deleteByPublicationId(@Param("publicationId") Long publicationId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM FamilyMember fm WHERE fm.personDbId IN :personDbIds")
+    void deleteByPersonDbIdIn(@Param("personDbIds") Collection<Long> personDbIds);
 }

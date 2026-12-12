@@ -4,13 +4,14 @@ import { bootstrapAuthSession } from '../api/authSession'
 import AdminLayout from '../views/AdminLayout.vue'
 import DashboardView from '../views/DashboardView.vue'
 import PublicationListView from '../views/PublicationListView.vue'
-import AdminUsersView from '../views/AdminUsersView.vue'
-import AuditLogView from '../views/AuditLogView.vue'
-import SettingsView from '../views/SettingsView.vue'
-import SamplePreviewView from '../views/SamplePreviewView.vue'
 import LandingView from '../views/LandingView.vue'
-import InfoDocumentView from '../views/InfoDocumentView.vue'
-import NotFoundView from '../views/NotFoundView.vue'
+
+const AdminUsersView = () => import('../views/AdminUsersView.vue')
+const AuditLogView = () => import('../views/AuditLogView.vue')
+const SettingsView = () => import('../views/SettingsView.vue')
+const SamplePreviewView = () => import('../views/SamplePreviewView.vue')
+const InfoDocumentView = () => import('../views/InfoDocumentView.vue')
+const NotFoundView = () => import('../views/NotFoundView.vue')
 
 const routes: RouteRecordRaw[] = [
   {

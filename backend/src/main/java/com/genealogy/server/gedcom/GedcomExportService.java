@@ -34,11 +34,7 @@ public class GedcomExportService {
      * @param output 输出流（通常来自 HttpServletResponse）
      */
     public void export(Long pubId, OutputStream output) throws IOException {
-        Map<String, Object> data = publicationService.loadPublication(pubId);
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> pubJson = (Map<String, Object>) data.get("publication");
-        PublicationData publicationData = PublicationData.fromMap(pubJson);
+        PublicationData publicationData = publicationService.loadPublication(pubId).publication();
 
         exporter.export(publicationData, output);
 

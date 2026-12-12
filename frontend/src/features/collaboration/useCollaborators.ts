@@ -107,6 +107,8 @@ export function useCollaborators(publicationId: number) {
       } catch (err: unknown) {
         const errorName = err instanceof Error ? err.name : ''
         if (errorName === 'CanceledError' || errorName === 'AbortError') return
+        error.value = getUserErrorMessage(err, '搜索用户失败')
+        showToast(error.value, 'error')
       } finally {
         searching.value = false
       }

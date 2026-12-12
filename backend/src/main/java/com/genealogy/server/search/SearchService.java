@@ -6,7 +6,6 @@ import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
-import com.genealogy.server.service.PublicationAuthorizationService;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -18,16 +17,13 @@ public class SearchService {
     private final PublicationRepository publicationRepository;
     private final PersonRepository personRepository;
     private final UserRepository userRepository;
-    private final PublicationAuthorizationService authService;
 
     public SearchService(PublicationRepository publicationRepository,
                          PersonRepository personRepository,
-                         UserRepository userRepository,
-                         PublicationAuthorizationService authService) {
+                         UserRepository userRepository) {
         this.publicationRepository = publicationRepository;
         this.personRepository = personRepository;
         this.userRepository = userRepository;
-        this.authService = authService;
     }
 
     public SearchResult search(String query, String username) {
@@ -38,11 +34,15 @@ public class SearchService {
         }
 
         // Get all publications accessible to this user
-        List<Publication> userPubs = publicationRepository.findByUserIdOrderByUpdatedAtDesc(user.getId());
+        List<Publication> userPubs = publicationRepository.findAccessibleByUserId(user.getId());
 
         List<SearchResult.PublicationHit> pubHits = new ArrayList<>();
         List<SearchResult.PersonHit> personHits = new ArrayList<>();
-        String lowerQuery = query.toLowerCase();
+        if (query == null || query.isBlank()) {
+            return new SearchResult(pubHits, personHits);
+        }
+        String trimmedQuery = query.trim();
+        String lowerQuery = trimmedQuery.toLowerCase();
 
         // Collect all accessible publication IDs
         List<Long> pubIds = userPubs.stream().map(Publication::getId).toList();
@@ -57,23 +57,27 @@ public class SearchService {
 
         // Search persons via a single database query instead of N queries
         if (!pubIds.isEmpty()) {
-            List<Person> matchedPersons = personRepository.searchByNameInPublications(pubIds, query);
+            List<Person> matchedPersons = personRepository.searchByNameInPublications(pubIds, trimmedQuery);
             // Build a pubId→title map for the hit results
-            java.util.Map<Long, String> pubTitleMap = userPubs.stream()
-                    .collect(java.util.stream.Collectors.toMap(Publication::getId, Publication::getTitle));
+            java.util.Map<Long, String> pubTitleMap = new java.util.HashMap<>();
+            for (Publication pub : userPubs) {
+                pubTitleMap.put(pub.getId(), pub.getTitle() != null ? pub.getTitle() : "");
+            }
             for (Person person : matchedPersons) {
                 String pubTitle = pubTitleMap.getOrDefault(person.getPublicationId(), "");
                 personHits.add(new SearchResult.PersonHit(
-                        person.getPersonId(), person.getName(), person.getPublicationId(), pubTitle));
+                        person.getPersonId(), person.getName() != null ? person.getName() : "", person.getPublicationId(), pubTitle));
             }
         }
 
         // Sort: prefix matches first
         personHits.sort((a, b) -> {
-            boolean aPrefix = a.getName().toLowerCase().startsWith(lowerQuery);
-            boolean bPrefix = b.getName().toLowerCase().startsWith(lowerQuery);
+            String aName = a.getName() != null ? a.getName() : "";
+            String bName = b.getName() != null ? b.getName() : "";
+            boolean aPrefix = aName.toLowerCase().startsWith(lowerQuery);
+            boolean bPrefix = bName.toLowerCase().startsWith(lowerQuery);
             if (aPrefix != bPrefix) return aPrefix ? -1 : 1;
-            return a.getName().compareToIgnoreCase(b.getName());
+            return aName.compareToIgnoreCase(bName);
         });
 
         return new SearchResult(pubHits, personHits);

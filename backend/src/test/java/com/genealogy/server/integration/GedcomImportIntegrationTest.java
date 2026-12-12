@@ -6,6 +6,7 @@ import com.genealogy.server.gedcom.GedcomImportService;
 import com.genealogy.server.gedcom.GedcomParser;
 import com.genealogy.server.service.PublicationService;
 import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.PayloadJson;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -41,7 +43,7 @@ class GedcomImportIntegrationTest {
     @SuppressWarnings("unchecked")
     void importMergeEditSaveReloadAndExportPreserveBothFamilies(boolean referencesOnly) throws Exception {
         publicationId = imports.importAsNewPublication(gedcom("张", false), 1L).pubId();
-        Map<String, Object> before = publications.loadPublication(publicationId);
+        Map<String, Object> before = PayloadJson.legacyMap(publications.loadPublication(publicationId));
         Map<String, Object> original = (Map<String, Object>) before.get("publication");
         assertThat(original.get("subtitle")).isEqualTo("");
 
@@ -50,7 +52,7 @@ class GedcomImportIntegrationTest {
         assertThat(merged.personCount()).isEqualTo(3);
         assertThat(merged.familyCount()).isEqualTo(1);
 
-        Map<String, Object> loaded = publications.loadPublication(publicationId);
+        Map<String, Object> loaded = PayloadJson.legacyMap(publications.loadPublication(publicationId));
         Map<String, Object> publication = (Map<String, Object>) loaded.get("publication");
         Map<String, Object> people = (Map<String, Object>) publication.get("people");
         Map<String, Object> families = (Map<String, Object>) publication.get("families");
@@ -66,12 +68,14 @@ class GedcomImportIntegrationTest {
                 .findFirst().orElseThrow();
         person.put("note", "校对后补充的生平");
         publications.updatePublication(publicationId, (Long) loaded.get("revision"),
-                (String) publication.get("title"), (String) publication.get("subtitle"), publication,
+                (String) publication.get("title"), (String) publication.get("subtitle"), PayloadJson.convert(publication, PublicationData.class),
                 objectMapper.writeValueAsString(loaded.get("settings")),
                 objectMapper.writeValueAsString(publication.get("info")));
 
-        Map<String, Object> reopened = publications.loadPublication(publicationId);
-        assertThat(reopened.get("publication")).isEqualTo(publication);
+        Map<String, Object> reopened = PayloadJson.legacyMap(publications.loadPublication(publicationId));
+        // rowVersion 是服务端并发令牌，每次写入都会递增，不属于用户可见文档内容。
+        assertThat(stripRowVersions((Map<String, Object>) reopened.get("publication")))
+                .isEqualTo(stripRowVersions(publication));
         assertThat(reopened.get("settings")).isEqualTo(loaded.get("settings"));
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -107,6 +111,21 @@ class GedcomImportIntegrationTest {
             assertThat(family.children().stream().map(id -> publication.people().get(id).name()).toList())
                     .isEqualTo(List.of(surname + "子"));
         });
+    }
+
+    /** 去掉每个人员的 rowVersion：它随写入变化，不应参与文档相等性比较。 */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> stripRowVersions(Map<String, Object> publication) {
+        Map<String, Object> copy = new LinkedHashMap<>(publication);
+        Map<String, Object> people = (Map<String, Object>) copy.get("people");
+        Map<String, Object> stripped = new LinkedHashMap<>();
+        for (var entry : people.entrySet()) {
+            Map<String, Object> person = new LinkedHashMap<>((Map<String, Object>) entry.getValue());
+            person.remove("rowVersion");
+            stripped.put(entry.getKey(), person);
+        }
+        copy.put("people", stripped);
+        return copy;
     }
 
     private ByteArrayInputStream gedcom(String surname, boolean referencesOnly) {

@@ -18,6 +18,8 @@ import FeedbackStrip from '../components/FeedbackStrip.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import PublicationArchiveSection from '../components/PublicationArchiveSection.vue'
 import PublicationTemplateSection from '../components/PublicationTemplateSection.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseButton from '../components/BaseButton.vue'
 import { useFeedback } from '../composables/useFeedback'
 import { getUserErrorMessage } from '../api/http'
 import { redeemClaimInvite } from '../api/claim'
@@ -66,8 +68,9 @@ async function loadPublications() {
   loading.value = true
   try {
     publications.value = await listPublications()
-  } catch {
+  } catch (err) {
     publications.value = []
+    feedback.setError('加载族谱列表失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
     loading.value = false
   }
@@ -283,14 +286,15 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         />
 
         <!-- Empty State (No Publications at all) -->
-        <div v-if="publications.length === 0" class="empty-state">
-          <div class="empty-seal">{{ lexicon.publications.soul }}</div>
-          <h3 class="empty-title">{{ lexicon.publications.emptyTitle }}</h3>
-          <p class="empty-desc">{{ lexicon.publications.emptyDesc }}</p>
-          <div class="empty-actions">
-            <button class="btn btn--primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</button>
-          </div>
-        </div>
+        <BaseEmptyState
+          v-if="publications.length === 0"
+          :seal="lexicon.publications.soul"
+          size="lg"
+          :title="lexicon.publications.emptyTitle"
+          :description="lexicon.publications.emptyDesc"
+        >
+          <BaseButton variant="primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
+        </BaseEmptyState>
 
         <PublicationArchiveSection
           v-else
@@ -433,73 +437,34 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 4px 12px var(--color-accent-muted, rgba(184, 51, 42, 0.15));
-}
-
-/* ── Empty State ── */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 40px;
-  text-align: center;
-}
-.empty-seal {
-  width: 72px;
-  height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-serif);
-  font-size: 2.5rem;
-  color: var(--color-accent);
-  border: 2px solid currentColor;
-  border-radius: 12px;
-  opacity: 0.6;
-  margin-bottom: 20px;
-  box-shadow: inset 0 0 0 2px var(--color-card-fill);
-}
-.empty-title {
-  font-family: var(--font-serif);
-  font-size: 1.35rem;
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  margin: 0 0 8px;
-}
-.empty-desc {
-  color: var(--color-neutral-6);
-  font-size: 0.9rem;
-  margin: 0 0 24px;
-  max-width: 420px;
-  line-height: 1.6;
+  box-shadow: 0 4px 12px var(--color-accent-muted);
 }
 
 /* ── Glass Modals ── */
 .glass-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: var(--z-modal, 1000);
+  z-index: var(--z-modal);
   padding: 24px;
 }
 [data-theme="dark"] .glass-modal-overlay {
-  background: var(--color-overlay, rgba(0, 0, 0, 0.65));
+  background: var(--color-overlay);
 }
 
 .glass-sheet {
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl, 16px);
+  border-radius: var(--radius-xl);
   width: 100%;
   max-width: 480px;
   padding: 28px;
-  box-shadow: var(--shadow-whisper, 0 12px 36px rgba(0, 0, 0, 0.12));
+  box-shadow: var(--shadow-whisper);
   position: relative;
 }
 .glass-sheet.large {
@@ -519,18 +484,18 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 }
 .sheet-title {
   font-family: var(--font-serif);
-  font-size: var(--text-title-20, 20px);
+  font-size: var(--text-title-20);
   font-weight: 500;
   color: var(--color-neutral-10);
   margin: 0;
 }
 .sheet-close {
   width: 30px; height: 30px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-neutral-2);
   color: var(--color-neutral-6);
-  font-size: 18px;
+  font-size: var(--text-title-18);
   line-height: 1;
   cursor: pointer;
   display: flex;
@@ -548,10 +513,10 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 .glass-input-group label {
-  font-size: var(--text-label-12, 12px);
+  font-size: var(--text-label-12);
   font-weight: 500;
   color: var(--color-neutral-8);
   display: flex;
@@ -567,10 +532,10 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 .glass-input-group textarea {
   background: var(--color-neutral-2);
   border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   padding: 10px 14px;
   font-family: inherit;
-  font-size: var(--text-copy-14, 14px);
+  font-size: var(--text-copy-14);
   color: var(--color-neutral-9);
   outline: none;
   transition: border-color var(--duration-fast) var(--ease-breath), box-shadow var(--duration-fast) var(--ease-breath);
@@ -614,11 +579,11 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 }
 
 /* Transitions */
-.fade-enter-active, .fade-leave-active { transition: opacity 0.25s ease; }
+.fade-enter-active, .fade-leave-active { transition: opacity var(--duration-normal) ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
 .sheet-slide-enter-active, .sheet-slide-leave-active {
-  transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--duration-slow) ease, transform var(--duration-slow) cubic-bezier(0.16, 1, 0.3, 1);
 }
 .sheet-slide-enter-from { opacity: 0; transform: translateY(24px) scale(0.97); }
 .sheet-slide-leave-to { opacity: 0; transform: translateY(16px) scale(0.98); }
@@ -640,13 +605,13 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 .redeem-inline-input {
   width: 200px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
-  font-size: 13px;
+  font-size: var(--text-copy-13);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .archive-header-row {
     flex-direction: column;
     align-items: stretch;

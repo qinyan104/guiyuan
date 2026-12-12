@@ -6,6 +6,8 @@ import com.genealogy.server.dto.BatchDeleteUsersRequest;
 import com.genealogy.server.dto.ChangeUserRoleRequest;
 import com.genealogy.server.dto.ConsistencyReport;
 import com.genealogy.server.dto.CreateUserRequest;
+import com.genealogy.server.dto.PhotoLegacyStatus;
+import com.genealogy.server.dto.PhotoMigrationResult;
 import com.genealogy.server.dto.ResetPasswordRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ForbiddenException;
@@ -13,6 +15,7 @@ import com.genealogy.server.model.User;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BackupService;
 import com.genealogy.server.service.ConsistencyService;
+import com.genealogy.server.service.PhotoService;
 import com.genealogy.server.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -47,17 +50,20 @@ public class AdminController {
     private final AuditLogService auditLogService;
     private final BackupService backupService;
     private final ConsistencyService consistencyService;
+    private final PhotoService photoService;
     private final CurrentUserResolver currentUserResolver;
     private final long maxRestoreSizeBytes;
 
     public AdminController(UserService userService, AuditLogService auditLogService,
                            BackupService backupService, ConsistencyService consistencyService,
+                           PhotoService photoService,
                            CurrentUserResolver currentUserResolver,
                            @Value("${app.backup.max-restore-size-bytes:524288000}") long maxRestoreSizeBytes) {
         this.userService = userService;
         this.auditLogService = auditLogService;
         this.backupService = backupService;
         this.consistencyService = consistencyService;
+        this.photoService = photoService;
         this.currentUserResolver = currentUserResolver;
         this.maxRestoreSizeBytes = maxRestoreSizeBytes;
     }
@@ -267,6 +273,34 @@ public class AdminController {
             logger.error("数据库还原失败", e);
             throw new RuntimeException("数据库还原失败: " + e.getMessage(), e);
         }
+    }
+
+    @Operation(summary = "查看照片外置存储进度", description = "统计仍留在数据库 BLOB 中与已外置到二进制存储的照片数")
+    @GetMapping("/photos/legacy-status")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
+    public ApiResponse<PhotoLegacyStatus> legacyPhotoStatus() {
+        return ApiResponse.success(new PhotoLegacyStatus(
+                photoService.countLegacyBlobPhotos(),
+                photoService.countExternalStoragePhotos()));
+    }
+
+    @Operation(summary = "迁移存量照片到外置存储",
+            description = "按批次把数据库中的照片 BLOB 迁移到二进制存储，反复调用直到 remaining 为 0")
+    @PostMapping("/photos/migrate-legacy")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
+    public ApiResponse<PhotoMigrationResult> migrateLegacyPhotos(
+            @Parameter(description = "单批迁移数量，取值 1..200，默认 25")
+            @RequestParam(value = "batchSize", defaultValue = "25") int batchSize,
+            HttpServletRequest request) {
+        if (batchSize < 1 || batchSize > 200) {
+            throw new BadRequestException("batchSize 必须在 1 到 200 之间");
+        }
+        int migrated = photoService.migrateLegacyBlobPhotos(batchSize);
+        long remaining = photoService.countLegacyBlobPhotos();
+        auditLogService.record(currentUserResolver.authenticatedUsername(request), "MIGRATE_LEGACY_PHOTOS",
+                "迁移存量照片 BLOB，batchSize=" + batchSize + "，本次迁移 " + migrated + " 条，剩余 " + remaining + " 条",
+                null, null);
+        return ApiResponse.success(new PhotoMigrationResult(migrated, remaining));
     }
 
     private String formatMegabytes(long bytes) {

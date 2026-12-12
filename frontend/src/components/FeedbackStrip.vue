@@ -82,7 +82,7 @@ function dismiss() {
   margin-bottom: 16px;
   font-size: var(--text-copy-14);
   line-height: 1.4;
-  background: var(--color-success-muted, rgba(61, 127, 94, 0.1));
+  background: var(--color-success-muted);
   color: var(--color-success);
   border: 1px solid var(--color-success-muted);
   box-shadow: var(--shadow-whisper);
@@ -99,7 +99,7 @@ function dismiss() {
 
 .feedback-strip button {
   flex-shrink: 0;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--color-neutral-4);
   border-radius: var(--radius-sm);
   background: var(--color-neutral-2);
@@ -116,19 +116,19 @@ function dismiss() {
 }
 
 .feedback-strip--error {
-  background: var(--color-error-muted, rgba(181, 61, 88, 0.1));
+  background: var(--color-error-muted);
   color: var(--color-error);
   border-color: var(--color-error-muted);
 }
 
 .feedback-strip--warning {
-  background: var(--color-warning-muted, rgba(180, 138, 68, 0.1));
+  background: var(--color-warning-muted);
   color: var(--color-warning);
   border-color: var(--color-warning-muted);
 }
 
 .feedback-strip--info {
-  background: var(--color-info-muted, rgba(46, 92, 138, 0.1));
+  background: var(--color-info-muted);
   color: var(--color-info);
   border-color: var(--color-info-muted);
 }

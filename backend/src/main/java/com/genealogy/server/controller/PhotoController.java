@@ -14,12 +14,14 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PhotoRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationViewProjector;
+import com.genealogy.server.service.PhotoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Positive;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,8 +37,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @Validated
@@ -49,6 +53,7 @@ public class PhotoController {
     );
 
     private final PhotoRepository photoRepository;
+    private final PhotoService photoService;
     private final PersonRepository personRepository;
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAuthorizationService authorizationService;
@@ -57,9 +62,10 @@ public class PhotoController {
 
     public PhotoController(PhotoRepository photoRepository, PersonRepository personRepository,
                            CurrentUserResolver currentUserResolver, PublicationAuthorizationService authorizationService,
-                           PublicationViewProjector viewProjector,
+                           PublicationViewProjector viewProjector, PhotoService photoService,
                            @Value("${app.photo.max-file-size-bytes:10485760}") long maxPhotoSizeBytes) {
         this.photoRepository = photoRepository;
+        this.photoService = photoService;
         this.personRepository = personRepository;
         this.currentUserResolver = currentUserResolver;
         this.authorizationService = authorizationService;
@@ -69,7 +75,7 @@ public class PhotoController {
 
     @Operation(summary = "上传照片", description = "为族谱中的人物上传照片")
     @PostMapping
-    @Transactional
+    @Transactional(rollbackFor = IOException.class)
     public ApiResponse<Map<String, Object>> upload(@Parameter(description = "照片文件") @RequestParam("file") MultipartFile file,
                                                    @Parameter(description = "人物ID") @RequestParam("personId") String personId,
                                                    @Parameter(description = "族谱ID") @RequestParam("publicationId") @Positive(message = "族谱 ID 必须为正数") Long publicationId,
@@ -96,13 +102,8 @@ public class PhotoController {
         Person person = personRepository.findByPublicationIdAndPersonId(publicationId, personId)
                 .orElseThrow(() -> new NotFoundException("人物不存在"));
 
-        photoRepository.findByPersonDbId(person.getId()).ifPresent(photoRepository::delete);
-
-        Photo photo = new Photo();
-        photo.setPersonDbId(person.getId());
-        photo.setData(content);
-        photo.setMimeType(contentType);
-        photo = photoRepository.save(photo);
+        photoService.deletePhotosForPersons(List.of(person.getId()));
+        Photo photo = photoService.storePhoto(person.getId(), contentType, content);
 
         person.setPhotoId(photo.getId());
         personRepository.save(person);
@@ -116,7 +117,7 @@ public class PhotoController {
         UserSubject subject = currentUserResolver.requireSubject(request);
 
         Photo photo = photoRepository.findById(id).orElse(null);
-        if (photo == null) {
+        if (photo == null || photo.getPersonDbId() == null) {
             return ResponseEntity.notFound().build();
         }
 
@@ -133,8 +134,10 @@ public class PhotoController {
         }
 
         return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                .eTag("\"" + photo.getId() + "\"")
                 .header(HttpHeaders.CONTENT_TYPE, photo.getMimeType())
-                .body(photo.getData());
+                .body(photoService.readPhotoData(photo));
     }
 
     @Operation(summary = "删除照片", description = "删除指定的人物照片")
@@ -154,7 +157,7 @@ public class PhotoController {
             person.setPhotoId(null);
             personRepository.save(person);
         }
-        photoRepository.delete(photo);
+        photoService.deletePhoto(photo);
 
         return ApiResponse.success("删除成功", null);
     }

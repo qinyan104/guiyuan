@@ -31,7 +31,7 @@ test.describe('Profile / Settings', () => {
     await expect(page.getByText('登录密码')).toBeVisible()
   })
 
-  test('should explain when the admin account has no linked person', async ({ page }) => {
+  test('should save an account nickname when no person is linked', async ({ page }) => {
     await page.goto('/dashboard/settings')
     await expect(page.getByText('账户设置')).toBeVisible()
 
@@ -39,16 +39,23 @@ test.describe('Profile / Settings', () => {
     await expect(profileSection).toBeVisible()
 
     const nameInput = profileSection.locator('input[type="text"]')
-    await nameInput.fill(NEW_NAME)
+    await expect(nameInput).not.toHaveValue('')
+    const originalName = await nameInput.inputValue()
+    const nextName = originalName === NEW_NAME ? `${NEW_NAME}更新` : NEW_NAME
+    await nameInput.fill(nextName)
 
-    await profileSection.locator('button:has-text("保存姓名")').click()
+    await profileSection.getByRole('button', { name: '保存昵称' }).click()
 
-    await expect(profileSection.locator('.msg.err')).toBeVisible({ timeout: 5000 })
-    await expect(profileSection.locator('.msg.err')).toContainText('当前账号未关联族谱人物')
+    await expect(profileSection.locator('.msg.ok')).toContainText('已更新')
+    await page.reload()
+    await expect(nameInput).toHaveValue(nextName)
+    await nameInput.fill(originalName)
+    await profileSection.getByRole('button', { name: '保存昵称' }).click()
+    await expect(profileSection.locator('.msg.ok')).toContainText('已更新')
   })
 
   test('should change password and verify login with new password', async ({ page }) => {
-    const authToken = await loginPage(page, PROFILE_USER, PROFILE_PASS)
+    await loginPage(page, PROFILE_USER, PROFILE_PASS)
     let passwordChanged = false
 
     try {
@@ -77,7 +84,9 @@ test.describe('Profile / Settings', () => {
       expect(refreshedToken).toBeTruthy()
     } finally {
       if (passwordChanged) {
-        const restoreResponse = await authenticatedRequest(page.request, authToken, '/api/user/password', {
+        // Password changes revoke old access tokens, so cleanup needs a fresh login.
+        const restoreToken = await loginViaApi(page.request, PROFILE_USER, NEW_PASSWORD)
+        const restoreResponse = await authenticatedRequest(page.request, restoreToken, '/api/user/password', {
           method: 'PUT',
           data: { oldPassword: NEW_PASSWORD, newPassword: PROFILE_PASS },
         })
