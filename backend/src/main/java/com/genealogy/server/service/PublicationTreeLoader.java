@@ -175,7 +175,8 @@ public class PublicationTreeLoader {
             dbIdToFederatedId.put(person.getId(), federatedId);
 
             PersonBuilder personJson = com.genealogy.server.types.Person.builder()
-                    .id(federatedId).dbId(person.getId()).name(person.getName()).gender(person.getGender());
+                    .id(federatedId).dbId(person.getId()).name(person.getName()).gender(person.getGender())
+                    .rowVersion(person.getRowVersion());
             if (person.getBirth() != null) personJson.birth(person.getBirth());
             if (person.getDeath() != null) personJson.death(person.getDeath());
             if (person.getBirthYear() != null) personJson.birthYear(person.getBirthYear());

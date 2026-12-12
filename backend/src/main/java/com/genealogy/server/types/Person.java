@@ -43,7 +43,8 @@ public record Person(
     MountPointTarget mountPointTarget,
     Long photoId,
     String photoBase64,
-    @JsonIgnore PersonInput input
+    @JsonIgnore PersonInput input,
+    Long rowVersion
 ) {
     public Person {
         if (input == null) input = PersonInput.EMPTY;
@@ -57,7 +58,7 @@ public record Person(
         this(id, name, gender, birth, death, birthYear, deathYear, birthCalendar, deathCalendar,
                 deceased, age, titleName, clan, note, highlightRole, isMountPoint,
                 targetPublicationId, targetRootPersonId, primaryParentFamilyId,
-                null, null, null, null, null, PersonInput.EMPTY);
+                null, null, null, null, null, PersonInput.EMPTY, null);
     }
 
     public static PersonBuilder builder() { return new PersonBuilder(); }

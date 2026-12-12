@@ -18,6 +18,11 @@ public class UpdatePersonRequest {
 
     private Long expectedRevision;
     private Long revision;
+    /**
+     * 人物行级版本号；传入后改走行级 CAS，不再与整谱 revision 绑定。
+     * 不属于可编辑字段集合，不会进入 presentFields。
+     */
+    private Long expectedPersonVersion;
 
     @Size(max = 100, message = "姓名不能超过 100 个字符")
     private String name;
@@ -69,6 +74,8 @@ public class UpdatePersonRequest {
     public void setExpectedRevision(Long expectedRevision) { this.expectedRevision = expectedRevision; }
     public Long getRevision() { return revision; }
     public void setRevision(Long revision) { this.revision = revision; }
+    public Long getExpectedPersonVersion() { return expectedPersonVersion; }
+    public void setExpectedPersonVersion(Long expectedPersonVersion) { this.expectedPersonVersion = expectedPersonVersion; }
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; presentFields.add("name"); }

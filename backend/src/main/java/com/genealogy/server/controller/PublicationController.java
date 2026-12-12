@@ -276,8 +276,14 @@ public class PublicationController {
             throw new BadRequestException("人物更新内容不能为空");
         }
 
+        Long expectedPersonVersion = body.getExpectedPersonVersion();
+        if (expectedPersonVersion != null && expectedPersonVersion < 0) {
+            throw new BadRequestException("expectedPersonVersion 必须是大于等于 0 的整数");
+        }
+
         Long expectedRevision = body.getExpectedRevision() != null ? body.getExpectedRevision() : body.getRevision();
-        if (expectedRevision == null || expectedRevision < 0) {
+        // 人物行级保存只比对人物版本；只有退回整谱 revision 语义时才要求它。
+        if (expectedPersonVersion == null && (expectedRevision == null || expectedRevision < 0)) {
             throw new BadRequestException("expectedRevision 必须是大于等于 0 的整数");
         }
         photoService.requireReadableAvatar(body.getAvatarUrl(), subject);
@@ -288,7 +294,8 @@ public class PublicationController {
                 ? personDiff
                 : "更新人物「" + (body.getName() != null ? body.getName() : personId) + "」的详细信息";
         auditLogService.record(username, "UPDATE_PERSON", detail, pubId);
-        return ApiResponse.success("个人信息已更新", new RevisionResponse(newRevision));
+        return ApiResponse.success("个人信息已更新",
+                new RevisionResponse(newRevision, result.personVersion()));
     }
 
     @Operation(summary = "删除族谱", description = "删除指定族谱")

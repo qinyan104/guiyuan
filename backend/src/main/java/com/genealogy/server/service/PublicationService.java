@@ -10,6 +10,7 @@ import com.genealogy.server.types.PublicationData;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.exception.PersonVersionConflictException;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
@@ -51,7 +52,11 @@ public class PublicationService {
     private final PublicationQueryService queryService;
     private final PublicationPersonWriter personWriter;
 
-    public record SaveResult(Long newRevision, String personDiff) {}
+    public record SaveResult(Long newRevision, String personDiff, Long personVersion) {
+        public SaveResult(Long newRevision, String personDiff) {
+            this(newRevision, personDiff, null);
+        }
+    }
 
     public PublicationService(PublicationRepository publicationRepository, PersonRepository personRepository,
                               FamilyRepository familyRepository, FamilyMemberRepository familyMemberRepository,
@@ -286,14 +291,25 @@ public class PublicationService {
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
 
-        verifyRevision(publication, expectedRevision);
+        // 传了人物行级版本就只锁这一个人物：远亲的编辑推进 publication.revision 不再导致冲突。
+        Long expectedPersonVersion = data.getExpectedPersonVersion();
+        boolean personLevel = expectedPersonVersion != null;
+        if (!personLevel) {
+            verifyRevision(publication, expectedRevision);
+        }
 
         if (isFederatedId(personId)) {
             throw new BadRequestException("挂载分支人物为只读，请进入来源族谱编辑。");
         }
 
-        Person person = personRepository.findByPublicationIdAndPersonId(publicationId, personId)
+        Person person = (personLevel
+                ? personRepository.findByPublicationIdAndPersonIdForUpdate(publicationId, personId)
+                : personRepository.findByPublicationIdAndPersonId(publicationId, personId))
                 .orElseThrow(() -> new NotFoundException("Person not found"));
+
+        if (personLevel && expectedPersonVersion != currentPersonVersion(person)) {
+            throw new PersonVersionConflictException(personConflictPayload(personId, person));
+        }
 
         String diff = personDiffService.computeSinglePersonDiff(person, data, personId);
 
@@ -377,10 +393,49 @@ public class PublicationService {
             });
         }
 
+        if (personLevel) {
+            // @PreUpdate 已递增 row_version；先落库，再用原子自增推进整谱修订号。
+            // 不能在这里碰 publication 实体：脏写会让 JPA 拿旧 version 去 UPDATE，重新变成粗粒度冲突。
+            personRepository.flush();
+            if (publicationRepository.bumpRevision(publicationId) == 0) {
+                throw new NotFoundException("Publication not found");
+            }
+            Long newRevision = publicationRepository.findRevisionValueById(publicationId).orElse(null);
+            return new SaveResult(newRevision, diff, currentPersonVersion(person));
+        }
         markPublicationUpdated(publication);
         publication = publicationRepository.save(publication);
         publicationRepository.flush();
-        return new SaveResult(publication.getRevision(), diff);
+        return new SaveResult(publication.getRevision(), diff, currentPersonVersion(person));
+    }
+
+    private static long currentPersonVersion(Person person) {
+        return person.getRowVersion() == null ? 0L : person.getRowVersion();
+    }
+
+    /** 冲突响应携带最新人物快照，前端可直接提示并比对而无需整谱重载。 */
+    private Map<String, Object> personConflictPayload(String personId, Person person) {
+        var snapshot = com.genealogy.server.types.Person.builder()
+                .id(personId).dbId(person.getId()).name(person.getName()).gender(person.getGender());
+        if (person.getBirth() != null) snapshot.birth(person.getBirth());
+        if (person.getDeath() != null) snapshot.death(person.getDeath());
+        if (person.getBirthYear() != null) snapshot.birthYear(person.getBirthYear());
+        if (person.getDeathYear() != null) snapshot.deathYear(person.getDeathYear());
+        if (person.getBirthCalendar() != null) snapshot.birthCalendar(person.getBirthCalendar());
+        if (person.getDeathCalendar() != null) snapshot.deathCalendar(person.getDeathCalendar());
+        if (person.getDeceased() != null) snapshot.deceased(person.getDeceased());
+        if (person.getAge() != null) snapshot.age(person.getAge());
+        if (person.getTitleName() != null) snapshot.titleName(person.getTitleName());
+        if (person.getClan() != null) snapshot.clan(person.getClan());
+        if (person.getNote() != null) snapshot.note(person.getNote());
+        if (person.getHighlightRole() != null) snapshot.highlightRole(person.getHighlightRole());
+        if (person.getPhotoId() != null) snapshot.avatarUrl("/api/photos/" + person.getPhotoId());
+        snapshot.rowVersion(currentPersonVersion(person));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("personId", personId);
+        payload.put("personVersion", currentPersonVersion(person));
+        payload.put("person", snapshot.build());
+        return payload;
     }
 
     @Transactional

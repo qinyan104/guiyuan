@@ -56,11 +56,21 @@ function stableRecord(record: Record<string, unknown>): string {
   return parts.join(FIELD_SEPARATOR)
 }
 
+/** 稳定序列化：键排序，用于比较同一含义的对象是否发生内容变化。 */
+export function stableSerialize(value: unknown): string {
+  return stableValue(value)
+}
+
+/** 单个人员的内容签名；与 computeEntitySignatures 内部使用的算法保持同一口径。 */
+export function computePersonSignature(person: Person): string {
+  return stableRecord(person as unknown as Record<string, unknown>)
+}
+
 /** 计算每个实体的内容签名；键排序保证同一内容得到同一签名。 */
 export function computeEntitySignatures(publication: PublicationData): PatchBaseline {
   const personSignatures = new Map<string, string>()
   for (const [id, person] of Object.entries(publication.people)) {
-    personSignatures.set(id, stableRecord(person as unknown as Record<string, unknown>))
+    personSignatures.set(id, computePersonSignature(person))
   }
   const familySignatures = new Map<string, string>()
   for (const [id, family] of Object.entries(publication.families)) {

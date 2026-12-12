@@ -1,8 +1,9 @@
-import http, { unwrapApiResponse } from './http'
-import type { ApiResponse } from '../types/api'
-import type { PublicationData, PublicationSettings, PublicationInfo } from '../types/family'
-import { formatValidationIssues, validatePublicationData } from '../features/validation/draftSchema'
+import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
 import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
+import { formatValidationIssues, validatePublicationData } from '../features/validation/draftSchema'
+import type { ApiResponse } from '../types/api'
+import type { PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
+import http, { unwrapApiResponse } from './http'
 
 export interface PublicationSummary {
   id: number
@@ -112,6 +113,31 @@ export async function patchPublication(id: number, patch: PublicationPatchBody):
     http.put<ApiResponse<{ newRevision: number }>>(`/publications/${id}/patch`, patch),
   )
   return result.newRevision
+}
+
+export interface UpdatePublicationPersonResult {
+  newRevision: number
+  personVersion?: number
+}
+
+/**
+ * 单人物原子保存：仅携带该人物的资料字段与行级版本。
+ *
+ * 与整体保存的关键区别是并发语义：只要这一个人物没被别人改过就能写入，
+ * 其他远亲推进整谱 revision 不再使本次保存失败。
+ */
+export async function updatePublicationPerson(
+  id: number,
+  personId: string,
+  payload: PersonAtomicPayload,
+): Promise<UpdatePublicationPersonResult> {
+  const result = await unwrapApiResponse(
+    http.put<ApiResponse<UpdatePublicationPersonResult>>(
+      `/publications/${id}/people/${encodeURIComponent(personId)}`,
+      payload,
+    ),
+  )
+  return result
 }
 
 export async function updatePublicationMetadata(

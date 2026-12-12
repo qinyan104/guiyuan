@@ -130,9 +130,10 @@ class PublicationTreeLoaderTest {
         treeLoader.loadFederatedData(10L, 0, "", people, families);
 
         // 这些键名就是前端与导出所依赖的线上契约；改名或漏写会让前端静默拿到 undefined。
+        // rowVersion 是单人原子保存用的行级并发令牌，由服务端分配，前端只读。
         assertThat(PayloadJson.legacyMap(people.get("P001"))).containsOnlyKeys(
                 "id", "dbId", "name", "gender", "birth", "death", "deceased",
-                "age", "titleName", "clan", "note", "highlightRole", "avatarUrl");
+                "age", "titleName", "clan", "note", "highlightRole", "avatarUrl", "rowVersion");
         assertThat(PayloadJson.legacyMap(people.get("P001"))).containsEntry("avatarUrl", "/api/photos/42");
 
         assertThat(PayloadJson.legacyMap(families.get("F001"))).containsOnlyKeys("id", "adults", "children", "branchMode");

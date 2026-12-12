@@ -23,6 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PublicationDataMapContractTest {
 
+    /** 服务端维护、刻意不进入可写文档映射的组件。 */
+    private static final Set<String> SERVER_MANAGED_COMPONENTS = Set.of("rowVersion");
+
     /** 覆盖 {@link Person} 的每一个组件，且全部非 null。 */
     private static Map<String, Object> fullPersonMap() {
         Map<String, Object> map = new LinkedHashMap<>();
@@ -70,6 +73,9 @@ class PublicationDataMapContractTest {
         Set<String> components = Arrays.stream(Person.class.getRecordComponents())
                 .filter(component -> !component.getAccessor().isAnnotationPresent(com.fasterxml.jackson.annotation.JsonIgnore.class))
                 .map(RecordComponent::getName)
+                // rowVersion 是服务端分配的并发令牌：只出现在读取投影里，不进入可写文档映射，
+                // 也不参与 fromMap 回填（否则导入/恢复备份会把别人的版本号写回来）。
+                .filter(name -> !SERVER_MANAGED_COMPONENTS.contains(name))
                 .collect(Collectors.toSet());
 
         assertThat(emitted)

@@ -22,6 +22,12 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     List<Person> findByPublicationId(Long publicationId);
     Optional<Person> findByPublicationIdAndPersonId(Long publicationId, String personId);
+
+    /** 单人编辑先锁住本人物行，再比对 row_version，避免与远亲的编辑互相干扰。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Person p WHERE p.publicationId = :publicationId AND p.personId = :personId")
+    Optional<Person> findByPublicationIdAndPersonIdForUpdate(@Param("publicationId") Long publicationId,
+                                                             @Param("personId") String personId);
     boolean existsByIsMountPointTrueAndTargetPublicationId(Long targetPublicationId);
     List<Person> findByIsMountPointTrueAndTargetPublicationId(Long targetPublicationId);
     long countByPublicationId(Long publicationId);

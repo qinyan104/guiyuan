@@ -1,19 +1,24 @@
-import { ref, type Ref } from 'vue'
-import { updatePublication, patchPublication } from '../api/publication'
+import { type Ref, ref } from 'vue'
 import { asPublicationConflict } from '../api/conflict'
+import { patchPublication, updatePublication, updatePublicationPerson } from '../api/publication'
 import {
+  type ConflictDraft,
   clearRecoveryDraft,
+  type RecoveryDraft,
   saveConflictDraft,
   saveRecoveryDraft,
-  type ConflictDraft,
-  type RecoveryDraft,
 } from '../features/conflict/conflictDraft'
 import { serializeTrackedState } from '../features/history/historyCore'
 import {
+  advanceBaselineAfterPersonSave,
+  buildMetadataSignature,
+  planPersonAtomicSave,
+} from '../features/persistence/personAtomicSave'
+import {
   buildPublicationPatch,
   computeEntitySignatures,
-  shouldSendFullPayload,
   type PatchBaseline,
+  shouldSendFullPayload,
 } from '../features/persistence/publicationPatch'
 import type { PublicationData, PublicationSettings } from '../types/family'
 
@@ -46,6 +51,8 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
   let persistenceScopeGeneration = 0
   // 上一次成功同步到服务器时的实体内容签名；有基线才能做增量同步
   let patchBaseline: PatchBaseline | null = null
+  // 上一次成功同步时的族谱级元数据签名；用于判断能否走单人物原子保存
+  let metadataBaseline: string | null = null
 
   function buildPersistedSignature() {
     return serializeTrackedState(options.publication, options.settings)
@@ -54,11 +61,13 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
   /** 以当前文档为准建立增量同步基线（加载完成、冲突解决后调用）。 */
   function captureSyncBaseline() {
     patchBaseline = computeEntitySignatures(options.publication)
+    metadataBaseline = buildMetadataSignature(options.publication, options.settings)
   }
 
   /** 丢弃基线，下一次保存提交整份文档。 */
   function clearSyncBaseline() {
     patchBaseline = null
+    metadataBaseline = null
   }
 
   function clearScheduledSave() {
@@ -141,27 +150,63 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       ? buildPublicationPatch(options.publication, options.settings, baselineBeforeSave, signaturesAtSend)
       : null
     const sendPatch = patchDraft !== null && !shouldSendFullPayload(patchDraft)
+    // 只有「恰好一个人物的资料变化」时才走单人物原子接口；其余全部回落到增量 Patch / 全量保存。
+    const atomicPlan = sendPatch
+      ? planPersonAtomicSave({
+          publication: options.publication,
+          settings: options.settings,
+          personBaseline: baselineBeforeSave,
+          metadataBaseline,
+        })
+      : null
+    const metadataAtSend = buildMetadataSignature(options.publication, options.settings)
 
     try {
       options.publication.revision = options.serverRevision.value ?? 0
-      const newRevision =
-        sendPatch && patchDraft
-          ? await patchPublication(currentPublicationId, {
-              ...patchDraft.patch,
-              revision: options.publication.revision,
-            })
-          : await updatePublication(currentPublicationId, options.publication, options.settings)
-      // 防止路由切换（含 A->B->A 往返）后旧请求返回覆盖新加载族谱的修订号与同步状态
-      if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
-        saveRequestedWhileSyncing = false
-        return
+      if (atomicPlan) {
+        const saved = await updatePublicationPerson(currentPublicationId, atomicPlan.personId, atomicPlan.payload)
+        // 防止路由切换（含 A->B->A 往返）后旧请求返回覆盖新加载族谱的修订号与同步状态
+        if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
+          saveRequestedWhileSyncing = false
+          return
+        }
+        const savedPerson = options.publication.people[atomicPlan.personId]
+        if (savedPerson && typeof saved.personVersion === 'number') {
+          savedPerson.rowVersion = saved.personVersion
+        }
+        options.serverRevision.value = saved.newRevision
+        options.publication.revision = saved.newRevision
+        lastSyncedSignature.value = signatureAtSaveStart
+        // 只推进这一个人物的基线签名：请求在途期间的其他编辑不能被当成已同步
+        patchBaseline = advanceBaselineAfterPersonSave(
+          signaturesAtSend,
+          atomicPlan.personId,
+          atomicPlan.personSnapshot,
+          typeof saved.personVersion === 'number' ? saved.personVersion : atomicPlan.rowVersion + 1,
+        )
+        metadataBaseline = metadataAtSend
+        options.feedback.errorMessage.value = ''
+      } else {
+        const newRevision =
+          sendPatch && patchDraft
+            ? await patchPublication(currentPublicationId, {
+                ...patchDraft.patch,
+                revision: options.publication.revision,
+              })
+            : await updatePublication(currentPublicationId, options.publication, options.settings)
+        // 防止路由切换（含 A->B->A 往返）后旧请求返回覆盖新加载族谱的修订号与同步状态
+        if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
+          saveRequestedWhileSyncing = false
+          return
+        }
+        options.serverRevision.value = newRevision
+        options.publication.revision = newRevision
+        lastSyncedSignature.value = signatureAtSaveStart
+        // 服务端此刻的状态正好等于发送时的快照，基线随之前移
+        patchBaseline = signaturesAtSend
+        metadataBaseline = metadataAtSend
+        options.feedback.errorMessage.value = ''
       }
-      options.serverRevision.value = newRevision
-      options.publication.revision = newRevision
-      lastSyncedSignature.value = signatureAtSaveStart
-      // 服务端此刻的状态正好等于发送时的快照，基线随之前移
-      patchBaseline = signaturesAtSend
-      options.feedback.errorMessage.value = ''
     } catch (err) {
       if (saveScopeGen !== persistenceScopeGeneration || options.serverPublicationId.value !== currentPublicationId) {
         saveRequestedWhileSyncing = false
@@ -226,6 +271,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     conflictDraft.value = null
     lastSyncedSignature.value = ''
     patchBaseline = null
+    metadataBaseline = null
   }
 
   function dispose() {

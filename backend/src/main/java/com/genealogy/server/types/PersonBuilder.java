@@ -36,6 +36,7 @@ public final class PersonBuilder {
     private MountPointTarget mountPointTarget;
     private Long photoId;
     private String photoBase64;
+    private Long rowVersion;
     private final Set<String> fields = new HashSet<>();
     private final Set<String> nullFields = new HashSet<>();
     private final List<PersonInput.Violation> violations = new ArrayList<>();
@@ -67,6 +68,7 @@ public final class PersonBuilder {
         mountPointTarget = person.mountPointTarget();
         photoId = person.photoId();
         photoBase64 = person.photoBase64();
+        rowVersion = person.rowVersion();
         fields.addAll(person.input().fields());
         nullFields.addAll(person.input().nullFields());
         violations.addAll(person.input().violations());
@@ -96,6 +98,8 @@ public final class PersonBuilder {
     public PersonBuilder mountPointTarget(MountPointTarget value) { mountPointTarget = value; track("mountPointTarget", value == null); return this; }
     public PersonBuilder photoId(Long value) { photoId = value; track("photoId", value == null); return this; }
     public PersonBuilder photoBase64(String value) { photoBase64 = value; track("photoBase64", value == null); return this; }
+    /** 行级版本号是服务端元数据，不进入可编辑字段集合。 */
+    public PersonBuilder rowVersion(Long value) { rowVersion = value; return this; }
 
     /** Privacy projection historically adds explicit nulls, including legacy photo keys. */
     public PersonBuilder nullField(String field) { track(field, true); return this; }
@@ -107,7 +111,7 @@ public final class PersonBuilder {
 
     public Person build() {
         return new Person(id, name, gender, birth, death, birthYear, deathYear, birthCalendar, deathCalendar, deceased, age, titleName, clan, note, highlightRole, isMountPoint, targetPublicationId, targetRootPersonId, primaryParentFamilyId, dbId, avatarUrl, mountPointTarget, photoId, photoBase64,
-                new PersonInput(fields, nullFields, violations));
+                new PersonInput(fields, nullFields, violations), rowVersion);
     }
 
     public static PersonBuilder fromJson(JsonNode node) {

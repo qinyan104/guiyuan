@@ -17,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -72,7 +73,9 @@ class GedcomImportIntegrationTest {
                 objectMapper.writeValueAsString(publication.get("info")));
 
         Map<String, Object> reopened = PayloadJson.legacyMap(publications.loadPublication(publicationId));
-        assertThat(reopened.get("publication")).isEqualTo(publication);
+        // rowVersion 是服务端并发令牌，每次写入都会递增，不属于用户可见文档内容。
+        assertThat(stripRowVersions((Map<String, Object>) reopened.get("publication")))
+                .isEqualTo(stripRowVersions(publication));
         assertThat(reopened.get("settings")).isEqualTo(loaded.get("settings"));
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -108,6 +111,21 @@ class GedcomImportIntegrationTest {
             assertThat(family.children().stream().map(id -> publication.people().get(id).name()).toList())
                     .isEqualTo(List.of(surname + "子"));
         });
+    }
+
+    /** 去掉每个人员的 rowVersion：它随写入变化，不应参与文档相等性比较。 */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> stripRowVersions(Map<String, Object> publication) {
+        Map<String, Object> copy = new LinkedHashMap<>(publication);
+        Map<String, Object> people = (Map<String, Object>) copy.get("people");
+        Map<String, Object> stripped = new LinkedHashMap<>();
+        for (var entry : people.entrySet()) {
+            Map<String, Object> person = new LinkedHashMap<>((Map<String, Object>) entry.getValue());
+            person.remove("rowVersion");
+            stripped.put(entry.getKey(), person);
+        }
+        copy.put("people", stripped);
+        return copy;
     }
 
     private ByteArrayInputStream gedcom(String surname, boolean referencesOnly) {
