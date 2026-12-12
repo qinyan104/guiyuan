@@ -97,11 +97,8 @@ function buildStatsHtml(pub: PublicationData): string {
   return parts.join(' \u00b7 ')
 }
 
-import { buildEmbeddedScript } from './shareHtmlRuntime'
-export { buildEmbeddedScript } from './shareHtmlRuntime'
-
-import { buildHtmlTemplate } from './shareHtmlTemplate'
-export { buildHtmlTemplate } from './shareHtmlTemplate'
+import { buildEmbeddedScript, buildHtmlTemplate } from './shareViewerTemplate'
+export { buildEmbeddedScript, buildHtmlTemplate } from './shareViewerTemplate'
 
 function isThemeMode(value: unknown): value is ThemeMode {
   return typeof value === 'string' && THEME_PRESETS.some(preset => preset.id === value)

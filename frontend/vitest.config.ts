@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import { shareViewerWatch } from './share-viewer/watchPlugin'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), shareViewerWatch()],
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],

@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { shareViewerWatch } from './share-viewer/watchPlugin'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), shareViewerWatch()],
   base: '/',
   build: {
     rollupOptions: {

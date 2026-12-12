@@ -3,6 +3,8 @@
   "files": {
     "includes": [
       "src/**",
+      "share-viewer/**",
+      "!!src/features/export/generated/**",
       "!!dist/**",
       "!!node_modules/**",
       "!!e2e/**",

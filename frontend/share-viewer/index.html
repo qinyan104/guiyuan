@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="__GUIYUAN_DEFAULT_THEME__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__GUIYUAN_TITLE__ - 族谱分享</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style id="share-theme-css">/*__GUIYUAN_THEME_CSS__*/</style>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<div id="password-gate">
+  <div class="gate-box">
+    <h2>族谱已加密</h2>
+    <p>请输入密码以查看内容</p>
+    <input type="password" id="pwd-input" placeholder="请输入密码" autocomplete="off">
+    <button id="pwd-submit" type="button">解密</button>
+    <div id="pwd-error"></div>
+  </div>
+</div>
+
+<div id="app">
+  <div id="header-actions">
+    <button id="layout-btn" class="lp-mini-btn" type="button" title="版式与显示设置">版式</button>
+    <div class="theme-dropdown-container">
+      <button id="theme-btn" type="button" title="切换配色">
+        <span class="theme-dot" id="current-theme-dot"></span>
+        <span id="current-theme-name">配色</span>
+        <span class="theme-chevron">&#9662;</span>
+      </button>
+      <div id="theme-menu" class="theme-menu">
+        __GUIYUAN_THEME_OPTIONS__
+      </div>
+    </div>
+  </div>
+
+  <aside id="layout-panel" aria-label="版式设置">
+    <div class="lp-head">
+      <h3>版式设置</h3>
+      <div class="lp-head-btns">
+        <button id="lp-reset-btn" class="lp-mini-btn" type="button">恢复默认</button>
+        <button id="lp-close-btn" class="lp-mini-btn" type="button">关闭</button>
+      </div>
+    </div>
+    <div class="lp-group">
+      <div class="lp-group-title">卡片外观与字号</div>
+      <label class="lp-row">
+        <span>字体倍率</span>
+        <input id="lp-font-scale" type="range" min="0.72" max="1.40" step="0.02" value="1">
+        <span id="lp-font-scale-val">1.00x</span>
+      </label>
+      <label class="lp-row">
+        <span>卡片圆角</span>
+        <input id="lp-radius" type="range" min="0" max="32" step="2" value="24">
+        <span id="lp-radius-val">24px</span>
+      </label>
+      <label class="lp-row">
+        <span>卡片阴影</span>
+        <input id="lp-shadow" type="range" min="0" max="40" step="2" value="18">
+        <span id="lp-shadow-val">18%</span>
+      </label>
+      <label class="lp-row">
+        <span>卡片底色</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input id="lp-bg-color" type="color" value="#F3F1EB">
+          <button id="lp-bg-clear" class="lp-mini-btn" type="button">随主题</button>
+        </div>
+      </label>
+    </div>
+    <div class="lp-group">
+      <div class="lp-group-title">内容显示</div>
+      <label class="lp-check" style="margin-bottom:6px;"><input type="checkbox" data-lp-toggle="showCard" checked><span>显示卡片框体</span></label>
+      <div class="lp-toggle-grid">
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showBirth" checked><span>生年</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showDeath" checked><span>卒年</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showAge" checked><span>年龄</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showNote" checked><span>注记</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showStatus" checked><span>在世状态</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showPhoto" checked><span>照片</span></label>
+        <label class="lp-check"><input type="checkbox" data-lp-toggle="showLineage" checked><span>世系标记</span></label>
+      </div>
+      <p style="margin-top:8px;font-size:11px;color:var(--text-soft,#8a8078);line-height:1.4;">注：卡片宽度与代际/兄弟间距请在导出前于工作台调整。</p>
+    </div>
+  </aside>
+
+  <main id="tree-viewport">
+    <div id="tree-camera"></div>
+    <div id="zoom-controls" role="toolbar" aria-label="缩放控制">
+      <button id="zoom-out-btn" class="zoom-btn" type="button" title="缩小">－</button>
+      <button id="zoom-reset-btn" class="zoom-btn" type="button" title="适应全图">全图</button>
+      <button id="zoom-in-btn" class="zoom-btn" type="button" title="放大">＋</button>
+    </div>
+  </main>
+
+  <section id="directory-view" aria-label="世系名录">
+    <div id="directory-content" class="dir-container"></div>
+  </section>
+
+  <aside id="detail-panel">
+    <div class="detail-card">
+      <div class="detail-bar">
+        <span></span>
+        <span class="detail-bar-title">人物信息</span>
+        <button id="detail-close" type="button">关闭</button>
+      </div>
+      <div id="detail-content"></div>
+    </div>
+  </aside>
+</div>
+
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "build:share-viewer": "vite build --config share-viewer/vite.config.ts",
+    "predev": "npm run build:share-viewer",
+    "prebuild": "npm run build:share-viewer",
+    "pretest": "npm run build:share-viewer",
+    "pretest:coverage": "npm run build:share-viewer",
+    "pretest:watch": "npm run build:share-viewer",
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
@@ -15,9 +21,9 @@
     "test:e2e:photos": "playwright test --config=e2e/person-photos.config.ts",
     "lint": "eslint . && node scripts/check-design-system.mjs",
     "design:check": "node scripts/check-design-system.mjs",
-    "biome:check": "biome lint src --max-diagnostics=2000 && biome format src",
-    "biome:fix": "biome check --write src/",
-    "biome:format": "biome format --write src/"
+    "biome:check": "biome lint src share-viewer --max-diagnostics=2000 && biome format src share-viewer",
+    "biome:fix": "biome check --write src share-viewer",
+    "biome:format": "biome format --write src share-viewer"
   },
   "dependencies": {
     "axios": "^1.20.0",
@@ -43,6 +49,7 @@
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.59.2",
     "vite": "^6.0.11",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.2.4",
     "vue-eslint-parser": "^10.4.0",
     "vue-tsc": "^2.2.0"

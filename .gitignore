@@ -10,6 +10,7 @@ Thumbs.db
 # Frontend build
 frontend/node_modules/
 frontend/dist/
+frontend/src/features/export/generated/
 frontend/*.tsbuildinfo
 frontend/e2e/.auth/
 frontend/test-results/
@@ -61,6 +62,7 @@ tmp_*.cjs
 # Temp files
 backend/tmp-*.json
 index.html
+!frontend/share-viewer/index.html
 
 # Local debug output
 debug.log
