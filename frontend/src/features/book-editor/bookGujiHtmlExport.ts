@@ -913,6 +913,7 @@ body {
   body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .book-leaf {
     margin: 0;
+    zoom: 1 !important;
     background-image: none;
     background-color: #ffffff;
     box-shadow: none;

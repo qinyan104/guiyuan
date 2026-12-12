@@ -366,6 +366,60 @@ describe('BookEditorView', () => {
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
   })
 
+  it('supports Ctrl+wheel, HUD buttons, and per-tab zoom memory on Modern and Guji previews', async () => {
+    const wrapper = shallowMount(BookEditorView)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="preview-zoom-hud"]').exists()).toBe(false)
+
+    // 切换到古籍竖排：挂载缩放条并响应 iframe 内的 Ctrl + 滚轮缩放
+    await wrapper.get('[data-testid="tab-guji"]').trigger('click')
+    const gujiFrame = wrapper.get('[data-testid="guji-preview-frame"]')
+    const gujiSetProp = vi.fn()
+    const listeners = new Map<string, (event: Event) => void>()
+    Object.defineProperty(gujiFrame.element, 'contentDocument', {
+      configurable: true,
+      value: { documentElement: { style: { setProperty: gujiSetProp } } },
+    })
+    Object.defineProperty(gujiFrame.element, 'contentWindow', {
+      configurable: true,
+      value: {
+        scrollX: 0,
+        scrollY: 0,
+        innerWidth: 1000,
+        innerHeight: 800,
+        scrollTo: vi.fn(),
+        addEventListener: (type: string, fn: (event: Event) => void) => listeners.set(type, fn),
+        removeEventListener: (type: string) => listeners.delete(type),
+      },
+    })
+    await gujiFrame.trigger('load')
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('100%')
+
+    const preventDefault = vi.fn()
+    listeners.get('wheel')?.({ ctrlKey: true, deltaY: -100, preventDefault } as unknown as Event)
+    await flushPromises()
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('110%')
+    expect(gujiSetProp).toHaveBeenLastCalledWith('--leaf-zoom', '1.1')
+
+    await wrapper.get('[data-testid="zoom-in"]').trigger('click')
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('120%')
+
+    // 切到现代谱书：拥有独立缩放比例，切回源码视图时隐藏缩放条
+    await wrapper.get('[data-testid="tab-typst"]').trigger('click')
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('100%')
+    await wrapper.get('[data-testid="zoom-out"]').trigger('click')
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('90%')
+    await wrapper.get('[data-testid="typst-view-source"]').trigger('click')
+    expect(wrapper.find('[data-testid="preview-zoom-hud"]').exists()).toBe(false)
+
+    // 切回古籍竖排：保持此前 120% 缩放，点击百分比可一键重置
+    await wrapper.get('[data-testid="tab-guji"]').trigger('click')
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('120%')
+    await wrapper.get('[data-testid="zoom-reset"]').trigger('click')
+    expect(wrapper.get('[data-testid="zoom-reset"]').text()).toBe('100%')
+  })
+
   it('returns to the current publication', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()

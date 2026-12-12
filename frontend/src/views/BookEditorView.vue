@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPublication } from '../api/publication'
 import AppSelect, { type AppSelectOption } from '../components/AppSelect.vue'
@@ -51,18 +51,33 @@ const message = ref('')
 const publication = ref<PublicationData | null>(null)
 const activeTab = ref<ExportMode>('markdown')
 
+const MIN_ZOOM = 0.4
+const MAX_ZOOM = 2.2
+const ZOOM_STEP = 0.1
+
 const typstViewMode = ref<TypstViewMode>('preview')
 const typstPaper = ref<TypstPaperSize>('a4')
 const typstAccent = ref<TypstAccentStyle>('vermilion')
 const includeIndex = ref(true)
 const modernFrame = ref<HTMLIFrameElement | null>(null)
 const modernReady = ref(false)
+const modernZoom = ref(1)
 
 const gujiStyle = ref<GujiBorderStyle>('zhusilan')
 const gujiPaper = ref<GujiPaperSize>('a4')
 const showFishTail = ref(true)
 const gujiFrame = ref<HTMLIFrameElement | null>(null)
 const gujiReady = ref(false)
+const gujiZoom = ref(1)
+
+const isZoomablePreview = computed(
+  () => activeTab.value === 'guji' || (activeTab.value === 'typst' && typstViewMode.value === 'preview'),
+)
+const activeZoom = computed(() => (activeTab.value === 'guji' ? gujiZoom.value : modernZoom.value))
+const activeZoomPercent = computed(() => `${Math.round(activeZoom.value * 100)}%`)
+
+let detachModernFrameListeners: (() => void) | null = null
+let detachGujiFrameListeners: (() => void) | null = null
 
 // 仅遍历一次谱书数据模型；三个格式渲染器按需惰性派生。
 const bookResult = computed<{ model: PublicationBookModel | null; error: string }>(() => {
@@ -129,6 +144,154 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+})
+
+function clampZoom(value: number): number {
+  return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value)) * 100) / 100
+}
+
+function applyFrameZoom(
+  frame: HTMLIFrameElement | null,
+  cssVar: '--page-zoom' | '--leaf-zoom',
+  nextZoom: number,
+  prevZoom?: number,
+) {
+  try {
+    const win = frame?.contentWindow
+    const doc = frame?.contentDocument
+    const root = doc?.documentElement
+    if (!root) return
+    const ratio = prevZoom && prevZoom > 0 ? nextZoom / prevZoom : 1
+    const centerY = win && ratio !== 1 ? (win.scrollY + win.innerHeight / 2) * ratio - win.innerHeight / 2 : null
+    const centerX = win && ratio !== 1 ? (win.scrollX + win.innerWidth / 2) * ratio - win.innerWidth / 2 : null
+    root.style.setProperty(cssVar, String(nextZoom))
+    if (win && centerY !== null && centerX !== null && typeof win.scrollTo === 'function') {
+      win.scrollTo(Math.max(0, centerX), Math.max(0, centerY))
+    }
+  } catch {
+    // 忽略不可访问或已卸载的 iframe
+  }
+}
+
+function setZoomForTarget(target: 'modern' | 'guji', next: number) {
+  const clamped = clampZoom(next)
+  if (target === 'modern') {
+    const prev = modernZoom.value
+    modernZoom.value = clamped
+    applyFrameZoom(modernFrame.value, '--page-zoom', clamped, prev)
+  } else {
+    const prev = gujiZoom.value
+    gujiZoom.value = clamped
+    applyFrameZoom(gujiFrame.value, '--leaf-zoom', clamped, prev)
+  }
+}
+
+function zoomIn() {
+  const target = activeTab.value === 'guji' ? 'guji' : 'modern'
+  setZoomForTarget(target, (target === 'guji' ? gujiZoom.value : modernZoom.value) + ZOOM_STEP)
+}
+
+function zoomOut() {
+  const target = activeTab.value === 'guji' ? 'guji' : 'modern'
+  setZoomForTarget(target, (target === 'guji' ? gujiZoom.value : modernZoom.value) - ZOOM_STEP)
+}
+
+function resetZoom() {
+  const target = activeTab.value === 'guji' ? 'guji' : 'modern'
+  setZoomForTarget(target, 1)
+}
+
+function fitPreviewToStage() {
+  const target = activeTab.value === 'guji' ? 'guji' : 'modern'
+  const frame = target === 'guji' ? gujiFrame.value : modernFrame.value
+  if (!frame) return
+  const availW = Math.max(200, frame.clientWidth - 48)
+  const availH = Math.max(200, frame.clientHeight - 48)
+  const mmToPx = 96 / 25.4
+  const fallbackSize =
+    target === 'guji'
+      ? gujiPaper.value === 'b5'
+        ? { w: 214 * mmToPx, h: 154 * mmToPx }
+        : { w: 248 * mmToPx, h: 182 * mmToPx }
+      : typstPaper.value === 'b5'
+        ? { w: 182 * mmToPx, h: 257 * mmToPx }
+        : { w: 210 * mmToPx, h: 297 * mmToPx }
+
+  let pageW = fallbackSize.w
+  let pageH = fallbackSize.h
+  try {
+    const selector = target === 'guji' ? '.book-leaf' : '.book-page'
+    const el = frame.contentDocument?.querySelector<HTMLElement>(selector)
+    if (el && el.offsetWidth > 0 && el.offsetHeight > 0) {
+      pageW = el.offsetWidth
+      pageH = el.offsetHeight
+    }
+  } catch {
+    // 兜底使用物理开本换算尺寸
+  }
+  const fitted = Math.min(availW / pageW, availH / pageH, 1.5)
+  setZoomForTarget(target, fitted)
+}
+
+function attachFrameZoomListeners(frame: HTMLIFrameElement | null, target: 'modern' | 'guji'): (() => void) | null {
+  try {
+    const win = frame?.contentWindow
+    if (!win || typeof win.addEventListener !== 'function') return null
+
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      event.preventDefault()
+      const current = target === 'guji' ? gujiZoom.value : modernZoom.value
+      const delta = Math.abs(event.deltaY) >= 40 ? (event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP) : -event.deltaY * 0.008
+      setZoomForTarget(target, current + delta)
+    }
+
+    const onKeydown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      if (event.key === '=' || event.key === '+') {
+        event.preventDefault()
+        setZoomForTarget(target, (target === 'guji' ? gujiZoom.value : modernZoom.value) + ZOOM_STEP)
+      } else if (event.key === '-') {
+        event.preventDefault()
+        setZoomForTarget(target, (target === 'guji' ? gujiZoom.value : modernZoom.value) - ZOOM_STEP)
+      } else if (event.key === '0') {
+        event.preventDefault()
+        setZoomForTarget(target, 1)
+      }
+    }
+
+    win.addEventListener('wheel', onWheel, { passive: false })
+    win.addEventListener('keydown', onKeydown)
+    return () => {
+      try {
+        win.removeEventListener('wheel', onWheel)
+        win.removeEventListener('keydown', onKeydown)
+      } catch {
+        // iframe 已销毁
+      }
+    }
+  } catch {
+    return null
+  }
+}
+
+function onModernFrameLoad() {
+  modernReady.value = true
+  detachModernFrameListeners?.()
+  applyFrameZoom(modernFrame.value, '--page-zoom', modernZoom.value)
+  detachModernFrameListeners = attachFrameZoomListeners(modernFrame.value, 'modern')
+}
+
+function onGujiFrameLoad() {
+  gujiReady.value = true
+  detachGujiFrameListeners?.()
+  applyFrameZoom(gujiFrame.value, '--leaf-zoom', gujiZoom.value)
+  detachGujiFrameListeners = attachFrameZoomListeners(gujiFrame.value, 'guji')
+}
+
+onBeforeUnmount(() => {
+  detachModernFrameListeners?.()
+  detachGujiFrameListeners?.()
 })
 
 function back() {
@@ -443,10 +606,10 @@ function printGuji() {
 
           <div class="sidebar-footer">
             <p v-if="activeTab === 'guji'" class="sidebar-tip">
-              打印提示：在打印窗口选择「另存为 PDF」并关闭浏览器默认页眉页脚，即可输出完整筒子叶线装版式。
+              支持 Ctrl + 滚轮缩放书叶；打印时选择「另存为 PDF」并关闭页眉页脚，自动按 100% 原大输出。
             </p>
             <p v-else-if="activeTab === 'typst'" class="sidebar-tip">
-              打印提示：可直接点右上角「打印 / PDF」出图，也可下载 .typ 源码在本地用 Typst 编译器生成矢量印刷 PDF。
+              支持 Ctrl + 滚轮缩放页面；可直接「打印 / PDF」，或下载 .typ 源码用 Typst 本地编译印刷版 PDF。
             </p>
             <p v-else class="sidebar-tip">
               所有格式共用同一份世系模型，数据在世系工作台更新后此处自动同步。
@@ -473,7 +636,7 @@ function printGuji() {
                 title="现代中式谱书预览"
                 sandbox="allow-same-origin allow-modals"
                 :srcdoc="modernPreviewHtml"
-                @load="modernReady = true"
+                @load="onModernFrameLoad"
               />
             </template>
             <div v-else class="doc-scroll">
@@ -492,9 +655,58 @@ function printGuji() {
               title="古籍竖排预览"
               sandbox="allow-same-origin allow-modals"
               :srcdoc="gujiHtml"
-              @load="gujiReady = true"
+              @load="onGujiFrameLoad"
             />
           </template>
+
+          <div
+            v-if="isZoomablePreview"
+            class="zoom-hud"
+            role="group"
+            aria-label="预览缩放控制"
+            title="支持 Ctrl + 滚轮缩放"
+            data-testid="preview-zoom-hud"
+          >
+            <button
+              class="zoom-hud__btn"
+              type="button"
+              aria-label="缩小预览"
+              data-testid="zoom-out"
+              :disabled="activeZoom <= MIN_ZOOM"
+              @click="zoomOut"
+            >
+              −
+            </button>
+            <button
+              class="zoom-hud__value"
+              type="button"
+              title="点击重置为 100%"
+              data-testid="zoom-reset"
+              @click="resetZoom"
+            >
+              {{ activeZoomPercent }}
+            </button>
+            <button
+              class="zoom-hud__btn"
+              type="button"
+              aria-label="放大预览"
+              data-testid="zoom-in"
+              :disabled="activeZoom >= MAX_ZOOM"
+              @click="zoomIn"
+            >
+              +
+            </button>
+            <span class="zoom-hud__divider" aria-hidden="true"></span>
+            <button
+              class="zoom-hud__fit"
+              type="button"
+              title="按当前窗口缩放完整展示一页"
+              data-testid="zoom-fit"
+              @click="fitPreviewToStage"
+            >
+              适应整页
+            </button>
+          </div>
         </div>
       </template>
 
@@ -948,10 +1160,69 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
-.floating-feedback {
-  position: fixed;
+.zoom-hud {
+  position: absolute;
   right: 20px;
   bottom: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-xl);
+  background: var(--color-neutral-2);
+  box-shadow: var(--shadow-float);
+}
+.zoom-hud__btn,
+.zoom-hud__value,
+.zoom-hud__fit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-neutral-9);
+  font-size: var(--text-label-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+.zoom-hud__btn {
+  width: 28px;
+  font-size: var(--text-copy-15);
+  line-height: 1;
+}
+.zoom-hud__value {
+  min-width: 48px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-hud__fit {
+  padding: 0 8px;
+  color: var(--color-neutral-7);
+}
+.zoom-hud__btn:hover:not(:disabled),
+.zoom-hud__value:hover,
+.zoom-hud__fit:hover {
+  background: var(--color-neutral-3);
+  color: var(--color-neutral-10);
+}
+.zoom-hud__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.zoom-hud__divider {
+  width: 1px;
+  height: 16px;
+  background: var(--color-neutral-4);
+  margin: 0 4px;
+}
+
+.floating-feedback {
+  position: fixed;
+  top: 68px;
+  right: 20px;
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;

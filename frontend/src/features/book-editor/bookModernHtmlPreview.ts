@@ -689,6 +689,7 @@ body {
   body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .book-page {
     margin: 0;
+    zoom: 1 !important;
     box-shadow: none;
     background: #ffffff;
     break-before: page;
