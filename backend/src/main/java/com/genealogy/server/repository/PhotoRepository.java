@@ -35,6 +35,12 @@ public interface PhotoRepository extends JpaRepository<Photo, Long> {
     @Query("SELECT p.id FROM Photo p WHERE p.storageKey IS NULL AND p.data IS NOT NULL ORDER BY p.id")
     List<Long> findLegacyBlobPhotoIds(Pageable pageable);
 
+    @Query("SELECT COUNT(p) FROM Photo p WHERE p.storageKey IS NULL AND p.data IS NOT NULL")
+    long countLegacyBlobPhotos();
+
+    @Query("SELECT COUNT(p) FROM Photo p WHERE p.storageKey IS NOT NULL")
+    long countExternalStoragePhotos();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Photo p WHERE p.id = :id")
     Optional<Photo> findByIdForUpdate(@Param("id") Long id);

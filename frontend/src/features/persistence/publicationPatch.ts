@@ -61,7 +61,6 @@ export function stableSerialize(value: unknown): string {
   return stableValue(value)
 }
 
-/** 单个人员的内容签名；与 computeEntitySignatures 内部使用的算法保持同一口径。 */
 /**
  * 人物签名：参与 diff 判定的人物内容。
  *

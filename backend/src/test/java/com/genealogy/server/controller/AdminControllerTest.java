@@ -9,6 +9,7 @@ import com.genealogy.server.model.User;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BackupService;
 import com.genealogy.server.service.ConsistencyService;
+import com.genealogy.server.service.PhotoService;
 import com.genealogy.server.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,9 @@ public class AdminControllerTest {
 
     @MockBean
     private ConsistencyService consistencyService;
+
+    @MockBean
+    private PhotoService photoService;
 
     @Test
     public void testListUsers() throws Exception {

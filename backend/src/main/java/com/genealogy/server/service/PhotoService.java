@@ -203,6 +203,18 @@ public class PhotoService {
                 });
     }
 
+    /** 统计仍留在数据库 BLOB 中的照片数（待迁移）。 */
+    @Transactional(readOnly = true)
+    public long countLegacyBlobPhotos() {
+        return photoRepository.countLegacyBlobPhotos();
+    }
+
+    /** 统计已外置到二进制存储的照片数。 */
+    @Transactional(readOnly = true)
+    public long countExternalStoragePhotos() {
+        return photoRepository.countExternalStoragePhotos();
+    }
+
     /**
      * Migrates at most batchSize committed rows. Call repeatedly until zero is returned.
      * IDs alone are batched; each BLOB is locked, verified and committed in its own transaction.

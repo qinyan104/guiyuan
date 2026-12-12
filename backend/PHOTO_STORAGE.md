@@ -19,7 +19,24 @@
 
 ## 存量 BLOB 迁移
 
-迁移通过独立 Service 方法提供，不增加公开 HTTP 入口：
+管理员可用下列接口查看进度并按批迁移（仅 `ADMIN` / `SUPER_ADMIN`，普通用户返回 403）：
+
+```bash
+# 查看仍留在数据库 BLOB 中的照片数与已外置的照片数
+curl -s -H "Authorization: Bearer $TOKEN" \
+  https://example.com/api/admin/photos/legacy-status
+# => {"code":200,"message":"Success","data":{"legacyBlobCount":120,"externalStorageCount":80}}
+
+# 每次迁移最多 batchSize 条（取值 1..200，默认 25；越界返回 400）
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  "https://example.com/api/admin/photos/migrate-legacy?batchSize=25"
+# => {"code":200,"message":"Success","data":{"migrated":25,"remaining":95}}
+```
+
+反复调用迁移接口直到 `remaining` 为 0；每次调用都会以管理员身份写入
+`MIGRATE_LEGACY_PHOTOS` 审计日志。
+
+接口内部调用独立 Service 方法，也可在运维脚本或受控任务中直接使用：
 
 ```java
 public int PhotoService.migrateLegacyBlobPhotos(int batchSize)
@@ -36,7 +53,7 @@ while (photoService.migrateLegacyBlobPhotos(25) > 0) {
 每次仅批量查询 `storage_key IS NULL AND data IS NOT NULL` 的 ID；每条记录使用独立
 事务和行锁，逐张读取 BLOB、写入独立文件、回读校验长度和 SHA-256，然后更新元数据并
 清空 `data`。不会一次把整批照片载入内存。已迁移记录会被跳过，重新运行不会重复迁移。
-`batchSize` 必须大于 0。
+HTTP 接口要求 `batchSize` 在 1..200 之间（默认 25），底层 Service 方法要求大于 0。
 
 任一写入、校验或数据库提交失败会保留该条原始 BLOB，并在回滚后清理新对象；之前成功
 提交的记录不受影响。处理磁盘空间或权限问题后可以重试。此步骤不删除 `photos.data`
