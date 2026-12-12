@@ -1,5 +1,8 @@
 package com.genealogy.server.integration;
 
+import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.dto.UpdatePersonRequest;
+
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.gedcom.GedcomParser;
 import com.genealogy.server.gedcom.GedcomRecord;
@@ -176,7 +179,7 @@ class SilentFailureRegressionIntegrationTest {
         payload.put("people", people);
         payload.put("families", families);
 
-        publicationPersonWriter.savePersonsAndFamilies(pub.getId(), payload, List.of(), List.of(), true);
+        publicationPersonWriter.savePersonsAndFamilies(pub.getId(), com.genealogy.server.types.PublicationData.fromMap(payload), List.of(), List.of(), true);
 
         List<Family> savedFamilies = familyRepository.findByPublicationId(pub.getId());
         assertThat(savedFamilies).hasSize(1);
@@ -197,13 +200,13 @@ class SilentFailureRegressionIntegrationTest {
         p.setBirthYear(1990);
         personRepository.save(p);
 
-        publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("birthYear", "1991"));
+        publicationService.updatePerson(pub.getId(), 1L, "p1", PayloadJson.convert(Map.of("birthYear", "1991"), UpdatePersonRequest.class));
         Person updated = personRepository.findByPublicationIdAndPersonId(pub.getId(), "p1").orElseThrow();
         assertThat(updated.getBirthYear()).isEqualTo(1991);
 
-        Long nextRev = publicationRepository.findById(pub.getId()).orElseThrow().getRevision();
-        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), nextRev, "p1", Map.of("birthYear", "bad")))
-                .isInstanceOf(BadRequestException.class);
+        // 非法数字在 DTO 反序列化边界拒绝，HTTP 400 契约由控制器测试覆盖。
+        assertThatThrownBy(() -> PayloadJson.convert(Map.of("birthYear", "bad"), UpdatePersonRequest.class))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -226,7 +229,8 @@ class SilentFailureRegressionIntegrationTest {
         existing.setNote("旧备注");
 
         String hugeNote = "字".repeat(600);
-        Map<String, Object> incoming = Map.of("p1", Map.of("name", "王五", "note", hugeNote));
+        Map<String, com.genealogy.server.types.Person> incoming = Map.of("p1",
+                com.genealogy.server.types.Person.builder().name("王五").note(hugeNote).build());
 
         String diff = personDiffService.computePersonDiff(incoming, Map.of("p1", existing));
         assertThat(diff).isNotEqualTo("[]");
@@ -265,11 +269,11 @@ class SilentFailureRegressionIntegrationTest {
         p.setName("类型测试");
         personRepository.save(p);
 
-        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("name", 123)))
-                .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("deceased", "yes")))
-                .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", Map.of("birthCalendar", "invalid")))
+        assertThatThrownBy(() -> PayloadJson.convert(Map.of("name", Map.of()), UpdatePersonRequest.class))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PayloadJson.convert(Map.of("deceased", "yes"), UpdatePersonRequest.class))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> publicationService.updatePerson(pub.getId(), 1L, "p1", PayloadJson.convert(Map.of("birthCalendar", "invalid"), UpdatePersonRequest.class)))
                 .isInstanceOf(BadRequestException.class);
     }
 }

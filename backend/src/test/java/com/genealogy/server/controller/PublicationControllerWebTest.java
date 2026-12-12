@@ -16,6 +16,10 @@ import com.genealogy.server.service.PublicationViewProjector;
 import com.genealogy.server.service.ShareLinkService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import com.genealogy.server.dto.UpdatePersonRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
@@ -36,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -156,12 +161,10 @@ class PublicationControllerWebTest {
         access.setRole("VIEWER");
         access.setRedactionProfile("{}");
         when(authorizationService.getAccess(1L, 100L)).thenReturn(Optional.of(access));
-        when(publicationService.loadPublication(eq(100L), any(), eq(true)))
-                .thenReturn(new java.util.LinkedHashMap<>(Map.of(
-                        "id", 100L,
-                        "revision", 5L,
-                        "publication", Map.of(),
-                        "settings", Map.of())));
+        when(publicationService.loadPublication(eq(100L), any()))
+                .thenReturn(com.genealogy.server.types.PayloadJson.convert(Map.of(
+                        "id", 100L, "revision", 5L, "publication", Map.of(), "settings", Map.of()),
+                        com.genealogy.server.dto.PublicationDetailResponse.class));
         when(publicationService.getPublicationRevision(100L)).thenReturn(5L);
         when(viewProjector.projectRedacted(any(), any(String.class), any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -186,6 +189,37 @@ class PublicationControllerWebTest {
                 .content("null"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"birthYear\":\"bad\"", "\"deceased\":\"yes\"", "\"name\":{}"})
+    void malformedPersonFieldsKeepHttpErrorContract(String field) throws Exception {
+        mockMvc.perform(put("/api/publications/100/people/p1")
+                .requestAttr("currentUsername", "testuser")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedRevision\":3," + field + "}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value(400))
+            .andExpect(jsonPath("$.message").value("请求参数格式无效"));
+        verify(publicationService, never()).updatePerson(any(), any(), any(), any());
+    }
+
+    @Test
+    void personUpdatePreservesExistingScalarStringCoercion() throws Exception {
+        when(publicationService.updatePerson(eq(100L), eq(3L), eq("p1"), any()))
+                .thenReturn(new PublicationService.SaveResult(4L, "[]"));
+        mockMvc.perform(put("/api/publications/100/people/p1")
+                .requestAttr("currentUsername", "testuser")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedRevision\":3,\"name\":123,\"note\":null}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.newRevision").value(4));
+        ArgumentCaptor<UpdatePersonRequest> payload = ArgumentCaptor.forClass(UpdatePersonRequest.class);
+        verify(publicationService).updatePerson(eq(100L), eq(3L), eq("p1"), payload.capture());
+        assertEquals("123", payload.getValue().getName());
+        assertEquals(true, payload.getValue().hasField("note"));
+        assertEquals(null, payload.getValue().getNote());
+        assertEquals(false, payload.getValue().hasField("birth"));
     }
 
     @Test

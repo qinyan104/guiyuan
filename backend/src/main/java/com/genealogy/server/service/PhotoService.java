@@ -62,6 +62,25 @@ public class PhotoService {
         requireReadablePhotos(photoIds, subject);
     }
 
+    public void requireReadableAvatars(com.genealogy.server.types.PublicationData publication, UserSubject subject) {
+        if (publication != null) requireReadablePeople(publication.people(), subject);
+    }
+
+    public void requireReadablePeople(Map<String, com.genealogy.server.types.Person> people, UserSubject subject) {
+        if (people == null) return;
+        Set<Long> photoIds = new LinkedHashSet<>();
+        for (var entry : people.entrySet()) {
+            if (PublicationService.isFederatedId(entry.getKey())) continue;
+            var person = entry.getValue();
+            String url = person == null ? null : person.avatarUrl();
+            if (url != null) {
+                if (url.startsWith("/api/photos/")) photoIds.add(parsePhotoId(url));
+                else requireReadableAvatar(url, subject);
+            }
+        }
+        requireReadablePhotos(photoIds, subject);
+    }
+
     public void requireReadableAvatar(String url, UserSubject subject) {
         if (url == null || url.isBlank()) return;
         if (url.startsWith("/api/photos/")) {

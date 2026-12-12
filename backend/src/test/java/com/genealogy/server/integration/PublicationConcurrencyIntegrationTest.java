@@ -1,5 +1,9 @@
 package com.genealogy.server.integration;
 
+import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.dto.UpdatePersonRequest;
+
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.service.PublicationAuthorizationService;
@@ -114,17 +118,17 @@ class PublicationConcurrencyIntegrationTest {
         // 创建
         long pubId = publicationService.createPublication(
                 USER_ID, "并发测试族谱", "",
-                minimalPublicationData(), "{}", "{}");
+                PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
 
         // 首次更新：revision 传 null（等同于客户端未携带版本号，后端视为 -1）
         // 创建后 revision 为 0（JPA 初始值），null 被转为 -1，不等于 0 → 冲突
         // 所以必须先 load 拿到真实 revision
-        Map<String, Object> loaded = publicationService.loadPublication(pubId);
+        Map<String, Object> loaded = PayloadJson.legacyMap(publicationService.loadPublication(pubId));
         long revision = ((Number) loaded.get("revision")).longValue();
 
         var result = publicationService.updatePublication(
                 pubId, revision, "并发测试族谱（已更新）", "",
-                renamedData("张三丰"), "{}", "{}");
+                PayloadJson.convert(renamedData("张三丰"), PublicationData.class), "{}", "{}");
 
         assertThat(result).isNotNull();
         assertThat(result.newRevision())
@@ -144,21 +148,21 @@ class PublicationConcurrencyIntegrationTest {
     void staleRevisionShouldThrowConflictException() {
         long pubId = publicationService.createPublication(
                 USER_ID, "冲突测试族谱", "",
-                minimalPublicationData(), "{}", "{}");
+                PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
 
         // 模拟用户 A 拿到 revision
-        long revisionA = ((Number) publicationService.loadPublication(pubId)
+        long revisionA = ((Number) PayloadJson.legacyMap(publicationService.loadPublication(pubId))
                 .get("revision")).longValue();
 
         // 模拟用户 B 先保存（用同一个 revision）
         publicationService.updatePublication(
                 pubId, revisionA, "冲突测试族谱（B先保存）", "",
-                renamedData("李四"), "{}", "{}");
+                PayloadJson.convert(renamedData("李四"), PublicationData.class), "{}", "{}");
 
         // 用户 A 再保存，用的还是旧 revision → 必须炸
         assertThatThrownBy(() -> publicationService.updatePublication(
                 pubId, revisionA, "冲突测试族谱（A晚了）", "",
-                renamedData("王五"), "{}", "{}"))
+                PayloadJson.convert(renamedData("王五"), PublicationData.class), "{}", "{}"))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("数据已过期");
     }
@@ -170,18 +174,18 @@ class PublicationConcurrencyIntegrationTest {
     void dataIntegrityAfterUpdate() {
         long pubId = publicationService.createPublication(
                 USER_ID, "完整性测试", "",
-                minimalPublicationData(), "{}", "{}");
+                PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
 
-        long rev = ((Number) publicationService.loadPublication(pubId)
+        long rev = ((Number) PayloadJson.legacyMap(publicationService.loadPublication(pubId))
                 .get("revision")).longValue();
 
         // 更新人物名 + 标题
         publicationService.updatePublication(
                 pubId, rev, "完整性测试（已修改）", "副标题测试",
-                renamedData("赵六"), "{}", "{}");
+                PayloadJson.convert(renamedData("赵六"), PublicationData.class), "{}", "{}");
 
         // 重新从数据库加载
-        Map<String, Object> reloaded = publicationService.loadPublication(pubId);
+        Map<String, Object> reloaded = PayloadJson.legacyMap(publicationService.loadPublication(pubId));
 
         // loadPublication 结构：{ id, revision, publication: { title, subtitle, people, ... }, settings }
         @SuppressWarnings("unchecked")
@@ -213,7 +217,7 @@ class PublicationConcurrencyIntegrationTest {
     @Test
     void simultaneousPersonOnlySavesHaveOneWinnerAndNoPartialOverwrite() throws Exception {
         long pubId = publicationService.createPublication(
-                USER_ID, "并发人物更新", "", minimalPublicationData(), "{}", "{}");
+                USER_ID, "并发人物更新", "", PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
         long revision = publicationService.getPublicationRevision(pubId);
         CountDownLatch snapshotsLoaded = new CountDownLatch(2);
         var executor = Executors.newFixedThreadPool(2);
@@ -230,7 +234,7 @@ class PublicationConcurrencyIntegrationTest {
                         throw new IllegalStateException(e);
                     }
                     return publicationService.updatePublication(
-                            pubId, revision, "并发人物更新", "", renamedData(name), "{}", "{}");
+                            pubId, revision, "并发人物更新", "", PayloadJson.convert(renamedData(name), PublicationData.class), "{}", "{}");
                 })));
             }
             int succeeded = 0;
@@ -256,29 +260,29 @@ class PublicationConcurrencyIntegrationTest {
     @Test
     void personOnlySaveAdvancesRevisionAndRejectsStaleSnapshot() {
         long pubId = publicationService.createPublication(
-                USER_ID, "人物更新", "", minimalPublicationData(), "{}", "{}");
+                USER_ID, "人物更新", "", PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
         long revision = publicationService.getPublicationRevision(pubId);
 
         var result = publicationService.updatePublication(
-                pubId, revision, "人物更新", "", renamedData("第一次修改"), "{}", "{}");
+                pubId, revision, "人物更新", "", PayloadJson.convert(renamedData("第一次修改"), PublicationData.class), "{}", "{}");
 
         assertThat(result.newRevision()).isEqualTo(revision + 1);
         assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result.newRevision());
         assertThatThrownBy(() -> publicationService.updatePublication(
-                pubId, revision, "人物更新", "", renamedData("过期覆盖"), "{}", "{}"))
+                pubId, revision, "人物更新", "", PayloadJson.convert(renamedData("过期覆盖"), PublicationData.class), "{}", "{}"))
                 .isInstanceOf(ConflictException.class);
     }
 
     @Test
     void familyOnlySaveAdvancesRevision() {
         long pubId = publicationService.createPublication(
-                USER_ID, "家庭更新", "", minimalPublicationData(), "{}", "{}");
+                USER_ID, "家庭更新", "", PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
         long revision = publicationService.getPublicationRevision(pubId);
         Map<String, Object> data = minimalPublicationData();
         data.put("families", Map.of());
 
         var result = publicationService.updatePublication(
-                pubId, revision, "家庭更新", "", data, "{}", "{}");
+                pubId, revision, "家庭更新", "", PayloadJson.convert(data, PublicationData.class), "{}", "{}");
 
         assertThat(result.newRevision()).isEqualTo(revision + 1);
         assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result.newRevision());
@@ -287,21 +291,21 @@ class PublicationConcurrencyIntegrationTest {
     @Test
     void personPatchReturnsPersistedRevisionAndCanBeSavedAgain() {
         long pubId = publicationService.createPublication(
-                USER_ID, "人物补丁", "", minimalPublicationData(), "{}", "{}");
+                USER_ID, "人物补丁", "", PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
         long revision = publicationService.getPublicationRevision(pubId);
 
-        var result = publicationService.updatePerson(pubId, revision, "p1", Map.of("name", "已修改"));
+        var result = publicationService.updatePerson(pubId, revision, "p1", PayloadJson.convert(Map.of("name", "已修改"), UpdatePersonRequest.class));
 
         assertThat(result.newRevision()).isEqualTo(revision + 1);
         assertThat(publicationService.getPublicationRevision(pubId)).isEqualTo(result.newRevision());
-        var next = publicationService.updatePerson(pubId, result.newRevision(), "p1", Map.of("name", "再次修改"));
+        var next = publicationService.updatePerson(pubId, result.newRevision(), "p1", PayloadJson.convert(Map.of("name", "再次修改"), UpdatePersonRequest.class));
         assertThat(next.newRevision()).isEqualTo(result.newRevision() + 1);
     }
 
     @Test
     void metadataSaveReturnsPersistedRevision() {
         long pubId = publicationService.createPublication(
-                USER_ID, "元数据更新", "", minimalPublicationData(), "{}", "{}");
+                USER_ID, "元数据更新", "", PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}");
         long revision = publicationService.getPublicationRevision(pubId);
 
         long result = publicationService.updatePublicationMetadata(pubId, revision, "新标题", "", "{}");
@@ -314,7 +318,7 @@ class PublicationConcurrencyIntegrationTest {
     void updateNonExistentPublicationShouldThrowNotFound() {
         assertThatThrownBy(() -> publicationService.updatePublication(
                 99999L, 0L, "不存在", "",
-                minimalPublicationData(), "{}", "{}"))
+                PayloadJson.convert(minimalPublicationData(), PublicationData.class), "{}", "{}"))
                 .isInstanceOf(NotFoundException.class);
     }
 }

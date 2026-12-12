@@ -2,6 +2,7 @@ package com.genealogy.server.controller;
 
 import com.genealogy.server.auth.ShareSubject;
 import com.genealogy.server.dto.ApiResponse;
+import com.genealogy.server.dto.PublicationDetailResponse;
 import com.genealogy.server.interceptor.ShareTokenResolver;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.exception.NotFoundException;
@@ -63,10 +64,10 @@ public class SharePublicationController {
 
     @Operation(summary = "获取分享族谱", description = "通过分享链接获取族谱数据（脱敏后）")
     @GetMapping
-    public ApiResponse<Map<String, Object>> getPublication(@Parameter(description = "分享令牌") @PathVariable String token) {
+    public ApiResponse<PublicationDetailResponse> getPublication(@Parameter(description = "分享令牌") @PathVariable String token) {
         ShareSubject subject = shareTokenResolver.resolveSubject(token);
-        Map<String, Object> fullData = publicationService.loadPublication(subject.getSharePublicationId(), subject);
-        Map<String, Object> redacted = viewProjector.projectRedacted(fullData, subject, token);
+        PublicationDetailResponse fullData = publicationService.loadPublication(subject.getSharePublicationId(), subject);
+        PublicationDetailResponse redacted = viewProjector.projectRedacted(fullData, subject, token);
         return ApiResponse.success(redacted);
     }
 

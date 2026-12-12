@@ -2,6 +2,7 @@ package com.genealogy.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.GoneException;
 import com.genealogy.server.exception.NotFoundException;
@@ -54,7 +55,8 @@ public class ShareLinkService {
         String plaintextToken = generateToken();
         String tokenHash = HashUtils.sha256Hex(plaintextToken);
 
-        Map<String, Object> profile = redactionProfile != null ? redactionProfile : PublicationViewProjector.DEFAULT_REDACTION_PROFILE;
+        JsonNode profile = objectMapper.valueToTree(redactionProfile != null
+                ? redactionProfile : PublicationViewProjector.DEFAULT_REDACTION_PROFILE);
         String profileJson = serializeProfile(profile);
 
         PublicationShareLink link = new PublicationShareLink();
@@ -80,7 +82,7 @@ public class ShareLinkService {
      * <p>序列化失败时不能静默落库成 {@code "{}"}：那会让调用方选定的规则无声地
      * 被默认值取代，事后无法从数据里看出发生过降级。这里选择显式失败。
      */
-    private String serializeProfile(Map<String, Object> profile) {
+    private String serializeProfile(JsonNode profile) {
         try {
             return objectMapper.writeValueAsString(profile);
         } catch (JsonProcessingException e) {

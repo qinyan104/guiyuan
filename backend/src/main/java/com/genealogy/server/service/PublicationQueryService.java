@@ -1,7 +1,14 @@
 package com.genealogy.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.genealogy.server.dto.PublicationDetailResponse;
+import com.genealogy.server.dto.PublicationListResponse;
+import com.genealogy.server.types.FamilyUnit;
+import com.genealogy.server.types.Person;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.PublicationInfo;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.auth.AccessSubject;
 import com.genealogy.server.exception.NotFoundException;
@@ -69,7 +76,7 @@ public class PublicationQueryService {
      * 列出某用户可访问的全部出版物，附带访问角色与最近一次变更信息。
      */
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> listPublications(Long userId) {
+    public List<PublicationListResponse> listPublications(Long userId) {
         List<PublicationAccess> accessRecords = publicationAccessRepository.findByUserId(userId);
         Set<Long> accessibleIds = accessRecords.stream()
                 .map(PublicationAccess::getPublicationId)
@@ -110,115 +117,79 @@ public class PublicationQueryService {
                 .toList();
     }
 
-    private Map<String, Object> toListEntry(Publication publication,
-                                            Map<Long, String> roleMap,
-                                            Map<Long, AuditLog> latestAuditByPubId) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("id", publication.getId());
-        result.put("revision", publication.getRevision());
-        result.put("title", publication.getTitle());
-        result.put("subtitle", publication.getSubtitle());
-        result.put("createdAt", publication.getCreatedAt());
-        result.put("updatedAt", publication.getUpdatedAt());
-        result.put("accessRole", roleMap.getOrDefault(publication.getId(), "OWNER"));
-
+    private PublicationListResponse toListEntry(Publication publication,
+                                                Map<Long, String> roleMap,
+                                                Map<Long, AuditLog> latestAuditByPubId) {
         AuditLog auditLog = latestAuditByPubId.get(publication.getId());
-        if (auditLog != null) {
-            result.put("lastUpdatedBy", auditLog.getUsername());
-            result.put("lastActivityAction", auditLog.getAction());
-        }
-
-        if (publication.getPublicationInfoJson() != null) {
-            try {
-                Map<String, Object> info = objectMapper.readValue(
-                        publication.getPublicationInfoJson(),
-                        new TypeReference<>() {}
-                );
-                result.put("info", info);
-                Object description = info.get("description");
-                if (description instanceof String text && !text.isBlank()) {
-                    result.put("description", text.length() > 80 ? text.substring(0, 80) + "..." : text);
-                }
-            } catch (JsonProcessingException e) {
-                log.warn("Publication {} info JSON parse failed: {}", publication.getId(), e.getMessage());
-            }
-        }
-
-        return result;
+        PublicationInfo info = readInfo(publication);
+        String description = info == null ? null : info.description();
+        if (description != null && !description.isBlank()) {
+            description = description.length() > 80 ? description.substring(0, 80) + "..." : description;
+        } else description = null;
+        return new PublicationListResponse(publication.getId(), publication.getRevision(), publication.getTitle(),
+                publication.getSubtitle(), publication.getCreatedAt(), publication.getUpdatedAt(),
+                roleMap.getOrDefault(publication.getId(), "OWNER"),
+                auditLog == null ? null : auditLog.getUsername(), auditLog == null ? null : auditLog.getAction(),
+                info, description);
     }
 
     /**
      * 加载出版物完整数据（含根谱与挂载分支，最大深度 3）。
      */
     @Transactional(readOnly = true)
-    public Map<String, Object> loadPublication(Long publicationId) {
+    public PublicationDetailResponse loadPublication(Long publicationId) {
         return loadPublication(publicationId, null);
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject) {
+    public PublicationDetailResponse loadPublication(Long publicationId, AccessSubject subject) {
         return loadPublication(publicationId, subject, true);
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
+    public PublicationDetailResponse loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
         long startedAt = System.nanoTime();
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
         long publicationQueryMs = elapsedMillis(startedAt);
-
-        Map<String, Map<String, Object>> people = new LinkedHashMap<>();
-        Map<String, Map<String, Object>> families = new LinkedHashMap<>();
-
-        // 加载联邦数据（根谱 + 已挂载分支，深度上限 3）
-        if (expandMounts) {
-            treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject);
-        } else {
-            treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject, false);
-        }
+        Map<String, Person> people = new LinkedHashMap<>();
+        Map<String, FamilyUnit> families = new LinkedHashMap<>();
+        if (expandMounts) treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject);
+        else treeLoader.loadFederatedData(publicationId, 3, "", people, families, subject, false);
         long treeLoadMs = elapsedMillis(startedAt) - publicationQueryMs;
-
-        Map<String, Object> publicationJson = new LinkedHashMap<>();
-        publicationJson.put("title", publication.getTitle());
-        publicationJson.put("subtitle", publication.getSubtitle() != null ? publication.getSubtitle() : "");
-        publicationJson.put("focusFamilyId", publication.getFocusFamilyId() != null ? publication.getFocusFamilyId() : "");
-        publicationJson.put("people", people);
-        publicationJson.put("families", families);
-
-        if (publication.getPublicationInfoJson() != null) {
-            try {
-                publicationJson.put("info", objectMapper.readValue(
-                        publication.getPublicationInfoJson(), new TypeReference<>() {}));
-            } catch (JsonProcessingException e) {
-                log.warn("Publication {} info JSON parse failed: {}", publication.getId(), e.getMessage());
-            }
-        }
-
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("id", publication.getId());
-        response.put("revision", publication.getRevision());
-        response.put("publication", publicationJson);
-        response.put("settings", readSettings(publication));
-
+        PublicationData document = new PublicationData(publication.getTitle(),
+                publication.getSubtitle() != null ? publication.getSubtitle() : "",
+                publication.getFocusFamilyId() != null ? publication.getFocusFamilyId() : "",
+                people, families, readInfo(publication), null, null);
+        PublicationDetailResponse response = new PublicationDetailResponse(publication.getId(),
+                publication.getRevision(), document, readSettings(publication));
         log.debug("publication.load id={} publicationQueryMs={} treeLoadMs={} assembleMs={} totalMs={} people={} families={}",
-                publicationId,
-                publicationQueryMs,
-                treeLoadMs,
-                elapsedMillis(startedAt) - publicationQueryMs - treeLoadMs,
-                elapsedMillis(startedAt),
-                people.size(),
-                families.size());
+                publicationId, publicationQueryMs, treeLoadMs,
+                elapsedMillis(startedAt) - publicationQueryMs - treeLoadMs, elapsedMillis(startedAt),
+                people.size(), families.size());
         return response;
     }
 
-    private Map<String, Object> readSettings(Publication publication) {
-        if (publication.getSettingsJson() == null) {
-            return Map.of();
-        }
+    private PublicationInfo readInfo(Publication publication) {
+        if (publication.getPublicationInfoJson() == null) return null;
         try {
-            return objectMapper.readValue(publication.getSettingsJson(), new TypeReference<>() {});
+            JsonNode node = objectMapper.readTree(publication.getPublicationInfoJson());
+            if (node == null || node.isMissingNode()) return null;
+            return node.isNull() ? PublicationInfo.jsonNull() : objectMapper.treeToValue(node, PublicationInfo.class);
         } catch (JsonProcessingException e) {
-            return Map.of();
+            log.warn("Publication {} info JSON parse failed: {}", publication.getId(), e.getMessage());
+            return null;
+        }
+    }
+
+    private JsonNode readSettings(Publication publication) {
+        if (publication.getSettingsJson() == null) return JsonNodeFactory.instance.objectNode();
+        try {
+            JsonNode settings = objectMapper.readTree(publication.getSettingsJson());
+            return settings == null || settings.isNull() || settings.isObject()
+                    ? settings : JsonNodeFactory.instance.objectNode();
+        } catch (JsonProcessingException e) {
+            return JsonNodeFactory.instance.objectNode();
         }
     }
 

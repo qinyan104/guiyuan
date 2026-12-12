@@ -3,6 +3,10 @@ package com.genealogy.server.service;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.auth.AccessSubject;
 import com.genealogy.server.dto.PublicationPatchRequest;
+import com.genealogy.server.dto.PublicationDetailResponse;
+import com.genealogy.server.dto.PublicationListResponse;
+import com.genealogy.server.dto.UpdatePersonRequest;
+import com.genealogy.server.types.PublicationData;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.exception.NotFoundException;
@@ -93,22 +97,22 @@ public class PublicationService {
     /**
      * @see PublicationQueryService#listPublications(Long)
      */
-    public List<Map<String, Object>> listPublications(Long userId) {
+    public List<PublicationListResponse> listPublications(Long userId) {
         return queryService.listPublications(userId);
     }
 
     /**
      * @see PublicationQueryService#loadPublication(Long)
      */
-    public Map<String, Object> loadPublication(Long publicationId) {
+    public PublicationDetailResponse loadPublication(Long publicationId) {
         return queryService.loadPublication(publicationId);
     }
 
-    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject) {
+    public PublicationDetailResponse loadPublication(Long publicationId, AccessSubject subject) {
         return queryService.loadPublication(publicationId, subject);
     }
 
-    public Map<String, Object> loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
+    public PublicationDetailResponse loadPublication(Long publicationId, AccessSubject subject, boolean expandMounts) {
         return queryService.loadPublication(publicationId, subject, expandMounts);
     }
 
@@ -122,16 +126,16 @@ public class PublicationService {
 
     @Transactional
     public Long createPublication(Long userId, String title, String subtitle,
-                                  Map<String, Object> publicationData, String settingsJson,
+                                  PublicationData publicationData, String settingsJson,
                                   String infoJson) {
-        Map<String, Object> localPublicationData = localPublicationData(publicationData);
+        PublicationData localPublicationData = localPublicationData(publicationData);
         Publication publication = new Publication();
         publication.setUserId(userId);
         publication.setTitle(title != null ? title : "Untitled publication");
         publication.setSubtitle(subtitle != null ? subtitle : "");
         publication.setSettingsJson(settingsJson);
         publication.setPublicationInfoJson(infoJson);
-        String focusFamilyId = (String) localPublicationData.get("focusFamilyId");
+        String focusFamilyId = localPublicationData.focusFamilyId();
         publication.setFocusFamilyId(isFederatedId(focusFamilyId) ? null : focusFamilyId);
         publication = publicationRepository.save(publication);
 
@@ -149,9 +153,9 @@ public class PublicationService {
 
     @Transactional
     public SaveResult updatePublication(Long publicationId, Long expectedRevision, String title, String subtitle,
-                                  Map<String, Object> publicationData, String settingsJson,
+                                  PublicationData publicationData, String settingsJson,
                                   String infoJson) {
-        Map<String, Object> localPublicationData = localPublicationData(publicationData);
+        PublicationData localPublicationData = localPublicationData(publicationData);
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
 
@@ -165,7 +169,7 @@ public class PublicationService {
         }
         publication.setSettingsJson(settingsJson);
         publication.setPublicationInfoJson(infoJson);
-        String focusFamilyId = (String) localPublicationData.get("focusFamilyId");
+        String focusFamilyId = localPublicationData.focusFamilyId();
         if (!isFederatedId(focusFamilyId)) {
             publication.setFocusFamilyId(focusFamilyId);
         }
@@ -178,13 +182,12 @@ public class PublicationService {
             dbPersonCache.put(person.getPersonId(), person);
         }
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> people = (Map<String, Object>) localPublicationData.get("people");
-        String diff = personDiffService.computePersonDiff(people, dbPersonCache);
+        PublicationData document = localPublicationData;
+        String diff = personDiffService.computePersonDiff(document.people(), dbPersonCache);
 
         personWriter.savePersonsAndFamilies(
                 publicationId,
-                localPublicationData,
+                document,
                 existingPersons,
                 familyRepository.findByPublicationId(publicationId),
                 false
@@ -220,7 +223,7 @@ public class PublicationService {
                         : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(
                                 existingFamilies.stream().map(Family::getId).toList()));
 
-        Map<String, Object> merged = PublicationPatchMerger.merge(
+        PublicationData merged = PublicationPatchMerger.merge(
                 existingPersons, existingFamilies, membersByFamilyDbId, patch);
         personWriter.validatePublicationData(merged);
 
@@ -228,9 +231,7 @@ public class PublicationService {
         for (Person person : existingPersons) {
             dbPersonCache.put(person.getPersonId(), person);
         }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> mergedPeople = (Map<String, Object>) merged.get("people");
-        String diff = personDiffService.computePersonDiff(mergedPeople, dbPersonCache);
+        String diff = personDiffService.computePersonDiff(merged.people(), dbPersonCache);
 
         personWriter.applyPatch(
                 publicationId,
@@ -281,7 +282,7 @@ public class PublicationService {
     }
 
     @Transactional
-    public SaveResult updatePerson(Long publicationId, Long expectedRevision, String personId, Map<String, Object> data) {
+    public SaveResult updatePerson(Long publicationId, Long expectedRevision, String personId, UpdatePersonRequest data) {
         Publication publication = publicationRepository.findById(publicationId)
                 .orElseThrow(() -> new NotFoundException("Publication not found"));
 
@@ -296,63 +297,61 @@ public class PublicationService {
 
         String diff = personDiffService.computeSinglePersonDiff(person, data, personId);
 
-        if (data.containsKey("name")) {
-            person.setName(requireOptionalString(data, "name"));
+        if (data.hasField("name")) {
+            person.setName(data.getName());
         }
-        if (data.containsKey("gender")) {
-            person.setGender(requireOptionalString(data, "gender"));
+        if (data.hasField("gender")) {
+            person.setGender(data.getGender());
         }
-        if (data.containsKey("birth")) {
-            person.setBirth(requireOptionalString(data, "birth"));
+        if (data.hasField("birth")) {
+            person.setBirth(data.getBirth());
         }
-        if (data.containsKey("death")) {
-            person.setDeath(requireOptionalString(data, "death"));
+        if (data.hasField("death")) {
+            person.setDeath(data.getDeath());
         }
-        if (data.containsKey("birthYear")) {
-            person.setBirthYear(parseOptionalYear(data.get("birthYear"), "birthYear"));
+        if (data.hasField("birthYear")) {
+            person.setBirthYear(parseOptionalYear(data.getBirthYear(), "birthYear"));
         }
-        if (data.containsKey("deathYear")) {
-            person.setDeathYear(parseOptionalYear(data.get("deathYear"), "deathYear"));
+        if (data.hasField("deathYear")) {
+            person.setDeathYear(parseOptionalYear(data.getDeathYear(), "deathYear"));
         }
-        if (data.containsKey("birthCalendar")) {
-            person.setBirthCalendar(normalizeOptionalCalendar(requireOptionalString(data, "birthCalendar"), "birthCalendar"));
+        if (data.hasField("birthCalendar")) {
+            person.setBirthCalendar(normalizeOptionalCalendar(data.getBirthCalendar(), "birthCalendar"));
         }
-        if (data.containsKey("deathCalendar")) {
-            person.setDeathCalendar(normalizeOptionalCalendar(requireOptionalString(data, "deathCalendar"), "deathCalendar"));
+        if (data.hasField("deathCalendar")) {
+            person.setDeathCalendar(normalizeOptionalCalendar(data.getDeathCalendar(), "deathCalendar"));
         }
-        if (data.containsKey("deceased")) {
-            person.setDeceased(requireOptionalBoolean(data, "deceased"));
+        if (data.hasField("deceased")) {
+            person.setDeceased(data.getDeceased());
         }
         // 如果 death 有值，自动推断为已故（避免前端未传 deceased 导致数据不一致）
         if (person.getDeath() != null && !person.getDeath().isBlank()) {
             person.setDeceased(true);
         }
-        Map<String, Object> validationMap = new HashMap<>();
-        validationMap.put("name", person.getName());
-        validationMap.put("birth", person.getBirth());
-        validationMap.put("death", person.getDeath());
-        validationMap.put("deceased", person.getDeceased());
-        DataValidationService.validatePersonDates(validationMap);
-        DataValidationService.validatePersonLifeStatus(validationMap);
-        if (data.containsKey("age")) {
-            person.setAge(requireOptionalString(data, "age"));
+        var validationPerson = com.genealogy.server.types.Person.builder().name(person.getName())
+                .birth(person.getBirth()).death(person.getDeath()).deceased(person.getDeceased()).build();
+        DataValidationService.validatePersonDates(validationPerson);
+        DataValidationService.validatePersonLifeStatus(validationPerson);
+        if (data.hasField("age")) {
+            person.setAge(data.getAge());
         }
-        if (data.containsKey("titleName")) {
-            person.setTitleName(requireOptionalString(data, "titleName"));
+        if (data.hasField("titleName")) {
+            person.setTitleName(data.getTitleName());
         }
-        if (data.containsKey("clan")) {
-            person.setClan(requireOptionalString(data, "clan"));
+        if (data.hasField("clan")) {
+            person.setClan(data.getClan());
         }
-        if (data.containsKey("note")) {
-            person.setNote(requireOptionalString(data, "note"));
+        if (data.hasField("note")) {
+            person.setNote(data.getNote());
         }
-        if (data.containsKey("highlightRole")) {
-            person.setHighlightRole(requireOptionalString(data, "highlightRole"));
+        if (data.hasField("highlightRole")) {
+            person.setHighlightRole(data.getHighlightRole());
         }
-        personWriter.applyMountPointMetadata(person, data);
+        personWriter.applyMountPointMetadata(person, data.getIsMountPoint(), data.getMountPointTarget(),
+                data.getTargetPublicationId(), data.getTargetRootPersonId());
 
-        if (data.containsKey("avatarUrl")) {
-            String avatarUrl = requireOptionalString(data, "avatarUrl");
+        if (data.hasField("avatarUrl")) {
+            String avatarUrl = data.getAvatarUrl();
             if (avatarUrl == null || avatarUrl.isEmpty()) {
                 person.setPhotoId(null);
             } else {
@@ -409,23 +408,15 @@ public class PublicationService {
         return publication.getRevision();
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> localPublicationData(Map<String, Object> data) {
-        Map<String, Object> localData = new LinkedHashMap<>(data);
-        localData.put("people", filterFederatedEntries((Map<String, Object>) data.get("people")));
-        localData.put("families", filterFederatedEntries((Map<String, Object>) data.get("families")));
-        return localData;
+    private PublicationData localPublicationData(PublicationData data) {
+        return data.withEntities(filterFederatedEntries(data.people()), filterFederatedEntries(data.families()));
     }
 
-    private Map<String, Object> filterFederatedEntries(Map<String, Object> entries) {
-        if (entries == null) {
-            return null;
-        }
-        Map<String, Object> localEntries = new LinkedHashMap<>();
+    private <T> Map<String, T> filterFederatedEntries(Map<String, T> entries) {
+        if (entries == null) return null;
+        Map<String, T> localEntries = new LinkedHashMap<>();
         entries.forEach((id, value) -> {
-            if (!isFederatedId(id)) {
-                localEntries.put(id, value);
-            }
+            if (!isFederatedId(id)) localEntries.put(id, value);
         });
         return localEntries;
     }
@@ -438,50 +429,11 @@ public class PublicationService {
         return branchMergeService.collectSubtreeIds(rootPersonDbId);
     }
 
-    private Integer parseOptionalYear(Object value, String fieldName) {
-        if (value == null) {
-            return null;
+    private Integer parseOptionalYear(Integer value, String fieldName) {
+        if (value != null && (value < -9999 || value > 99999)) {
+            throw new BadRequestException(fieldName + " 数值超出有效范围");
         }
-        if (value instanceof Number n) {
-            double d = n.doubleValue();
-            if (!Double.isFinite(d) || d < -9999 || d > 99999) {
-                throw new BadRequestException(fieldName + " 数值超出有效范围");
-            }
-            return n.intValue();
-        }
-        if (value instanceof String s) {
-            if (s.isBlank()) {
-                return null;
-            }
-            try {
-                return Integer.parseInt(s.trim());
-            } catch (NumberFormatException e) {
-                throw new BadRequestException(fieldName + " 必须是有效整数");
-            }
-        }
-        throw new BadRequestException(fieldName + " 必须是有效整数");
-    }
-
-    private String requireOptionalString(Map<String, Object> data, String fieldName) {
-        Object value = data.get(fieldName);
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof String s) {
-            return s;
-        }
-        throw new BadRequestException(fieldName + " 必须是字符串");
-    }
-
-    private Boolean requireOptionalBoolean(Map<String, Object> data, String fieldName) {
-        Object value = data.get(fieldName);
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Boolean b) {
-            return b;
-        }
-        throw new BadRequestException(fieldName + " 必须是布尔值");
+        return value;
     }
 
     private String normalizeOptionalCalendar(String value, String fieldName) {

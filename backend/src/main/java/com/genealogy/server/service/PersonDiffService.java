@@ -2,6 +2,7 @@ package com.genealogy.server.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.model.Person;
+import com.genealogy.server.dto.UpdatePersonRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -22,43 +23,41 @@ public class PersonDiffService {
     @Deprecated
     public String getLastPersonDiff() { return null; }
 
-    @SuppressWarnings("unchecked")
-    public String computePersonDiff(Map<String, Object> people, Map<String, Person> dbPersonCache) {
+    private record PersonChange(String personName, String personId, List<Map<String, String>> changes) {}
+
+    public String computePersonDiff(Map<String, com.genealogy.server.types.Person> people, Map<String, Person> dbPersonCache) {
         if (people == null || people.isEmpty()) return "[]";
         if (dbPersonCache == null || dbPersonCache.isEmpty()) return "[]";
 
-        List<Map<String, Object>> personChanges = new ArrayList<>();
+        List<PersonChange> personChanges = new ArrayList<>();
 
-        for (Map.Entry<String, Object> entry : people.entrySet()) {
+        for (var entry : people.entrySet()) {
             if (personChanges.size() >= 50) break;
 
             String personId = entry.getKey();
-            Map<String, Object> incoming = (Map<String, Object>) entry.getValue();
+            var incoming = entry.getValue();
             Person existing = dbPersonCache.get(personId);
             if (existing == null) continue;
 
             List<Map<String, String>> fieldChanges = new ArrayList<>();
 
-            diffField(fieldChanges, "name", "姓名", existing.getName(), asStringOrNull(incoming.get("name")));
-            diffField(fieldChanges, "gender", "性别", existing.getGender(), asStringOrNull(incoming.get("gender")));
-            diffField(fieldChanges, "birth", "出生", existing.getBirth(), asStringOrNull(incoming.get("birth")));
-            diffField(fieldChanges, "death", "去世", existing.getDeath(), asStringOrNull(incoming.get("death")));
+            diffField(fieldChanges, "name", "姓名", existing.getName(), incoming.name());
+            diffField(fieldChanges, "gender", "性别", existing.getGender(), incoming.gender());
+            diffField(fieldChanges, "birth", "出生", existing.getBirth(), incoming.birth());
+            diffField(fieldChanges, "death", "去世", existing.getDeath(), incoming.death());
             diffField(fieldChanges, "deceased", "在世",
                     existing.getDeceased() != null ? String.valueOf(existing.getDeceased()) : null,
-                    incoming.get("deceased") != null ? String.valueOf(incoming.get("deceased")) : null);
-            diffField(fieldChanges, "age", "年龄", existing.getAge(), asStringOrNull(incoming.get("age")));
-            diffField(fieldChanges, "titleName", "字/号", existing.getTitleName(), asStringOrNull(incoming.get("titleName")));
-            diffField(fieldChanges, "clan", "氏族", existing.getClan(), asStringOrNull(incoming.get("clan")));
-            diffField(fieldChanges, "note", "备注", existing.getNote(), asStringOrNull(incoming.get("note")));
-            diffAvatarField(fieldChanges, existing.getPhotoId(), asStringOrNull(incoming.get("avatarUrl")));
+                    incoming.deceased() != null ? String.valueOf(incoming.deceased()) : null);
+            diffField(fieldChanges, "age", "年龄", existing.getAge(), incoming.age());
+            diffField(fieldChanges, "titleName", "字/号", existing.getTitleName(), incoming.titleName());
+            diffField(fieldChanges, "clan", "氏族", existing.getClan(), incoming.clan());
+            diffField(fieldChanges, "note", "备注", existing.getNote(), incoming.note());
+            diffAvatarField(fieldChanges, existing.getPhotoId(), incoming.avatarUrl());
 
             if (!fieldChanges.isEmpty()) {
-                Map<String, Object> changeEntry = new LinkedHashMap<>();
-                changeEntry.put("personName", existing.getName() != null ? existing.getName() : personId);
-                changeEntry.put("personId", personId);
                 int limit = Math.min(fieldChanges.size(), 10);
-                changeEntry.put("changes", new ArrayList<>(fieldChanges.subList(0, limit)));
-                personChanges.add(changeEntry);
+                personChanges.add(new PersonChange(existing.getName() != null ? existing.getName() : personId,
+                        personId, new ArrayList<>(fieldChanges.subList(0, limit))));
             }
         }
 
@@ -70,21 +69,21 @@ public class PersonDiffService {
             }
             if (json.length() > 500 && !personChanges.isEmpty()) {
                 // 单条人物变更超长时截断字段值预览，保留变更摘要而不静默丢弃
-                Map<String, Object> first = personChanges.get(0);
-                @SuppressWarnings("unchecked")
-                List<Map<String, String>> changes = (List<Map<String, String>>) first.get("changes");
+                PersonChange first = personChanges.get(0);
+                List<Map<String, String>> changes = first.changes();
                 if (changes != null) {
                     for (Map<String, String> c : changes) {
                         truncateFieldPreview(c, "old", 40);
                         truncateFieldPreview(c, "new", 40);
                     }
                     if (changes.size() > 3) {
-                        first.put("changes", new ArrayList<>(changes.subList(0, 3)));
+                        personChanges.set(0, new PersonChange(first.personName(), first.personId(),
+                                new ArrayList<>(changes.subList(0, 3))));
                     }
                 }
                 json = objectMapper.writeValueAsString(personChanges);
                 if (json.length() > 500) {
-                    first.put("changes", List.of());
+                    personChanges.set(0, new PersonChange(first.personName(), first.personId(), List.of()));
                     json = objectMapper.writeValueAsString(personChanges);
                 }
             }
@@ -94,47 +93,45 @@ public class PersonDiffService {
         }
     }
 
-    public String computeSinglePersonDiff(Person existing, Map<String, Object> body, String personId) {
+    public String computeSinglePersonDiff(Person existing, UpdatePersonRequest body, String personId) {
         List<Map<String, String>> changes = new ArrayList<>();
-        if (body.containsKey("name")) {
-            diffField(changes, "name", "姓名", existing.getName(), asStringOrNull(body.get("name")));
+        if (body.hasField("name")) {
+            diffField(changes, "name", "姓名", existing.getName(), asStringOrNull(body.getName()));
         }
-        if (body.containsKey("gender")) {
-            diffField(changes, "gender", "性别", existing.getGender(), asStringOrNull(body.get("gender")));
+        if (body.hasField("gender")) {
+            diffField(changes, "gender", "性别", existing.getGender(), asStringOrNull(body.getGender()));
         }
-        if (body.containsKey("birth")) {
-            diffField(changes, "birth", "出生", existing.getBirth(), asStringOrNull(body.get("birth")));
+        if (body.hasField("birth")) {
+            diffField(changes, "birth", "出生", existing.getBirth(), asStringOrNull(body.getBirth()));
         }
-        if (body.containsKey("death")) {
-            diffField(changes, "death", "去世", existing.getDeath(), asStringOrNull(body.get("death")));
+        if (body.hasField("death")) {
+            diffField(changes, "death", "去世", existing.getDeath(), asStringOrNull(body.getDeath()));
         }
-        if (body.containsKey("deceased")) {
+        if (body.hasField("deceased")) {
             diffField(changes, "deceased", "在世",
                     existing.getDeceased() != null ? String.valueOf(existing.getDeceased()) : null,
-                    body.get("deceased") != null ? String.valueOf(body.get("deceased")) : null);
+                    body.getDeceased() != null ? String.valueOf(body.getDeceased()) : null);
         }
-        if (body.containsKey("age")) {
-            diffField(changes, "age", "年龄", existing.getAge(), asStringOrNull(body.get("age")));
+        if (body.hasField("age")) {
+            diffField(changes, "age", "年龄", existing.getAge(), asStringOrNull(body.getAge()));
         }
-        if (body.containsKey("titleName")) {
-            diffField(changes, "titleName", "字/号", existing.getTitleName(), asStringOrNull(body.get("titleName")));
+        if (body.hasField("titleName")) {
+            diffField(changes, "titleName", "字/号", existing.getTitleName(), asStringOrNull(body.getTitleName()));
         }
-        if (body.containsKey("clan")) {
-            diffField(changes, "clan", "氏族", existing.getClan(), asStringOrNull(body.get("clan")));
+        if (body.hasField("clan")) {
+            diffField(changes, "clan", "氏族", existing.getClan(), asStringOrNull(body.getClan()));
         }
-        if (body.containsKey("note")) {
-            diffField(changes, "note", "备注", existing.getNote(), asStringOrNull(body.get("note")));
+        if (body.hasField("note")) {
+            diffField(changes, "note", "备注", existing.getNote(), asStringOrNull(body.getNote()));
         }
-        if (body.containsKey("avatarUrl")) {
-            diffAvatarField(changes, existing.getPhotoId(), asStringOrNull(body.get("avatarUrl")));
+        if (body.hasField("avatarUrl")) {
+            diffAvatarField(changes, existing.getPhotoId(), asStringOrNull(body.getAvatarUrl()));
         }
 
         if (changes.isEmpty()) return "[]";
 
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("personName", existing.getName() != null ? existing.getName() : personId);
-        entry.put("personId", personId);
-        entry.put("changes", changes);
+        PersonChange entry = new PersonChange(existing.getName() != null ? existing.getName() : personId,
+                personId, changes);
 
         try {
             return objectMapper.writeValueAsString(List.of(entry));

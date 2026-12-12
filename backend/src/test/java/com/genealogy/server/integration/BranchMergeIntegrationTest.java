@@ -1,5 +1,8 @@
 package com.genealogy.server.integration;
 
+import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.types.PublicationData;
+
 import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.exception.BadRequestException;
@@ -203,7 +206,7 @@ class BranchMergeIntegrationTest {
         // 1. 创建分支族谱（两个人 + 一个家庭）
         long branchPubId = publicationService.createPublication(
                 USER_ID, "分支族谱", "",
-                branchData(), "{}", "{}");
+                PayloadJson.convert(branchData(), PublicationData.class), "{}", "{}");
 
         // 验证分支数据已写入
         List<Person> branchPeople = personRepository.findByPublicationId(branchPubId);
@@ -217,7 +220,7 @@ class BranchMergeIntegrationTest {
         // 2. 创建主谱，挂载点指向分支
         long masterPubId = publicationService.createPublication(
                 USER_ID, "主谱", "",
-                masterDataWithMountPoint(branchPubId, branchRootPersonId), "{}", "{}");
+                PayloadJson.convert(masterDataWithMountPoint(branchPubId, branchRootPersonId), PublicationData.class), "{}", "{}");
 
         Person mountPoint = personRepository
                 .findByPublicationIdAndPersonId(masterPubId, "mount-p1")
@@ -272,7 +275,7 @@ class BranchMergeIntegrationTest {
 
     @Test
     void mergeSupportsDownstreamFamiliesOnBothSidesAndMergesRootProfileAndPhoto() {
-        long branchPubId = publicationService.createPublication(USER_ID, "双方家庭支谱", "", branchData(), "{}", "{}");
+        long branchPubId = publicationService.createPublication(USER_ID, "双方家庭支谱", "", PayloadJson.convert(branchData(), PublicationData.class), "{}", "{}");
         Person branchRoot = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p1").orElseThrow();
         branchRoot.setBirth("1960-校订");
         branchRoot.setNote("支谱根资料");
@@ -283,7 +286,7 @@ class BranchMergeIntegrationTest {
         branchRoot.setPhotoId(photoRepository.save(photo).getId());
         personRepository.saveAndFlush(branchRoot);
         long masterPubId = publicationService.createPublication(USER_ID, "双方家庭总谱", "",
-                masterDataWithMountPoint(branchPubId, branchRoot.getId()), "{}", "{}");
+                PayloadJson.convert(masterDataWithMountPoint(branchPubId, branchRoot.getId()), PublicationData.class), "{}", "{}");
         Person mount = personRepository.findByPublicationIdAndPersonId(masterPubId, "mount-p1").orElseThrow();
         Family masterFamily = familyRepository.save(family(masterPubId, "master-existing"));
         familyMemberRepository.save(member(masterFamily.getId(), mount.getId(), "adult", 0));
@@ -306,14 +309,14 @@ class BranchMergeIntegrationTest {
 
     @Test
     void mergeRollsBackEverythingWhenAMemberMappingCannotBeResolved() {
-        long branchPubId = publicationService.createPublication(USER_ID, "回滚支谱", "", branchData(), "{}", "{}");
+        long branchPubId = publicationService.createPublication(USER_ID, "回滚支谱", "", PayloadJson.convert(branchData(), PublicationData.class), "{}", "{}");
         Person branchRoot = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p1").orElseThrow();
         Family family = familyRepository.findByPublicationIdAndFamilyId(branchPubId, "branch-f1").orElseThrow();
         // 悬空成员引用：该 personDbId 在 persons 表中不存在，无法解析归属。
         FamilyMember dangling = member(family.getId(), 9_999_999L, "adult", 2);
         familyMemberRepository.saveAndFlush(dangling);
         long masterPubId = publicationService.createPublication(USER_ID, "回滚总谱", "",
-                masterDataWithMountPoint(branchPubId, branchRoot.getId()), "{}", "{}");
+                PayloadJson.convert(masterDataWithMountPoint(branchPubId, branchRoot.getId()), PublicationData.class), "{}", "{}");
         long beforeRevision = publicationRepository.findById(masterPubId).orElseThrow().getRevision();
 
         assertThatThrownBy(() -> publicationService.mergeBranch(masterPubId, "mount-p1", actor))
@@ -332,11 +335,11 @@ class BranchMergeIntegrationTest {
 
     @Test
     void mergeMovesSpouseWhoIsNotADescendantIntoMaster() {
-        long branchPubId = publicationService.createPublication(USER_ID, "含配偶支谱", "", branchData(), "{}", "{}");
+        long branchPubId = publicationService.createPublication(USER_ID, "含配偶支谱", "", PayloadJson.convert(branchData(), PublicationData.class), "{}", "{}");
         Person branchRoot = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p1").orElseThrow();
         Person spouse = personRepository.findByPublicationIdAndPersonId(branchPubId, "branch-p2").orElseThrow();
         long masterPubId = publicationService.createPublication(USER_ID, "配偶总谱", "",
-                masterDataWithMountPoint(branchPubId, branchRoot.getId()), "{}", "{}");
+                PayloadJson.convert(masterDataWithMountPoint(branchPubId, branchRoot.getId()), PublicationData.class), "{}", "{}");
 
         publicationService.mergeBranch(masterPubId, "mount-p1", actor);
 
@@ -355,7 +358,7 @@ class BranchMergeIntegrationTest {
     void mergeRejectsNonMountPoint() {
         long masterPubId = publicationService.createPublication(
                 USER_ID, "测试主谱", "",
-                personData("p1", "普通人", "male"), "{}", "{}");
+                PayloadJson.convert(personData("p1", "普通人", "male"), PublicationData.class), "{}", "{}");
 
         assertThatThrownBy(() ->
                 publicationService.mergeBranch(masterPubId, "p1", actor))

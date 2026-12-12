@@ -1,6 +1,9 @@
 package com.genealogy.server.service;
 
 import com.genealogy.server.dto.PublicationPatchRequest;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.FamilyUnit;
+import com.genealogy.server.types.MountPointTarget;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
@@ -34,152 +37,82 @@ final class PublicationPatchMerger {
         return grouped;
     }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, Object> merge(List<Person> existingPersons,
-                                     List<Family> existingFamilies,
-                                     Map<Long, List<FamilyMember>> membersByFamilyDbId,
-                                     PublicationPatchRequest patch) {
-        Map<String, Object> people = new LinkedHashMap<>();
-        for (Person person : existingPersons) {
-            people.put(person.getPersonId(), toDocumentPerson(person));
-        }
-        for (String personId : patch.getDeletedPersonIds()) {
-            people.remove(personId);
-        }
-        for (Map.Entry<String, Object> entry : patch.getPeople().entrySet()) {
-            if (isFederated(entry.getKey()) || !(entry.getValue() instanceof Map<?, ?>)) {
-                continue;
-            }
-            people.put(entry.getKey(), entry.getValue());
-        }
+    static PublicationData merge(List<Person> existingPersons,
+                                 List<Family> existingFamilies,
+                                 Map<Long, List<FamilyMember>> membersByFamilyDbId,
+                                 PublicationPatchRequest patch) {
+        Map<String, com.genealogy.server.types.Person> people = new LinkedHashMap<>();
+        for (Person person : existingPersons) people.put(person.getPersonId(), toDocumentPerson(person));
+        patch.getDeletedPersonIds().forEach(people::remove);
+        patch.getPeople().forEach((id, person) -> {
+            if (!isFederated(id) && person != null) people.put(id, person);
+        });
 
-        Map<String, Object> families = new LinkedHashMap<>();
         Map<Long, String> dbIdToPersonId = new HashMap<>();
-        for (Person person : existingPersons) {
-            dbIdToPersonId.put(person.getId(), person.getPersonId());
-        }
+        existingPersons.forEach(person -> dbIdToPersonId.put(person.getId(), person.getPersonId()));
+        Map<String, FamilyUnit> families = new LinkedHashMap<>();
         for (Family family : existingFamilies) {
-            families.put(family.getFamilyId(), toDocumentFamily(
-                    family, membersByFamilyDbId.getOrDefault(family.getId(), List.of()), dbIdToPersonId));
+            families.put(family.getFamilyId(), toDocumentFamily(family,
+                    membersByFamilyDbId.getOrDefault(family.getId(), List.of()), dbIdToPersonId));
         }
-        for (String familyId : patch.getDeletedFamilyIds()) {
-            families.remove(familyId);
-        }
-        for (Map.Entry<String, Object> entry : patch.getFamilies().entrySet()) {
-            if (isFederated(entry.getKey()) || !(entry.getValue() instanceof Map<?, ?>)) {
-                continue;
-            }
-            families.put(entry.getKey(), entry.getValue());
-        }
-
-        Map<String, Object> merged = new LinkedHashMap<>();
-        merged.put("people", people);
-        merged.put("families", families);
+        patch.getDeletedFamilyIds().forEach(families::remove);
+        patch.getFamilies().forEach((id, family) -> {
+            if (!isFederated(id) && family != null) families.put(id, family);
+        });
         pruneDeletedPersons(families, patch.getDeletedPersonIds());
-        return merged;
+        return new PublicationData(null, null, null, people, families, null, null, null);
     }
 
-    /**
-     * 把已删除的人物从所有家庭成员列表中剔除。
-     *
-     * <p>客户端删除人物时通常也会把该人物从家庭里移除，但增量接口不应依赖这一点：
-     * 只带 deletedPersonIds 的补丁同样要合并出一致视图，否则引用完整性校验会直接拒绝保存。
-     */
-    private static void pruneDeletedPersons(Map<String, Object> families, List<String> deletedPersonIds) {
-        if (deletedPersonIds == null || deletedPersonIds.isEmpty()) {
-            return;
-        }
+    /** Delete-only patches also remove all memberships and relation entries for those people. */
+    private static void pruneDeletedPersons(Map<String, FamilyUnit> families, List<String> deletedPersonIds) {
+        if (deletedPersonIds.isEmpty()) return;
         Set<String> removed = new HashSet<>(deletedPersonIds);
-        for (Object value : families.values()) {
-            if (!(value instanceof Map<?, ?>)) {
-                continue;
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, Object> family = (Map<String, Object>) value;
-            pruneIdList(family, "adults", removed);
-            pruneIdList(family, "children", removed);
-            pruneRelationMap(family, "adultRelations", removed);
-            pruneRelationMap(family, "childRelations", removed);
-        }
+        families.replaceAll((id, family) -> new FamilyUnit(family.id(),
+                family.adults().stream().filter(personId -> personId == null || !removed.contains(personId)).toList(),
+                family.children().stream().filter(personId -> personId == null || !removed.contains(personId)).toList(),
+                family.branchMode(), pruneRelations(family.childRelations(), removed),
+                pruneRelations(family.adultRelations(), removed)));
     }
 
-    private static void pruneIdList(Map<String, Object> family, String key, Set<String> removed) {
-        Object raw = family.get(key);
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            return;
-        }
-        List<Object> kept = new ArrayList<>(list.size());
-        boolean changed = false;
-        for (Object id : list) {
-            if (id != null && removed.contains(String.valueOf(id))) {
-                changed = true;
-                continue;
-            }
-            kept.add(id);
-        }
-        if (changed) {
-            family.put(key, kept);
-        }
+    private static Map<String, String> pruneRelations(Map<String, String> relations, Set<String> removed) {
+        Map<String, String> result = new LinkedHashMap<>(relations);
+        removed.forEach(result::remove);
+        return result;
     }
 
-    private static void pruneRelationMap(Map<String, Object> family, String key, Set<String> removed) {
-        Object raw = family.get(key);
-        if (!(raw instanceof Map<?, ?> relations) || relations.isEmpty()) {
-            return;
-        }
-        Map<String, Object> kept = new LinkedHashMap<>();
-        boolean changed = false;
-        for (Map.Entry<?, ?> entry : relations.entrySet()) {
-            String relationKey = String.valueOf(entry.getKey());
-            if (removed.contains(relationKey)) {
-                changed = true;
-                continue;
-            }
-            kept.put(relationKey, entry.getValue());
-        }
-        if (changed) {
-            family.put(key, kept);
-        }
-    }
-
-    static Map<String, Object> toDocumentPerson(Person person) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", person.getPersonId());
-        data.put("name", person.getName());
-        data.put("gender", person.getGender());
-        data.put("birth", person.getBirth());
-        data.put("death", person.getDeath());
-        data.put("birthYear", person.getBirthYear());
-        data.put("deathYear", person.getDeathYear());
-        data.put("birthCalendar", person.getBirthCalendar());
-        data.put("deathCalendar", person.getDeathCalendar());
-        data.put("deceased", person.getDeceased());
-        data.put("age", person.getAge());
-        data.put("titleName", person.getTitleName());
-        data.put("clan", person.getClan());
-        data.put("note", person.getNote());
-        data.put("highlightRole", person.getHighlightRole());
-        data.put("primaryParentFamilyId", person.getPrimaryParentFamilyId());
-        data.put("isMountPoint", person.getIsMountPoint());
-        if (person.getIsMountPoint() != null && person.getIsMountPoint()
+    static com.genealogy.server.types.Person toDocumentPerson(Person person) {
+        var data = com.genealogy.server.types.Person.builder()
+                .id(person.getPersonId())
+                .name(person.getName())
+                .gender(person.getGender())
+                .birth(person.getBirth())
+                .death(person.getDeath())
+                .birthYear(person.getBirthYear())
+                .deathYear(person.getDeathYear())
+                .birthCalendar(person.getBirthCalendar())
+                .deathCalendar(person.getDeathCalendar())
+                .deceased(person.getDeceased())
+                .age(person.getAge())
+                .titleName(person.getTitleName())
+                .clan(person.getClan())
+                .note(person.getNote())
+                .highlightRole(person.getHighlightRole())
+                .primaryParentFamilyId(person.getPrimaryParentFamilyId())
+                .isMountPoint(person.getIsMountPoint());
+        if (Boolean.TRUE.equals(person.getIsMountPoint())
                 && person.getTargetPublicationId() != null && person.getTargetRootPersonId() != null) {
-            Map<String, Object> target = new LinkedHashMap<>();
-            target.put("publicationId", person.getTargetPublicationId());
-            target.put("rootPersonId", person.getTargetRootPersonId());
-            data.put("mountPointTarget", target);
+            data.mountPointTarget(new MountPointTarget(person.getTargetPublicationId(), person.getTargetRootPersonId()));
         }
-        if (person.getPhotoId() != null) {
-            data.put("avatarUrl", "/api/photos/" + person.getPhotoId());
-        }
-        return data;
+        if (person.getPhotoId() != null) data.avatarUrl("/api/photos/" + person.getPhotoId());
+        return data.build();
     }
 
-    static Map<String, Object> toDocumentFamily(Family family, List<FamilyMember> members,
+    static FamilyUnit toDocumentFamily(Family family, List<FamilyMember> members,
                                                 Map<Long, String> dbIdToPersonId) {
         List<String> adults = new ArrayList<>();
         List<String> children = new ArrayList<>();
-        Map<String, Object> adultRelations = new LinkedHashMap<>();
-        Map<String, Object> childRelations = new LinkedHashMap<>();
+        Map<String, String> adultRelations = new LinkedHashMap<>();
+        Map<String, String> childRelations = new LinkedHashMap<>();
         for (FamilyMember member : members) {
             String personId = member.getPersonDbId() == null ? null : dbIdToPersonId.get(member.getPersonDbId());
             if (personId == null) {
@@ -198,18 +131,8 @@ final class PublicationPatchMerger {
             }
         }
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", family.getFamilyId());
-        data.put("branchMode", family.getBranchMode());
-        data.put("adults", adults);
-        data.put("children", children);
-        if (!adultRelations.isEmpty()) {
-            data.put("adultRelations", adultRelations);
-        }
-        if (!childRelations.isEmpty()) {
-            data.put("childRelations", childRelations);
-        }
-        return data;
+        return new FamilyUnit(family.getFamilyId(), adults, children, family.getBranchMode(),
+                childRelations, adultRelations);
     }
 
     private static boolean isFederated(String id) {

@@ -1,5 +1,9 @@
 package com.genealogy.server.service;
 
+import com.genealogy.server.types.PersonBuilder;
+import com.genealogy.server.types.FamilyUnit;
+import com.genealogy.server.types.MountPointTarget;
+import com.genealogy.server.types.MountSummary;
 import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.AccessSubject;
 import com.genealogy.server.auth.UserSubject;
@@ -63,16 +67,16 @@ public class PublicationTreeLoader {
     public void loadFederatedData(Long publicationId,
                                   int maxDepth,
                                   String idPrefix,
-                                  Map<String, Map<String, Object>> allPeople,
-                                  Map<String, Map<String, Object>> allFamilies) {
+                                  Map<String, com.genealogy.server.types.Person> allPeople,
+                                  Map<String, FamilyUnit> allFamilies) {
         loadFederatedData(publicationId, maxDepth, idPrefix, allPeople, allFamilies, null);
     }
 
     public void loadFederatedData(Long publicationId,
                                   int maxDepth,
                                   String idPrefix,
-                                  Map<String, Map<String, Object>> allPeople,
-                                  Map<String, Map<String, Object>> allFamilies,
+                                  Map<String, com.genealogy.server.types.Person> allPeople,
+                                  Map<String, FamilyUnit> allFamilies,
                                   AccessSubject subject) {
         loadFederatedData(publicationId, maxDepth, idPrefix, allPeople, allFamilies, subject, true);
     }
@@ -80,8 +84,8 @@ public class PublicationTreeLoader {
     public void loadFederatedData(Long publicationId,
                                   int maxDepth,
                                   String idPrefix,
-                                  Map<String, Map<String, Object>> allPeople,
-                                  Map<String, Map<String, Object>> allFamilies,
+                                  Map<String, com.genealogy.server.types.Person> allPeople,
+                                  Map<String, FamilyUnit> allFamilies,
                                   AccessSubject subject,
                                   boolean expandMounts) {
         loadRecursive(
@@ -102,8 +106,8 @@ public class PublicationTreeLoader {
     public void loadMountSubtree(Long targetPublicationId,
                                  Long targetRootPersonDbId,
                                  String idPrefix,
-                                 Map<String, Map<String, Object>> allPeople,
-                                 Map<String, Map<String, Object>> allFamilies,
+                                 Map<String, com.genealogy.server.types.Person> allPeople,
+                                 Map<String, FamilyUnit> allFamilies,
                                  AccessSubject subject) {
         loadRecursive(
                 targetPublicationId,
@@ -125,8 +129,8 @@ public class PublicationTreeLoader {
                                int currentDepth,
                                int maxDepth,
                                String idPrefix,
-                               Map<String, Map<String, Object>> allPeople,
-                               Map<String, Map<String, Object>> allFamilies,
+                               Map<String, com.genealogy.server.types.Person> allPeople,
+                               Map<String, FamilyUnit> allFamilies,
                                Set<LoadKey> loaded,
                                Map<Long, Optional<Publication>> publicationCache,
                                AccessSubject subject,
@@ -170,55 +174,39 @@ public class PublicationTreeLoader {
             String federatedId = idPrefix + person.getPersonId();
             dbIdToFederatedId.put(person.getId(), federatedId);
 
-            Map<String, Object> personJson = new LinkedHashMap<>();
-            personJson.put("id", federatedId);
-            personJson.put("dbId", person.getId());
-            personJson.put("name", person.getName());
-            personJson.put("gender", person.getGender());
-            if (person.getBirth() != null) personJson.put("birth", person.getBirth());
-            if (person.getDeath() != null) personJson.put("death", person.getDeath());
-            if (person.getBirthYear() != null) personJson.put("birthYear", person.getBirthYear());
-            if (person.getDeathYear() != null) personJson.put("deathYear", person.getDeathYear());
-            if (person.getBirthCalendar() != null) personJson.put("birthCalendar", person.getBirthCalendar());
-            if (person.getDeathCalendar() != null) personJson.put("deathCalendar", person.getDeathCalendar());
-            if (Boolean.TRUE.equals(person.getDeceased())) personJson.put("deceased", true);
-            if (person.getAge() != null) personJson.put("age", person.getAge());
-            if (person.getTitleName() != null) personJson.put("titleName", person.getTitleName());
-            if (person.getClan() != null) personJson.put("clan", person.getClan());
-            if (person.getNote() != null) personJson.put("note", person.getNote());
-            if (person.getHighlightRole() != null) personJson.put("highlightRole", person.getHighlightRole());
-            if (person.getPhotoId() != null) personJson.put("avatarUrl", "/api/photos/" + person.getPhotoId());
+            PersonBuilder personJson = com.genealogy.server.types.Person.builder()
+                    .id(federatedId).dbId(person.getId()).name(person.getName()).gender(person.getGender());
+            if (person.getBirth() != null) personJson.birth(person.getBirth());
+            if (person.getDeath() != null) personJson.death(person.getDeath());
+            if (person.getBirthYear() != null) personJson.birthYear(person.getBirthYear());
+            if (person.getDeathYear() != null) personJson.deathYear(person.getDeathYear());
+            if (person.getBirthCalendar() != null) personJson.birthCalendar(person.getBirthCalendar());
+            if (person.getDeathCalendar() != null) personJson.deathCalendar(person.getDeathCalendar());
+            if (Boolean.TRUE.equals(person.getDeceased())) personJson.deceased(true);
+            if (person.getAge() != null) personJson.age(person.getAge());
+            if (person.getTitleName() != null) personJson.titleName(person.getTitleName());
+            if (person.getClan() != null) personJson.clan(person.getClan());
+            if (person.getNote() != null) personJson.note(person.getNote());
+            if (person.getHighlightRole() != null) personJson.highlightRole(person.getHighlightRole());
+            if (person.getPhotoId() != null) personJson.avatarUrl("/api/photos/" + person.getPhotoId());
             if (person.getPrimaryParentFamilyId() != null && !person.getPrimaryParentFamilyId().isBlank()) {
-                personJson.put("primaryParentFamilyId", idPrefix + person.getPrimaryParentFamilyId());
+                personJson.primaryParentFamilyId(idPrefix + person.getPrimaryParentFamilyId());
             }
-            
             if (Boolean.TRUE.equals(person.getIsMountPoint())) {
-                personJson.put("isMountPoint", true);
+                personJson.isMountPoint(true);
                 if (person.getTargetPublicationId() != null) {
-                    Map<String, Object> target = new LinkedHashMap<>();
-                    target.put("publicationId", person.getTargetPublicationId());
                     Optional<Publication> targetPub = publicationCache
                             .computeIfAbsent(person.getTargetPublicationId(), publicationRepository::findById);
-                    targetPub.ifPresent(pub -> target.put("publicationTitle", pub.getTitle()));
-                    if (person.getTargetRootPersonId() != null) {
-                        target.put("rootPersonId", person.getTargetRootPersonId());
-                    }
                     boolean canReadTarget = subject == null || authorizationService == null
                             || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_FULL)
                             || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_REDACTED);
                     if (canReadTarget) {
-                        if (!expandMounts) {
-                            Map<String, Object> summary = new LinkedHashMap<>();
-                            summary.put("publicationId", person.getTargetPublicationId());
-                            targetPub.ifPresent(pub -> {
-                                summary.put("publicationTitle", pub.getTitle());
-                                summary.put("latestRevision", pub.getRevision());
-                            });
-                            summary.put("personCount", personRepository.countByPublicationId(person.getTargetPublicationId()));
-                            target.put("mountSummary", summary);
-                        }
-                        personJson.put("mountPointTarget", target);
-
+                        MountSummary summary = !expandMounts ? new MountSummary(person.getTargetPublicationId(),
+                                targetPub.map(Publication::getTitle).orElse(null),
+                                personRepository.countByPublicationId(person.getTargetPublicationId()),
+                                targetPub.map(Publication::getRevision).orElse(null)) : null;
+                        personJson.mountPointTarget(new MountPointTarget(person.getTargetPublicationId(),
+                                targetPub.map(Publication::getTitle).orElse(null), person.getTargetRootPersonId(), null, summary));
                         if (expandMounts) {
                             // Recursive load only after checking the caller's access to the target publication.
                             String nextPrefix = idPrefix + "branch_" + person.getTargetPublicationId() + "_";
@@ -227,7 +215,8 @@ public class PublicationTreeLoader {
                     }
                 }
             }
-            allPeople.put(federatedId, redact ? viewProjector.projectPerson(personJson, redactionProfile) : personJson);
+            var documentPerson = personJson.build();
+            allPeople.put(federatedId, redact ? viewProjector.projectPerson(documentPerson, redactionProfile) : documentPerson);
         }
 
         for (Family family : familyEntities) {
@@ -256,15 +245,8 @@ public class PublicationTreeLoader {
                 }
             }
 
-            Map<String, Object> familyJson = new LinkedHashMap<>();
-            familyJson.put("id", federatedFamilyId);
-            familyJson.put("adults", adults);
-            familyJson.put("children", children);
-            if (family.getBranchMode() != null) familyJson.put("branchMode", family.getBranchMode());
-            if (!childRelations.isEmpty()) familyJson.put("childRelations", childRelations);
-            if (!adultRelations.isEmpty()) familyJson.put("adultRelations", adultRelations);
-            
-            allFamilies.put(federatedFamilyId, familyJson);
+            allFamilies.put(federatedFamilyId, new FamilyUnit(federatedFamilyId, adults, children,
+                    family.getBranchMode(), childRelations, adultRelations));
         }
     }
 

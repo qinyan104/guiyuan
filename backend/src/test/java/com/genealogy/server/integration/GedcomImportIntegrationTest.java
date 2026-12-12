@@ -6,6 +6,7 @@ import com.genealogy.server.gedcom.GedcomImportService;
 import com.genealogy.server.gedcom.GedcomParser;
 import com.genealogy.server.service.PublicationService;
 import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.PayloadJson;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,7 +42,7 @@ class GedcomImportIntegrationTest {
     @SuppressWarnings("unchecked")
     void importMergeEditSaveReloadAndExportPreserveBothFamilies(boolean referencesOnly) throws Exception {
         publicationId = imports.importAsNewPublication(gedcom("张", false), 1L).pubId();
-        Map<String, Object> before = publications.loadPublication(publicationId);
+        Map<String, Object> before = PayloadJson.legacyMap(publications.loadPublication(publicationId));
         Map<String, Object> original = (Map<String, Object>) before.get("publication");
         assertThat(original.get("subtitle")).isEqualTo("");
 
@@ -50,7 +51,7 @@ class GedcomImportIntegrationTest {
         assertThat(merged.personCount()).isEqualTo(3);
         assertThat(merged.familyCount()).isEqualTo(1);
 
-        Map<String, Object> loaded = publications.loadPublication(publicationId);
+        Map<String, Object> loaded = PayloadJson.legacyMap(publications.loadPublication(publicationId));
         Map<String, Object> publication = (Map<String, Object>) loaded.get("publication");
         Map<String, Object> people = (Map<String, Object>) publication.get("people");
         Map<String, Object> families = (Map<String, Object>) publication.get("families");
@@ -66,11 +67,11 @@ class GedcomImportIntegrationTest {
                 .findFirst().orElseThrow();
         person.put("note", "校对后补充的生平");
         publications.updatePublication(publicationId, (Long) loaded.get("revision"),
-                (String) publication.get("title"), (String) publication.get("subtitle"), publication,
+                (String) publication.get("title"), (String) publication.get("subtitle"), PayloadJson.convert(publication, PublicationData.class),
                 objectMapper.writeValueAsString(loaded.get("settings")),
                 objectMapper.writeValueAsString(publication.get("info")));
 
-        Map<String, Object> reopened = publications.loadPublication(publicationId);
+        Map<String, Object> reopened = PayloadJson.legacyMap(publications.loadPublication(publicationId));
         assertThat(reopened.get("publication")).isEqualTo(publication);
         assertThat(reopened.get("settings")).isEqualTo(loaded.get("settings"));
 

@@ -195,8 +195,8 @@ public class BranchStewardshipService {
             throw new com.genealogy.server.exception.ForbiddenException("无权访问挂载支谱");
         }
 
-        Map<String, Map<String, Object>> people = new LinkedHashMap<>();
-        Map<String, Map<String, Object>> families = new LinkedHashMap<>();
+        Map<String, com.genealogy.server.types.Person> people = new LinkedHashMap<>();
+        Map<String, com.genealogy.server.types.FamilyUnit> families = new LinkedHashMap<>();
         String prefix = "branch_" + targetPubId + "_";
         treeLoader.loadMountSubtree(targetPubId, mountPerson.getTargetRootPersonId(), prefix, people, families, subject);
 

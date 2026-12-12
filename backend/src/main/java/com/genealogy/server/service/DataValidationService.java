@@ -18,6 +18,28 @@ public class DataValidationService {
 
     private static final Logger log = LoggerFactory.getLogger(DataValidationService.class);
 
+    public static void validatePersonDates(com.genealogy.server.types.Person person) {
+        for (var violation : person.input().violations()) {
+            if ("birthYear".equals(violation.field()) || "deathYear".equals(violation.field())) {
+                throw new BadRequestException(violation.message());
+            }
+        }
+        var birthYear = person.resolvedBirthYear();
+        var deathYear = person.resolvedDeathYear();
+        if (birthYear.isPresent() && deathYear.isPresent() && birthYear.get() > deathYear.get()) {
+            throw new BadRequestException("出生年份不能晚于去世年份");
+        }
+    }
+
+    public static void validatePersonLifeStatus(com.genealogy.server.types.Person person) {
+        for (var violation : person.input().violations()) {
+            if ("deceased".equals(violation.field())) throw new BadRequestException(violation.message());
+        }
+        if (Boolean.TRUE.equals(person.deceased()) && (person.death() == null || person.death().isBlank())) {
+            throw new BadRequestException("已故人物必须填写去世日期");
+        }
+    }
+
     public static void validatePersonDates(Map<String, Object> person) {
         String birth = (String) person.get("birth");
         String death = (String) person.get("death");

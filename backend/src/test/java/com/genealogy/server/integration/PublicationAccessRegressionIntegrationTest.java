@@ -11,6 +11,8 @@ import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.search.SearchService;
 import com.genealogy.server.service.PublicationService;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.PayloadJson;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,9 +62,9 @@ class PublicationAccessRegressionIntegrationTest {
         owner = user("owner");
         collaborator = user("collaborator");
         sourceId = publications.createPublication(owner.getId(), "SharedSource", "",
-                data("SearchableSource", null), "{}", "{}");
+                PayloadJson.convert(data("SearchableSource", null), PublicationData.class), "{}", "{}");
         targetId = publications.createPublication(collaborator.getId(), "OwnTarget", "",
-                data("Target", null), "{}", "{}");
+                PayloadJson.convert(data("Target", null), PublicationData.class), "{}", "{}");
         Person source = people.findByPublicationIdAndPersonId(sourceId, "p1").orElseThrow();
         Photo photo = new Photo();
         photo.setPersonDbId(source.getId());
@@ -235,7 +237,8 @@ class PublicationAccessRegressionIntegrationTest {
         Map<String, Object> mount = Map.of("id", "mount", "name", "Mount", "isMountPoint", true,
                 "mountPointTarget", Map.of("publicationId", sourceId, "rootPersonId", source.getId()));
         return publications.createPublication(collaborator.getId(), "Master", "",
-                Map.of("focusFamilyId", "", "people", Map.of("mount", mount), "families", Map.of()), "{}", "{}");
+                PayloadJson.convert(Map.of("focusFamilyId", "", "people", Map.of("mount", mount), "families", Map.of()),
+                        PublicationData.class), "{}", "{}");
     }
 
     private void grant(long publicationId, String role, String profile) {

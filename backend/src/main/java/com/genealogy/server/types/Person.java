@@ -1,6 +1,13 @@
 package com.genealogy.server.types;
 
 import com.genealogy.server.util.DateTextParser;
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.node.NullNode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -8,6 +15,9 @@ import java.util.Optional;
 /**
  * 归源人物的类型化表示
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonDeserialize(using = PersonBuilder.Deserializer.class)
 public record Person(
     String id,
     String name,
@@ -27,8 +37,40 @@ public record Person(
     Boolean isMountPoint,
     Long targetPublicationId,
     Long targetRootPersonId,
-    String primaryParentFamilyId
+    String primaryParentFamilyId,
+    Long dbId,
+    String avatarUrl,
+    MountPointTarget mountPointTarget,
+    Long photoId,
+    String photoBase64,
+    @JsonIgnore PersonInput input
 ) {
+    public Person {
+        if (input == null) input = PersonInput.EMPTY;
+    }
+
+    public Person(String id, String name, String gender, String birth, String death,
+                  Integer birthYear, Integer deathYear, String birthCalendar, String deathCalendar,
+                  Boolean deceased, String age, String titleName, String clan, String note,
+                  String highlightRole, Boolean isMountPoint, Long targetPublicationId,
+                  Long targetRootPersonId, String primaryParentFamilyId) {
+        this(id, name, gender, birth, death, birthYear, deathYear, birthCalendar, deathCalendar,
+                deceased, age, titleName, clan, note, highlightRole, isMountPoint,
+                targetPublicationId, targetRootPersonId, primaryParentFamilyId,
+                null, null, null, null, null, PersonInput.EMPTY);
+    }
+
+    public static PersonBuilder builder() { return new PersonBuilder(); }
+    public PersonBuilder toBuilder() { return new PersonBuilder(this); }
+    public boolean hasField(String field) { return input.fields().contains(field); }
+
+    /** Redacted and explicitly-null JSON properties remain present on the wire. */
+    @JsonAnyGetter
+    public Map<String, JsonNode> explicitNulls() {
+        Map<String, JsonNode> result = new LinkedHashMap<>();
+        input.nullFields().forEach(field -> result.put(field, NullNode.instance));
+        return result;
+    }
     public Person(
         String id,
         String name,
@@ -59,29 +101,8 @@ public record Person(
     }
 
     public static Person fromMap(String id, Map<String, Object> map) {
-        return new Person(
-            id,
-            (String) map.getOrDefault("name", "Unknown"),
-            (String) map.getOrDefault("gender", "unknown"),
-            (String) map.get("birth"),
-            (String) map.get("death"),
-            toInteger(map.get("birthYear")),
-            toInteger(map.get("deathYear")),
-            (String) map.get("birthCalendar"),
-            (String) map.get("deathCalendar"),
-            map.containsKey("deceased") ? (Boolean) map.get("deceased") : null,
-            (String) map.get("age"),
-            (String) map.get("titleName"),
-            (String) map.get("clan"),
-            (String) map.get("note"),
-            (String) map.get("highlightRole"),
-            map.containsKey("isMountPoint") ? (Boolean) map.get("isMountPoint") : null,
-            toLong(map.get("targetPublicationId")),
-            toLong(map.get("targetRootPersonId")),
-            (String) map.get("primaryParentFamilyId")
-        );
+        return PersonBuilder.fromJson(PayloadJson.tree(map)).id(id).build();
     }
-
     public Map<String, Object> toMap() {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", id);
@@ -103,24 +124,12 @@ public record Person(
         if (targetPublicationId != null) map.put("targetPublicationId", targetPublicationId);
         if (targetRootPersonId != null) map.put("targetRootPersonId", targetRootPersonId);
         if (primaryParentFamilyId != null) map.put("primaryParentFamilyId", primaryParentFamilyId);
+        if (dbId != null) map.put("dbId", dbId);
+        if (avatarUrl != null) map.put("avatarUrl", avatarUrl);
+        if (mountPointTarget != null) map.put("mountPointTarget", PayloadJson.legacyMap(mountPointTarget));
+        if (photoId != null) map.put("photoId", photoId);
+        if (photoBase64 != null) map.put("photoBase64", photoBase64);
         return map;
     }
 
-    private static Integer toInteger(Object value) {
-        if (value == null) return null;
-        if (value instanceof Number n) return n.intValue();
-        if (value instanceof String s && !s.isBlank()) {
-            try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return null; }
-        }
-        return null;
-    }
-
-    private static Long toLong(Object value) {
-        if (value == null) return null;
-        if (value instanceof Number n) return n.longValue();
-        if (value instanceof String s && !s.isBlank()) {
-            try { return Long.parseLong(s); } catch (NumberFormatException e) { return null; }
-        }
-        return null;
-    }
 }

@@ -1,7 +1,9 @@
 package com.genealogy.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.genealogy.server.dto.PublicationDetailResponse;
+import com.genealogy.server.types.Person;
+import com.genealogy.server.types.PersonBuilder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -26,12 +28,9 @@ public class PublicationViewProjector {
      * 任何代码消费（人物模型也没有联系方式字段），留着会让调用方误以为这两项已受控，
      * 因此移除。若将来要做，必须先在这里实现规则再恢复配置键。
      */
-    static final Map<String, Object> DEFAULT_REDACTION_PROFILE = Map.of(
-            "dates", "LIVING",
-            "note", "LIVING",
-            "photo", "NONE",
-            "photoProxy", true
-    );
+    private record RedactionProfile(String dates, String note, String photo, boolean photoProxy) {}
+
+    static final RedactionProfile DEFAULT_REDACTION_PROFILE = new RedactionProfile("LIVING", "LIVING", "NONE", true);
 
     private final ObjectMapper objectMapper;
 
@@ -42,77 +41,38 @@ public class PublicationViewProjector {
     /**
      * Entry point for Share links.
      */
-    public Map<String, Object> projectRedacted(Map<String, Object> fullData, ShareSubject subject, String token) {
+    public PublicationDetailResponse projectRedacted(PublicationDetailResponse fullData, ShareSubject subject, String token) {
         return projectRedacted(fullData, subject.getRedactionProfileJson(), token);
     }
 
-    /**
-     * General entry point for both share links and authorized collaborators.
-     * @param fullData The full publication data map.
-     * @param profileJson Redaction profile JSON string.
-     * @param token Optional share token. If present, photo URLs will be proxied.
-     */
-    @SuppressWarnings("unchecked")
-    public Map<String, Object> projectRedacted(Map<String, Object> fullData, String profileJson, String token) {
-        Map<String, Object> profile = parseProfile(profileJson);
-        
-        // Granular rules: NONE, LIVING, ALL
-        String datesRule = getRule(profile, "dates", "hideLivingSensitive", "LIVING");
-        String noteRule = getRule(profile, "note", "hideLivingSensitive", "LIVING");
-        String photoRule = getRule(profile, "photo", null, "NONE");
-        
-        boolean photoProxy = !Boolean.FALSE.equals(profile.get("photoProxy"));
-
-        Map<String, Object> result = new LinkedHashMap<>(fullData);
-        Map<String, Object> publication = new LinkedHashMap<>((Map<String, Object>) fullData.get("publication"));
-
-        Map<String, Object> people = (Map<String, Object>) publication.get("people");
-        if (people != null) {
-            Map<String, Object> redactedPeople = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> entry : people.entrySet()) {
-                Map<String, Object> person = new LinkedHashMap<>((Map<String, Object>) entry.getValue());
-                
-                redactLivingSensitive(person, datesRule, noteRule, photoRule);
-                
-                if (token != null && photoProxy) {
-                    proxyPhotoUrl(person, token);
-                }
-                
-                redactedPeople.put(entry.getKey(), person);
-            }
-            publication.put("people", redactedPeople);
+    public PublicationDetailResponse projectRedacted(PublicationDetailResponse fullData, String profileJson, String token) {
+        RedactionProfile profile = parseProfile(profileJson);
+        Map<String, Person> people = fullData.publication().people();
+        if (people == null) return fullData;
+        Map<String, Person> redactedPeople = new LinkedHashMap<>();
+        for (Map.Entry<String, Person> entry : people.entrySet()) {
+            Person person = redactLivingSensitive(entry.getValue(), profile.dates(), profile.note(), profile.photo());
+            if (token != null && profile.photoProxy()) person = proxyPhotoUrl(person, token);
+            redactedPeople.put(entry.getKey(), person);
         }
-
-        result.put("publication", publication);
-        return result;
+        return fullData.withPublication(fullData.publication().withEntities(redactedPeople, fullData.publication().families()));
     }
 
-    private String getRule(Map<String, Object> profile, String key, String legacyKey, String defaultValue) {
-        Object val = profile.get(key);
-        if (val instanceof String s) return s;
-        
-        if (legacyKey != null) {
-            Object legacyVal = profile.get(legacyKey);
-            if (legacyVal instanceof Boolean b) {
-                return b ? "LIVING" : "NONE";
-            }
-        }
-        
+    private String getRule(JsonNode profile, String key, String legacyKey, String defaultValue) {
+        JsonNode value = profile.get(key);
+        if (value != null && value.isTextual()) return value.textValue();
+        JsonNode legacyValue = legacyKey == null ? null : profile.get(legacyKey);
+        if (legacyValue != null && legacyValue.isBoolean()) return legacyValue.booleanValue() ? "LIVING" : "NONE";
         return defaultValue;
     }
 
-    public Map<String, Object> projectPerson(Map<String, Object> input, String profileJson) {
-        Map<String, Object> person = new LinkedHashMap<>(input);
-        Map<String, Object> profile = parseProfile(profileJson);
-        redactLivingSensitive(person,
-                getRule(profile, "dates", "hideLivingSensitive", "LIVING"),
-                getRule(profile, "note", "hideLivingSensitive", "LIVING"),
-                getRule(profile, "photo", null, "NONE"));
-        return person;
+    public Person projectPerson(Person input, String profileJson) {
+        RedactionProfile profile = parseProfile(profileJson);
+        return redactLivingSensitive(input, profile.dates(), profile.note(), profile.photo());
     }
 
     public String projectHistoryDetail(String detail, String profileJson) {
-        Map<String, Object> profile = parseProfile(profileJson);
+        RedactionProfile profile = parseProfile(profileJson);
         try {
             JsonNode entries = objectMapper.readTree(detail == null ? "" : detail);
             if (entries == null || !entries.isArray()) return "族谱资料变更（详情已隐藏）";
@@ -122,10 +82,10 @@ public class PublicationViewProjector {
                     if (!(change instanceof ObjectNode object)) return "族谱资料变更（详情已隐藏）";
                     String field = change.path("field").asText();
                     String rule = Set.of("birth", "death", "birthYear", "deathYear", "birthCalendar", "deathCalendar", "age")
-                            .contains(field) ? getRule(profile, "dates", "hideLivingSensitive", "LIVING")
-                            : "note".equals(field) ? getRule(profile, "note", "hideLivingSensitive", "LIVING")
+                            .contains(field) ? profile.dates()
+                            : "note".equals(field) ? profile.note()
                             : Set.of("avatarUrl", "photoId", "photoBase64").contains(field)
-                            ? getRule(profile, "photo", null, "NONE") : "NONE";
+                            ? profile.photo() : "NONE";
                     // 审计摘要没有可信的历史生存状态；LIVING 对旧值与新值均按敏感处理。
                     if (shouldRedact(rule, false)) {
                         object.put("old", "已隐藏");
@@ -139,36 +99,21 @@ public class PublicationViewProjector {
         }
     }
 
-    private void redactLivingSensitive(Map<String, Object> person, String datesRule, String noteRule, String photoRule) {
-        Object deceased = person.get("deceased");
-        boolean isDeceased = Boolean.TRUE.equals(deceased);
-
+    private Person redactLivingSensitive(Person person, String datesRule, String noteRule, String photoRule) {
+        boolean isDeceased = Boolean.TRUE.equals(person.deceased());
+        PersonBuilder result = person.toBuilder();
         if (shouldRedact(datesRule, isDeceased)) {
-            person.put("birth", null);
-            person.put("death", null);
-            person.put("birthYear", null);
-            person.put("deathYear", null);
-            person.put("birthCalendar", null);
-            person.put("deathCalendar", null);
-            person.put("age", null);
+            result.birth(null).death(null).birthYear(null).deathYear(null)
+                    .birthCalendar(null).deathCalendar(null).age(null);
         }
-
-        if (shouldRedact(noteRule, isDeceased)) {
-            person.put("note", null);
-        }
-
-        if (shouldRedact(photoRule, isDeceased)) {
-            person.put("photoId", null);
-            person.put("avatarUrl", null);
-            person.put("photoBase64", null);
-        }
+        if (shouldRedact(noteRule, isDeceased)) result.note(null);
+        if (shouldRedact(photoRule, isDeceased)) result.photoId(null).avatarUrl(null).photoBase64(null);
+        return result.build();
     }
 
     public boolean canExposePhoto(String profileJson, Boolean deceased) {
-        Map<String, Object> profile = parseProfile(profileJson);
-        String photoRule = getRule(profile, "photo", null, "NONE");
-        boolean isDeceased = Boolean.TRUE.equals(deceased);
-        return !shouldRedact(photoRule, isDeceased);
+        RedactionProfile profile = parseProfile(profileJson);
+        return !shouldRedact(profile.photo(), Boolean.TRUE.equals(deceased));
     }
 
     private boolean shouldRedact(String rule, boolean isDeceased) {
@@ -177,25 +122,23 @@ public class PublicationViewProjector {
         return false; // NONE or default
     }
 
-    private void proxyPhotoUrl(Map<String, Object> person, String token) {
-        Object avatarUrl = person.get("avatarUrl");
-        if (avatarUrl instanceof String url) {
-            Matcher matcher = PHOTO_URL_PATTERN.matcher(url);
-            if (matcher.find()) {
-                String photoId = matcher.group(1);
-                person.put("avatarUrl", "/api/shares/" + token + "/photos/" + photoId);
-            }
+    private Person proxyPhotoUrl(Person person, String token) {
+        if (person.avatarUrl() != null) {
+            Matcher matcher = PHOTO_URL_PATTERN.matcher(person.avatarUrl());
+            if (matcher.find()) return person.toBuilder().avatarUrl("/api/shares/" + token + "/photos/" + matcher.group(1)).build();
         }
+        return person;
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> parseProfile(String json) {
-        if (json == null || json.isBlank()) {
-            return DEFAULT_REDACTION_PROFILE;
-        }
+    private RedactionProfile parseProfile(String json) {
+        if (json == null || json.isBlank()) return DEFAULT_REDACTION_PROFILE;
         try {
-            Map<String, Object> parsed = objectMapper.readValue(json, new TypeReference<>() {});
-            return parsed != null ? parsed : DEFAULT_REDACTION_PROFILE;
+            JsonNode profile = objectMapper.readTree(json);
+            if (profile == null || !profile.isObject()) return DEFAULT_REDACTION_PROFILE;
+            return new RedactionProfile(getRule(profile, "dates", "hideLivingSensitive", "LIVING"),
+                    getRule(profile, "note", "hideLivingSensitive", "LIVING"),
+                    getRule(profile, "photo", null, "NONE"), !profile.path("photoProxy").isBoolean()
+                    || profile.path("photoProxy").booleanValue());
         } catch (JsonProcessingException e) {
             return DEFAULT_REDACTION_PROFILE;
         }

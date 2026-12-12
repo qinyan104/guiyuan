@@ -44,6 +44,11 @@ class PublicationDataMapContractTest {
         map.put("targetPublicationId", 7L);
         map.put("targetRootPersonId", 42L);
         map.put("primaryParentFamilyId", "f1");
+        map.put("dbId", 12L);
+        map.put("avatarUrl", "/api/photos/7");
+        map.put("mountPointTarget", Map.of("publicationId", 7L, "rootPersonId", 42L));
+        map.put("photoId", 7L);
+        map.put("photoBase64", "legacy-photo-data");
         return map;
     }
 
@@ -63,6 +68,7 @@ class PublicationDataMapContractTest {
 
         Set<String> emitted = person.toMap().keySet();
         Set<String> components = Arrays.stream(Person.class.getRecordComponents())
+                .filter(component -> !component.getAccessor().isAnnotationPresent(com.fasterxml.jackson.annotation.JsonIgnore.class))
                 .map(RecordComponent::getName)
                 .collect(Collectors.toSet());
 

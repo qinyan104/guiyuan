@@ -1,5 +1,8 @@
 package com.genealogy.server.types;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
 import java.util.LinkedHashMap;
 
@@ -7,47 +10,43 @@ import java.util.LinkedHashMap;
  * 归源族谱数据的类型化表示（用于 GEDCOM 导入/导出等场景）
  * 与前端 TypeScript PublicationData 对应
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record PublicationData(
     String title,
     String subtitle,
     String focusFamilyId,
     Map<String, Person> people,
     Map<String, FamilyUnit> families,
-    Map<String, Object> info
+    PublicationInfo info,
+    JsonNode settings,
+    Long revision
 ) {
-    public PublicationData {
-        if (people == null) people = new LinkedHashMap<>();
-        if (families == null) families = new LinkedHashMap<>();
+    public PublicationData(String title, String subtitle, String focusFamilyId,
+                           Map<String, Person> people, Map<String, FamilyUnit> families,
+                           Map<String, Object> info) {
+        this(title, subtitle, focusFamilyId, people == null ? new LinkedHashMap<>() : people,
+                families == null ? new LinkedHashMap<>() : families,
+                PublicationInfo.fromJson(PayloadJson.tree(info)), null, null);
     }
 
-    /**
-     * 从 Map<String, Object> 构建
-     */
-    @SuppressWarnings("unchecked")
+    public PublicationData withEntities(Map<String, Person> people, Map<String, FamilyUnit> families) {
+        return new PublicationData(title, subtitle, focusFamilyId, people, families, info, settings, revision);
+    }
+
+    /** Adapter retained for GEDCOM and legacy import callers. */
     public static PublicationData fromMap(Map<String, Object> map) {
-        String title = (String) map.getOrDefault("title", "未命名族谱");
-        String subtitle = (String) map.getOrDefault("subtitle", "");
-        String focusFamilyId = (String) map.getOrDefault("focusFamilyId", "");
-
-        Map<String, Person> people = new LinkedHashMap<>();
-        Map<String, Object> peopleMap = (Map<String, Object>) map.get("people");
-        if (peopleMap != null) {
-            for (var entry : peopleMap.entrySet()) {
-                people.put(entry.getKey(), Person.fromMap(entry.getKey(), (Map<String, Object>) entry.getValue()));
-            }
-        }
-
-        Map<String, FamilyUnit> families = new LinkedHashMap<>();
-        Map<String, Object> familiesMap = (Map<String, Object>) map.get("families");
-        if (familiesMap != null) {
-            for (var entry : familiesMap.entrySet()) {
-                families.put(entry.getKey(), FamilyUnit.fromMap(entry.getKey(), (Map<String, Object>) entry.getValue()));
-            }
-        }
-
-        Map<String, Object> info = (Map<String, Object>) map.get("info");
-
-        return new PublicationData(title, subtitle, focusFamilyId, people, families, info);
+        PublicationData data = PayloadJson.convert(map, PublicationData.class);
+        Map<String, Person> people = data.people() == null ? new LinkedHashMap<>() : data.people();
+        Map<String, FamilyUnit> families = data.families() == null ? new LinkedHashMap<>() : data.families();
+        people.replaceAll((id, person) -> person == null ? null : person.toBuilder().id(id).build());
+        families.replaceAll((id, family) -> family == null ? null
+                : new FamilyUnit(id, family.adults(), family.children(), family.branchMode(),
+                        family.childRelations(), family.adultRelations()));
+        return new PublicationData(map.containsKey("title") ? data.title() : "未命名族谱",
+                map.containsKey("subtitle") ? data.subtitle() : "",
+                map.containsKey("focusFamilyId") ? data.focusFamilyId() : "",
+                people, families, data.info(), data.settings(), data.revision());
     }
 
     /**
@@ -71,7 +70,9 @@ public record PublicationData(
         }
         map.put("families", familiesMap);
 
-        if (info != null) map.put("info", info);
+        if (info != null) map.put("info", PayloadJson.legacyMap(info));
+        if (settings != null) map.put("settings", PayloadJson.legacyMap(settings));
+        if (revision != null) map.put("revision", revision);
         return map;
     }
 }

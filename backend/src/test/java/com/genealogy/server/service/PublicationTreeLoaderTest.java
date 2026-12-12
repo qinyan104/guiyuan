@@ -1,5 +1,6 @@
 package com.genealogy.server.service;
 
+import com.genealogy.server.types.PayloadJson;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
@@ -78,15 +79,15 @@ class PublicationTreeLoaderTest {
         when(familyRepository.findByPublicationId(10L)).thenReturn(List.of());
         when(familyRepository.findByPublicationId(20L)).thenReturn(List.of());
         
-        Map<String, Map<String, Object>> people = new HashMap<>();
-        Map<String, Map<String, Object>> families = new HashMap<>();
+        Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
+        Map<String, com.genealogy.server.types.FamilyUnit> families = new HashMap<>();
         
         treeLoader.loadFederatedData(10L, 1, "", people, families);
         
         assertThat(people).hasSize(2);
         assertThat(people.containsKey("P001")).isTrue();
         assertThat(people.containsKey("branch_20_P002")).isTrue();
-        assertThat(people.get("branch_20_P002").get("name")).isEqualTo("Target Branch Node");
+        assertThat(people.get("branch_20_P002").name()).isEqualTo("Target Branch Node");
     }
 
     @Test
@@ -124,19 +125,19 @@ class PublicationTreeLoaderTest {
         when(familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(List.of(5L)))
                 .thenReturn(List.of(member));
 
-        Map<String, Map<String, Object>> people = new HashMap<>();
-        Map<String, Map<String, Object>> families = new HashMap<>();
+        Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
+        Map<String, com.genealogy.server.types.FamilyUnit> families = new HashMap<>();
         treeLoader.loadFederatedData(10L, 0, "", people, families);
 
         // 这些键名就是前端与导出所依赖的线上契约；改名或漏写会让前端静默拿到 undefined。
-        assertThat(people.get("P001")).containsOnlyKeys(
+        assertThat(PayloadJson.legacyMap(people.get("P001"))).containsOnlyKeys(
                 "id", "dbId", "name", "gender", "birth", "death", "deceased",
                 "age", "titleName", "clan", "note", "highlightRole", "avatarUrl");
-        assertThat(people.get("P001")).containsEntry("avatarUrl", "/api/photos/42");
+        assertThat(PayloadJson.legacyMap(people.get("P001"))).containsEntry("avatarUrl", "/api/photos/42");
 
-        assertThat(families.get("F001")).containsOnlyKeys("id", "adults", "children", "branchMode");
-        assertThat(families.get("F001")).containsEntry("adults", List.of("P001"));
-        assertThat(families.get("F001")).containsEntry("children", List.of());
+        assertThat(PayloadJson.legacyMap(families.get("F001"))).containsOnlyKeys("id", "adults", "children", "branchMode");
+        assertThat(PayloadJson.legacyMap(families.get("F001"))).containsEntry("adults", List.of("P001"));
+        assertThat(PayloadJson.legacyMap(families.get("F001"))).containsEntry("children", List.of());
     }
 
     @Test
@@ -173,8 +174,8 @@ class PublicationTreeLoaderTest {
         when(familyRepository.findByPublicationId(20L)).thenReturn(List.of());
         when(publicationRepository.findById(20L)).thenReturn(Optional.of(targetPublication));
 
-        Map<String, Map<String, Object>> people = new HashMap<>();
-        Map<String, Map<String, Object>> families = new HashMap<>();
+        Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
+        Map<String, com.genealogy.server.types.FamilyUnit> families = new HashMap<>();
 
         treeLoader.loadFederatedData(10L, 1, "", people, families);
 

@@ -1,9 +1,16 @@
 package com.genealogy.server.integration;
 
+import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.types.PublicationData;
+
 import com.genealogy.server.dto.PublicationPatchRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.repository.PublicationRepository;
+import com.genealogy.server.repository.PersonRepository;
+import com.genealogy.server.repository.PhotoRepository;
+import com.genealogy.server.model.Photo;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationService;
 import org.junit.jupiter.api.Test;
@@ -36,6 +43,10 @@ class PublicationPatchIntegrationTest {
     private PublicationService publicationService;
     @Autowired
     private PublicationRepository publicationRepository;
+    @Autowired
+    private PersonRepository personRepository;
+    @Autowired
+    private PhotoRepository photoRepository;
 
     @MockBean
     private PublicationAuthorizationService authorizationService;
@@ -46,21 +57,12 @@ class PublicationPatchIntegrationTest {
     // 测试数据工厂
     // ──────────────────────────────────────
 
-    private Map<String, Object> person(String id, String name, String gender) {
-        Map<String, Object> person = new LinkedHashMap<>();
-        person.put("id", id);
-        person.put("name", name);
-        person.put("gender", gender);
-        person.put("deceased", false);
-        return person;
+    private com.genealogy.server.types.Person person(String id, String name, String gender) {
+        return com.genealogy.server.types.Person.builder().id(id).name(name).gender(gender).deceased(false).build();
     }
 
-    private Map<String, Object> family(String id, List<String> adults, List<String> children) {
-        Map<String, Object> family = new LinkedHashMap<>();
-        family.put("id", id);
-        family.put("adults", adults);
-        family.put("children", children);
-        return family;
+    private com.genealogy.server.types.FamilyUnit family(String id, List<String> adults, List<String> children) {
+        return new com.genealogy.server.types.FamilyUnit(id, adults, children, null);
     }
 
     /** 两人一家：p1 为父，p2 为母。 */
@@ -79,7 +81,7 @@ class PublicationPatchIntegrationTest {
 
     private long createTwoPersonPublication() {
         return publicationService.createPublication(
-                USER_ID, "增量保存测试族谱", "", twoPersonPublicationData(), "{\"zoom\":1.5}", "{}");
+                USER_ID, "增量保存测试族谱", "", PayloadJson.convert(twoPersonPublicationData(), PublicationData.class), "{\"zoom\":1.5}", "{}");
     }
 
     private long revisionOf(long publicationId) {
@@ -94,7 +96,7 @@ class PublicationPatchIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> documentOf(long publicationId) {
-        Map<String, Object> loaded = publicationService.loadPublication(publicationId);
+        Map<String, Object> loaded = PayloadJson.legacyMap(publicationService.loadPublication(publicationId));
         return (Map<String, Object>) loaded.get("publication");
     }
 
@@ -128,7 +130,7 @@ class PublicationPatchIntegrationTest {
         long revision = revisionOf(publicationId);
 
         PublicationPatchRequest patch = patch(revision);
-        Map<String, Object> changed = person("p2", "李氏（改）", "female");
+        var changed = person("p2", "李氏（改）", "female");
         patch.setPeople(Map.of("p2", changed));
 
         PublicationService.SaveResult result =
@@ -214,7 +216,7 @@ class PublicationPatchIntegrationTest {
         publicationService.patchPublication(publicationId, patch, null, null);
 
         @SuppressWarnings("unchecked")
-        Map<String, Object> settings = (Map<String, Object>) publicationService.loadPublication(publicationId).get("settings");
+        Map<String, Object> settings = (Map<String, Object>) PayloadJson.legacyMap(publicationService.loadPublication(publicationId)).get("settings");
         assertThat(settings).containsEntry("zoom", 1.5);
     }
 
@@ -249,6 +251,49 @@ class PublicationPatchIntegrationTest {
         assertThat(afterSecond).isEqualTo(revision + 2);
         assertThat(personIn(documentOf(publicationId), "p1")).containsEntry("name", "张三二");
         assertThat(revisionOf(publicationId)).isEqualTo(afterSecond);
+    }
+
+    @Test
+    void nonObjectFamilyUpsertsAreIgnoredIncludingFederatedEntries() throws Exception {
+        long publicationId = createTwoPersonPublication();
+        long revision = revisionOf(publicationId);
+        var before = documentOf(publicationId);
+        var request = new ObjectMapper().readValue("""
+                {"revision":%d,"families":{"f1":[],"ignored":true,"branch_9_f1":42}}
+                """.formatted(revision), PublicationPatchRequest.class);
+
+        var result = publicationService.patchPublication(publicationId, request, null, null);
+
+        assertThat(result.newRevision()).isEqualTo(revision + 1);
+        assertThat(documentOf(publicationId)).isEqualTo(before);
+    }
+
+    @Test
+    void personReplacementPreservesOmittedAvatarAndClearsExplicitNull() throws Exception {
+        long publicationId = createTwoPersonPublication();
+        var person = personRepository.findByPublicationIdAndPersonId(publicationId, "p1").orElseThrow();
+        Photo photo = new Photo();
+        photo.setPersonDbId(person.getId());
+        photo.setData(new byte[]{1, 2, 3});
+        photo = photoRepository.save(photo);
+        person.setPhotoId(photo.getId());
+        person.setNote("实体替换时应清空");
+        personRepository.save(person);
+        ObjectMapper mapper = new ObjectMapper();
+        var omitted = mapper.readValue("""
+                {"revision":%d,"people":{"p1":{"name":"更名"}}}
+                """.formatted(revisionOf(publicationId)), PublicationPatchRequest.class);
+        var first = publicationService.patchPublication(publicationId, omitted, null, null);
+        var afterOmission = personRepository.findByPublicationIdAndPersonId(publicationId, "p1").orElseThrow();
+        assertThat(afterOmission.getPhotoId()).isEqualTo(photo.getId());
+        assertThat(afterOmission.getNote()).isNull();
+
+        var explicitNull = mapper.readValue("""
+                {"revision":%d,"people":{"p1":{"name":"更名","avatarUrl":null}}}
+                """.formatted(first.newRevision()), PublicationPatchRequest.class);
+        publicationService.patchPublication(publicationId, explicitNull, null, null);
+        var afterNull = personRepository.findByPublicationIdAndPersonId(publicationId, "p1").orElseThrow();
+        assertThat(afterNull.getPhotoId()).isNull();
     }
 
     @Test

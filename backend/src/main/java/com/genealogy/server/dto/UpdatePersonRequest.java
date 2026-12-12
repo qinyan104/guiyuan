@@ -1,12 +1,11 @@
 package com.genealogy.server.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.genealogy.server.types.MountPointTarget;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -64,7 +63,7 @@ public class UpdatePersonRequest {
     private Boolean isMountPoint;
     private Long targetPublicationId;
     private Long targetRootPersonId;
-    private Map<String, Object> mountPointTarget;
+    private MountPointTarget mountPointTarget;
 
     public Long getExpectedRevision() { return expectedRevision; }
     public void setExpectedRevision(Long expectedRevision) { this.expectedRevision = expectedRevision; }
@@ -125,30 +124,9 @@ public class UpdatePersonRequest {
     public Long getTargetRootPersonId() { return targetRootPersonId; }
     public void setTargetRootPersonId(Long targetRootPersonId) { this.targetRootPersonId = targetRootPersonId; presentFields.add("targetRootPersonId"); }
 
-    public Map<String, Object> getMountPointTarget() { return mountPointTarget; }
-    public void setMountPointTarget(Map<String, Object> mountPointTarget) { this.mountPointTarget = mountPointTarget; presentFields.add("mountPointTarget"); }
+    public MountPointTarget getMountPointTarget() { return mountPointTarget; }
+    public void setMountPointTarget(MountPointTarget mountPointTarget) { this.mountPointTarget = mountPointTarget; presentFields.add("mountPointTarget"); }
 
-    public Map<String, Object> toPatchMap() {
-        Map<String, Object> map = new LinkedHashMap<>();
-        if (presentFields.contains("name")) map.put("name", name);
-        if (presentFields.contains("gender")) map.put("gender", gender);
-        if (presentFields.contains("birth")) map.put("birth", birth);
-        if (presentFields.contains("death")) map.put("death", death);
-        if (presentFields.contains("birthYear")) map.put("birthYear", birthYear);
-        if (presentFields.contains("deathYear")) map.put("deathYear", deathYear);
-        if (presentFields.contains("birthCalendar")) map.put("birthCalendar", birthCalendar);
-        if (presentFields.contains("deathCalendar")) map.put("deathCalendar", deathCalendar);
-        if (presentFields.contains("deceased")) map.put("deceased", deceased);
-        if (presentFields.contains("age")) map.put("age", age);
-        if (presentFields.contains("titleName")) map.put("titleName", titleName);
-        if (presentFields.contains("clan")) map.put("clan", clan);
-        if (presentFields.contains("note")) map.put("note", note);
-        if (presentFields.contains("highlightRole")) map.put("highlightRole", highlightRole);
-        if (presentFields.contains("avatarUrl")) map.put("avatarUrl", avatarUrl);
-        if (presentFields.contains("isMountPoint")) map.put("isMountPoint", isMountPoint);
-        if (presentFields.contains("targetPublicationId")) map.put("targetPublicationId", targetPublicationId);
-        if (presentFields.contains("targetRootPersonId")) map.put("targetRootPersonId", targetRootPersonId);
-        if (presentFields.contains("mountPointTarget")) map.put("mountPointTarget", mountPointTarget);
-        return map;
-    }
+    @JsonIgnore
+    public boolean hasField(String field) { return presentFields.contains(field); }
 }

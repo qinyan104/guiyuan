@@ -1,5 +1,10 @@
 package com.genealogy.server.dto;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.genealogy.server.types.FamilyUnit;
+import com.genealogy.server.types.Person;
+import com.genealogy.server.types.PublicationInfo;
+import com.genealogy.server.types.PayloadJson;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -35,16 +40,16 @@ public class PublicationPatchRequest {
     private String focusFamilyId;
 
     /** 族谱信息；为 null 表示不修改。 */
-    private Map<String, Object> info;
+    private PublicationInfo info;
 
     /** 版式设置；为 null 表示不修改。 */
-    private Map<String, Object> settings;
+    private JsonNode settings;
 
     /** 需要写入（新增或更新）的人员，按 personId 索引。 */
-    private Map<String, Object> people;
+    private Map<String, Person> people;
 
     /** 需要写入（新增或更新）的家庭，按 familyId 索引。 */
-    private Map<String, Object> families;
+    private Map<String, FamilyUnit> families;
 
     private List<String> deletedPersonIds;
 
@@ -82,37 +87,18 @@ public class PublicationPatchRequest {
         this.focusFamilyId = focusFamilyId;
     }
 
-    public Map<String, Object> getInfo() {
-        return info;
-    }
+    public PublicationInfo getInfo() { return info; }
 
-    public void setInfo(Map<String, Object> info) {
-        this.info = info;
-    }
+    public void setInfo(PublicationInfo info) { this.info = info; }
 
-    public Map<String, Object> getSettings() {
-        return settings;
-    }
+    public JsonNode getSettings() { return settings; }
+    public void setSettings(JsonNode settings) { this.settings = PayloadJson.objectValue(settings); }
 
-    public void setSettings(Map<String, Object> settings) {
-        this.settings = settings;
-    }
+    public Map<String, Person> getPeople() { return people != null ? people : Map.of(); }
+    public void setPeople(Map<String, Person> people) { this.people = people; }
 
-    public Map<String, Object> getPeople() {
-        return people != null ? people : Map.of();
-    }
-
-    public void setPeople(Map<String, Object> people) {
-        this.people = people;
-    }
-
-    public Map<String, Object> getFamilies() {
-        return families != null ? families : Map.of();
-    }
-
-    public void setFamilies(Map<String, Object> families) {
-        this.families = families;
-    }
+    public Map<String, FamilyUnit> getFamilies() { return families != null ? families : Map.of(); }
+    public void setFamilies(Map<String, FamilyUnit> families) { this.families = families; }
 
     public List<String> getDeletedPersonIds() {
         return deletedPersonIds != null ? deletedPersonIds : List.of();
@@ -134,13 +120,6 @@ public class PublicationPatchRequest {
     public boolean hasNoEntityChanges() {
         return getPeople().isEmpty() && getFamilies().isEmpty()
                 && getDeletedPersonIds().isEmpty() && getDeletedFamilyIds().isEmpty();
-    }
-
-    /** 供 {@link com.genealogy.server.service.PhotoService} 校验头像可读性使用的伪文档结构。 */
-    public Map<String, Object> toAvatarCheckPayload() {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("people", getPeople());
-        return payload;
     }
 
     /** 合并用的空补丁构造（测试与内部调用便利）。 */

@@ -73,7 +73,8 @@ public class PublicationPrivacyIntegrationTest {
         testData.put("publication", publication);
         testData.put("revision", 7L);
 
-        when(publicationService.loadPublication(eq(1L), any())).thenReturn(testData);
+        when(publicationService.loadPublication(eq(1L), any())).thenReturn(
+                com.genealogy.server.types.PayloadJson.convert(testData, com.genealogy.server.dto.PublicationDetailResponse.class));
     }
 
     @Test

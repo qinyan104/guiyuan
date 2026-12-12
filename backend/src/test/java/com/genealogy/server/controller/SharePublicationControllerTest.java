@@ -79,15 +79,12 @@ public class SharePublicationControllerTest {
         ShareSubject subject = new ShareSubject(1L, 10L, false, null);
         when(shareTokenResolver.resolveSubject("token123")).thenReturn(subject);
 
-        Map<String, Object> fullData = new LinkedHashMap<>();
-        fullData.put("publicationId", 10L);
-        fullData.put("title", "王氏族谱");
-        fullData.put("persons", List.of());
+        var fullData = com.genealogy.server.types.PayloadJson.convert(Map.of(
+                "id", 10L, "revision", 0L, "publication", Map.of("title", "王氏族谱", "people", Map.of(), "families", Map.of()),
+                "settings", Map.of()), com.genealogy.server.dto.PublicationDetailResponse.class);
         when(publicationService.loadPublication(10L, subject)).thenReturn(fullData);
 
-        Map<String, Object> redacted = new LinkedHashMap<>();
-        redacted.put("publicationId", 10L);
-        redacted.put("title", "王氏族谱");
+        var redacted = fullData;
         when(viewProjector.projectRedacted(eq(fullData), eq(subject), eq("token123")))
                 .thenReturn(redacted);
 
@@ -95,8 +92,8 @@ public class SharePublicationControllerTest {
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.publicationId").value(10))
-                .andExpect(jsonPath("$.data.title").value("王氏族谱"));
+                .andExpect(jsonPath("$.data.id").value(10))
+                .andExpect(jsonPath("$.data.publication.title").value("王氏族谱"));
     }
 
     // --- getMeta ---
