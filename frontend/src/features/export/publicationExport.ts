@@ -1036,15 +1036,12 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 async function loadPdfCjkFontBase64(): Promise<string> {
   if (!cachedPdfFontBase64Promise) {
     cachedPdfFontBase64Promise = (async () => {
-      const response = await fetch(PDF_CJK_FONT_URL)
-      if (!response.ok) {
-        throw new Error(`加载 PDF 中文字体失败 (${response.status})`)
-      }
-      const buffer = await response.arrayBuffer()
+      const blob = await fetchBinaryResource(PDF_CJK_FONT_URL)
+      const buffer = await blob.arrayBuffer()
       return arrayBufferToBase64(buffer)
     })().catch(err => {
       cachedPdfFontBase64Promise = null
-      throw err
+      throw new Error(`加载 PDF 中文字体失败 (${err instanceof Error ? err.message : String(err)})`, { cause: err })
     })
   }
   return cachedPdfFontBase64Promise

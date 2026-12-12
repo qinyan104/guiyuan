@@ -33,6 +33,58 @@ export default [
     },
   },
   {
+    // 统一走 src/api/http.ts：禁止裸 fetch、直引 axios 或手写 resp.data.code !== 200
+    // 历史回归：94c57dd（63 处手写 code 校验 + 裸 fetch 导致 /api/photos 静默 401）、e0e987c、e42d6af
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['src/api/http.ts', 'src/api/errorClassifier.ts', 'src/**/*.test.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            'Use http or fetchBinaryResource() from src/api/http.ts instead of raw fetch() so auth headers, 401 refresh, timeout, and error classification apply.',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'axios',
+              message:
+                'Import http, fetchBinaryResource, or unwrapApiResponse from src/api/http.ts instead of importing axios directly.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "BinaryExpression[operator=/^[!=]==?$/][left.type='MemberExpression'][left.property.name='code'][left.object.type='MemberExpression'][left.object.property.name='data'][right.value=200]",
+          message:
+            'Use unwrapApiResponse() or unwrapApiEnvelope() from src/api/http.ts instead of manually checking resp.data.code ===/!== 200.',
+        },
+      ],
+    },
+  },
+  {
+    // 测试不得污染全局 URL 构造函数（见 src/test-utils/objectUrl.ts）
+    files: ['src/**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.object.name='Object'][callee.property.name='assign'][arguments.0.name='URL']",
+          message:
+            'Use stubObjectUrl() from src/test-utils/objectUrl.ts instead of mutating global URL with Object.assign(URL, ...).',
+        },
+      ],
+    },
+  },
+  {
     // Node 脚本（设计系统校验等）使用 Node 全局变量
     files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
     languageOptions: {

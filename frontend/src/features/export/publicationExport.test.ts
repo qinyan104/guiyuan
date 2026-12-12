@@ -350,15 +350,9 @@ describe('print page output', () => {
   it('renderSvgToVectorPdfBlob converts SVG with Chinese text directly into a PDF binary blob', async () => {
     const fontPath = resolve(process.cwd(), 'public/fonts/NotoSerifSC-Regular.ttf')
     const fontBytes = readFileSync(fontPath)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        arrayBuffer: async () =>
-          fontBytes.buffer.slice(fontBytes.byteOffset, fontBytes.byteOffset + fontBytes.byteLength),
-      })),
-    )
+    const getSpy = vi.spyOn(http, 'get').mockResolvedValueOnce({
+      data: new Blob([fontBytes], { type: 'font/ttf' }),
+    } as never)
 
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
@@ -390,6 +384,7 @@ describe('print page output', () => {
       const header = await blob.slice(0, 5).text()
       expect(header).toBe('%PDF-')
     } finally {
+      getSpy.mockRestore()
       ;(SVGElement.prototype as { getBBox?: () => DOMRect }).getBBox = origGetBBox
     }
   }, 15000)
