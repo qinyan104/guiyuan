@@ -5,7 +5,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { useLexiconStore } from '../stores/lexicon'
 import { logout, getUsername, getRole, isAdmin } from '../api/auth'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
-import LexiconSwitcher from '../components/LexiconSwitcher.vue'
 import GlobalSearch from '../components/GlobalSearch.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 
@@ -144,15 +143,14 @@ onBeforeUnmount(() => {
         <div class="top-actions-group">
           <!-- Dark Mode Toggle -->
           <DarkModeToggle />
-          <LexiconSwitcher />
-          
+
           <div class="action-divider"></div>
 
           <!-- User Profile Dropdown -->
           <div ref="userDropdownRoot" class="user-dropdown-container">
             <button class="user-profile-pill" :class="{'is-open': userDropdownOpen}" @click="toggleUserDropdown">
-              <UserAvatar :name="currentUsername || '总编'" :tone="avatarTone" />
-              <span class="username">{{ currentUsername || '总编' }}</span>
+              <UserAvatar :name="currentUsername || '成员'" :tone="avatarTone" />
+              <span class="username">{{ currentUsername || '成员' }}</span>
               <svg class="dropdown-chevron" :class="{'rotated': userDropdownOpen}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
             </button>
 

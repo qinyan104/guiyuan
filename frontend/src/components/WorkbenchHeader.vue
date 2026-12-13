@@ -34,27 +34,27 @@ const publicationTitle = computed(() => {
 const roleLabel = computed(() => {
   switch (context?.currentAccessRole?.value) {
     case 'OWNER':
-      return '谱主'
+      return '所有者'
     case 'EDITOR':
-      return '协修'
+      return '编辑者'
     case 'VIEWER':
-      return '阅览'
+      return '只读'
     default:
-      return '共编'
+      return '协作者'
   }
 })
 const syncStatusLabel = computed(() => {
   switch (props.syncStatus) {
     case 'syncing':
-      return '誊录中'
+      return '保存中…'
     case 'saved':
-      return '已落卷'
+      return '已保存'
     case 'error':
-      return '落卷失败'
+      return '保存失败'
     case 'conflict':
-      return '待校勘'
+      return '存在冲突'
     default:
-      return '待落卷'
+      return '待保存'
   }
 })
 const draftDescriptor = computed(() => {
@@ -205,9 +205,9 @@ onBeforeUnmount(() => {
 
     <div class="topbar__intro">
       <div class="topbar__intro-copy">
-        <p class="topbar-eyebrow">宗谱工作台 · {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }}</p>
+        <p class="topbar-eyebrow">族谱工作台 · {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }}</p>
         <div class="topbar__name-row">
-          <button type="button" class="topbar-title" @click="emit('go-back')">无涯画布</button>
+          <button type="button" class="topbar-title" @click="emit('go-back')">返回族谱列表</button>
           <span class="sync-dot" :class="`sync-dot--${syncStatus}`" :title="syncStatusLabel"></span>
           <span class="topbar__status-text">{{ syncStatusLabel }}</span>
         </div>
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
           type="button"
           @click="openCollaboratorDialog"
         >
-          同修编委
+          协作者
         </button>
 
         <span class="topbar__action-divider" aria-hidden="true" />
@@ -297,8 +297,8 @@ onBeforeUnmount(() => {
 
         <div class="user-dropdown-container">
           <button type="button" class="user-profile-pill" :class="{'is-open': userDropdownOpen}" @click="toggleUserDropdown">
-            <UserAvatar :name="currentUsername || '总编'" :tone="avatarTone" />
-            <span class="username">{{ currentUsername || '总编' }}</span>
+            <UserAvatar :name="currentUsername || '成员'" :tone="avatarTone" />
+            <span class="username">{{ currentUsername || '成员' }}</span>
             <svg class="dropdown-chevron" :class="{'rotated': userDropdownOpen}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
           </button>
 
@@ -307,7 +307,7 @@ onBeforeUnmount(() => {
             <div v-if="userDropdownOpen" class="user-popover">
               <div class="popover-header">
                 <span class="popover-title">当前账号</span>
-                <div class="popover-account">{{ currentUsername || '总编' }}</div>
+                <div class="popover-account">{{ currentUsername || '成员' }}</div>
               </div>
               <div class="popover-menu">
                 <div class="popover-hint">您正在编辑无限画布</div>

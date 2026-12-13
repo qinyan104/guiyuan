@@ -179,33 +179,23 @@ describe('PublicationListView', () => {
     expect(createPublication).toHaveBeenCalled()
   })
 
-  it('reactively adapts copy when lexicon switches', async () => {
+  it('renders unified standard publication list copy consistently', async () => {
     const lexiconStore = useLexiconStore()
     const wrapper = mountView()
     await flushPromises()
 
-    // Default is standard
     expect(wrapper.text()).toContain('新建族谱')
     expect(wrapper.text()).toContain('经典世系范例')
     expect(wrapper.text()).toContain('我的族谱档案')
 
-    // Switch to archive
+    // Legacy setLexicon calls remain on unified standard copy
     lexiconStore.setLexicon('archive')
     await flushPromises()
     await nextTick()
 
-    expect(wrapper.text()).toContain('新建宗谱存档')
-    expect(wrapper.text()).toContain('经典王朝世系模板')
-    expect(wrapper.text()).toContain('私人研究档案')
-
-    // Switch to shrine
-    lexiconStore.setLexicon('shrine')
-    await flushPromises()
-    await nextTick()
-
-    expect(wrapper.text()).toContain('开宗建牒')
-    expect(wrapper.text()).toContain('先贤垂世世系')
-    expect(wrapper.text()).toContain('宗祠谱牒名录')
+    expect(wrapper.text()).toContain('新建族谱')
+    expect(wrapper.text()).toContain('经典世系范例')
+    expect(wrapper.text()).toContain('我的族谱档案')
   })
 
   it('requires explicit confirmation before deleting a publication', async () => {

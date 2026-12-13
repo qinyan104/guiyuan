@@ -300,28 +300,20 @@ export const LEXICONS: Record<LexiconId, LexiconConfig> = {
 const STORAGE_KEY = 'genealogy-lexicon-theme'
 
 export const useLexiconStore = defineStore('lexicon', () => {
+  // 统一为唯一的标准词典，不再支持多套割裂词库切换
   const currentLexiconId = ref<LexiconId>('standard')
 
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored && LEXICONS[stored as LexiconId]) {
-      currentLexiconId.value = stored as LexiconId
-    }
-  } catch {
-    /* localStorage may be unavailable in private mode */
-  }
-
-  function setLexicon(id: LexiconId) {
-    currentLexiconId.value = id
+  function setLexicon(_id: LexiconId) {
+    currentLexiconId.value = 'standard'
     try {
-      localStorage.setItem(STORAGE_KEY, id)
+      localStorage.removeItem(STORAGE_KEY)
     } catch {
       /* localStorage may be unavailable in private mode */
     }
   }
 
-  const lexicon = computed(() => LEXICONS[currentLexiconId.value])
-  const lexicons = computed(() => Object.values(LEXICONS))
+  const lexicon = computed(() => LEXICONS.standard)
+  const lexicons = computed(() => [LEXICONS.standard])
 
   return {
     currentLexiconId,
