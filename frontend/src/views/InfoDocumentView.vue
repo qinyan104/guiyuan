@@ -103,7 +103,7 @@ const content = computed(() => {
   padding: 32px 20px;
   background:
     radial-gradient(circle at top left, rgba(196, 58, 49, 0.1), transparent 20%),
-    linear-gradient(180deg, #fbfaf7 0%, #f2eee6 100%);
+    linear-gradient(180deg, var(--color-neutral-1) 0%, var(--color-neutral-2) 100%);
 }
 
 .doc-shell {
@@ -189,8 +189,8 @@ const content = computed(() => {
 
 .doc-button--primary {
   border-color: transparent;
-  background: linear-gradient(145deg, #d15e56, var(--color-accent));
-  color: #fff;
+  background: linear-gradient(145deg, var(--color-accent-light), var(--color-accent));
+  color: var(--color-text-on-accent);
 }
 
 @media (max-width: 640px) {

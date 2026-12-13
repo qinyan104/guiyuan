@@ -147,8 +147,8 @@ function switchToLogin() {
 }
 
 .claim-context-banner.is-error {
-  border-color: var(--color-error, #c53030);
-  color: var(--color-error, #c53030);
+  border-color: var(--color-error);
+  color: var(--color-error);
 }
 
 .claim-continue-btn {

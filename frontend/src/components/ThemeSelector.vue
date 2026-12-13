@@ -150,7 +150,7 @@ function selectTheme(themeId: ThemeMode) {
 .theme-card__name {
   font-size: var(--text-copy-14);
   font-weight: 600;
-  color: var(--color-neutral-9, #1C1A17);
+  color: var(--color-neutral-9);
 }
 
 .theme-card__active-badge {
@@ -164,7 +164,7 @@ function selectTheme(themeId: ThemeMode) {
 
 .theme-card__desc {
   font-size: var(--text-label-12);
-  color: var(--color-neutral-7, #6B6252);
+  color: var(--color-neutral-7);
   margin: 0;
   line-height: 1.4;
 }

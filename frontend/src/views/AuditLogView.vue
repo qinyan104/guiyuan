@@ -31,8 +31,8 @@ const ACTION_METAS: Record<string, ActionMeta> = {
   },
   GEDCOM_MERGE: { category: 'publication', label: '汇融世系', narrative: '校对合并了 GEDCOM 家族脉络', tone: 'info' },
 
-  // 协修与分享
-  ADD_COLLABORATOR: { category: 'collaboration', label: '延揽同修', narrative: '邀请延揽了协修成员', tone: 'success' },
+  // 协作与分享
+  ADD_COLLABORATOR: { category: 'collaboration', label: '添加协作者', narrative: '邀请添加了协作者', tone: 'success' },
   UPDATE_COLLABORATOR_ROLE: {
     category: 'collaboration',
     label: '调整职分',
@@ -103,7 +103,7 @@ const activeCategory = ref<'all' | 'publication' | 'collaboration' | 'user' | 's
 const categoryConfig = {
   all: { label: '全部纪事' },
   publication: { label: '谱牒世系' },
-  collaboration: { label: '协修分享' },
+  collaboration: { label: '协作分享' },
   user: { label: '编委职官' },
   system: { label: '系统安全' },
 }
@@ -628,7 +628,7 @@ function handleExportJson() {
   gap: 12px;
   background: rgba(234, 179, 8, 0.08);
   border-color: rgba(234, 179, 8, 0.25);
-  color: #b45309;
+  color: var(--color-warning-text);
   font-weight: 500;
   padding: 16px 20px;
   border-radius: var(--radius-lg);
@@ -795,10 +795,10 @@ function handleExportJson() {
 }
 
 .chronicle-node.primary { background: var(--color-accent); }
-.chronicle-node.success { background: #059669; }
-.chronicle-node.warning { background: #d97706; }
-.chronicle-node.danger  { background: #dc2626; }
-.chronicle-node.info    { background: #2563eb; }
+.chronicle-node.success { background: var(--color-success); }
+.chronicle-node.warning { background: var(--color-warning); }
+.chronicle-node.danger  { background: var(--color-error); }
+.chronicle-node.info    { background: var(--color-info); }
 .chronicle-node.neutral { background: var(--color-neutral-5); }
 
 /* Chronicle Content */
@@ -848,19 +848,19 @@ function handleExportJson() {
 }
 .action-badge.success {
   background: rgba(16, 185, 129, 0.1);
-  color: #059669;
+  color: var(--color-success);
 }
 .action-badge.warning {
   background: rgba(245, 158, 11, 0.1);
-  color: #b45309;
+  color: var(--color-warning-text);
 }
 .action-badge.danger {
   background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
+  color: var(--color-error);
 }
 .action-badge.info {
   background: rgba(59, 130, 246, 0.1);
-  color: #2563eb;
+  color: var(--color-info);
 }
 .action-badge.neutral {
   background: var(--color-neutral-3);

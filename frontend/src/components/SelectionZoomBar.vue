@@ -95,7 +95,7 @@ defineEmits<{
 .selection-chip__btn:hover:not(:disabled) { background: var(--color-neutral-2); border-color: var(--color-neutral-5); color: var(--color-neutral-9); }
 .selection-chip__btn:active:not(:disabled) { transform: scale(0.97); }
 .selection-chip__btn--primary { background: var(--color-accent); color: var(--color-text-on-accent); border-color: var(--color-accent); }
-.selection-chip__btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 88%, black); border-color: color-mix(in srgb, var(--color-accent) 88%, black); color: #ffffff; box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 28%, transparent); }
+.selection-chip__btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 88%, black); border-color: color-mix(in srgb, var(--color-accent) 88%, black); color: var(--color-text-on-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 28%, transparent); }
 .selection-chip__btn--accent { background: var(--color-accent-muted); color: var(--color-accent); border-color: color-mix(in srgb, var(--color-accent) 28%, transparent); }
 .selection-chip__btn--accent:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 20%, transparent); border-color: var(--color-accent); color: var(--color-accent); }
 .selection-chip__btn:focus-visible, .zoom-control__btn:focus-visible { outline: 3px solid var(--color-accent-muted); outline-offset: 2px; }

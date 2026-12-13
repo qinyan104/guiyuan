@@ -764,9 +764,9 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: var(--bg-shell, #f5f0e8);
+  background: var(--bg-shell, var(--color-neutral-1));
   z-index: var(--z-modal);
-  color: var(--text-soft, #888);
+  color: var(--text-soft, var(--color-neutral-6));
 }
 
 .overlay-fade-enter-active,
@@ -785,7 +785,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   flex-direction: column;
   align-items: center;
   padding: 24px 32px;
-  background: var(--bg-paper, #ffffff);
+  background: var(--bg-paper, var(--color-neutral-1));
   border: 1px solid var(--border-color, rgba(122, 95, 65, 0.16));
   border-radius: var(--radius-xl);
   box-shadow: 0 14px 36px rgba(70, 48, 24, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
@@ -806,7 +806,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   font-family: var(--font-serif);
   font-size: 15.5px;
   font-weight: 600;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   margin: 0 0 6px;
   letter-spacing: 0.03em;
   transition: all var(--duration-normal) ease;
@@ -814,7 +814,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 
 .loading-subtitle {
   font-size: 12px;
-  color: var(--text-soft, #8c827a);
+  color: var(--text-soft, var(--color-neutral-6));
   margin: 0;
   letter-spacing: 0.1em;
 }
@@ -839,7 +839,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 
 .loading-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #B23023, #C63C2E, #E06D53);
+  background: linear-gradient(90deg, var(--color-accent-deep), var(--color-accent), var(--color-accent-light));
   border-radius: 999px;
   transition: width var(--duration-fast) cubic-bezier(0.2, 0.8, 0.4, 1);
   position: relative;
@@ -886,8 +886,8 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 8px #C63C2E, 0 0 12px rgba(255, 255, 255, 0.8);
+  background: var(--color-neutral-1);
+  box-shadow: 0 0 8px var(--color-accent), 0 0 12px rgba(255, 255, 255, 0.8);
   animation: head-pulse 1.2s infinite alternate ease-in-out;
 }
 
@@ -900,7 +900,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   font-size: 12.5px;
   font-family: monospace;
   font-weight: 700;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   min-width: 36px;
   text-align: right;
   letter-spacing: 0.02em;
@@ -936,7 +936,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 }
 
 .loading-overlay--error strong {
-  color: var(--color-neutral-10, #1f1d1a);
+  color: var(--color-neutral-10);
   font-family: var(--font-serif);
   font-size: var(--text-title-24);
   font-weight: 500;
@@ -951,9 +951,9 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   justify-content: center;
   gap: 14px;
   padding: 10.5px 14px;
-  background: #fff3cd;
-  border-bottom: 1px solid #ffc107;
-  color: #856404;
+  background: var(--color-warning-bg);
+  border-bottom: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text);
   font-weight: 500;
 }
 
@@ -966,9 +966,9 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   justify-content: center;
   gap: 14px;
   padding: 10.5px 14px;
-  background: #eef7ff;
-  border-bottom: 1px solid #7db7e8;
-  color: #204d73;
+  background: var(--color-info-muted);
+  border-bottom: 1px solid var(--color-info);
+  color: var(--color-info);
   font-weight: 500;
 }
 
@@ -979,7 +979,7 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 }
 
 .conflict-draft-notice__text small {
-  color: #416983;
+  color: var(--color-info);
   font-size: 10.92px;
   font-weight: 500;
 }
@@ -991,22 +991,22 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 
 .conflict-draft-notice button {
   padding: 3.5px 10.5px;
-  border: 1px solid #2d6f9f;
+  border: 1px solid var(--color-info);
   border-radius: var(--radius-sm);
-  background: #fff;
-  color: #204d73;
+  background: var(--color-neutral-1);
+  color: var(--color-info);
   cursor: pointer;
   font-weight: 500;
 }
 
 .conflict-draft-notice button:hover {
-  background: #204d73;
-  color: #fff;
+  background: var(--color-info);
+  color: var(--color-text-on-accent);
 }
 
 .conflict-draft-notice button.ghost {
-  border-color: #9ab8cf;
-  color: #416983;
+  border-color: var(--color-info-muted);
+  color: var(--color-info);
 }
 
 .sync-conflict-banner__text {
@@ -1016,23 +1016,23 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 }
 
 .sync-conflict-banner__text small {
-  color: #6f5700;
+  color: var(--color-warning-text);
   font-size: 10.92px;
   font-weight: 500;
 }
 
 .sync-conflict-banner button {
   padding: 3.5px 10.5px;
-  border: 1px solid #856404;
+  border: 1px solid var(--color-warning-border);
   border-radius: var(--radius-sm);
-  background: #fff;
-  color: #856404;
+  background: var(--color-neutral-1);
+  color: var(--color-warning-text);
   cursor: pointer;
   font-weight: 500;
 }
 
 .sync-conflict-banner button:hover {
-  background: #856404;
-  color: #fff;
+  background: var(--color-warning);
+  color: var(--color-text-on-accent);
 }
 </style>

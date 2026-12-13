@@ -401,7 +401,7 @@ async function onSubmit() {
 }
 
 :global([data-theme="dark"] .brand-section) {
-  background: #181715;
+  background: var(--color-neutral-2);
   border-right-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -411,7 +411,7 @@ async function onSubmit() {
 }
 
 :global([data-theme="dark"] .form-section) {
-  background: #11100f;
+  background: var(--color-neutral-1);
   background-image:
     radial-gradient(ellipse at 80% 20%, rgba(67, 126, 235, 0.05) 0%, transparent 50%);
 }

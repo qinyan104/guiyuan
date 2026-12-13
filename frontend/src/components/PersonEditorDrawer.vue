@@ -814,7 +814,7 @@ onBeforeUnmount(() => {
 
 .ped-suggestion-btn:hover {
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-text-on-accent);
 }
 
 .ped-textarea {
@@ -912,7 +912,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   border: 1px solid var(--color-accent);
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-text-on-accent);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -950,7 +950,7 @@ onBeforeUnmount(() => {
 
 .ped-delete-btn:hover {
   background: var(--color-error);
-  color: #fff;
+  color: var(--color-text-on-accent);
 }
 
 /* ── Transition ── */

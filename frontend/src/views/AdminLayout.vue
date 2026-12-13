@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
               <div v-if="userDropdownOpen" class="user-popover">
                 <div class="popover-header">
                   <span class="popover-title">当前账号</span>
-                  <div class="popover-account">{{ currentUsername || '总编' }}</div>
+                  <div class="popover-account">{{ currentUsername || '成员' }}</div>
                 </div>
                 <div class="popover-menu">
                   <button class="menu-item" @click="goToSettings">
@@ -212,7 +212,7 @@ onBeforeUnmount(() => {
   background: 
     linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 28%),
     linear-gradient(225deg, rgba(255, 255, 255, 0.12), transparent 32%),
-    var(--shell-bg-image, var(--bg-shell, #f5f0e8));
+    var(--shell-bg-image, var(--bg-shell, var(--color-neutral-1)));
   position: relative;
   overflow: hidden;
   padding: 24px;

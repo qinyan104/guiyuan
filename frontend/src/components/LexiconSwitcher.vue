@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
 
 .theme-item.is-active .seal-tag {
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-text-on-accent);
 }
 
 .theme-name {

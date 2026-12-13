@@ -799,7 +799,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
-  color: #c43a31;
+  color: var(--color-error);
 }
 .advanced-merge-zone__header strong { font-size: var(--text-copy-13); font-weight: 500; }
 .advanced-merge-zone p {

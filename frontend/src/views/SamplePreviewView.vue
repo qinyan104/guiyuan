@@ -189,7 +189,7 @@ function handleUpdateZoom(zoom: number) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg-shell, #f5f0e8);
+  background: var(--color-neutral-1);
   position: relative;
 }
 
@@ -224,15 +224,15 @@ function handleUpdateZoom(zoom: number) {
   padding: 6px 12px;
   font-size: 11.9px;
   font-weight: 500;
-  color: var(--text-sub, #666);
+  color: var(--color-neutral-7);
   cursor: pointer;
   transition: all var(--duration-normal);
   white-space: nowrap;
   flex-shrink: 0;
 }
 .back-btn:hover {
-  background: var(--text-main, #1a1a1a);
-  color: var(--bg-panel, #fff);
+  background: var(--color-neutral-10);
+  color: var(--color-neutral-1);
   border-color: var(--color-neutral-9);
 }
 
@@ -254,8 +254,8 @@ function handleUpdateZoom(zoom: number) {
   font-size: 9.8px;
   font-weight: 500;
   letter-spacing: 0.1em;
-  color: #fff;
-  background: var(--accent-signal, #a96e35);
+  color: var(--color-neutral-1);
+  background: var(--color-accent);
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   flex-shrink: 0;
@@ -265,7 +265,7 @@ function handleUpdateZoom(zoom: number) {
   font-family: var(--font-serif);
   font-size: 16.1px;
   font-weight: 500;
-  color: var(--text-main, #1a1a1a);
+  color: var(--color-neutral-10);
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -274,7 +274,7 @@ function handleUpdateZoom(zoom: number) {
 
 .sample-subtitle {
   font-size: 11.2px;
-  color: var(--text-soft, #888);
+  color: var(--color-neutral-6);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -289,8 +289,8 @@ function handleUpdateZoom(zoom: number) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--text-main, #1a1a1a);
-  color: var(--bg-panel, #fff);
+  background: var(--color-neutral-10);
+  color: var(--color-neutral-1);
   border: none;
   border-radius: var(--radius-md);
   padding: 8px 16px;
@@ -331,7 +331,7 @@ function handleUpdateZoom(zoom: number) {
   gap: 6px;
   padding: 8px 16px;
   font-size: 10.92px;
-  color: var(--text-soft, #888);
+  color: var(--color-neutral-6);
   border-top: 1px solid var(--border-color, rgba(0,0,0,0.06));
   background: var(--color-panel-glass-bg);
   flex-shrink: 0;
@@ -342,7 +342,7 @@ function handleUpdateZoom(zoom: number) {
   font-family: inherit;
   font-size: 10.5px;
   font-weight: 500;
-  background: var(--bg-panel, #fff);
+  background: var(--color-panel-bg);
   border: 1px solid var(--border-color, rgba(0,0,0,0.12));
   border-radius: var(--radius-sm);
   margin: 0 2px;

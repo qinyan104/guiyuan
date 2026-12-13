@@ -349,7 +349,7 @@ onMounted(loadActivities)
 
 .activity-filter--active small {
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-text-on-accent);
 }
 
 /* ── Timeline Entry ── */
@@ -419,8 +419,8 @@ onMounted(loadActivities)
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--color-accent), #a8322b);
-  color: #fff;
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-deep));
+  color: var(--color-text-on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -454,7 +454,7 @@ onMounted(loadActivities)
 
 .activity-tag--info {
   background: rgba(59, 130, 246, 0.08);
-  color: #2563eb;
+  color: var(--color-info);
 }
 
 .activity-tag--success {
@@ -464,7 +464,7 @@ onMounted(loadActivities)
 
 .activity-tag--warning {
   background: rgba(217, 119, 6, 0.08);
-  color: #d97706;
+  color: var(--color-warning);
 }
 
 .activity-tag--danger {

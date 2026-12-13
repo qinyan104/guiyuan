@@ -305,7 +305,7 @@ function handleClose() {
   margin: 0;
   font-size: var(--text-title-18);
   font-weight: 700;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .close-btn {
@@ -318,7 +318,7 @@ function handleClose() {
   border: none;
   border-radius: var(--radius-md);
   font-size: var(--text-title-20);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
   cursor: pointer;
   transition: background var(--duration-fast);
 }
@@ -360,13 +360,13 @@ function handleClose() {
   margin: 0 0 8px;
   font-size: var(--text-copy-15);
   font-weight: 600;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .drop-zone__hint {
   margin: 0;
   font-size: var(--text-copy-13);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
 }
 
 /* 文件信息 */
@@ -393,14 +393,14 @@ function handleClose() {
   margin: 0;
   font-size: var(--text-copy-14);
   font-weight: 600;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   word-break: break-all;
 }
 
 .file-info__size {
   margin: 2px 0 0;
   font-size: var(--text-label-12);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
 }
 
 .change-file-btn {
@@ -410,7 +410,7 @@ function handleClose() {
   border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
   border-radius: var(--radius-md);
   font-size: var(--text-copy-13);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
   cursor: pointer;
 }
 
@@ -459,12 +459,12 @@ function handleClose() {
 
 .mode-option__label strong {
   font-size: var(--text-copy-14);
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .mode-option__label small {
   font-size: var(--text-label-12);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
 }
 
 /* 错误提示 */
@@ -477,7 +477,7 @@ function handleClose() {
   border: 1px solid rgba(220, 53, 69, 0.2);
   border-radius: var(--radius-md);
   font-size: var(--text-copy-13);
-  color: #a71d2a;
+  color: var(--color-error-text);
 }
 
 .error-icon {
@@ -527,7 +527,7 @@ function handleClose() {
 .result-header h3 {
   margin: 0;
   font-size: var(--text-title-18);
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .result-stats {
@@ -552,7 +552,7 @@ function handleClose() {
 
 .stat__label {
   font-size: var(--text-copy-13);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
 }
 
 /* 警告 */
@@ -567,14 +567,14 @@ function handleClose() {
   margin: 0 0 8px;
   font-size: var(--text-copy-13);
   font-weight: 600;
-  color: #856404;
+  color: var(--color-warning-text);
 }
 
 .warnings__list {
   margin: 0;
   padding-left: 20px;
   font-size: var(--text-label-12);
-  color: #856404;
+  color: var(--color-warning-text);
   line-height: 1.6;
 }
 
@@ -606,7 +606,7 @@ function handleClose() {
   border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
   border-radius: var(--radius-md);
   font-size: var(--text-copy-14);
-  color: var(--text-soft, #8a6845);
+  color: var(--text-soft, var(--color-neutral-6));
   cursor: pointer;
 }
 

@@ -240,7 +240,7 @@ onMounted(() => {
   width: 40px;
   height: 40px;
   border: 3px solid var(--line-soft, var(--color-neutral-2));
-  border-top: 3px solid var(--accent-signal, #8b4513);
+  border-top: 3px solid var(--accent-signal, var(--color-accent));
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin-bottom: 12px;
@@ -271,7 +271,7 @@ onMounted(() => {
 }
 
 .selected-name {
-  color: var(--accent-signal, #8b4513);
+  color: var(--accent-signal, var(--color-accent));
   font-weight: 500;
 }
 
@@ -299,7 +299,7 @@ onMounted(() => {
 }
 
 .action-btn.confirm {
-  background: var(--btn-primary-bg, #8b4513);
+  background: var(--btn-primary-bg, var(--color-accent));
   color: var(--btn-primary-color, var(--color-text-on-accent));
 }
 
@@ -315,8 +315,8 @@ onMounted(() => {
 .retry-btn {
   margin-top: 12px;
   padding: 6px 16px;
-  background: var(--accent-signal, #8b4513);
-  color: #fff;
+  background: var(--accent-signal, var(--color-accent));
+  color: var(--color-text-on-accent);
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;

@@ -32,8 +32,8 @@ function getSurnameSeal(title: string): string {
 
 function getRoleBadge(role: string) {
   const r = (role || '').toUpperCase()
-  if (r === 'OWNER') return { label: '谱主', class: 'role-owner' }
-  if (r === 'EDITOR') return { label: '协修', class: 'role-editor' }
+  if (r === 'OWNER') return { label: '所有者', class: 'role-owner' }
+  if (r === 'EDITOR') return { label: '编辑者', class: 'role-editor' }
   if (r === 'VIEWER') return { label: '查阅', class: 'role-viewer' }
   return { label: role || '成员', class: 'role-default' }
 }
@@ -207,7 +207,7 @@ function formatRelativeTime(dateStr: string) {
 @keyframes card-scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
 .spin-icon { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.action-btn--loading { cursor: wait; opacity: 0.9; background: var(--color-accent) !important; color: #fff !important; border-color: var(--color-accent) !important; }
+.action-btn--loading { cursor: wait; opacity: 0.9; background: var(--color-accent) !important; color: var(--color-text-on-accent) !important; border-color: var(--color-accent) !important; }
 .archive-header-group { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .archive-title-area { display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1; }
 .archive-seal { width: 34px; height: 34px; border-radius: var(--radius-md); border: 1.5px solid var(--color-accent); color: var(--color-accent); background: var(--color-accent-muted); display: flex; align-items: center; justify-content: center; font-family: var(--font-serif); font-size: var(--text-copy-16); font-weight: 600; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); line-height: 1; }

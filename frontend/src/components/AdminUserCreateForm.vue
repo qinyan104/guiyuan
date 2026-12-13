@@ -62,7 +62,7 @@ function handleSubmit() {
         </label>
         <label class="role-radio admin" :class="{ 'is-active': role === 'ADMIN' }">
           <input v-model="role" type="radio" value="ADMIN" />
-          <span>协修</span>
+          <span>管理员</span>
         </label>
       </div>
       <div class="actions">

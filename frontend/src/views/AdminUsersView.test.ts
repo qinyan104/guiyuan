@@ -72,7 +72,7 @@ describe('AdminUsersView', () => {
     await flushPromises()
 
     const adminOption = [...document.body.querySelectorAll('.app-select__option')].find(
-      option => option.textContent?.trim() === '协修',
+      option => option.textContent?.trim() === '管理员',
     ) as HTMLElement | undefined
     expect(adminOption).not.toBeNull()
     adminOption?.click()

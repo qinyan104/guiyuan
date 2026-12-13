@@ -122,10 +122,10 @@ function parseProfile(profileStr?: string) {
 .user-card:hover { border-color: var(--color-neutral-5); box-shadow: var(--shadow-float); transform: translateY(-1px); }
 .user-card-main { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .user-card-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.user-avatar { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--text-copy-16); font-weight: 500; flex-shrink: 0; color: #fff; }
-.user-avatar.owner { background: var(--color-accent-gradient); box-shadow: 0 2px 8px rgba(196, 58, 49, 0.1); }
-.user-avatar.editor { background: linear-gradient(135deg, #3d6896, #2d5178); box-shadow: 0 2px 8px rgba(61, 104, 150, 0.1); }
-.user-avatar.viewer { background: linear-gradient(135deg, #787670, #5c5a55); box-shadow: var(--shadow-whisper); }
+.user-avatar { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--text-copy-16); font-weight: 500; flex-shrink: 0; color: var(--color-neutral-1); }
+.user-avatar.owner { background: var(--color-accent-gradient); box-shadow: var(--shadow-whisper); }
+.user-avatar.editor { background: var(--color-info); box-shadow: var(--shadow-whisper); }
+.user-avatar.viewer { background: var(--color-neutral-6); box-shadow: var(--shadow-whisper); }
 .user-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .user-name { font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
 .user-username { font-size: var(--text-label-12); color: var(--color-neutral-6); }

@@ -364,7 +364,7 @@ function genderLabel(g: string) {
   margin: 0 auto;
 }
 .bento-card {
-  background: var(--surface, #fff);
+  background: var(--surface, var(--color-neutral-1));
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-xl);
   padding: 20px;
@@ -389,8 +389,8 @@ function genderLabel(g: string) {
   padding: 8.4px 11.2px;
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-md);
-  background: var(--surface, #fff);
-  color: var(--color-neutral-9, #1a1a1a);
+  background: var(--surface, var(--color-neutral-1));
+  color: var(--color-neutral-9);
   font-size: 12.6px;
   font-family: inherit;
   box-sizing: border-box;

@@ -62,13 +62,13 @@ const isAllSelected = computed(
 
 const roleConfig: Record<string, { label: string }> = {
   SUPER_ADMIN: { label: '主修' },
-  ADMIN: { label: '协修' },
+  ADMIN: { label: '管理员' },
   USER: { label: '编委' },
 }
 
 const roleOptions = [
   { value: 'USER', label: '编委' },
-  { value: 'ADMIN', label: '协修' },
+  { value: 'ADMIN', label: '管理员' },
 ]
 
 type CreateUserPayload = {

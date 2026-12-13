@@ -83,8 +83,8 @@ describe('PublicationListView', () => {
     expect(wrapper.text()).toContain('测试卷')
     expect(wrapper.text()).toContain('崇本堂')
     expect(wrapper.text()).toContain('颍川')
-    expect(wrapper.text()).toContain('谱主')
-    expect(wrapper.text()).toContain('协修')
+    expect(wrapper.text()).toContain('所有者')
+    expect(wrapper.text()).toContain('编辑者')
   })
 
   it('filters publications by search query', async () => {

@@ -34,7 +34,7 @@ const initial = computed(() => (props.name.trim() || '总').charAt(0).toUpperCas
   overflow: hidden;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--color-neutral-6, #8C8473);
+  background: var(--color-neutral-6);
   color: var(--color-text-on-accent);
   box-shadow: var(--shadow-float);
   border: 1px solid rgba(255, 255, 255, 0.25);

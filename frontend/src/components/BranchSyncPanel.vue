@@ -96,7 +96,7 @@ async function handleSubmit() {
       summary: summary.value.trim() || undefined,
     })
     summary.value = ''
-    feedback.statusMessage.value = '已提交归宗同步，等待总谱主修人验收。'
+    feedback.statusMessage.value = '已提交同步申请，等待族谱所有者审核。'
     selectedMasterId.value = mountSource.value.masterPublicationId
     await loadRequests()
   } catch (error) {
@@ -319,7 +319,7 @@ onMounted(async () => {
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-neutral-7, #686761);
+  color: var(--color-neutral-7);
   cursor: pointer;
   font-size: var(--text-label-12);
   padding: 4px 10px;
@@ -327,7 +327,7 @@ onMounted(async () => {
 
 .branch-sync-tabs button.is-active {
   background: var(--color-card-fill);
-  color: var(--color-neutral-10, #24231f);
+  color: var(--color-neutral-10);
   font-weight: 600;
 }
 
@@ -340,7 +340,7 @@ onMounted(async () => {
 
 .branch-sync-hint {
   margin: 0;
-  color: var(--color-neutral-7, #686761);
+  color: var(--color-neutral-7);
   font-size: var(--text-label-12);
   line-height: 1.6;
 }
@@ -354,7 +354,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: 6px;
   font-size: var(--text-label-12);
-  color: var(--color-neutral-7, #686761);
+  color: var(--color-neutral-7);
 }
 
 .branch-sync-field textarea,
@@ -363,7 +363,7 @@ onMounted(async () => {
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-md);
   background: var(--color-neutral-1);
-  color: var(--color-neutral-9, #35342f);
+  color: var(--color-neutral-9);
   font: inherit;
   font-size: var(--text-copy-13);
   padding: 8px 10px;
@@ -382,7 +382,7 @@ onMounted(async () => {
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-md);
   background: var(--color-neutral-1);
-  color: var(--color-neutral-9, #35342f);
+  color: var(--color-neutral-9);
   cursor: pointer;
   font-size: var(--text-label-12);
   font-weight: 600;
@@ -392,7 +392,7 @@ onMounted(async () => {
 .branch-sync-button--primary {
   border-color: var(--color-accent);
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-text-on-accent);
 }
 
 .branch-sync-button:disabled {
@@ -401,7 +401,7 @@ onMounted(async () => {
 }
 
 .branch-sync-tip {
-  color: var(--color-neutral-6, #77756e);
+  color: var(--color-neutral-6);
   font-size: 11px;
 }
 
@@ -445,30 +445,30 @@ onMounted(async () => {
 }
 
 .branch-sync-status--pending {
-  background: #fdf1d8;
-  color: #8a5a00;
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
 }
 
 .branch-sync-status--accepted {
-  background: #e3f3e8;
-  color: #256b3a;
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
 }
 
 .branch-sync-status--rejected {
-  background: #f6e7e4;
-  color: #96362c;
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
 }
 
 .branch-sync-item__summary {
   margin: 6px 0 0;
-  color: var(--color-neutral-8, #4b4943);
+  color: var(--color-neutral-8);
   font-size: var(--text-label-12);
   line-height: 1.6;
 }
 
 .branch-sync-item__meta {
   margin: 4px 0 0;
-  color: var(--color-neutral-6, #77756e);
+  color: var(--color-neutral-6);
   font-size: 11px;
 }
 </style>

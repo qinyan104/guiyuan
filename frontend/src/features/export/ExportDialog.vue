@@ -498,14 +498,14 @@ function emitExportPdf() {
   font-family: var(--font-serif);
   font-size: 16.1px;
   font-weight: 600;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   letter-spacing: 0.02em;
 }
 
 .dialog-header__desc {
   margin: 0;
   font-size: 11.2px;
-  color: var(--text-soft, #8f8878);
+  color: var(--text-soft, var(--color-neutral-6));
   line-height: 1.4;
 }
 
@@ -515,7 +515,7 @@ function emitExportPdf() {
   border-radius: var(--radius-md);
   background: transparent;
   border: 1px solid transparent;
-  color: var(--text-soft, #8f8878);
+  color: var(--text-soft, var(--color-neutral-6));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -529,7 +529,7 @@ function emitExportPdf() {
 .close-btn:hover {
   background: var(--color-neutral-3);
   border-color: var(--color-card-stroke);
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .tabs {
@@ -554,7 +554,7 @@ function emitExportPdf() {
   border-radius: var(--radius-md);
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--text-sub, #6b5e52);
+  color: var(--text-sub, var(--color-neutral-7));
   cursor: pointer;
   transition: all var(--duration-fast) ease;
   white-space: nowrap;
@@ -568,13 +568,13 @@ function emitExportPdf() {
 }
 
 .tab-btn:hover:not(.active) {
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   background: rgba(255, 255, 255, 0.5);
 }
 
 .tab-btn.active {
-  background: var(--bg-paper, #ffffff);
-  color: var(--text-main, #241a10);
+  background: var(--bg-paper, var(--color-neutral-1));
+  color: var(--text-main, var(--color-neutral-9));
   box-shadow: var(--shadow-float);
   font-weight: 600;
 }
@@ -608,15 +608,15 @@ function emitExportPdf() {
   font-weight: 500;
   padding: 2px 8px;
   border-radius: var(--radius-md);
-  background: var(--bg-paper, #ffffff);
+  background: var(--bg-paper, var(--color-neutral-1));
   border: 1px solid var(--color-card-stroke);
-  color: var(--text-sub, #6b5e52);
+  color: var(--text-sub, var(--color-neutral-7));
 }
 
 .description {
   margin: 0;
   font-size: 11.48px;
-  color: var(--text-sub, #6b5e52);
+  color: var(--text-sub, var(--color-neutral-7));
   line-height: 1.6;
 }
 
@@ -646,12 +646,12 @@ function emitExportPdf() {
 .scale-warning-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .scale-warning-desc {
   font-size: 11.5px;
-  color: var(--text-sub, #6b5e52);
+  color: var(--text-sub, var(--color-neutral-7));
   line-height: 1.45;
   margin: 0;
 }
@@ -671,7 +671,7 @@ function emitExportPdf() {
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px;
-  background: var(--bg-paper, #ffffff);
+  background: var(--bg-paper, var(--color-neutral-1));
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -688,7 +688,7 @@ function emitExportPdf() {
 
 .quality-card--active {
   border-color: var(--color-accent);
-  background: var(--bg-paper, #ffffff);
+  background: var(--bg-paper, var(--color-neutral-1));
   box-shadow: 0 0 0 2px var(--color-accent-muted);
 }
 
@@ -701,7 +701,7 @@ function emitExportPdf() {
 .quality-card__title {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
 }
 
 .quality-card--active .quality-card__title {
@@ -719,7 +719,7 @@ function emitExportPdf() {
 
 .quality-card__desc {
   font-size: 11px;
-  color: var(--text-soft, #8f8878);
+  color: var(--text-soft, var(--color-neutral-6));
   margin: 0;
   line-height: 1.35;
 }
@@ -734,13 +734,13 @@ function emitExportPdf() {
   justify-content: space-between;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   margin-bottom: 8px;
 }
 
 .field-label__extra {
   font-size: 11px;
-  color: var(--text-soft, #8f8878);
+  color: var(--text-soft, var(--color-neutral-6));
 }
 
 .theme-options-grid {
@@ -755,7 +755,7 @@ function emitExportPdf() {
   align-items: center;
   gap: 6px;
   padding: 8px 4px 6px;
-  background: var(--bg-paper, #ffffff);
+  background: var(--bg-paper, var(--color-neutral-1));
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -808,7 +808,7 @@ function emitExportPdf() {
 .theme-pill-name {
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-main, #241a10);
+  color: var(--text-main, var(--color-neutral-9));
   white-space: nowrap;
   line-height: 1.2;
 }
@@ -829,7 +829,7 @@ function emitExportPdf() {
   left: 12px;
   width: 15px;
   height: 15px;
-  color: var(--text-soft, #8f8878);
+  color: var(--text-soft, var(--color-neutral-6));
   pointer-events: none;
 }
 
@@ -838,8 +838,8 @@ function emitExportPdf() {
   padding: 10px 14px 10px 40px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line-soft, rgba(122, 95, 65, 0.18));
-  background: var(--bg-paper, #ffffff);
-  color: var(--text-main, #241a10);
+  background: var(--bg-paper, var(--color-neutral-1));
+  color: var(--text-main, var(--color-neutral-9));
   font-size: 11.9px;
   outline: none;
   transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
@@ -853,7 +853,7 @@ function emitExportPdf() {
 
 .field-hint {
   font-size: 10.5px;
-  color: var(--text-soft, #8f8878);
+  color: var(--text-soft, var(--color-neutral-6));
   margin-top: 6px;
   margin-bottom: 0;
   line-height: 1.4;
@@ -917,8 +917,8 @@ function emitExportPdf() {
 }
 
 .btn--primary {
-  background: var(--btn-primary-bg, #241a10);
-  color: var(--btn-primary-color, #fff8ee);
+  background: var(--btn-primary-bg, var(--color-accent));
+  color: var(--btn-primary-color, var(--color-text-on-accent));
   box-shadow: var(--shadow-float);
 }
 

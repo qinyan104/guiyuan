@@ -118,11 +118,11 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
 .search-icon { color: var(--color-neutral-5); flex-shrink: 0; }
 .search-spinner-sm { width: 16px; height: 16px; border: 2px solid var(--color-neutral-3); border-top-color: var(--color-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 .selected-user-chip { display: flex; align-items: center; gap: 8px; flex: 1; }
-.chip-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--color-accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: var(--text-label-12); font-weight: 500; flex-shrink: 0; }
+.chip-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--color-accent); color: var(--color-text-on-accent); display: flex; align-items: center; justify-content: center; font-size: var(--text-label-12); font-weight: 500; flex-shrink: 0; }
 .chip-name { font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
 .chip-username { font-size: var(--text-label-12); color: var(--color-neutral-6); }
 .chip-remove { margin-left: auto; width: 22px; height: 22px; border: none; background: var(--color-neutral-3); color: var(--color-neutral-7); border-radius: 50%; font-size: var(--text-copy-14); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--duration-fast); }
-.chip-remove:hover { background: var(--color-error); color: #fff; }
+.chip-remove:hover { background: var(--color-error); color: var(--color-text-on-accent); }
 .role-select-group { display: flex; align-items: center; gap: 8px; }
 .search-dropdown { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: var(--z-popover); background: var(--color-panel-bg); border: 1px solid var(--color-card-stroke); border-radius: var(--radius-lg); box-shadow: var(--shadow-whisper); overflow: hidden; max-height: 240px; overflow-y: auto; }
 .search-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; transition: background var(--duration-fast); }

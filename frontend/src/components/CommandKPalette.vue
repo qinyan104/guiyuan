@@ -439,7 +439,7 @@ onUnmounted(() => {
 }
 
 .command-status--error {
-  color: var(--color-error, #b91c1c);
+  color: var(--color-error);
 }
 
 .command-retry {
