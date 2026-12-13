@@ -75,6 +75,7 @@ function handleSubmit() {
         </BaseButton>
         <BaseButton
           variant="primary"
+          type="submit"
           :disabled="props.creating"
         >
           {{ props.creating ? '创建中...' : '确认创建' }}

@@ -30,6 +30,7 @@ import {
   type PatchBaseline,
   shouldSendFullPayload,
 } from '../features/persistence/publicationPatch'
+import type { SyncStatus } from '../lib/syncStatusCopy'
 import type { Person, PublicationData, PublicationSettings } from '../types/family'
 
 export interface PersonConflictState extends PersonConflictPayload {
@@ -37,7 +38,7 @@ export interface PersonConflictState extends PersonConflictPayload {
   message: string
 }
 
-export type PublicationSyncStatus = 'saved' | 'pending' | 'syncing' | 'error' | 'conflict'
+export type PublicationSyncStatus = SyncStatus
 
 type Feedback = {
   errorMessage: Ref<string>

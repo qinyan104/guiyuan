@@ -5,7 +5,7 @@ const ADMIN_USER = 'root'
 const ADMIN_PASS = '123456'
 const NEW_USERNAME = 'e2e_admin_test_user'
 const NEW_PASSWORD = TEST_PASSWORD
-const NEW_NICKNAME = '测试协修'
+const NEW_NICKNAME = '测试编委'
 let authToken = ''
 
 test.describe('Admin User Management', () => {

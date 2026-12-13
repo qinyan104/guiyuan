@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import WorkbenchHeader from './WorkbenchHeader.vue'
+import { SYNC_STATUS_LABELS, type SyncStatus } from '../lib/syncStatusCopy'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 
 const push = vi.fn()
@@ -12,11 +13,11 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push }),
 }))
 
-function mountHeader() {
+function mountHeader(syncStatus: SyncStatus = 'saved') {
   return mount(WorkbenchHeader, {
     props: {
       currentUsername: 'root',
-      syncStatus: 'saved',
+      syncStatus,
     },
     global: {
       provide: {
@@ -78,6 +79,12 @@ describe('WorkbenchHeader', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.find('[role="dialog"][aria-label="协作者管理"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('renders the shared sync-status copy so E2E assertions stay in sync', () => {
+    for (const status of Object.keys(SYNC_STATUS_LABELS) as SyncStatus[]) {
+      expect(mountHeader(status).get('.topbar__status-text').text()).toBe(SYNC_STATUS_LABELS[status])
+    }
   })
 
   it('groups the four primary genealogy tools', () => {

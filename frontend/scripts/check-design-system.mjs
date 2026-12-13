@@ -18,6 +18,9 @@
  *   6. no-black-shadow      box-shadow 使用纯黑 rgba(0,0,0,...) 而非品牌暖黑
  *   7. no-raw-zindex        裸 z-index 数值（应使用层级令牌）
  *   8. no-raw-overlay-blur  遮罩使用裸 blur() 半径（应使用 --overlay-blur）
+ *   9. no-hardcoded-hex-in-vue-style  <style> 禁止硬编码 Hex
+ *  10. no-raw-select        <template> 禁止裸 <select>
+ *  11. no-split-classical-ui-copy  <template> 与 e2e/ 用例禁止回流割裂半文言文案
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -176,6 +179,12 @@ const ALLOWED_RAW_DURATIONS = new Set(['0.01ms', '1s', '1.2s', '1.5s', '1.6s', '
 const ALLOWED_RAW_ZINDEX = new Set(['0', '1', '2', '3', '4', '5', '10', '24', '25'])
 
 /**
+ * 割裂半文言文案：界面词表已统一，禁止回流。
+ * 模板与 E2E 用例共用同一份词表，避免断言停在旧文案上。
+ */
+const LEGACY_COPY = /(?:落卷|誊录|谱主|协修|同修编委|无涯画布|延揽同修)/
+
+/**
  * 允许纯黑阴影的场景：
  *   - inset 内阴影（凹槽、内发光）不存在品牌色语义
  *   - 落地页/命令面板的大面积浮起阴影，已在视觉上验证过
@@ -188,6 +197,17 @@ function walk(dir) {
     const p = join(dir, entry)
     if (statSync(p).isDirectory()) out.push(...walk(p))
     else if (/\.(vue|css)$/.test(entry)) out.push(p)
+  }
+  return out
+}
+
+/** 收集 E2E 用例文件（文案断言漂移会在 9 分钟的 E2E 里才暴露，这里提前拦住） */
+function walkE2E(dir) {
+  const out = []
+  for (const entry of readdirSync(dir)) {
+    const p = join(dir, entry)
+    if (statSync(p).isDirectory()) out.push(...walkE2E(p))
+    else if (/\.ts$/.test(entry)) out.push(p)
   }
   return out
 }
@@ -211,8 +231,8 @@ const RUNTIME_TOKENS = new Set(['--lp-fill', '--grid-offset-x', '--grid-offset-y
 
 const violations = []
 
-function report(rule, file, line, text) {
-  violations.push({ rule, file: relative(ROOT, file).replaceAll('\\', '/'), line, text: text.trim().slice(0, 110) })
+function report(rule, file, line, text, base = ROOT) {
+  violations.push({ rule, file: relative(base, file).replaceAll('\\', '/'), line, text: text.trim().slice(0, 110) })
 }
 
 for (const file of files) {
@@ -321,12 +341,25 @@ for (const file of files) {
         if (rel !== 'components/AppSelect.vue' && /<select\b/.test(tLine)) {
           report('no-raw-select', file, tLineNo, tLine.trim())
         }
-        if (/(?:落卷|誊录|谱主|协修|同修编委|无涯画布|延揽同修)/.test(tLine)) {
+        if (LEGACY_COPY.test(tLine)) {
           report('no-split-classical-ui-copy', file, tLineNo, tLine.trim())
         }
       })
     }
   }
+}
+
+// 12. E2E 用例：文案断言必须跟随统一词表，禁止回到割裂半文言
+const E2E_ROOT = join(ROOT, '..', 'e2e')
+for (const file of walkE2E(E2E_ROOT)) {
+  readFileSync(file, 'utf8')
+    .split('\n')
+    .forEach((lineText, index) => {
+      if (lineText.trim().startsWith('//')) return
+      if (LEGACY_COPY.test(lineText)) {
+        report('no-split-classical-ui-copy', file, index + 1, lineText, join(ROOT, '..'))
+      }
+    })
 }
 
 if (violations.length === 0) {

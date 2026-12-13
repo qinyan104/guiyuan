@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { loginPage, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
+import { SYNC_STATUS_LABELS } from '../../src/lib/syncStatusCopy'
 import type { PublicationData } from '../../src/types/family'
 
 function gedcom(surname: string) {
@@ -65,7 +66,7 @@ test('imports, merges, edits, saves and reopens both GEDCOM families without los
     await nameInput.fill('张父已校对')
     await page.getByRole('button', { name: '完成', exact: true }).click()
     expect((await saved).ok()).toBeTruthy()
-    await expect(page.locator('.topbar__status-text')).toHaveText('已落卷')
+    await expect(page.locator('.topbar__status-text')).toHaveText(SYNC_STATUS_LABELS.saved)
     await page.reload()
     await expect(page.locator('.person-card__name').filter({ hasText: '张父已校对' })).toBeVisible()
 

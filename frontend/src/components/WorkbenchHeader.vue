@@ -12,6 +12,7 @@ import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
 import GedcomImportDialog from '../features/gedcom/GedcomImportDialog.vue'
 import BaseButton from './BaseButton.vue'
+import { SYNC_STATUS_LABELS, type SyncStatus } from '../lib/syncStatusCopy'
 
 type WorkbenchHeaderContext = PublicationContext
 
@@ -45,20 +46,7 @@ const roleLabel = computed(() => {
       return '协作者'
   }
 })
-const syncStatusLabel = computed(() => {
-  switch (props.syncStatus) {
-    case 'syncing':
-      return '保存中…'
-    case 'saved':
-      return '已保存'
-    case 'error':
-      return '保存失败'
-    case 'conflict':
-      return '存在冲突'
-    default:
-      return '待保存'
-  }
-})
+const syncStatusLabel = computed(() => SYNC_STATUS_LABELS[props.syncStatus])
 const draftDescriptor = computed(() => {
   const name = props.fileName.trim()
   if (name) return name
@@ -92,7 +80,7 @@ const props = withDefaults(
     dirty?: boolean
     nativeFileAccess?: boolean
     currentUsername?: string
-    syncStatus?: 'saved' | 'pending' | 'syncing' | 'error' | 'conflict'
+    syncStatus?: SyncStatus
     exporting?: boolean
     readOnly?: boolean
   }>(),
