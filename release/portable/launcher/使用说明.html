@@ -3,22 +3,33 @@
 <head>
 <meta charset="utf-8">
 <title>归源便携版 · 三步上手</title>
+<!--
+  配色直接取自产品设计令牌（frontend/src/styles/tokens/design-tokens.css，[data-theme="paper"]），
+  不另立一套"温和米色"：
+    neutral-1  #faf9f6  生宣纸白（页面底）
+    neutral-2  #f3f1eb  熟宣棉纸（卡片 / 代码底）
+    neutral-3  #e6e2d8  熟棉微黄（分隔线）
+    neutral-7  #6b6252  深黛褐（次要文字，=5.71:1）
+    neutral-9  #1c1a17  玄青墨黑（正文，=16.49:1）
+    neutral-10 #0e0d0b  漆黑（标题）
+    accent     #c63c2e  朱砂（提示条与强调，=4.88:1）
+-->
 <style>
-  body { margin: 0 auto; max-width: 720px; padding: 32px 24px 64px; font: 16px/1.75 "Microsoft YaHei", "PingFang SC", sans-serif; color: #24211d; background: #fbf8f3; }
-  h1 { font-size: 26px; margin: 0 0 8px; letter-spacing: .04em; }
-  h2 { font-size: 18px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #e3dccf; }
-  .lead { color: #6b6257; margin-top: 0; }
+  body { margin: 0 auto; max-width: 720px; padding: 32px 24px 64px; font: 16px/1.75 "Microsoft YaHei", "PingFang SC", sans-serif; color: #1c1a17; background: #faf9f6; }
+  h1 { font-size: 26px; margin: 0 0 8px; letter-spacing: .04em; color: #0e0d0b; }
+  h2 { font-size: 18px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #d5cfc2; color: #0e0d0b; }
+  .lead { color: #463e32; margin-top: 0; }
   ol, ul { padding-left: 22px; }
   li { margin: 6px 0; }
-  code { background: #f0ebe1; padding: 1px 6px; border-radius: 4px; font-size: 90%; }
-  .step { background: #fff; border: 1px solid #e8e0d2; border-radius: 10px; padding: 16px 20px; margin: 12px 0; }
-  .step b { color: #8a5a2b; }
-  .warn { background: #fff6e8; border: 1px solid #f0dcc0; border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
-  .warn b { color: #a15c1c; }
+  code { background: #f3f1eb; border: 1px solid #e6e2d8; padding: 1px 6px; border-radius: 4px; font-size: 90%; color: #1c1a17; }
+  .step { background: #ffffff; border: 1px solid #d5cfc2; border-radius: 10px; padding: 16px 20px; margin: 12px 0; }
+  .step b { color: #c63c2e; }
+  .warn { background: #f3f1eb; border: 1px solid #d5cfc2; border-left: 3px solid #c63c2e; border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  .warn b { color: #a8341f; }
   table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; }
-  th, td { border: 1px solid #e3dccf; padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { background: #f3eee4; }
-  .muted { color: #7c7266; font-size: 14px; }
+  th, td { border: 1px solid #d5cfc2; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f1eb; color: #0e0d0b; }
+  .muted { color: #6b6252; font-size: 14px; }
 </style>
 </head>
 <body>
