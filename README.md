@@ -24,7 +24,7 @@
 
 ## 下载即用（Windows）
 
-不想碰 Docker？在 [Releases](https://github.com/qinyan104/guiyuan/releases/latest) 下载 `归源-便携版.zip`，解压后双击 `启动归源.bat`，浏览器会自动打开：
+不想碰 Docker？在 [Releases](https://github.com/qinyan104/guiyuan/releases/latest) 下载 `guiyuan-v0.1.0-windows-portable.zip`，解压后双击 `启动归源.bat`，浏览器会自动打开：
 
 - 自带精简 Java 运行时与嵌入式数据库，不需要安装 Java / MySQL / Docker；
 - 数据全部在包内 `data/` 文件夹，整个文件夹拷走就是备份；
