@@ -2,6 +2,7 @@
 import { ref, onMounted, watch, computed } from 'vue'
 import { validatePublication, type ValidationFinding, type Severity } from './validationApi'
 import BaseEmptyState from '../../components/BaseEmptyState.vue'
+import BaseTag from '../../components/BaseTag.vue'
 
 const props = defineProps<{
   pubId: number | null
@@ -33,6 +34,12 @@ const severityLabel: Record<Severity, string> = {
   ERROR: '错误',
   WARNING: '警告',
   INFO: '建议',
+}
+
+function severityVariant(severity: Severity): 'error' | 'warning' | 'info' {
+  if (severity === 'ERROR') return 'error'
+  if (severity === 'WARNING') return 'warning'
+  return 'info'
 }
 
 async function runValidation() {
@@ -118,13 +125,13 @@ watch(() => props.pubId, runValidation)
         :class="[`finding--${finding.severity.toLowerCase()}`, { 'finding--clickable': finding.personId }]"
         @click="locatePerson(finding.personId)"
       >
-        <span class="finding-badge" :class="`finding-badge--${finding.severity.toLowerCase()}`">
+        <BaseTag size="sm" :variant="severityVariant(finding.severity)">
           {{ severityLabel[finding.severity] }}
-        </span>
+        </BaseTag>
         <div class="finding-body">
           <p class="finding-message">{{ finding.message }}</p>
           <p v-if="finding.suggestion" class="finding-suggestion">
-            <span class="suggestion-tag">建议</span>
+            <BaseTag size="sm" variant="accent">建议</BaseTag>
             {{ finding.suggestion }}
           </p>
           <span class="finding-rule">{{ finding.ruleId }}</span>
@@ -372,29 +379,6 @@ watch(() => props.pubId, runValidation)
   border-left: 3px solid var(--color-info);
 }
 
-.finding-badge {
-  font-size: var(--text-label-12);
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.finding-badge--error {
-  background: var(--color-error-bg);
-  color: var(--color-error-text);
-}
-
-.finding-badge--warning {
-  background: var(--color-warning-bg);
-  color: var(--color-warning-text);
-}
-
-.finding-badge--info {
-  background: var(--color-info-muted);
-  color: var(--color-info);
-}
 
 .finding-body {
   flex: 1;
@@ -419,15 +403,6 @@ watch(() => props.pubId, runValidation)
   gap: 4px;
 }
 
-.suggestion-tag {
-  font-size: var(--text-caption-10);
-  font-weight: 600;
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-  padding: 1px 4px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-}
 
 .finding-rule {
   display: inline-block;

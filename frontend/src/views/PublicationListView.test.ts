@@ -208,7 +208,7 @@ describe('PublicationListView', () => {
     expect(deletePublication).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('确认删除')
 
-    await wrapper.get('.delete-overlay .btn--danger').trigger('click')
+    await wrapper.get('.delete-overlay .base-btn--danger').trigger('click')
     expect(deletePublication).toHaveBeenCalledWith(7)
   })
 

@@ -5,6 +5,7 @@ import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
+import BaseTag from '../components/BaseTag.vue'
 import AppSelect from '../components/AppSelect.vue'
 import { useTimelineData } from '../composables/useTimelineData'
 import { useBackToTop } from '../composables/useBackToTop'
@@ -223,7 +224,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
               <div class="era-title-block">
                 <div class="era-title-row">
                   <h2>{{ centuryLabel(g.centuryStart) }}</h2>
-                  <span v-if="g.eraName" class="dynasty-badge">{{ g.eraName }}</span>
+                  <BaseTag v-if="g.eraName" size="sm" variant="accent">{{ g.eraName }}</BaseTag>
                 </div>
                 <p class="era-summary">
                   谱载 <strong>{{ g.events.length }}</strong> 次生卒纪事 · <strong>{{ g.people }}</strong> 位族人 ·
@@ -248,8 +249,8 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
                 <div class="event-main">
                   <div class="event-meta-line">
                     <span class="event-year">{{ e.year }} 年</span>
-                    <span v-if="e.era.fullLabel" class="event-era-tag">{{ e.era.fullLabel }}</span>
-                    <span v-if="e.generation" class="event-gen-tag">第 {{ e.generation }} 世</span>
+                    <BaseTag v-if="e.era.fullLabel" size="sm">{{ e.era.fullLabel }}</BaseTag>
+                    <BaseTag v-if="e.generation" size="sm" variant="accent">第 {{ e.generation }} 世</BaseTag>
                   </div>
 
                   <div class="event-desc-line">
@@ -738,16 +739,6 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   margin: 0;
 }
 
-.dynasty-badge {
-  padding: 1px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-muted);
-  border: 1px solid var(--color-accent);
-  color: var(--color-accent);
-  font-size: 11px;
-  font-weight: 700;
-}
-
 .era-summary {
   font-size: var(--text-label-12);
   color: var(--color-neutral-6);
@@ -835,23 +826,6 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   font-weight: 700;
   color: var(--color-neutral-10);
   font-variant-numeric: tabular-nums;
-}
-
-.event-era-tag {
-  font-size: 11px;
-  color: var(--color-neutral-7);
-  background: var(--color-neutral-3);
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-}
-
-.event-gen-tag {
-  font-size: var(--text-caption-10);
-  font-weight: 600;
-  color: var(--color-accent);
-  background: var(--color-accent-muted);
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
 }
 
 .event-desc-line {

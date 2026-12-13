@@ -3,6 +3,7 @@ import { computed, inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseTag from '../components/BaseTag.vue'
 import { getPublicationActivity, type ParsedActivity } from '../api/publication'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 import {
@@ -52,8 +53,13 @@ function actionLabel(action: string): string {
   return getPublicationActivityMeta(action).label
 }
 
-function actionTagClass(action: string): string {
-  return `activity-tag--${getPublicationActivityMeta(action).tone}`
+function actionTagVariant(action: string): 'accent' | 'success' | 'warning' | 'error' | 'info' | 'neutral' {
+  const tone: string = getPublicationActivityMeta(action).tone
+  if (tone === 'success') return 'success'
+  if (tone === 'warning') return 'warning'
+  if (tone === 'danger' || tone === 'error') return 'error'
+  if (tone === 'info') return 'info'
+  return 'neutral'
 }
 
 function formatRelativeTime(dateStr: string): string {
@@ -145,9 +151,9 @@ onMounted(loadActivities)
               <span class="activity-avatar">{{ entry.username.charAt(0).toUpperCase() }}</span>
               <strong>{{ entry.username }}</strong>
               <time :datetime="entry.createdAt">{{ formatRelativeTime(entry.createdAt) }}</time>
-              <span class="activity-tag" :class="actionTagClass(entry.action)">
+              <BaseTag class="activity-tag" pill :variant="actionTagVariant(entry.action)">
                 {{ actionLabel(entry.action) }}
-              </span>
+              </BaseTag>
             </div>
 
             <div v-if="entry.parsedDetail" class="activity-diff">
@@ -445,32 +451,6 @@ onMounted(loadActivities)
 /* Action tag */
 .activity-tag {
   margin-left: auto;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.activity-tag--info {
-  background: rgba(59, 130, 246, 0.08);
-  color: var(--color-info);
-}
-
-.activity-tag--success {
-  background: var(--color-success-muted);
-  color: var(--color-success);
-}
-
-.activity-tag--warning {
-  background: rgba(217, 119, 6, 0.08);
-  color: var(--color-warning);
-}
-
-.activity-tag--danger {
-  background: rgba(196, 58, 49, 0.08);
-  color: var(--color-accent);
 }
 
 /* ── Diff card ── */

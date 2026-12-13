@@ -3,6 +3,7 @@ import { computed, inject, onMounted, ref } from 'vue'
 import FeedbackStrip from './FeedbackStrip.vue'
 import AppSelect from './AppSelect.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
+import BaseTag from './BaseTag.vue'
 import { useFeedback } from '../composables/useFeedback'
 import {
   acceptBranchSyncRequest,
@@ -160,6 +161,12 @@ onMounted(async () => {
     await loadRequests()
   }
 })
+
+function syncStatusVariant(status: string): 'success' | 'warning' | 'error' {
+  if (status === 'PENDING') return 'warning'
+  if (status === 'ACCEPTED') return 'success'
+  return 'error'
+}
 </script>
 
 <template>
@@ -249,9 +256,9 @@ onMounted(async () => {
           <div class="branch-sync-item__main">
             <div class="branch-sync-item__title">
               支谱 #{{ item.branchPublicationId }} · 挂载节点 {{ item.mountPersonId }}
-              <span class="branch-sync-status" :class="`branch-sync-status--${item.status.toLowerCase()}`">
+              <BaseTag pill size="sm" :variant="syncStatusVariant(item.status)">
                 {{ item.status === 'PENDING' ? '待验收' : item.status === 'ACCEPTED' ? '已采纳' : '已驳回' }}
-              </span>
+              </BaseTag>
             </div>
             <p class="branch-sync-item__summary">{{ item.summary || '未填写修订说明' }}</p>
             <p class="branch-sync-item__meta">
@@ -450,27 +457,6 @@ onMounted(async () => {
   font-size: var(--text-label-12);
   font-weight: 600;
   flex-wrap: wrap;
-}
-
-.branch-sync-status {
-  border-radius: 999px;
-  font-size: var(--text-caption-10);
-  padding: 2px 8px;
-}
-
-.branch-sync-status--pending {
-  background: var(--color-warning-bg);
-  color: var(--color-warning-text);
-}
-
-.branch-sync-status--accepted {
-  background: var(--color-success-bg);
-  color: var(--color-success-text);
-}
-
-.branch-sync-status--rejected {
-  background: var(--color-error-bg);
-  color: var(--color-error-text);
 }
 
 .branch-sync-item__summary {

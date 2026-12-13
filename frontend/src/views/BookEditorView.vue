@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPublication } from '../api/publication'
 import AppIcon from '../components/AppIcon.vue'
+import BaseTag from '../components/BaseTag.vue'
 import AppSelect, { type AppSelectOption } from '../components/AppSelect.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import {
@@ -440,7 +441,7 @@ function printGuji() {
         </button>
         <span class="header-divider" aria-hidden="true"></span>
         <h1 class="studio-title">{{ publication?.title || "族谱出版工作台" }}</h1>
-        <span v-if="publication && !loading && !loadError" class="edition-badge">{{ revisionLabel }}</span>
+        <BaseTag v-if="publication && !loading && !loadError" size="sm" outlined>{{ revisionLabel }}</BaseTag>
       </div>
 
       <div v-if="publication && !loading && !loadError" class="mode-rail" role="tablist" aria-label="出版格式">
@@ -1017,21 +1018,6 @@ function printGuji() {
   text-overflow: ellipsis;
 }
 
-.edition-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-7);
-  font-size: var(--text-label-12);
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
 
 .mode-rail {
   display: inline-flex;

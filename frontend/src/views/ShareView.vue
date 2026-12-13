@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { getSharePublication, getShareMeta, getSharePhotoUrl } from '../api/share'
 import { getUserErrorMessage } from '../api/http'
 import { usePublicationState } from '../composables/usePublicationState'
+import BaseTag from '../components/BaseTag.vue'
 import PublicationCanvas from '../components/PublicationCanvas.vue'
 import type { PublicationData, PublicationSettings } from '../types/family'
 
@@ -139,9 +140,9 @@ function handleSelectPerson(personId: string) {
           <h1>{{ pub.publication.title || '未命名族谱' }}</h1>
           <p v-if="pub.publication.subtitle" class="subtitle">{{ pub.publication.subtitle }}</p>
           <div v-if="meta" class="meta-tags">
-            <span v-if="pub.publication.info?.ancestralOrigin" class="tag">{{ pub.publication.info.ancestralOrigin }}</span>
-            <span v-if="pub.publication.info?.hallName" class="tag">{{ pub.publication.info.hallName }}</span>
-            <span v-if="pub.publication.info?.familyMotto" class="tag">{{ pub.publication.info.familyMotto }}</span>
+            <BaseTag v-if="pub.publication.info?.ancestralOrigin">{{ pub.publication.info.ancestralOrigin }}</BaseTag>
+            <BaseTag v-if="pub.publication.info?.hallName">{{ pub.publication.info.hallName }}</BaseTag>
+            <BaseTag v-if="pub.publication.info?.familyMotto">{{ pub.publication.info.familyMotto }}</BaseTag>
           </div>
         </div>
         <div class="share-header-actions">
@@ -255,14 +256,6 @@ function handleSelectPerson(personId: string) {
   flex-wrap: wrap;
 }
 
-.tag {
-  padding: 2px 10px;
-  font-size: 10.5px;
-  background: var(--color-neutral-3);
-  border-radius: var(--radius-lg);
-  color: var(--text-secondary, var(--color-neutral-7));
-}
-
 .share-canvas-wrapper {
   flex: 1;
   position: relative;
@@ -298,9 +291,9 @@ function handleSelectPerson(personId: string) {
     gap: 4px;
   }
 
-  .tag {
-    padding: 2px 8px;
-    font-size: 9.8px;
+  .meta-tags :deep(.base-tag) {
+    padding: 1px 6px;
+    font-size: var(--text-caption-10);
   }
 
   .share-footer {

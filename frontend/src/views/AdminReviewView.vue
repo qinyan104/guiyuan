@@ -7,6 +7,7 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import BaseTag from '../components/BaseTag.vue'
 import AppIcon from '../components/AppIcon.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseButton from '../components/BaseButton.vue'
 
 const props = defineProps<{ pubId: number }>()
 
@@ -167,8 +168,20 @@ function formatTime(t: string | null) {
       <p v-if="errorMessage" class="review-error" role="alert">{{ errorMessage }}</p>
       <div v-if="selectedIds.size > 0" class="batch-actions">
         <span class="selected-count">已选 {{ selectedIds.size }} 条</span>
-        <button class="btn btn--sm btn--success" @click="handleBatch('approve')">批量通过</button>
-        <button class="btn btn--sm btn--warning" @click="handleBatch('reject')">批量拒绝</button>
+        <BaseButton
+          variant="success"
+          size="sm"
+          @click="handleBatch('approve')"
+        >
+          批量通过
+        </BaseButton>
+        <BaseButton
+          variant="warning"
+          size="sm"
+          @click="handleBatch('reject')"
+        >
+          批量拒绝
+        </BaseButton>
       </div>
 
       <!-- Tabs -->
@@ -217,7 +230,7 @@ function formatTime(t: string | null) {
             </div>
             <div class="review-info">
               <span class="person-name">{{ item.personName }}</span>
-              <span class="field-tag">{{ fieldLabel(item.fieldName) }}</span>
+              <BaseTag size="sm" pill>{{ fieldLabel(item.fieldName) }}</BaseTag>
               <span class="submitter">由 {{ item.submitterName }} 提交</span>
             </div>
             <div class="review-meta">
@@ -248,14 +261,20 @@ function formatTime(t: string | null) {
               </div>
 
               <div v-if="item.status === 'pending'" class="detail-actions">
-                <button class="btn btn--success" @click="requestApprove(item.id)">
+                <BaseButton
+                  variant="success"
+                  @click="requestApprove(item.id)"
+                >
                   <AppIcon name="check" :size="14" :stroke-width="2.5" />
                   通过
-                </button>
-                <button class="btn btn--warning" @click="requestReject(item.id)">
+                </BaseButton>
+                <BaseButton
+                  variant="warning"
+                  @click="requestReject(item.id)"
+                >
                   <AppIcon name="close" :size="14" :stroke-width="2.5" />
                   拒绝
-                </button>
+                </BaseButton>
               </div>
             </div>
           </transition>
@@ -263,9 +282,13 @@ function formatTime(t: string | null) {
 
         <!-- Select all (pending tab only) -->
         <div v-if="activeTab === 'pending' || activeTab === 'all'" class="select-all-row">
-          <button class="btn btn--sm" @click="selectAll">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            @click="selectAll"
+          >
             {{ selectedIds.size === reviews.filter(r => r.status === 'pending').length && selectedIds.size > 0 ? '取消全选' : '全选待审批' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
 
@@ -297,8 +320,19 @@ function formatTime(t: string | null) {
           <h3>填写拒绝原因</h3>
           <textarea v-model="rejectReason" rows="3" placeholder="请说明拒绝理由，将反馈给提交人..." autofocus></textarea>
           <div class="reject-input-actions">
-            <button class="btn" @click="showRejectDialog = false">取消</button>
-            <button class="btn btn--warning" :disabled="!rejectReason.trim()" @click="confirmReject">确认拒绝</button>
+            <BaseButton
+              variant="ghost"
+              @click="showRejectDialog = false"
+            >
+              取消
+            </BaseButton>
+            <BaseButton
+              variant="warning"
+              :disabled="!rejectReason.trim()"
+              @click="confirmReject"
+            >
+              确认拒绝
+            </BaseButton>
           </div>
         </div>
       </div>
@@ -398,13 +432,6 @@ function formatTime(t: string | null) {
 .person-name {
   font-weight: 500;
   font-size: 12.6px;
-}
-.field-tag {
-  font-size: 10.5px;
-  padding: 1.4px 8px;
-  background: var(--color-neutral-2);
-  border-radius: 9999px;
-  opacity: 0.7;
 }
 .submitter {
   font-size: 11.2px;

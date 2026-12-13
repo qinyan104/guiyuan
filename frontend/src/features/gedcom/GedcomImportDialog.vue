@@ -2,6 +2,7 @@
 import { ref, computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { PUBLICATION_CONTEXT_KEY } from '../../types/family'
+import BaseButton from '../../components/BaseButton.vue'
 import { importGedcom, mergeGedcom, type GedcomImportResult, type GedcomMergeResult } from './gedcom'
 
 const props = defineProps<{
@@ -172,9 +173,9 @@ function handleClose() {
                 </div>
               </div>
 
-              <button class="change-file-btn" @click="selectedFile = null">
+              <BaseButton size="sm" class="change-file-btn" @click="selectedFile = null">
                 更换文件
-              </button>
+              </BaseButton>
 
               <!-- 导入模式选择 -->
               <div class="import-mode">
@@ -214,13 +215,14 @@ function handleClose() {
               </div>
 
               <!-- 导入按钮 -->
-              <button
-                class="import-btn"
-                :disabled="loading"
+              <BaseButton
+                block
+                variant="primary"
+                :loading="loading"
                 @click="handleImport"
               >
                 {{ loading ? '导入中...' : '开始导入' }}
-              </button>
+              </BaseButton>
             </div>
 
             <!-- 导入成功：显示结果 -->
@@ -250,16 +252,17 @@ function handleClose() {
               </div>
 
               <div class="result-actions">
-                <button
+                <BaseButton
                   v-if="'pubId' in result"
+                  variant="primary"
                   class="go-btn"
                   @click="goToPublication"
                 >
                   查看族谱 →
-                </button>
-                <button class="again-btn" @click="reset">
+                </BaseButton>
+                <BaseButton @click="reset">
                   继续导入
-                </button>
+                </BaseButton>
               </div>
             </div>
           </div>
@@ -405,18 +408,6 @@ function handleClose() {
 
 .change-file-btn {
   align-self: flex-start;
-  padding: 6px 12px;
-  background: none;
-  border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-13);
-  color: var(--text-soft, var(--color-neutral-6));
-  cursor: pointer;
-}
-
-.change-file-btn:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
 }
 
 /* 导入模式 */
@@ -482,29 +473,6 @@ function handleClose() {
 
 .error-icon {
   flex-shrink: 0;
-}
-
-/* 导入按钮 */
-.import-btn {
-  width: 100%;
-  padding: 12px;
-  background: var(--color-accent);
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-15);
-  font-weight: 600;
-  color: white;
-  cursor: pointer;
-  transition: opacity var(--duration-fast);
-}
-
-.import-btn:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.import-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* 导入结果 */
@@ -586,33 +554,6 @@ function handleClose() {
 
 .go-btn {
   flex: 1;
-  padding: 10px 16px;
-  background: var(--color-accent);
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-14);
-  font-weight: 600;
-  color: white;
-  cursor: pointer;
-}
-
-.go-btn:hover {
-  opacity: 0.9;
-}
-
-.again-btn {
-  padding: 10px 16px;
-  background: none;
-  border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-14);
-  color: var(--text-soft, var(--color-neutral-6));
-  cursor: pointer;
-}
-
-.again-btn:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
 }
 
 /* 过渡动画 */
@@ -629,8 +570,7 @@ function handleClose() {
 @media (prefers-reduced-motion: reduce) {
   .close-btn,
   .drop-zone,
-  .mode-option,
-  .import-btn {
+  .mode-option {
     transition: none;
   }
 

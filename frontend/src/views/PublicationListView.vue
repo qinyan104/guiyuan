@@ -246,13 +246,19 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         <template #extra>
           <p class="poetic-quote">{{ publicationsQuote }}</p>
           <div class="header-action-row">
-            <button class="btn btn--secondary" type="button" @click="showRedeemBox = !showRedeemBox">
+            <BaseButton
+              @click="showRedeemBox = !showRedeemBox"
+            >
               输入认领码
-            </button>
-            <button class="btn btn--primary create-hero-btn" @click="showCreateDialog = true">
+            </BaseButton>
+            <BaseButton
+              variant="primary"
+              class="create-hero-btn"
+              @click="showCreateDialog = true"
+            >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
               {{ lexicon.publications.createBtn }}
-            </button>
+            </BaseButton>
           </div>
           <div v-if="showRedeemBox" class="redeem-inline-bar">
             <input
@@ -262,9 +268,13 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
               placeholder="输入 8 位人物认领码"
               @keyup.enter="handleRedeemClaimCode"
             />
-            <button class="btn btn--primary" type="button" :disabled="redeeming" @click="handleRedeemClaimCode">
+            <BaseButton
+              variant="primary"
+              :disabled="redeeming"
+              @click="handleRedeemClaimCode"
+            >
               {{ redeeming ? '兑换中...' : '确认认领' }}
-            </button>
+            </BaseButton>
           </div>
         </template>
       </PoeticHeader>
@@ -343,8 +353,19 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
                 </div>
               </div>
               <footer class="sheet-footer">
-                <button class="btn" @click="showCreateDialog = false">取消</button>
-                <button class="btn btn--primary" :disabled="creating" @click="handleCreate">{{ creating ? '创建中...' : lexicon.publications.createModalSubmit }}</button>
+                <BaseButton
+                  variant="ghost"
+                  @click="showCreateDialog = false"
+                >
+                  取消
+                </BaseButton>
+                <BaseButton
+                  variant="primary"
+                  :disabled="creating"
+                  @click="handleCreate"
+                >
+                  {{ creating ? '创建中...' : lexicon.publications.createModalSubmit }}
+                </BaseButton>
               </footer>
             </div>
           </div>
@@ -385,8 +406,19 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
                 </div>
               </div>
               <footer class="sheet-footer">
-                <button class="btn" @click="showEditDialog = false">放弃修改</button>
-                <button class="btn btn--primary" :disabled="saving" @click="handleEditSave">{{ saving ? '保存中...' : lexicon.publications.editModalSubmit }}</button>
+                <BaseButton
+                  variant="ghost"
+                  @click="showEditDialog = false"
+                >
+                  放弃修改
+                </BaseButton>
+                <BaseButton
+                  variant="primary"
+                  :disabled="saving"
+                  @click="handleEditSave"
+                >
+                  {{ saving ? '保存中...' : lexicon.publications.editModalSubmit }}
+                </BaseButton>
               </footer>
             </div>
           </div>

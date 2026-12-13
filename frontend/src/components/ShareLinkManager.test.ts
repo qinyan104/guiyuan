@@ -37,7 +37,7 @@ describe('ShareLinkManager', () => {
 
     await flushPromises()
 
-    await wrapper.get('.btn--danger').trigger('click')
+    await wrapper.get('.base-btn--danger').trigger('click')
     await flushPromises()
 
     expect(revokeShareLink).not.toHaveBeenCalled()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import BaseTag from '../components/BaseTag.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -137,7 +138,7 @@ function handleUpdateZoom(zoom: number) {
         </button>
         <div class="header-divider"></div>
         <div class="header-info">
-          <span class="sample-badge">示例</span>
+          <BaseTag size="sm" variant="accent">示例</BaseTag>
           <h2 class="sample-title">{{ sample?.publication.title || sample?.label || '未知示例' }}</h2>
           <span v-if="sample?.publication.subtitle" class="sample-subtitle">{{ sample.publication.subtitle }}</span>
         </div>
@@ -248,17 +249,6 @@ function handleUpdateZoom(zoom: number) {
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-
-.sample-badge {
-  font-size: 9.8px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  color: var(--color-neutral-1);
-  background: var(--color-accent);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
 }
 
 .sample-title {

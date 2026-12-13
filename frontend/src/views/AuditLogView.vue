@@ -6,6 +6,7 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
+import BaseTag from '../components/BaseTag.vue'
 import { useToast } from '../composables/useToast'
 
 interface ActionMeta {
@@ -106,6 +107,15 @@ const categoryConfig = {
   collaboration: { label: '协作分享' },
   user: { label: '编委职官' },
   system: { label: '系统安全' },
+}
+
+function toneVariant(tone: string): 'accent' | 'success' | 'warning' | 'error' | 'info' | 'neutral' {
+  if (tone === 'primary' || tone === 'accent') return 'accent'
+  if (tone === 'success') return 'success'
+  if (tone === 'warning') return 'warning'
+  if (tone === 'danger' || tone === 'error') return 'error'
+  if (tone === 'info') return 'info'
+  return 'neutral'
 }
 
 function getActionMeta(action: string): ActionMeta {
@@ -300,14 +310,22 @@ function handleExportJson() {
         <template #extra>
           <p class="poetic-quote">{{ lexicon.logs.quote.replace(/\\n/g, '\n') }}</p>
           <div class="header-actions">
-            <button class="btn btn--ghost" title="导出当前日志" @click="handleExportJson">
+            <BaseButton
+              variant="ghost"
+              title="导出当前日志"
+              @click="handleExportJson"
+            >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
               导出纪事
-            </button>
-            <button class="btn btn--ghost" title="刷新记录" @click="loadLogs(true)">
+            </BaseButton>
+            <BaseButton
+              variant="ghost"
+              title="刷新记录"
+              @click="loadLogs(true)"
+            >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
               刷新记录
-            </button>
+            </BaseButton>
           </div>
         </template>
       </PoeticHeader>
@@ -406,9 +424,9 @@ function handleExportJson() {
                       <span class="c-user" :title="'经办编委：' + log.username">{{ log.username }}</span>
                     </div>
 
-                    <span class="action-badge" :class="getActionMeta(log.action).tone">
+                    <BaseTag pill :variant="toneVariant(getActionMeta(log.action).tone)">
                       {{ getActionMeta(log.action).label }}
-                    </span>
+                    </BaseTag>
 
                     <span class="c-narrative">{{ getActionMeta(log.action).narrative }}</span>
                   </div>
@@ -426,15 +444,16 @@ function handleExportJson() {
 
         <!-- Load More / End of Stream Footer -->
         <div class="stream-footer">
-          <button
+          <BaseButton
             v-if="hasMore"
-            class="btn btn--ghost load-more-btn"
+            variant="ghost"
+            class="load-more-btn"
             :disabled="loadingMore"
             @click="handleLoadMore"
           >
             <div v-if="loadingMore" class="spinner-sm"></div>
             <span>{{ loadingMore ? '正在追溯更早纪事...' : '查阅更早历史纪事' }}</span>
-          </button>
+          </BaseButton>
           <div v-else class="stream-end-marker">
             <span class="end-line"></span>
             <span class="end-text">历史纪事至此已全数载入</span>
@@ -831,41 +850,6 @@ function handleExportJson() {
 }
 
 /* Action Badges */
-.action-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.action-badge.primary {
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-}
-.action-badge.success {
-  background: rgba(16, 185, 129, 0.1);
-  color: var(--color-success);
-}
-.action-badge.warning {
-  background: rgba(245, 158, 11, 0.1);
-  color: var(--color-warning-text);
-}
-.action-badge.danger {
-  background: rgba(239, 68, 68, 0.1);
-  color: var(--color-error);
-}
-.action-badge.info {
-  background: rgba(59, 130, 246, 0.1);
-  color: var(--color-info);
-}
-.action-badge.neutral {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
-}
 
 .c-narrative {
   font-family: var(--font-serif);

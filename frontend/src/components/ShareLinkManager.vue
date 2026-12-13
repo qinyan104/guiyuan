@@ -4,6 +4,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
 import { createShareLink, listShareLinks, revokeShareLink, type ShareLinkSummary } from '../api/shareManage'
 import { getUserErrorMessage } from '../api/http'
+import BaseButton from './BaseButton.vue'
 
 const props = defineProps<{
   publicationId: number
@@ -117,9 +118,13 @@ onMounted(load)
   <div class="share-link-manager">
     <div class="manager-header">
       <h3>分享链接</h3>
-      <button class="btn btn--sm btn--primary" @click="showCreateForm = !showCreateForm">
+      <BaseButton
+        variant="primary"
+        size="sm"
+        @click="showCreateForm = !showCreateForm"
+      >
         {{ showCreateForm ? '取消' : '创建链接' }}
-      </button>
+      </BaseButton>
     </div>
 
     <div v-if="error" class="error-msg">{{ error }}</div>
@@ -131,10 +136,22 @@ onMounted(load)
         <code>{{ newShareUrl }}</code>
       </div>
       <div class="token-actions">
-        <button class="btn btn--sm btn--primary" :aria-label="newTokenCopied ? '已复制链接' : '复制分享链接'" @click="copyShareUrl">
+        <BaseButton
+          variant="primary"
+          size="sm"
+          :aria-label="newTokenCopied ? '已复制链接' : '复制分享链接'"
+          @click="copyShareUrl"
+        >
           {{ newTokenCopied ? '已复制' : '复制链接' }}
-        </button>
-        <button class="btn btn--sm" aria-label="关闭新链接提示" @click="dismissNewToken">关闭</button>
+        </BaseButton>
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          aria-label="关闭新链接提示"
+          @click="dismissNewToken"
+        >
+          关闭
+        </BaseButton>
       </div>
     </div>
 
@@ -148,9 +165,14 @@ onMounted(load)
         <span>有效期（天）</span>
         <input v-model.number="expiresInDays" type="number" min="1" max="365" />
       </label>
-      <button class="btn btn--sm btn--primary" :disabled="creating" @click="handleCreate">
+      <BaseButton
+        variant="primary"
+        size="sm"
+        :disabled="creating"
+        @click="handleCreate"
+      >
         {{ creating ? '创建中...' : '确认创建' }}
-      </button>
+      </BaseButton>
     </div>
 
     <!-- Links list -->
@@ -166,13 +188,14 @@ onMounted(load)
             <template v-if="link.expiresAt"> · 有效期至 {{ formatDate(link.expiresAt) }}</template>
           </span>
         </div>
-        <button
+        <BaseButton
           v-if="link.status === 'ACTIVE' && !link.expired"
-          class="btn btn--sm btn--danger"
+          variant="danger"
+          size="sm"
           @click="handleRevoke(link.id)"
         >
           撤销
-        </button>
+        </BaseButton>
       </div>
     </div>
     <ConfirmDialog
@@ -306,39 +329,5 @@ onMounted(load)
   color: var(--color-neutral-7);
 }
 
-.btn {
-  padding: 6px 14px;
-  border: 1px solid var(--color-neutral-5);
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-1);
-  cursor: pointer;
-  font-size: 11.2px;
-}
-
-.btn--sm {
-  padding: 4px 10px;
-  font-size: 10.5px;
-}
-
-.btn--primary {
-  background: var(--color-accent);
-  color: var(--color-neutral-1);
-  border-color: var(--color-accent);
-}
-
-.btn--primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn--danger {
-  background: var(--color-neutral-1);
-  color: var(--color-error);
-  border-color: var(--color-error-muted);
-}
-
-.btn--danger:hover {
-  background: var(--color-error-subtle);
-}
 </style>
 

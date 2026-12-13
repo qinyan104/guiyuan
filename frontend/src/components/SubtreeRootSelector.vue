@@ -6,6 +6,7 @@ import { getUserErrorMessage } from '../api/http'
 import { defaultSettings } from '../data/sampleFamily'
 import { layoutPublication } from '../lib/layout'
 import type { Person, PublicationData, PublicationSettings } from '../types/family'
+import BaseButton from './BaseButton.vue'
 import PublicationCanvas from './PublicationCanvas.vue'
 
 const props = defineProps<{
@@ -147,14 +148,14 @@ onMounted(() => {
             </template>
           </div>
           <div class="actions">
-            <button class="action-btn cancel" @click="onCancel">取消</button>
-            <button
-              class="action-btn confirm"
+            <BaseButton @click="onCancel">取消</BaseButton>
+            <BaseButton
+              variant="primary"
               :disabled="!selectionValid"
               @click="onConfirm"
             >
               确认选择
-            </button>
+            </BaseButton>
           </div>
         </footer>
       </div>
@@ -278,38 +279,6 @@ onMounted(() => {
 .actions {
   display: flex;
   gap: 12px;
-}
-
-.action-btn {
-  padding: 10px 24px;
-  border-radius: var(--radius-md);
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--duration-normal);
-  border: 1px solid var(--line-soft, transparent);
-}
-
-.action-btn.cancel {
-  background: var(--bg-paper, var(--color-neutral-2));
-  color: var(--text-main, var(--color-neutral-7));
-}
-
-.action-btn.cancel:hover {
-  background: var(--bg-panel, var(--color-neutral-2));
-}
-
-.action-btn.confirm {
-  background: var(--btn-primary-bg, var(--color-accent));
-  color: var(--btn-primary-color, var(--color-text-on-accent));
-}
-
-.action-btn.confirm:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.action-btn.confirm:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 .retry-btn {

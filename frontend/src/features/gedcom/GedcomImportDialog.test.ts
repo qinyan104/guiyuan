@@ -31,7 +31,7 @@ it.each([false, true])('merges only after local edits have been saved: %s', asyn
     Object.defineProperty(input.element, 'files', { value: [file] })
     await input.trigger('change')
     await wrapper.get('input[value="merge"]').setValue()
-    await wrapper.get('.import-btn').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
     await flushPromises()
 
     expect(saveToServer).toHaveBeenCalledOnce()

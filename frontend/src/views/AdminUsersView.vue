@@ -20,6 +20,7 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
+import BaseTag from '../components/BaseTag.vue'
 import { useToast } from '../composables/useToast'
 
 const { lexicon } = useLexiconStore()
@@ -64,6 +65,13 @@ const roleConfig: Record<string, { label: string }> = {
   SUPER_ADMIN: { label: '主修' },
   ADMIN: { label: '管理员' },
   USER: { label: '编委' },
+}
+
+function roleTagVariant(role: string): 'accent' | 'info' | 'neutral' {
+  const r = (role || '').toUpperCase()
+  if (r === 'SUPER_ADMIN') return 'accent'
+  if (r === 'ADMIN') return 'info'
+  return 'neutral'
 }
 
 const roleOptions = [
@@ -266,10 +274,13 @@ function formatDate(dateStr: string) {
       >
         <template #extra>
           <p class="poetic-quote">{{ usersQuote }}</p>
-          <button class="btn btn--primary" @click="showCreateForm = true">
+          <BaseButton
+            variant="primary"
+            @click="showCreateForm = true"
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             添加编委
-          </button>
+          </BaseButton>
         </template>
       </PoeticHeader>
 
@@ -309,11 +320,22 @@ function formatDate(dateStr: string) {
       <transition name="glass-pop">
         <div v-if="selectedUserIds.size > 0" class="batch-bar">
           <span class="batch-count">已选 {{ selectedUserIds.size }} 人</span>
-          <button class="btn btn--sm btn--danger" :disabled="batchDeleting" @click="showBatchDeleteConfirm = true">
+          <BaseButton
+            variant="danger"
+            size="sm"
+            :disabled="batchDeleting"
+            @click="showBatchDeleteConfirm = true"
+          >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
             {{ batchDeleting ? '删除中...' : '批量删除' }}
-          </button>
-          <button class="btn btn--sm" @click="selectedUserIds = new Set()">取消选择</button>
+          </BaseButton>
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            @click="selectedUserIds = new Set()"
+          >
+            取消选择
+          </BaseButton>
         </div>
       </transition>
 
@@ -360,13 +382,14 @@ function formatDate(dateStr: string) {
                 :class="user.role.toLowerCase()"
                 @change="(role: string) => { if (role !== user.role) requestRoleChange(user.id, role) }"
               />
-              <span
+              <BaseTag
                 v-else
-                class="role-badge"
-                :class="user.role.toLowerCase()"
+                size="lg"
+                pill
+                :variant="roleTagVariant(user.role)"
               >
                 {{ roleConfig[user.role]?.label || user.role }}
-              </span>
+              </BaseTag>
             </span>
             <span class="col-date">{{ formatDate(user.createdAt) }}</span>
             <div class="col-ops">
@@ -388,9 +411,23 @@ function formatDate(dateStr: string) {
       </div>
 
       <div v-if="!loading && totalPages > 1" class="pagination-bar">
-        <button class="btn btn--sm" :disabled="currentPage === 0" @click="goToPage(currentPage - 1)">上一页</button>
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          :disabled="currentPage === 0"
+          @click="goToPage(currentPage - 1)"
+        >
+          上一页
+        </BaseButton>
         <span>第 {{ currentPage + 1 }} / {{ totalPages }} 页，共 {{ totalUsers }} 人</span>
-        <button class="btn btn--sm" :disabled="currentPage >= totalPages - 1" @click="goToPage(currentPage + 1)">下一页</button>
+        <BaseButton
+          variant="ghost"
+          size="sm"
+          :disabled="currentPage >= totalPages - 1"
+          @click="goToPage(currentPage + 1)"
+        >
+          下一页
+        </BaseButton>
       </div>
 
       <!-- Empty State -->
@@ -455,8 +492,19 @@ function formatDate(dateStr: string) {
           <span class="field-hint">重置后该编委账号需使用新密码登录，旧会话将自动失效。</span>
         </div>
         <template #footer>
-          <button class="btn btn--ghost" @click="resetUserId = null">取消</button>
-          <button class="btn btn--primary" :disabled="!resetNewPassword.trim()" @click="handleResetPassword">确认重置</button>
+          <BaseButton
+            variant="ghost"
+            @click="resetUserId = null"
+          >
+            取消
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            :disabled="!resetNewPassword.trim()"
+            @click="handleResetPassword"
+          >
+            确认重置
+          </BaseButton>
         </template>
       </BaseDialog>
 
@@ -664,33 +712,6 @@ function formatDate(dateStr: string) {
 
 .col-role {
   font-size: var(--text-copy-14);
-}
-
-.role-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.role-badge.super_admin {
-  background: rgba(196, 58, 49, 0.08);
-  color: var(--color-accent);
-}
-
-.role-badge.admin {
-  background: rgba(61, 104, 150, 0.08);
-  color: var(--color-info);
-}
-
-.role-badge.user {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
 }
 
 .role-select {

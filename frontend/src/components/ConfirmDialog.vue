@@ -14,6 +14,7 @@
  */
 import { ref, toRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import BaseButton from './BaseButton.vue'
 import { useFocusTrap } from '../composables/useFocusTrap'
 
 const props = defineProps<{
@@ -81,23 +82,20 @@ watch(
           <h3 class="confirm-title">{{ title }}</h3>
           <p class="confirm-message">{{ message }}</p>
           <div class="confirm-actions">
-            <button
-              class="btn btn--ghost"
+            <BaseButton
+              variant="ghost"
               data-role="cancel"
-              type="button"
               @click="onCancel"
             >
               {{ cancelLabel || "取消" }}
-            </button>
-            <button
-              class="btn"
-              :class="tone === 'danger' ? 'btn--danger' : tone === 'warning' ? 'btn--secondary' : 'btn--primary'"
+            </BaseButton>
+            <BaseButton
+              :variant="tone === 'danger' ? 'danger' : tone === 'warning' ? 'secondary' : 'primary'"
               data-role="confirm"
-              type="button"
               @click="onConfirm"
             >
               {{ confirmLabel || "确认" }}
-            </button>
+            </BaseButton>
           </div>
         </div>
       </div>

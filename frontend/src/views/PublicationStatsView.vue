@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseTag from '../components/BaseTag.vue'
 import { usePublicationStats } from '../composables/usePublicationStats'
 
 const props = defineProps<{ publicationId: number }>()
@@ -132,10 +133,10 @@ function goPerson(personId: string) {
             </div>
           </div>
           <div class="head-badges">
-            <span v-if="peakGeneration" class="peak-badge">
+            <BaseTag v-if="peakGeneration" variant="accent">
               繁衍鼎盛：第 {{ peakGeneration[0] }} 代 ({{ peakGeneration[1] }}人)
-            </span>
-            <span class="panel-chip">{{ generationCount }} 代共承</span>
+            </BaseTag>
+            <BaseTag>{{ generationCount }} 代共承</BaseTag>
           </div>
         </div>
 
@@ -181,7 +182,7 @@ function goPerson(personId: string) {
                 <p class="panel-subtitle">有生卒年记载之先祖享寿分布</p>
               </div>
             </div>
-            <span v-if="avgLifespan !== null" class="panel-chip">均寿 {{ avgLifespan }} 岁</span>
+            <BaseTag v-if="avgLifespan !== null">均寿 {{ avgLifespan }} 岁</BaseTag>
           </div>
 
           <BaseEmptyState v-if="lifespans.length === 0" size="sm" title="补充生卒年数据后将在此展现寿数分布" />
@@ -215,7 +216,7 @@ function goPerson(personId: string) {
                 <p class="panel-subtitle">名讳字辈传承用字洞察</p>
               </div>
             </div>
-            <span class="panel-chip">字辈前列</span>
+            <BaseTag>字辈前列</BaseTag>
           </div>
 
           <BaseEmptyState v-if="nameCharDist.length === 0" size="sm" title="暂无足够名讳数据" />
@@ -242,7 +243,7 @@ function goPerson(personId: string) {
               <p class="panel-subtitle">本宗宗支与主要配偶氏族源流</p>
             </div>
           </div>
-          <span class="panel-chip">Top {{ surnameDist.length }}</span>
+          <BaseTag>Top {{ surnameDist.length }}</BaseTag>
         </div>
 
         <BaseEmptyState v-if="surnameDist.length === 0" size="sm" title="暂无姓氏数据" />
@@ -578,25 +579,6 @@ function goPerson(personId: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.peak-badge {
-  font-size: 11px;
-  color: var(--color-accent);
-  background: var(--color-accent-muted);
-  border: 1px solid var(--color-accent);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-}
-
-.panel-chip {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
-  font-weight: 600;
 }
 
 /* ── 世代金字塔 ── */

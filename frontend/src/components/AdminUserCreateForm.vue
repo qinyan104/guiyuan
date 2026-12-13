@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import BaseButton from './BaseButton.vue'
 
 type CreateUserPayload = {
   username: string
@@ -66,10 +67,18 @@ function handleSubmit() {
         </label>
       </div>
       <div class="actions">
-        <button class="btn btn--ghost" type="button" @click="emit('cancel')">取消</button>
-        <button class="btn btn--primary" type="submit" :disabled="props.creating">
+        <BaseButton
+          variant="ghost"
+          @click="emit('cancel')"
+        >
+          取消
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          :disabled="props.creating"
+        >
           {{ props.creating ? '创建中...' : '确认创建' }}
-        </button>
+        </BaseButton>
       </div>
     </div>
   </form>

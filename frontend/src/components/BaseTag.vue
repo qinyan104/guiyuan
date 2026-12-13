@@ -11,14 +11,17 @@ import { computed } from 'vue'
 const props = withDefaults(
   defineProps<{
     variant?: 'neutral' | 'accent' | 'success' | 'warning' | 'error' | 'info'
-    size?: 'sm' | 'md'
+    size?: 'sm' | 'md' | 'lg'
     /** 描边风格（默认是填充） */
     outlined?: boolean
+    /** 胶囊形（角色、状态等成句标签） */
+    pill?: boolean
   }>(),
   {
     variant: 'neutral',
     size: 'md',
     outlined: false,
+    pill: false,
   },
 )
 
@@ -26,7 +29,7 @@ const classes = computed(() => [
   'base-tag',
   `base-tag--${props.variant}`,
   `base-tag--${props.size}`,
-  { 'base-tag--outlined': props.outlined },
+  { 'base-tag--outlined': props.outlined, 'base-tag--pill': props.pill },
 ])
 </script>
 
@@ -55,6 +58,15 @@ const classes = computed(() => [
 .base-tag--md {
   padding: 2px 8px;
   font-size: var(--text-label-12);
+}
+
+.base-tag--lg {
+  padding: 4px 12px;
+  font-size: var(--text-copy-13);
+}
+
+.base-tag--pill {
+  border-radius: 999px;
 }
 
 .base-tag--neutral {

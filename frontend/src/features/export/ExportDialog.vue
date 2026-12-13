@@ -69,9 +69,9 @@
       <div v-if="activeTab === 'pdf'" class="tab-content">
         <div class="format-card">
           <div class="format-tags">
-            <span class="format-tag">无损矢量 PDF</span>
-            <span class="format-tag">无限放大清晰</span>
-            <span class="format-tag">无多余页眉页脚</span>
+            <BaseTag size="sm" outlined>无损矢量 PDF</BaseTag>
+            <BaseTag size="sm" outlined>无限放大清晰</BaseTag>
+            <BaseTag size="sm" outlined>无多余页眉页脚</BaseTag>
           </div>
           <p class="description">
             直接生成并下载纯矢量 .pdf 文件（非打印弹窗、非位图截图），放大 1000% 依然字字锐利、线条清晰。
@@ -106,22 +106,27 @@
         </div>
 
         <div class="actions">
-          <button class="btn btn--primary" :disabled="isProcessing" type="button" @click="emitExportPdf">
-            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <BaseButton
+            block
+            variant="primary"
+            :disabled="isProcessing"
+            @click="emitExportPdf"
+          >
+            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <polyline points="14 2 14 8 20 8" />
             </svg>
             {{ isProcessing ? '正在准备 PDF...' : '导出无损矢量 PDF' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
 
       <div v-if="activeTab === 'png'" class="tab-content">
         <div class="format-card">
           <div class="format-tags">
-            <span class="format-tag">高清位图</span>
-            <span class="format-tag">族人传阅</span>
-            <span class="format-tag">插入文档</span>
+            <BaseTag size="sm" outlined>高清位图</BaseTag>
+            <BaseTag size="sm" outlined>族人传阅</BaseTag>
+            <BaseTag size="sm" outlined>插入文档</BaseTag>
           </div>
           <p class="description">导出为高分辨率 PNG 位图图片，便于直接发到微信群与族人交流，或插入汇报文档中快速预览。</p>
         </div>
@@ -158,7 +163,7 @@
             >
               <div class="quality-card__header">
                 <span class="quality-card__title">原画超清</span>
-                <span class="quality-card__badge">推荐</span>
+                <BaseTag size="sm" variant="accent">推荐</BaseTag>
               </div>
               <p class="quality-card__desc">最高 16K 超宽画布渲染，放大看清卡片细微文字</p>
             </button>
@@ -206,23 +211,28 @@
         </div>
 
         <div class="actions">
-          <button class="btn btn--primary" :disabled="isProcessing" type="button" @click="emitExportPng">
-            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <BaseButton
+            block
+            variant="primary"
+            :disabled="isProcessing"
+            @click="emitExportPng"
+          >
+            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             {{ isProcessing ? '正在生成 PNG...' : '立即下载 PNG' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
 
       <div v-if="activeTab === 'svg'" class="tab-content">
         <div class="format-card">
           <div class="format-tags">
-            <span class="format-tag">无限无损缩放</span>
-            <span class="format-tag">专业出图印刷</span>
-            <span class="format-tag">矢量几何源件</span>
+            <BaseTag size="sm" outlined>无限无损缩放</BaseTag>
+            <BaseTag size="sm" outlined>专业出图印刷</BaseTag>
+            <BaseTag size="sm" outlined>矢量几何源件</BaseTag>
           </div>
           <p class="description">导出为无限放大的标准 SVG 矢量文件。线条与文字永不模糊失真，适合专业排版、大型挂幅喷绘或作为原始数字档案备份。</p>
         </div>
@@ -255,23 +265,28 @@
         </div>
 
         <div class="actions">
-          <button class="btn btn--primary" :disabled="isProcessing" type="button" @click="emitExportSvg">
-            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <BaseButton
+            block
+            variant="primary"
+            :disabled="isProcessing"
+            @click="emitExportSvg"
+          >
+            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             {{ isProcessing ? '正在生成 SVG...' : '立即下载矢量 SVG' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
 
       <div v-if="activeTab === 'share'" class="tab-content">
         <div class="format-card">
           <div class="format-tags">
-            <span class="format-tag">离线自包含</span>
-            <span class="format-tag">交互平移缩放</span>
-            <span class="format-tag">支持密码加密</span>
+            <BaseTag size="sm" outlined>离线自包含</BaseTag>
+            <BaseTag size="sm" outlined>交互平移缩放</BaseTag>
+            <BaseTag size="sm" outlined>支持密码加密</BaseTag>
           </div>
           <p class="description">生成一个独立的 HTML 文件，无需网络或安装任何软件，族人只需双击即可在任何浏览器中平移、缩放与查阅交互式世系。</p>
         </div>
@@ -335,14 +350,19 @@
         </div>
 
         <div class="actions">
-          <button class="btn btn--primary" :disabled="isProcessing" type="button" @click="emitExportShareHtml">
-            <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <BaseButton
+            block
+            variant="primary"
+            :disabled="isProcessing"
+            @click="emitExportShareHtml"
+          >
+            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10" />
               <line x1="2" y1="12" x2="22" y2="12" />
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
             </svg>
             {{ isProcessing ? '正在生成 HTML...' : '生成 HTML' }}
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>
@@ -355,6 +375,8 @@ import BaseDialog from '../../components/BaseDialog.vue'
 import { THEME_PRESETS, type ThemeMode } from './exportTheme'
 import type { PngExportQuality } from './publicationExport'
 import { useUiStore } from '../../stores/ui'
+import BaseButton from '../../components/BaseButton.vue'
+import BaseTag from '../../components/BaseTag.vue'
 
 const props = defineProps<{
   modelValue: boolean
@@ -539,16 +561,6 @@ function emitExportPdf() {
   margin-bottom: 8px;
 }
 
-.format-tag {
-  font-size: 11px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: var(--radius-md);
-  background: var(--bg-paper, var(--color-neutral-1));
-  border: 1px solid var(--color-card-stroke);
-  color: var(--text-sub, var(--color-neutral-7));
-}
-
 .description {
   margin: 0;
   font-size: 11.48px;
@@ -641,15 +653,6 @@ function emitExportPdf() {
 }
 
 .quality-card--active .quality-card__title {
-  color: var(--color-accent);
-}
-
-.quality-card__badge {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-muted);
   color: var(--color-accent);
 }
 
@@ -826,47 +829,10 @@ function emitExportPdf() {
   margin-top: 20px;
 }
 
-.btn {
-  width: 100%;
-  padding: 12px 20px;
-  border-radius: var(--radius-md);
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: transform var(--duration-fast) ease, box-shadow var(--duration-fast) ease, opacity var(--duration-fast) ease, background var(--duration-fast) ease;
-  box-sizing: border-box;
-}
-
-.btn__icon {
+.cta-icon {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.btn--primary {
-  background: var(--btn-primary-bg, var(--color-accent));
-  color: var(--btn-primary-color, var(--color-text-on-accent));
-  box-shadow: var(--shadow-float);
-}
-
-.btn--primary:hover:not(:disabled) {
-  opacity: 0.93;
-  box-shadow: var(--shadow-float);
-}
-
-.btn--primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  box-shadow: none;
 }
 
 @keyframes fadeIn {

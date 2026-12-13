@@ -19,30 +19,30 @@ describe('ExportDialog', () => {
     expect(text).not.toContain('单页矢量 PDF')
     expect(text).not.toContain('谱书 PDF')
 
-    await wrapper.get('.btn.btn--primary').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
     expect(wrapper.emitted('export-png')).toEqual([[{ theme: 'paper', quality: 'hd' }]])
 
     // Switch to standard quality
     const standardBtn = wrapper.findAll('.quality-card').find(b => b.text().includes('便携传输'))
     await standardBtn?.trigger('click')
-    await wrapper.get('.btn.btn--primary').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
     expect(wrapper.emitted('export-png')?.[1]).toEqual([{ theme: 'paper', quality: 'standard' }])
 
     await wrapper.get('.tab-btn:nth-child(2)').trigger('click')
     // Select pine theme in svg tab
     const pineBtn = wrapper.findAll('.theme-pill-btn').find(b => b.text().includes('松绿'))
     await pineBtn?.trigger('click')
-    await wrapper.get('.btn.btn--primary').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
     expect(wrapper.emitted('export-svg')).toEqual([[{ theme: 'pine' }]])
 
     await wrapper.get('.tab-btn:nth-child(3)').trigger('click')
     await wrapper.get('.share-password-input').setValue('secret123')
-    await wrapper.get('.btn.btn--primary').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
 
     expect(wrapper.emitted('export-share-html')).toEqual([[{ password: 'secret123', theme: 'pine' }]])
 
     await wrapper.get('.tab-btn:nth-child(4)').trigger('click')
-    await wrapper.get('.btn.btn--primary').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
     expect(wrapper.emitted('export-pdf')).toEqual([[{ theme: 'pine' }]])
     wrapper.unmount()
   })

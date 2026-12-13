@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import AppSelect from './AppSelect.vue'
 import CollaboratorRoleGuide from './CollaboratorRoleGuide.vue'
 import type { UserSearchResult } from '../api/accessManage'
+import BaseButton from './BaseButton.vue'
 
 defineProps<{
   searchQuery: string
@@ -80,10 +81,15 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
 
         <div class="role-select-group">
           <AppSelect :modelValue="newRole" variant="inline" :options="[{value:'EDITOR',label:'编辑者'},{value:'VIEWER',label:'浏览者'}]" @update:model-value="$emit('update:newRole', $event as 'EDITOR' | 'VIEWER')" />
-          <button class="btn btn--primary btn--sm" :disabled="!selectedUser || adding" @click="$emit('add')">
+          <BaseButton
+            variant="primary"
+            size="sm"
+            :disabled="!selectedUser || adding"
+            @click="$emit('add')"
+          >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             {{ adding ? '添加中' : '邀请' }}
-          </button>
+          </BaseButton>
         </div>
 
         <Transition name="dropdown">
@@ -134,11 +140,6 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
 .search-item-username { font-size: var(--text-label-12); color: var(--color-neutral-5); }
 .role-guide-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border: 1px solid var(--color-neutral-4); border-radius: 999px; background: var(--color-neutral-1); color: var(--color-neutral-6); font-size: var(--text-label-12); font-weight: 500; cursor: pointer; transition: all var(--duration-fast); }
 .role-guide-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; border-radius: var(--radius-md); font-size: var(--text-copy-13); font-weight: 500; cursor: pointer; transition: all var(--duration-fast); border: 1px solid transparent; }
-.btn--sm { padding: 6px 12px; font-size: var(--text-label-12); }
-.btn--primary { background: var(--color-accent); color: var(--color-text-on-accent); border-color: var(--color-accent); }
-.btn--primary:hover { filter: brightness(1.08); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 640px) { .search-row { grid-template-columns: 1fr; } .role-select-group { justify-content: space-between; } }
 </style>

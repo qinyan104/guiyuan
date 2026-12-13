@@ -11,6 +11,7 @@ import ExportDialog from '../features/export/ExportDialog.vue'
 import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
 import GedcomImportDialog from '../features/gedcom/GedcomImportDialog.vue'
+import BaseButton from './BaseButton.vue'
 
 type WorkbenchHeaderContext = PublicationContext
 
@@ -219,25 +220,30 @@ onBeforeUnmount(() => {
     <div class="topbar__actions" aria-label="工作台操作">
       <div class="topbar__action-strip">
         <div class="topbar__primary-tools" role="group" aria-label="谱系工具">
-          <button class="btn btn--secondary" type="button" title="家族统计" @click="emit('view-stats')">
+          <BaseButton
+            title="家族统计"
+            @click="emit('view-stats')"
+          >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 20V10" /><path d="M12 20V4" /><path d="M6 20v-6" /></svg>
             统计
-          </button>
-          <button class="btn btn--secondary" type="button" title="家族时间线" @click="emit('view-timeline')">
+          </BaseButton>
+          <BaseButton
+            title="家族时间线"
+            @click="emit('view-timeline')"
+          >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
             时间线
-          </button>
+          </BaseButton>
 
           <div v-if="!isReadOnly" class="dropdown">
-            <button
-              class="btn btn--secondary dropdown-trigger"
-              type="button"
+            <BaseButton
+              class="dropdown-trigger"
               aria-haspopup="menu"
               :aria-expanded="activeMenu === 'research'"
               @click="toggleMenu('research')"
             >
               导入 <span class="caret">&#x25BE;</span>
-            </button>
+            </BaseButton>
             <div v-if="activeMenu === 'research'" class="dropdown-menu" role="menu">
               <button class="dropdown-item" type="button" @click="handleImportClick">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
@@ -252,15 +258,14 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="dropdown">
-            <button
-              class="btn btn--secondary dropdown-trigger"
-              type="button"
+            <BaseButton
+              class="dropdown-trigger"
               aria-haspopup="menu"
               :aria-expanded="activeMenu === 'export'"
               @click="toggleMenu('export')"
             >
               导出 <span class="caret">&#x25BE;</span>
-            </button>
+            </BaseButton>
             <div v-if="activeMenu === 'export'" class="dropdown-menu" role="menu">
               <button class="dropdown-item" type="button" @click="openExportDialog">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
@@ -283,14 +288,12 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <button
+        <BaseButton
           v-if="isOwner"
-          class="btn btn--secondary"
-          type="button"
           @click="openCollaboratorDialog"
         >
           协作者
-        </button>
+        </BaseButton>
 
         <span class="topbar__action-divider" aria-hidden="true" />
         <DarkModeToggle />
@@ -491,8 +494,8 @@ onBeforeUnmount(() => {
     0 8px 18px rgba(0, 0, 0, 0.04);
 }
 
-.topbar__primary-tools > .btn,
-.topbar__primary-tools > .dropdown > .btn {
+.topbar__primary-tools > .base-btn,
+.topbar__primary-tools > .dropdown > .base-btn {
   min-height: 34px;
   padding: 8px 12px;
   border: 0;
@@ -505,8 +508,8 @@ onBeforeUnmount(() => {
   border-left: 0;
 }
 
-.topbar__primary-tools > .btn:hover,
-.topbar__primary-tools > .dropdown > .btn:hover,
+.topbar__primary-tools > .base-btn:hover,
+.topbar__primary-tools > .dropdown > .base-btn:hover,
 .topbar__primary-tools > .dropdown > .dropdown-trigger[aria-expanded='true'] {
   background: var(--workbench-panel-strong, var(--color-neutral-2));
   color: var(--color-accent);
@@ -518,7 +521,7 @@ onBeforeUnmount(() => {
 }
 
 /* ── Buttons ── */
-.btn {
+.base-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -534,23 +537,22 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.btn:hover {
+.base-btn:hover {
   background: var(--workbench-panel-muted, var(--color-neutral-2));
 }
 
-.btn--secondary {
+.base-btn--secondary {
   background: var(--workbench-panel-muted, var(--color-neutral-1));
   border-color: var(--workbench-line-soft, var(--color-neutral-4));
   border-radius: 999px;
   padding: 8px 20px;
 }
 
-.btn--secondary:hover {
+.base-btn--secondary:hover {
   background: var(--workbench-panel-strong, var(--color-neutral-2));
   border-color: var(--color-neutral-5);
 }
 
-.btn:focus-visible,
 .user-profile-pill:focus-visible {
   outline: 3px solid var(--color-accent-muted);
   outline-offset: 2px;

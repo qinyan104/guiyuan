@@ -26,7 +26,7 @@ test.describe('Publication CRUD', () => {
     await gotoPublicationsList(page)
 
     // Click "新建宗谱存档" button
-    await page.locator('header button.btn--primary').click()
+    await page.locator('header button.base-btn--primary').click()
     await expect(page.locator('.glass-sheet')).toBeVisible()
     await expect(page.locator('.glass-sheet').getByRole('heading', { name: '新建族谱' })).toBeVisible()
 
@@ -60,7 +60,7 @@ test.describe('Publication CRUD', () => {
 
     if (!found) {
       // Create publication
-      await page.locator('header button.btn--primary').click()
+      await page.locator('header button.base-btn--primary').click()
       await page.locator('input[placeholder="例: 陇西李氏世系图"]').fill(PUB_TITLE)
       await page.locator('input[placeholder="例: 丙午年重修版"]').fill(PUB_SUBTITLE)
       await page.getByRole('button', { name: '立即创建', exact: true }).click()
@@ -81,7 +81,7 @@ test.describe('Publication CRUD', () => {
     // Create publication if needed
     const existingBefore = page.locator('.archive-title').filter({ hasText: PUB_TITLE })
     if (await existingBefore.count() === 0) {
-      await page.locator('header button.btn--primary').click()
+      await page.locator('header button.base-btn--primary').click()
       await page.locator('input[placeholder="例: 陇西李氏世系图"]').fill(PUB_TITLE)
       await page.locator('input[placeholder="例: 丙午年重修版"]').fill(PUB_SUBTITLE)
       await page.getByRole('button', { name: '立即创建', exact: true }).click()

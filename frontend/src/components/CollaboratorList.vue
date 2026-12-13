@@ -3,6 +3,8 @@ import AppSelect from './AppSelect.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
 import type { AccessRecord } from '../api/accessManage'
 import { FALLBACK_REDACTION_PROFILE } from '../features/collaboration/useCollaborators'
+import BaseButton from './BaseButton.vue'
+import BaseTag from './BaseTag.vue'
 
 defineProps<{
   records: AccessRecord[]
@@ -63,10 +65,10 @@ function parseProfile(profileStr?: string) {
 
           <div class="user-card-right">
             <template v-if="record.role === 'OWNER'">
-              <span class="role-label owner-badge">
+              <BaseTag variant="accent" size="lg" pill>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
                 所有者
-              </span>
+              </BaseTag>
             </template>
             <template v-else>
               <AppSelect
@@ -75,9 +77,16 @@ function parseProfile(profileStr?: string) {
                 :options="[{value:'EDITOR',label:'编辑者'},{value:'VIEWER',label:'浏览者'}]"
                 @change="(v: string) => $emit('role-change', record, v as 'EDITOR' | 'VIEWER')"
               />
-              <button class="btn btn--text btn--danger" title="移除协作者" aria-label="移除协作者" @click="$emit('remove', record)">
+              <BaseButton
+                variant="ghost"
+                size="sm"
+                class="remove-btn"
+                title="移除协作者"
+                aria-label="移除协作者"
+                @click="$emit('remove', record)"
+              >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
-              </button>
+              </BaseButton>
             </template>
           </div>
         </div>
@@ -130,17 +139,12 @@ function parseProfile(profileStr?: string) {
 .user-name { font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
 .user-username { font-size: var(--text-label-12); color: var(--color-neutral-6); }
 .user-card-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.role-label { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 999px; font-size: var(--text-label-12); font-weight: 500; }
-.owner-badge { background: rgba(196, 58, 49, 0.08); color: var(--color-accent); }
+.remove-btn { padding: 4px 8px; color: var(--color-error); }
+.remove-btn:hover { background: var(--color-error-muted); color: var(--color-error); }
 .privacy-section { margin-top: 14px; padding: 14px 16px; background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); }
 .privacy-header { display: flex; align-items: center; gap: 6px; font-size: var(--text-label-12); font-weight: 500; color: var(--color-neutral-7); margin-bottom: 12px; }
 .privacy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .privacy-field { display: flex; flex-direction: column; gap: 6px; }
 .privacy-field > span { font-size: 11px; font-weight: 500; color: var(--color-neutral-6); }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; border-radius: var(--radius-md); font-size: var(--text-copy-13); font-weight: 500; cursor: pointer; transition: all var(--duration-fast); border: 1px solid transparent; }
-.btn--text { padding: 4px 8px; background: transparent; color: var(--color-neutral-7); }
-.btn--text:hover { background: var(--color-neutral-2); color: var(--color-neutral-9); }
-.btn--danger { color: var(--color-error); }
-.btn--danger:hover { background: var(--color-error-muted); }
 @media (max-width: 640px) { .user-card-main, .user-card-right { align-items: flex-start; flex-direction: column; } .privacy-grid { grid-template-columns: 1fr; } }
 </style>

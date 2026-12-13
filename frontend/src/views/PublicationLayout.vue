@@ -29,6 +29,7 @@ import {
   type PublicationSettings,
 } from '../types/family'
 import { layoutPublication } from '../lib/layout'
+import BaseButton from '../components/BaseButton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -664,7 +665,12 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   <div v-if="loadError" class="loading-overlay loading-overlay--error">
     <strong>加载族谱失败</strong>
     <span>{{ loadError }}</span>
-    <button class="btn btn--primary" type="button" @click="router.push({ name: 'publications' })">返回族谱列表</button>
+    <BaseButton
+      variant="primary"
+      @click="router.push({ name: 'publications' })"
+    >
+      返回族谱列表
+    </BaseButton>
   </div>
   <router-view v-else />
 

@@ -12,6 +12,7 @@ import { getPublication, listPublications, type PublicationSummary } from '../ap
 import { buildBranchMergePreview, type BranchMergePreview } from '../features/branch/mergePreview'
 import { layoutPublication } from '../lib/layout'
 import { PUBLICATION_CONTEXT_KEY, type MountPointTarget, type Person, type PublicationSettings } from '../types/family'
+import BaseButton from './BaseButton.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import PublicationCanvas from './PublicationCanvas.vue'
 import SubtreeRootSelector from './SubtreeRootSelector.vue'
@@ -476,14 +477,13 @@ onUnmounted(() => {
     <p>
       先预览“{{ person.name }}”与目标人物合并后的完整族谱；姓名一致且没有关系冲突时才能执行物理合并。
     </p>
-    <button
-      class="relation-btn relation-btn--accent"
-      type="button"
+    <BaseButton
+      variant="danger"
       :disabled="mergePending || previewLoading || !mountPointTarget?.rootPersonId"
       @click="handleMerge"
     >
       {{ previewLoading ? '正在生成预览...' : '预览合并效果' }}
-    </button>
+    </BaseButton>
   </section>
 
   <Teleport to="body">
@@ -524,10 +524,10 @@ onUnmounted(() => {
         </template>
 
         <footer class="merge-preview-footer">
-          <button type="button" class="relation-btn" @click="showMergePreview = false">返回调整</button>
-          <button type="button" class="relation-btn relation-btn--accent" :disabled="!canExecuteMerge" @click="confirmPreviewMerge">
+          <BaseButton @click="showMergePreview = false">返回调整</BaseButton>
+          <BaseButton variant="danger" :disabled="!canExecuteMerge" @click="confirmPreviewMerge">
             确认物理合并
-          </button>
+          </BaseButton>
         </footer>
       </article>
     </div>
@@ -810,27 +810,6 @@ onUnmounted(() => {
 }
 
 /* ── Buttons ── */
-.relation-btn {
-  padding: 6px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-9);
-  font-size: var(--text-copy-13);
-  font-family: inherit;
-  cursor: pointer;
-  transition: all .15s;
-}
-.relation-btn:hover { background: var(--color-warning-ghost); }
-.relation-btn--accent {
-  background: var(--color-error);
-  color: var(--color-text-on-accent);
-  border: none;
-  font-weight: 500;
-}
-.relation-btn--accent:hover { opacity: .85; }
-.relation-btn--accent:disabled { opacity: .4; cursor: not-allowed; }
-
 .merge-preview-overlay {
   position: fixed;
   inset: 0;

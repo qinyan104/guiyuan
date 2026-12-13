@@ -16,6 +16,7 @@ import { downloadBackup, adminRestoreDatabase } from '../api/admin'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import ThemeSelector from '../components/ThemeSelector.vue'
+import BaseButton from '../components/BaseButton.vue'
 
 const feedback = useFeedback()
 
@@ -227,9 +228,13 @@ async function handleRestore() {
             <em>{{ avatarUploading ? '上传中' : '更换头像' }}</em>
           </button>
           <input ref="fileInputRef" type="file" accept="image/*" hidden @change="handleAvatarUpload" />
-          <button class="btn" type="button" :disabled="avatarUploading" @click="fileInputRef?.click()">
+          <BaseButton
+            variant="ghost"
+            :disabled="avatarUploading"
+            @click="fileInputRef?.click()"
+          >
             {{ avatarUploading ? '上传中…' : '上传头像' }}
-          </button>
+          </BaseButton>
         </div>
 
         <div class="profile-card__body">
@@ -237,7 +242,7 @@ async function handleRestore() {
             <div>
               <h2>个人资料</h2>
             </div>
-            <span class="role-badge">{{ roleLabel }}</span>
+            <BaseTag size="lg" pill outlined>{{ roleLabel }}</BaseTag>
           </div>
 
           <dl class="account-facts">
@@ -269,16 +274,16 @@ async function handleRestore() {
           </label>
 
           <div class="actions">
-            <button
-              class="btn btn--primary"
+            <BaseButton
+              variant="primary"
               :disabled="nameLoading || !profileNameDraft.trim() || (hasClaimedProfile && profileNameDraft.trim() === originalProfileName)"
               @click="handleChangeName"
             >
               {{ nameLoading ? '保存中…' : hasClaimedProfile ? '保存姓名' : '保存昵称' }}
-            </button>
-            <router-link v-if="hasClaimedProfile" to="/dashboard/profile/edit" class="btn">
+            </BaseButton>
+            <BaseButton v-if="hasClaimedProfile" to="/dashboard/profile/edit">
               编辑详细档案
-            </router-link>
+            </BaseButton>
           </div>
           <p v-if="!hasClaimedProfile" class="field-hint">尚未认领族谱人物，当前修改将保存为账号昵称；认领后上传的头像与姓名会同步展示在族谱中。</p>
           <p v-if="nameMsg" class="msg" :class="nameError ? 'err' : 'ok'">{{ nameMsg }}</p>
@@ -306,9 +311,13 @@ async function handleRestore() {
         </label>
 
         <div class="actions">
-          <button class="btn btn--primary" :disabled="passwordLoading" @click="handleChangePassword">
+          <BaseButton
+            variant="primary"
+            :disabled="passwordLoading"
+            @click="handleChangePassword"
+          >
             {{ passwordLoading ? '更新中…' : '更新密码' }}
-          </button>
+          </BaseButton>
         </div>
         <p v-if="passwordError" class="msg err">{{ passwordError }}</p>
         <p v-if="passwordMsg" class="msg ok">{{ passwordMsg }}</p>
@@ -337,9 +346,13 @@ async function handleRestore() {
               <h3>数据备份</h3>
               <p>导出完整数据库备份文件，建议在还原前先下载一份最新备份。</p>
             </div>
-            <button class="btn" :disabled="backupLoading" @click="handleBackup">
+            <BaseButton
+              variant="ghost"
+              :disabled="backupLoading"
+              @click="handleBackup"
+            >
               {{ backupLoading ? '生成中…' : '下载备份' }}
-            </button>
+            </BaseButton>
           </div>
           <p v-if="backupError" class="msg err">{{ backupError }}</p>
 
@@ -350,11 +363,20 @@ async function handleRestore() {
             </div>
             <div class="restore-row">
               <input ref="restoreInputRef" type="file" accept=".sql" hidden @change="onFileSelected" />
-              <button class="btn" type="button" @click="restoreInputRef?.click()">选择 .sql 文件</button>
+              <BaseButton
+                variant="ghost"
+                @click="restoreInputRef?.click()"
+              >
+                选择 .sql 文件
+              </BaseButton>
               <span class="restore-filename">{{ restoreFile ? restoreFile.name : '未选择文件' }}</span>
-              <button class="btn btn--danger" :disabled="!restoreFile || restorePending" @click="showRestoreConfirm = true">
+              <BaseButton
+                variant="danger"
+                :disabled="!restoreFile || restorePending"
+                @click="showRestoreConfirm = true"
+              >
                 {{ restorePending ? '还原中…' : '还原数据库' }}
-              </button>
+              </BaseButton>
             </div>
           </div>
         </section>
@@ -497,16 +519,6 @@ async function handleRestore() {
   margin-bottom: 20px;
 }
 
-.role-badge {
-  padding: 4px 8px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: 999px;
-  color: var(--color-neutral-6);
-  font-size: var(--text-label-12);
-  font-weight: 800;
-  white-space: nowrap;
-}
-
 .section-head {
   width: 100%;
   margin-top: 24px;
@@ -604,59 +616,6 @@ input:disabled {
   margin-top: 14px;
 }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  padding: 8px 14px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-13);
-  font-weight: 800;
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) var(--ease-breath),
-    border-color var(--duration-fast) var(--ease-breath),
-    color var(--duration-fast) var(--ease-breath);
-}
-
-.btn:hover:not(:disabled) {
-  border-color: var(--color-neutral-6);
-  background: var(--color-neutral-2);
-  color: var(--color-neutral-10);
-}
-
-.btn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 3px var(--color-accent-muted);
-}
-
-.btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.btn--primary {
-  background: var(--color-neutral-10);
-  border-color: var(--color-neutral-10);
-  color: var(--color-neutral-1);
-}
-
-.btn--primary:hover:not(:disabled) {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-text-on-accent);
-}
-
-.btn--danger {
-  background: var(--color-error);
-  border-color: var(--color-error);
-  color: var(--color-text-on-accent);
-}
 
 .admin-panel {
   width: 100%;

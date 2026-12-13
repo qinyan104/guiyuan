@@ -12,6 +12,8 @@ import UserAvatar from '../components/UserAvatar.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import { adminListUsers, adminBackupDatabase, type AdminUser } from '../api/admin'
 import { getUserErrorMessage } from '../api/http'
+import BaseButton from '../components/BaseButton.vue'
+import BaseTag from '../components/BaseTag.vue'
 
 const router = useRouter()
 const lexiconStore = useLexiconStore()
@@ -144,7 +146,12 @@ async function handleCreateFromDashboard() {
           <h2 class="error-title">加载失败</h2>
           <p class="error-desc">{{ pageError }}</p>
           <div class="error-actions">
-            <button class="btn btn--primary" @click="loadDashboard">重试</button>
+            <BaseButton
+              variant="primary"
+              @click="loadDashboard"
+            >
+              重试
+            </BaseButton>
           </div>
         </div>
       </div>
@@ -160,10 +167,13 @@ async function handleCreateFromDashboard() {
             <p class="hero-pub-subtitle">{{ latestPub.subtitle || '暂无副标题' }}</p>
             <div class="hero-footer">
               <span class="hero-date">{{ formatRelativeTime(latestPub.updatedAt) }} 更新</span>
-              <button class="btn btn--primary" @click.stop="openPublication(latestPub.id)">
+              <BaseButton
+                variant="primary"
+                @click.stop="openPublication(latestPub.id)"
+              >
                 继续编撰 
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-              </button>
+              </BaseButton>
             </div>
           </div>
         </div>
@@ -174,7 +184,12 @@ async function handleCreateFromDashboard() {
             <span class="card-eyebrow">起步</span>
             <h2 class="hero-pub-title">尚未创建族谱</h2>
             <div class="hero-footer">
-              <button class="btn btn--primary" @click.stop="router.push({ name: 'publications' })">立即创建</button>
+              <BaseButton
+                variant="primary"
+                @click.stop="router.push({ name: 'publications' })"
+              >
+                立即创建
+              </BaseButton>
             </div>
           </div>
         </div>
@@ -221,7 +236,7 @@ async function handleCreateFromDashboard() {
               <div class="history-time">{{ formatRelativeTime(pub.updatedAt) }}</div>
               <div class="history-detail">
                 <div class="history-title">{{ pub.title || '未命名' }}</div>
-                <span v-if="pub.subtitle" class="history-tag">{{ pub.subtitle }}</span>
+                <BaseTag v-if="pub.subtitle" size="sm">{{ pub.subtitle }}</BaseTag>
               </div>
               <svg class="history-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
             </div>
@@ -276,17 +291,25 @@ async function handleCreateFromDashboard() {
             <h2 class="welcome-title">{{ lexicon.dashboard.welcomeTitle }}</h2>
             <p class="welcome-desc">{{ lexicon.dashboard.welcomeDesc }}</p>
             <div class="welcome-actions">
-              <button class="btn btn--primary" @click="showCreateDialog = true">
+              <BaseButton
+                variant="primary"
+                @click="showCreateDialog = true"
+              >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
                 创建第一个族谱
-              </button>
-              <button class="btn btn--secondary" @click="router.push({ name: 'publications' })">
+              </BaseButton>
+              <BaseButton
+                @click="router.push({ name: 'publications' })"
+              >
                 浏览示例模板
-              </button>
-              <button class="btn btn--ghost" @click="router.push({ name: 'publications' })">
+              </BaseButton>
+              <BaseButton
+                variant="ghost"
+                @click="router.push({ name: 'publications' })"
+              >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
                 导入族谱数据
-              </button>
+              </BaseButton>
             </div>
           </div>
         </div>
@@ -303,8 +326,18 @@ async function handleCreateFromDashboard() {
             <input v-model="newTitle" placeholder="族谱名称..." class="glass-input" @keyup.enter="handleCreateFromDashboard" />
             <input v-model="newSubtitle" placeholder="副标题（可选）..." class="glass-input" style="margin-top: 12px;" />
             <div style="margin-top: 20px; display: flex; gap: 12px; justify-content: flex-end;">
-              <button class="btn btn--ghost" @click="showCreateDialog = false">取消</button>
-              <button class="btn btn--primary" @click="handleCreateFromDashboard">创建</button>
+              <BaseButton
+                variant="ghost"
+                @click="showCreateDialog = false"
+              >
+                取消
+              </BaseButton>
+              <BaseButton
+                variant="primary"
+                @click="handleCreateFromDashboard"
+              >
+                创建
+              </BaseButton>
             </div>
           </div>
         </div>
@@ -683,12 +716,6 @@ async function handleCreateFromDashboard() {
   color: var(--color-accent);
 }
 .history-tag {
-  display: inline-block;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
   margin-top: 2px;
 }
 .bento-card:focus-visible,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseEmptyState from './BaseEmptyState.vue'
+import BaseTag from './BaseTag.vue'
 
 interface HistoryDisplayEntry {
   id: string
@@ -99,7 +100,7 @@ defineEmits<{
             <div class="hp-entry__body">
               <div class="hp-entry__meta">
                 <span class="hp-entry__time">{{ entry.time }}</span>
-                <span v-if="index === 0" class="hp-badge--latest">最新</span>
+                <BaseTag v-if="index === 0" size="sm" variant="accent">最新</BaseTag>
               </div>
               <strong class="hp-entry__label">{{ entry.label }}</strong>
             </div>
@@ -338,14 +339,6 @@ defineEmits<{
   font-variant-numeric: tabular-nums;
 }
 
-.hp-badge--latest {
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--color-accent);
-  background: var(--color-accent-muted);
-  padding: 0.5px 4px;
-  border-radius: var(--radius-sm);
-}
 
 .hp-entry__label {
   display: block;

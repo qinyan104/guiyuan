@@ -53,7 +53,7 @@ describe('PersonClaimManager', () => {
     expect(wrapper.text()).toContain('张三')
     expect(wrapper.text()).toContain('我是长房三子')
 
-    await wrapper.get('.claim-item-actions button.claim-btn--primary').trigger('click')
+    await wrapper.get('.claim-item-actions .base-btn--primary').trigger('click')
     await flushPromises()
     expect(claimApi.approveClaim).toHaveBeenCalledWith(7, 1)
   })

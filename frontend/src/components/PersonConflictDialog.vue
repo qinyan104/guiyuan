@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { PersonConflictState } from '../composables/usePublicationPersistence'
 import { buildPersonConflictDiffRows } from '../features/conflict/personConflictDiff'
 import BaseDialog from './BaseDialog.vue'
+import BaseButton from './BaseButton.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -69,25 +70,27 @@ const rows = computed(() =>
     </template>
     <template #footer>
       <div class="person-conflict__actions">
-        <button type="button" class="btn btn--ghost" @click="emit('update:visible', false)">稍后处理</button>
-        <button
-          type="button"
-          class="btn btn--secondary"
+        <BaseButton
+          variant="ghost"
+          @click="emit('update:visible', false)"
+        >
+          稍后处理
+        </BaseButton>
+        <BaseButton
           data-testid="accept-server-person"
           :disabled="isReadOnly"
           @click="emit('acceptServer')"
         >
           采用服务端最新
-        </button>
-        <button
-          type="button"
-          class="btn btn--primary"
+        </BaseButton>
+        <BaseButton
+          variant="primary"
           data-testid="overwrite-local-person"
           :disabled="isReadOnly"
           @click="emit('overwriteLocal')"
         >
           保留我的修改并覆盖
-        </button>
+        </BaseButton>
       </div>
     </template>
   </BaseDialog>
@@ -176,7 +179,7 @@ const rows = computed(() =>
   }
 
   .person-conflict__actions,
-  .person-conflict__actions .btn {
+  .person-conflict__actions :deep(.base-btn) {
     width: 100%;
   }
 }

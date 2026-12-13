@@ -5,6 +5,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import AppSelect from '../components/AppSelect.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseButton from '../components/BaseButton.vue'
 
 const loading = ref(true)
 const profile = ref<MyProfile | null>(null)
@@ -227,7 +228,12 @@ function genderLabel(g: string) {
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
         </svg>
         <span>修改已提交，等待管理员审核。</span>
-        <button class="btn" @click="submitSuccess = false; loadProfile()">刷新状态</button>
+        <BaseButton
+          variant="ghost"
+          @click="submitSuccess = false; loadProfile()"
+        >
+          刷新状态
+        </BaseButton>
       </div>
 
       <!-- Main content -->
@@ -293,16 +299,20 @@ function genderLabel(g: string) {
             </div>
 
             <div class="form-actions">
-              <button class="btn" :disabled="!hasChanges || profile.hasPendingChanges" @click="resetForm">
+              <BaseButton
+                variant="ghost"
+                :disabled="!hasChanges || profile.hasPendingChanges"
+                @click="resetForm"
+              >
                 重置
-              </button>
-              <button
-                class="btn btn--primary"
+              </BaseButton>
+              <BaseButton
+                variant="primary"
                 :disabled="!hasChanges || submitting || profile.hasPendingChanges"
                 @click="handleSubmit"
               >
                 {{ submitting ? '提交中...' : '提交审核' }}
-              </button>
+              </BaseButton>
             </div>
           </div>
 
@@ -320,8 +330,8 @@ function genderLabel(g: string) {
                 <div class="card-info">
                   <h3 class="card-name">{{ form.name || '未填写' }}</h3>
                   <span class="card-gender">{{ genderLabel(form.gender) }}</span>
-                  <span v-if="form.deceased" class="card-status deceased">已故</span>
-                  <span v-else class="card-status alive">在世</span>
+                  <BaseTag v-if="form.deceased" size="sm" pill>已故</BaseTag>
+                  <BaseTag v-else size="sm" pill variant="success">在世</BaseTag>
                 </div>
                 <div class="card-details">
                   <div v-if="form.birth" class="detail-row">
@@ -508,20 +518,6 @@ function genderLabel(g: string) {
   font-size: 11.2px;
   opacity: 0.6;
   margin-right: 8px;
-}
-.card-status {
-  font-size: 10.5px;
-  padding: 1.4px 8px;
-  border-radius: 9999px;
-  font-weight: 500;
-}
-.card-status.alive {
-  background: var(--color-success-muted);
-  color: var(--color-success);
-}
-.card-status.deceased {
-  background: var(--color-neutral-2);
-  color: var(--color-neutral-6);
 }
 .card-details {
   border-top: 1px solid var(--color-card-stroke);

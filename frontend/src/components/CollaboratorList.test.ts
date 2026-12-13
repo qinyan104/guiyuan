@@ -47,7 +47,7 @@ describe('CollaboratorList', () => {
     selects[1].vm.$emit('change', 'ALL')
     await nextTick()
 
-    await wrapper.get('.btn--danger').trigger('click')
+    await wrapper.get('.remove-btn').trigger('click')
 
     expect(wrapper.emitted('role-change')?.[0]).toEqual([records[1], 'EDITOR'])
     expect(wrapper.emitted('profile-change')?.[0]).toEqual([records[1], 'dates', 'ALL'])

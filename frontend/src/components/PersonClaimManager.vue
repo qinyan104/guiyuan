@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AppSelect from './AppSelect.vue'
+import BaseButton from './BaseButton.vue'
+import BaseTag from './BaseTag.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
 import {
   approveClaim,
@@ -123,7 +125,7 @@ onMounted(() => {
         <h4 class="claim-title">人物认领与邀请</h4>
         <p class="claim-sub">族人使用统一账号按需认领节点；认领后可代为提交本人及直系亲属的修订审核。</p>
       </div>
-      <button type="button" class="claim-btn" :disabled="loading" @click="refresh">刷新</button>
+      <BaseButton size="sm" :disabled="loading" @click="refresh">刷新</BaseButton>
     </div>
 
     <div class="claim-invite-bar">
@@ -144,15 +146,15 @@ onMounted(() => {
         class="claim-input"
         placeholder="输入人物 ID 生成 7 天认领码"
       />
-      <button type="button" class="claim-btn claim-btn--primary" @click="handleGenerateInvite">生成认领码</button>
+      <BaseButton size="sm" variant="primary" @click="handleGenerateInvite">生成认领码</BaseButton>
     </div>
 
     <div v-if="latestInvite" class="claim-invite-banner">
       <span>已为「{{ latestInvite.personName }}」生成认领码：</span>
       <strong>{{ latestInvite.code }}</strong>
-      <button type="button" class="claim-btn" @click="copyInviteLink(latestInvite.code)">
+      <BaseButton size="sm" @click="copyInviteLink(latestInvite.code)">
         {{ copiedLink ? '已复制链接' : '复制认领链接' }}
-      </button>
+      </BaseButton>
     </div>
 
     <p v-if="error" class="claim-error">{{ error }}</p>
@@ -167,23 +169,23 @@ onMounted(() => {
           <span v-if="item.verifyNote" class="claim-note">说明：{{ item.verifyNote }}</span>
         </div>
         <div class="claim-item-actions">
-          <span class="claim-status" :class="`is-${item.status.toLowerCase()}`">{{ item.status }}</span>
-          <button
+          <BaseTag size="sm">{{ item.status }}</BaseTag>
+          <BaseButton
             v-if="item.status === 'PENDING'"
-            type="button"
-            class="claim-btn claim-btn--primary"
+            size="sm"
+            variant="primary"
             @click="handleApprove(item.id)"
           >
             批准
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             v-if="item.status !== 'REVOKED'"
-            type="button"
-            class="claim-btn claim-btn--danger"
+            size="sm"
+            variant="danger"
             @click="handleRevoke(item.id)"
           >
             解除
-          </button>
+          </BaseButton>
         </div>
       </li>
     </ul>
@@ -289,28 +291,4 @@ onMounted(() => {
   gap: 6px;
 }
 
-.claim-status {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-2);
-}
-
-.claim-btn {
-  font-size: var(--text-label-12);
-  padding: 4px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  cursor: pointer;
-}
-
-.claim-btn--primary {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.claim-btn--danger {
-  color: var(--color-error);
-}
 </style>

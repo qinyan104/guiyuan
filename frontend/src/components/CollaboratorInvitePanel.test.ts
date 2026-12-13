@@ -57,7 +57,7 @@ describe('CollaboratorInvitePanel', () => {
     expect(wrapper.text()).toContain('@editor')
 
     await wrapper.get('.chip-remove').trigger('click')
-    await wrapper.get('.btn--primary').trigger('click')
+    await wrapper.get('.base-btn--primary').trigger('click')
 
     expect(wrapper.emitted('clear-selected-user')).toHaveLength(1)
     expect(wrapper.emitted('add')).toHaveLength(1)

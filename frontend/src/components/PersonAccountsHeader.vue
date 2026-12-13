@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from './BaseButton.vue'
 defineProps<{
   totalAccounts: number
   aliveAccounts: number
@@ -31,14 +32,24 @@ defineEmits<{
   </Transition>
 
   <div class="derive-bar">
-    <button class="btn btn--primary btn-derive" :disabled="loading || deriving" @click="$emit('derive')">
+    <BaseButton
+      variant="primary"
+      size="sm"
+      :disabled="loading || deriving"
+      @click="$emit('derive')"
+    >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></svg>
       {{ deriving ? '派生中...' : '派生账号' }}
-    </button>
-    <button class="btn btn--ghost btn-derive" :disabled="loading || cleaningOrphans" @click="$emit('cleanup-orphans')">
+    </BaseButton>
+    <BaseButton
+      variant="ghost"
+      size="sm"
+      :disabled="loading || cleaningOrphans"
+      @click="$emit('cleanup-orphans')"
+    >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
       {{ cleaningOrphans ? '清理中...' : '清理空悬账号' }}
-    </button>
+    </BaseButton>
   </div>
 </template>
 
@@ -56,12 +67,5 @@ defineEmits<{
 .error-dismiss { width: 22px; height: 22px; border: none; background: transparent; color: currentColor; border-radius: 50%; cursor: pointer; font-size: var(--text-copy-16); line-height: 1; }
 .error-dismiss:hover { background: rgba(0, 0, 0, 0.08); }
 .derive-bar { display: flex; gap: 10px; margin-bottom: 16px; }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 20px; border-radius: var(--radius-md); font-size: var(--text-copy-13); font-weight: 500; cursor: pointer; transition: all var(--duration-fast); border: 1px solid transparent; }
-.btn--primary { background: var(--color-accent); color: var(--color-text-on-accent); border-color: var(--color-accent); }
-.btn--primary:hover { filter: brightness(1.08); }
-.btn--ghost { background: transparent; border-color: var(--color-neutral-4); color: var(--color-neutral-7); }
-.btn--ghost:hover { background: var(--color-neutral-2); border-color: var(--color-neutral-5); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-derive { font-size: var(--text-label-12); padding: 6px 12px; }
 @media (max-width: 640px) { .derive-bar { flex-direction: column; } }
 </style>

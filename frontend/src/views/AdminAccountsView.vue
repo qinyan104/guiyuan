@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { redeemClaimInvite } from '../api/claim'
+import BaseButton from '../components/BaseButton.vue'
 import PersonClaimManager from '../components/PersonClaimManager.vue'
 
 const route = useRoute()
@@ -38,7 +39,7 @@ async function handleRedeem() {
 
     <section class="redeem-box">
       <input v-model="redeemCode" type="text" placeholder="输入认领码直接绑定本人节点" class="redeem-input" />
-      <button type="button" class="redeem-btn" @click="handleRedeem">兑换认领码</button>
+      <BaseButton variant="primary" @click="handleRedeem">兑换认领码</BaseButton>
     </section>
     <p v-if="redeemFeedback" class="feedback-ok">{{ redeemFeedback }}</p>
     <p v-if="redeemError" class="feedback-err">{{ redeemError }}</p>
@@ -86,15 +87,6 @@ async function handleRedeem() {
   border-radius: var(--radius-md);
   border: 1px solid var(--color-card-stroke);
   background: var(--color-panel-bg);
-}
-
-.redeem-btn {
-  padding: 8px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-accent);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-  cursor: pointer;
 }
 
 .feedback-ok {

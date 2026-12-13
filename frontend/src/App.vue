@@ -6,6 +6,7 @@ import { getAccessToken } from './api/tokenStore'
 import CommandKPalette from './components/CommandKPalette.vue'
 import BaseDialog from './components/BaseDialog.vue'
 import ToastHost from './components/ToastHost.vue'
+import BaseButton from './components/BaseButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -60,7 +61,12 @@ onMounted(async () => {
   <BaseDialog :visible="!!conflictMessage" title="数据版本冲突" zIndex="var(--z-critical)" @update:visible="conflictMessage = null">
     <p style="color: var(--color-neutral-7); margin: 0 0 16px; text-align: center;">{{ conflictMessage }}</p>
     <template #footer>
-      <button class="btn btn--primary" @click="handleReload">立即刷新</button>
+      <BaseButton
+        variant="primary"
+        @click="handleReload"
+      >
+        立即刷新
+      </BaseButton>
     </template>
   </BaseDialog>
 </template>

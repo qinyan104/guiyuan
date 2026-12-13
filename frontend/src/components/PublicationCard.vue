@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { PublicationSummary } from '../api/publication'
+import BaseButton from './BaseButton.vue'
+import BaseTag from './BaseTag.vue'
 
 defineProps<{
   publication: PublicationSummary
@@ -30,12 +32,12 @@ function getSurnameSeal(title: string): string {
   return match ? match[0] : clean.charAt(0) || '谱'
 }
 
-function getRoleBadge(role: string) {
+function getRoleBadge(role: string): { label: string; variant: 'accent' | 'info' | 'neutral' } {
   const r = (role || '').toUpperCase()
-  if (r === 'OWNER') return { label: '所有者', class: 'role-owner' }
-  if (r === 'EDITOR') return { label: '编辑者', class: 'role-editor' }
-  if (r === 'VIEWER') return { label: '查阅', class: 'role-viewer' }
-  return { label: role || '成员', class: 'role-default' }
+  if (r === 'OWNER') return { label: '所有者', variant: 'accent' }
+  if (r === 'EDITOR') return { label: '编辑者', variant: 'info' }
+  if (r === 'VIEWER') return { label: '查阅', variant: 'neutral' }
+  return { label: role || '成员', variant: 'neutral' }
 }
 
 function formatDate(dateStr: string) {
@@ -106,12 +108,17 @@ function formatRelativeTime(dateStr: string) {
       </div>
 
       <div class="archive-badge-group">
-        <span :class="['role-badge', getRoleBadge(publication.accessRole).class]">
+        <BaseTag size="sm" :variant="getRoleBadge(publication.accessRole).variant">
           {{ getRoleBadge(publication.accessRole).label }}
-        </span>
-        <span class="archive-revision" :title="'修缮版本 v' + publication.revision">
+        </BaseTag>
+        <BaseTag
+          class="archive-revision"
+          size="sm"
+          outlined
+          :title="'修缮版本 v' + publication.revision"
+        >
           v{{ publication.revision }}
-        </span>
+        </BaseTag>
       </div>
     </div>
 
@@ -185,8 +192,19 @@ function formatRelativeTime(dateStr: string) {
       <div v-if="deleteConfirmId === publication.id" class="delete-overlay" @click.stop>
         <p>确定要删除「{{ publication.title }}」吗？此操作不可撤销。</p>
         <div class="delete-btns">
-          <button class="btn btn--danger" :disabled="deletingId === publication.id" @click="$emit('confirm-delete', publication.id)">{{ deletingId === publication.id ? '删除中...' : '确认删除' }}</button>
-          <button class="btn" @click="$emit('cancel-delete')">取消</button>
+          <BaseButton
+            variant="danger"
+            :disabled="deletingId === publication.id"
+            @click="$emit('confirm-delete', publication.id)"
+          >
+            {{ deletingId === publication.id ? '删除中...' : '确认删除' }}
+          </BaseButton>
+          <BaseButton
+            variant="ghost"
+            @click="$emit('cancel-delete')"
+          >
+            取消
+          </BaseButton>
         </div>
       </div>
     </transition>
@@ -221,12 +239,7 @@ function formatRelativeTime(dateStr: string) {
 .clock-icon { color: var(--color-neutral-5); flex-shrink: 0; }
 .archive-author { color: var(--color-neutral-5); }
 .archive-badge-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.role-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: var(--radius-sm); line-height: 1.4; }
-.role-owner { color: var(--color-accent); background: var(--color-accent-muted); border: 1px solid var(--color-accent-muted); }
-.role-editor { color: var(--color-info); background: var(--color-info-muted); border: 1px solid var(--color-info-muted); }
-.role-viewer { color: var(--color-neutral-6); background: var(--color-neutral-2); }
-.role-default { color: var(--color-neutral-7); background: var(--color-neutral-2); }
-.archive-revision { font-size: 11px; font-family: var(--font-mono); color: var(--color-neutral-6); background: var(--color-neutral-2); padding: 1px 6px; border-radius: var(--radius-sm); border: 1px solid var(--color-card-stroke); }
+.archive-revision { font-family: var(--font-mono); }
 .archive-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .meta-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--color-neutral-2); color: var(--color-neutral-7); border: 1px solid var(--color-card-stroke); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta-tag.origin-tag { color: var(--color-info); background: var(--color-info-muted); }
