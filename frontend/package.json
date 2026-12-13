@@ -19,12 +19,14 @@
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",
     "test:e2e:ui": "playwright test --ui --config=e2e/playwright.config.ts",
     "test:e2e:photos": "playwright test --config=e2e/person-photos.config.ts",
-    "lint": "eslint . && node scripts/check-design-system.mjs && node scripts/check-repo-hygiene.mjs",
+    "lint": "eslint . && node scripts/check-design-system.mjs && node scripts/check-repo-hygiene.mjs && node scripts/check-readme.mjs",
     "design:check": "node scripts/check-design-system.mjs",
     "hygiene:check": "node scripts/check-repo-hygiene.mjs",
     "biome:check": "biome lint src share-viewer --max-diagnostics=2000 && biome format src share-viewer",
     "biome:fix": "biome check --write src share-viewer",
-    "biome:format": "biome format --write src share-viewer"
+    "biome:format": "biome format --write src share-viewer",
+    "readme:shots": "node scripts/capture-readme-shots.mjs",
+    "readme:check": "node scripts/check-readme.mjs"
   },
   "dependencies": {
     "axios": "^1.20.0",
