@@ -1,0 +1,43 @@
+归源便携版 · 第三方组件与许可
+================================
+
+本便携包内含以下第三方组件，各自的许可条款见所附文件或下方来源。
+
+1) Java 运行时（精简 jlink）
+   OpenJDK 17（Microsoft Build of OpenJDK 运行时模块）
+   许可：GPL v2 with Classpath Exception
+   来源：https://learn.microsoft.com/java/openjdk/
+
+2) 嵌入式数据库 H2
+   许可：MPL 2.0
+   来源：https://h2database.com/
+
+3) 应用框架
+   Spring Boot / Spring Framework / Spring Security — Apache License 2.0
+   Hibernate / Flyway — LGPL 2.1 / Apache License 2.0
+   MySQL Connector/J（仅服务端部署使用）— GPL v2 with FOSS Exception
+
+4) 出版排版用中文字体（位于 app 内的前端产物中，目录 vrain/fonts）
+   每个字体目录中均附有原始许可文本，随包一同分发：
+
+   - HanaMinA.ttf / HanaMinB.ttf（花园明朝体，GlyphWiki Project）
+     许可：Hanazono Font License（允许使用、复制、分发与修改，含商业用途）
+     文件：HanaMin.LICENSE.txt · https://glyphwiki.org/hanazono/
+
+   - Jigmo.ttf / Jigmo2.ttf / Jigmo3.ttf（Jigmo 字形）
+     许可：Jigmo License（公有领域奉献式，允许自由使用与再分发，含商业用途）
+     文件：Jigmo.LICENSE.txt
+
+   - LXGWWenKai-Regular.ttf（霞鹜文楷）
+     许可：SIL Open Font License 1.1
+     文件：LXGWWenKai-OFL.txt · https://github.com/lxgw/LxgwWenKai
+
+   - MaShanZheng（马善政毛笔楷书）
+     许可：SIL Open Font License 1.1
+     文件：MaShanZheng-OFL.txt
+
+5) 归源本体
+   许可：GNU AGPL-3.0（源码与打包脚本见项目仓库）
+
+说明：字体文件仅用于本机排版与打印输出，不随导出的网页/PDF 另行授权；
+如需在出版物中大量使用，请自行核对上述许可的署名与保留要求。
