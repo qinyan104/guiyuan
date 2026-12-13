@@ -1,49 +1,40 @@
-# 归源 · Guiyuan
+<div align="center">
+
+# 归源
 
 **把散在 Excel、微信群和 Word 里的家族资料，收进一份可协作、能出版的谱。**
 
-归源是自部署的 Web 族谱工作台：录人物与复杂亲属关系 → 在世系图上直接改 → 邀请族人共同修订 → 导出谱牒正文、无损矢量 PDF、古籍竖排书页或加密离线网页。适合正在整理家谱的个人、家族修谱负责人，以及需要多人分工录入与核对的小团队。
+自部署的 Web 族谱工作台：录入人物与复杂亲属关系 → 在世系图上直接改 → 族人协作修订 → 导出谱牒正文、无损矢量 PDF、古籍竖排书页或加密离线网页。
 
 [![CI](https://github.com/qinyan104/guiyuan/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qinyan104/guiyuan/actions/workflows/ci.yml)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Java 17](https://img.shields.io/badge/Java-17-orange?logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![MySQL 8](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
+[![Stars](https://img.shields.io/github/stars/qinyan104/guiyuan?style=flat-square)](https://github.com/qinyan104/guiyuan/stargazers)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=flat-square)](LICENSE)
+[![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/hero-1440-dark.png">
-  <img src="screenshots/hero-1440-light.png" alt="归源工作台：世系图居中，人物卡片显示姓名、字号与生卒年，顶部为协作者与保存状态">
-</picture>
+</div>
 
-<sub>世系图上直接读谱：卡片上是姓名、字号与生卒年，顶栏同步显示保存状态与协作者角色。</sub>
+<p align="center">
+  <img src="screenshots/hero-100.png" alt="百人宗族在归源工作台中的完整世系图：四世同堂，按房分支排布" width="1000" />
+</p>
 
-<details>
-<summary>窄屏下的首页（390 × 844）</summary>
-
-![归源首页在手机宽度下的排版](screenshots/mobile-390.png)
-
-</details>
-
-[三条命令跑起来](#三条命令跑起来) · [它能做什么](#它能做什么) · [出版导出](#出版导出) · [能力边界](#能力边界先看这一段) · [架构](#架构与技术栈) · [质量把关](#质量把关)
-
----
+> 🏠 **数据留在你自己的机器上**：归源不托管你的族谱。一条命令把数据库、后端和前端起在自己的服务器，族谱与照片存在你指定的卷里，要备份就整卷备份。
 
 ## 它能做什么
 
 一件家谱工作的日常，在归源里就是四个动作：**建谱 → 录关系 → 一起改 → 出版**。
 
-| 你要完成的事 | 归源的做法 |
-| --- | --- |
-| 整理人物资料 | 姓名、生卒（公历/农历、年份精度）、字号、宗支、备注、照片；再婚、过继（嗣）、收养（养）、兼祧等多父母关系，可指定主父母家庭决定正文归属 |
-| 梳理世系 | 现代 / 苏式 / 欧式三种布局，拖拽缩放、微缩地图与全局指令面板定位；支持支系拆分、挂载、归宗写回与物理合并 |
-| 发现录入问题 | 自动检查年龄跨度、出生顺序、世代关系、疑似重复人物与孤立分支 |
-| 多人共同修订 | 协作者与访客权限（浏览者统一只读）、认领邀请、变更审核、修改记录；单人保存用行级乐观锁，同一人物冲突支持字段级对比一键解决 |
-| 交付成果 | Markdown 谱稿、Typst 现代谱书、古籍竖排 HTML、无损矢量 PDF、PNG/SVG、加密离线网页、GEDCOM 交换 |
+- **整理人物资料**：姓名、生卒（公历/农历、年份精度）、字号、宗支、备注、照片；再婚、过继（嗣）、收养（养）、兼祧等多父母关系，可指定主父母家庭决定正文归属。
+- **梳理世系**：现代 / 苏式 / 欧式三种布局，拖拽缩放、微缩地图与全局指令面板定位；支持支系拆分、挂载、归宗写回与物理合并。
+- **发现录入问题**：自动检查年龄跨度、出生顺序、世代关系、疑似重复人物与孤立分支。
+- **多人共同修订**：协作者与访客权限（浏览者统一只读）、认领邀请、变更审核、修改记录；单人保存用行级乐观锁，同一人物冲突支持字段级对比一键解决。
+- **交付成果**：Markdown 谱稿、Typst 现代谱书、古籍竖排 HTML、无损矢量 PDF、PNG/SVG、加密离线网页、GEDCOM 交换。
 
 ## 出版导出
 
-同一份数据，四种交付形态：Markdown 交给 Word/WPS 继续排版；Typst 离线编译成印刷级 PDF；古籍竖排输出零脚本的线装书页；加密 HTML 给族人一个能自己打开、不能外传的只读版本。四者都由工作台里的同一份谱书模型生成，不会各改一版。
+同一份数据，四种交付形态。都由工作台里的同一份谱书模型生成，不会各改一版：
 
 | 格式 | 适合的用途 |
 | --- | --- |
@@ -56,18 +47,7 @@
 | 自包含 HTML | 离线交互查看器，支持 AES-GCM 密码加密、主题切换、搜索与人物详情 |
 | GEDCOM | 与其他族谱工具交换数据；导入合并的限制见下文 |
 
-<table>
-<tr>
-<td width="50%"><img src="screenshots/publish-typst.png" alt="现代谱书：Typst 源码与版式预览"><br><sub><b>现代谱书</b>：A4/B5、朱红或墨黑、人名索引，下载 .typ 后 <code>typst compile</code> 出 PDF</sub></td>
-<td width="50%"><img src="screenshots/publish-guji.png" alt="古籍竖排：朱丝栏、鱼尾与竖排书页预览"><br><sub><b>古籍竖排</b>：朱丝栏 / 乌丝栏、鱼尾装饰，直接打印或另存 PDF</sub></td>
-</tr>
-</table>
-
-![百人宗族在画布上的整体视图](screenshots/scale-100.png)
-
-<sub>仓库自带 100 至 10000 人的生成数据（<a href="samples/">samples/</a>），可直接导入体验导航、缩放与导出；示例规模不等于已验证的生产性能上限。</sub>
-
----
+Markdown 交给 Word/WPS 继续排版；Typst 可切换 A4/B5、朱红或墨黑与人名索引；古籍竖排可切换朱丝栏 / 乌丝栏、纸张与鱼尾装饰；加密 HTML 给族人一个能自己打开、不能外传的只读版本。
 
 ## 能力边界（先看这一段）
 
@@ -78,8 +58,6 @@
 - **校验与冲突**：规则检查只负责发现疑点，结论仍需对照原始资料；涉及家庭结构或整谱版本的冲突需处理后再保存。
 - **古籍装帧**：字体、印刷与装帧仍交给后续专业工具，归源负责把内容与版式准备到位。
 - **数据保管**：照片存放于外部上传目录（兼容旧库 BLOB 双读并提供管理员迁移接口），备份必须同时覆盖数据库与上传卷，见 [照片存储说明](backend/PHOTO_STORAGE.md) 与 [部署说明](release/README.md)。
-
----
 
 ## 三条命令跑起来
 
@@ -93,7 +71,7 @@ docker compose --env-file release/.env.dev -f release/docker-compose.dev.yml ps
 
 打开 [http://localhost:5173](http://localhost:5173)，用开发管理员 `root` / `123456` 登录。Windows PowerShell 把第一行换成 `Copy-Item release/.env.dev.example release/.env.dev`。
 
-随后在族谱列表里导入一份示例数据，一分钟内就能看到完整世系图：[100 人示例](samples/performance-test-100-persons.json)、[500 人示例](samples/performance-test-500-persons.json)，千人至万人规模见 [samples/](samples/)。
+随后在族谱列表里导入示例数据，一分钟内就能看到上面那张完整的世系图：[100 人示例](samples/performance-test-100-persons.json)、[500 人示例](samples/performance-test-500-persons.json)，千人至万人规模见 [samples/](samples/)。
 
 停止服务（保留数据卷，加 `-v` 会连同数据库与上传文件一起删除）：
 
@@ -136,25 +114,11 @@ cd frontend && npm ci && npm run dev     # Vite 把 /api 代理到 :8080
 
 后端默认监听 `http://localhost:8080`，健康检查 `/api/health`；Flyway 会在启动时自动执行迁移。使用默认端口时请先停掉上面的 Compose 环境。
 
----
-
 ## 架构与技术栈
 
-```mermaid
-flowchart LR
-  subgraph 浏览器
-    SPA["Vue 3 SPA<br/>世系图渲染 · 增量编辑 · 撤销重做"]
-    SHARE["share-viewer<br/>离线加密只读页"]
-  end
-  SPA -->|"/api（Vite 代理 / Nginx）"| API["Spring Boot 3.3<br/>JWT · 行级乐观锁 · 变更审核"]
-  API --> DB[("MySQL 8<br/>Flyway 迁移")]
-  API --> UP[("上传卷<br/>照片 · 备份")]
-  SPA -.导出.-> SHARE
-```
-
-- **前端**：Vue 3、TypeScript、Vite、Pinia、Vue Router、Vitest、Playwright。
-- **后端**：Java 17、Spring Boot 3.3、Spring Security、Spring Data JPA、Flyway。
-- **存储与部署**：MySQL 8、Docker Compose、Nginx；部分测试使用 H2。
+- **前端**：Vue 3、TypeScript、Vite、Pinia、Vue Router、Vitest、Playwright；世系图渲染、增量编辑与撤销/重做都在浏览器里完成。
+- **后端**：Java 17、Spring Boot 3.3、Spring Security、Spring Data JPA、Flyway；JWT 鉴权、行级乐观锁与变更审核。
+- **存储与部署**：MySQL 8、Docker Compose、Nginx；照片与备份走独立上传卷；部分测试使用 H2。
 
 ```text
 guiyuan/
@@ -170,11 +134,9 @@ guiyuan/
 │   └── src/test/
 ├── release/                # Compose、镜像与运维说明
 ├── samples/                # 100–10000 人示例数据
-├── screenshots/            # README 用图（脚本生成）
+├── screenshots/            # README 主图（脚本生成）
 └── scripts/                # 截图生成等工具脚本
 ```
-
----
 
 ## 质量把关
 
@@ -193,9 +155,17 @@ cd backend && ./mvnw test
 cd frontend && npx playwright install chromium && npm run test:e2e   # 需先启动前后端
 ```
 
-README 里的图片、链接与命令同样受校验：`npm run lint` 中的 [check-readme.mjs](frontend/scripts/check-readme.mjs) 会检查图片是否存在、锚点是否可跳转、示例命令引用的脚本与 Compose 文件是否真实存在、端到端用例数字是否与仓库一致。截图由 [capture-readme-shots.mjs](frontend/scripts/capture-readme-shots.mjs) 从真实运行的应用生成，不靠手工截屏。
+README 里的图片、链接与命令同样受校验：`npm run lint` 中的 [check-readme.mjs](frontend/scripts/check-readme.mjs) 会检查图片是否存在、锚点是否可跳转、示例命令引用的脚本与 Compose 文件是否真实存在、端到端用例数字是否与仓库一致。首页主图由 [capture-readme-shots.mjs](frontend/scripts/capture-readme-shots.mjs) 从真实运行的应用生成，不靠手工截屏。
 
----
+## Star History
+
+<p align="center">
+  <a href="https://star-history.com/#qinyan104/guiyuan&Date">
+    <img src="https://api.star-history.com/svg?repos=qinyan104/guiyuan&type=Date" alt="Star History Chart" width="800" />
+  </a>
+</p>
+
+如果归源帮你省下了一整季手工排谱的时间，一颗 ⭐ 会让更多人找到它。
 
 ## 反馈与贡献
 

@@ -17,6 +17,7 @@
  *   readme-anchor-missing     锚点在目标文档中找不到（GitHub 标题 slug 规则）
  *   readme-command-stale      示例命令引用的脚本 / Compose / 环境文件不存在
  *   readme-count-drift        README 声明的端到端用例数与仓库不一致
+ *   readme-star-repo-mismatch Star History 图的 repos 参数不是当前仓库
  */
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -250,6 +251,32 @@ for (const match of readme.matchAll(/github\.com\/[^/]+\/[^/]+\/actions\/workflo
   stats.links += 1
   if (!existsSync(join(ROOT, '.github', 'workflows', match[1]))) {
     report('readme-link-missing', 'CI 徽章', match[1])
+  }
+}
+
+/** 从 origin 远端推出 owner/repo，用于校验 Star History 图没抄错仓库。 */
+function currentRepo() {
+  try {
+    const origin = execFileSync('git', ['remote', 'get-url', 'origin'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      shell: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    const match = origin.match(/github\.com[/:]([^/]+)\/([^/.]+)/)
+    return match ? `${match[1]}/${match[2]}`.toLowerCase() : null
+  } catch {
+    return null
+  }
+}
+
+// 6. Star History 图的仓库参数
+const starChart = readme.match(/api\.star-history\.com\/svg\?repos=([^&")\s]+)/)
+if (starChart) {
+  stats.links += 1
+  const expected = currentRepo()
+  if (expected && starChart[1].toLowerCase() !== expected) {
+    report('readme-star-repo-mismatch', 'Star History', `${starChart[1]} ≠ ${expected}`)
   }
 }
 
