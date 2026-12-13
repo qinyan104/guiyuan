@@ -55,6 +55,7 @@ const props = defineProps<{
   parentActionLabel: string
   branchActionLabel: string
   kinshipLabel?: string | null
+  allPeople?: Person[]
 }>()
 
 const photoUrl = usePersonPhoto(
@@ -67,8 +68,12 @@ const emit = defineEmits<{
   (e: 'select-person', id: string): void
   (e: 'add-spouse'): void
   (e: 'add-remarriage-spouse'): void
+  (e: 'link-existing-spouse', p: { spousePersonId: string; remarried?: boolean }): void
   (e: 'add-child', g: Gender): void
+  (e: 'add-children-batch', rawInput: string): void
   (e: 'add-parents'): void
+  (e: 'reparent-person', targetParentPersonId: string): void
+  (e: 'merge-person', targetPersonId: string): void
   (e: 'remove-spouse'): void
   (e: 'remove-parents'): void
   (e: 'focus-branch'): void
@@ -86,6 +91,23 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLElement | null>(null)
 const openRef = toRef(props, 'open')
 useFocusTrap(dialogRef, openRef, () => emit('close'))
+
+const mergePickerOpen = ref(false)
+const mergeTargetId = ref('')
+watch(
+  () => props.person.id,
+  () => {
+    mergePickerOpen.value = false
+    mergeTargetId.value = ''
+  },
+)
+
+function submitMergePerson() {
+  if (!mergeTargetId.value) return
+  emit('merge-person', mergeTargetId.value)
+  mergePickerOpen.value = false
+  mergeTargetId.value = ''
+}
 
 function updatePersonField(field: EditablePersonField, event: Event) {
   const target = event.target as HTMLInputElement
@@ -264,11 +286,16 @@ onBeforeUnmount(() => {
                   :canAddSpouse="canAddSpouse"
                   :hasCompleteParents="hasCompleteParents"
                   :parentActionLabel="parentActionLabel"
+                  :allPeople="allPeople"
+                  :currentPersonId="person.id"
                   @select-person="$emit('select-person', $event)"
                   @add-spouse="$emit('add-spouse')"
                   @add-remarriage-spouse="$emit('add-remarriage-spouse')"
+                  @link-existing-spouse="$emit('link-existing-spouse', $event)"
                   @add-child="$emit('add-child', $event)"
+                  @add-children-batch="$emit('add-children-batch', $event)"
                   @add-parents="$emit('add-parents')"
+                  @reparent-person="$emit('reparent-person', $event)"
                   @remove-spouse="$emit('remove-spouse')"
                   @remove-parents="$emit('remove-parents')"
                   @move-child="$emit('move-child', $event)"
@@ -299,6 +326,35 @@ onBeforeUnmount(() => {
                     @click="$emit('update-branch-mode', 'uxorilocal')"
                   >
                     招婿
+                  </button>
+                  <button
+                    v-if="allPeople && allPeople.length > 1"
+                    type="button"
+                    class="ped-chip-btn"
+                    :class="{ 'is-active': mergePickerOpen }"
+                    @click="mergePickerOpen = !mergePickerOpen"
+                  >
+                    合并重复
+                  </button>
+                </div>
+                <div v-if="mergePickerOpen && allPeople" class="ped-merge-bar">
+                  <select v-model="mergeTargetId" class="ped-inp">
+                    <option value="">将当前人物合并到目标人物...</option>
+                    <option
+                      v-for="cand in allPeople.filter(p => p.id !== person.id)"
+                      :key="cand.id"
+                      :value="cand.id"
+                    >
+                      {{ cand.name }}{{ cand.birth ? `（${cand.birth}）` : '' }}
+                    </option>
+                  </select>
+                  <button
+                    type="button"
+                    class="ped-chip-btn ped-chip-btn--accent"
+                    :disabled="!mergeTargetId"
+                    @click="submitMergePerson"
+                  >
+                    确认合并
                   </button>
                 </div>
               </div>
@@ -956,5 +1012,17 @@ onBeforeUnmount(() => {
   .ped-content {
     padding: 16px;
   }
+}
+
+.ped-merge-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ped-merge-bar .ped-inp {
+  flex: 1;
+  min-width: 0;
 }
 </style>

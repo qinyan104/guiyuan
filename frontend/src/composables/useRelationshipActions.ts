@@ -6,6 +6,7 @@ import {
   summarizeDeleteImpact,
   type RelationshipAction,
 } from '../features/editor/publicationOperations'
+import { parseBatchChildrenInput } from '../features/editor/batchChildrenParser'
 import { formatValidationIssues } from '../features/validation/draftSchema'
 import { blankPublication, defaultSettings } from '../data/sampleFamily'
 
@@ -98,10 +99,54 @@ export function useRelationshipActions(deps: RelationshipActionsDeps) {
     }
   }
 
-  function addChild(gender: Gender) {
+  function addChild(gender: Gender, familyId?: string) {
     if (selectedPerson.value) {
-      applyEditorAction({ type: 'add-child', personId: selectedPerson.value.id, gender })
+      applyEditorAction({ type: 'add-child', personId: selectedPerson.value.id, gender, familyId })
     }
+  }
+
+  function addChildrenBatch(rawInput: string, familyId?: string) {
+    if (!selectedPerson.value) return
+    const parsed = parseBatchChildrenInput(rawInput)
+    if (parsed.length === 0) {
+      errorMessage.value = '请输入至少一位子女姓名（支持逗号、顿号或换行分隔）。'
+      return
+    }
+    applyEditorAction({
+      type: 'add-children-batch',
+      personId: selectedPerson.value.id,
+      familyId,
+      children: parsed,
+    })
+  }
+
+  function reparentSelectedPerson(targetParentPersonId: string) {
+    if (!selectedPerson.value || !targetParentPersonId) return
+    applyEditorAction({
+      type: 'reparent-person',
+      personId: selectedPerson.value.id,
+      targetParentPersonId,
+    })
+  }
+
+  function linkExistingSpouse(spousePersonId: string, remarried?: boolean) {
+    if (!selectedPerson.value || !spousePersonId) return
+    applyEditorAction({
+      type: 'link-existing-spouse',
+      personId: selectedPerson.value.id,
+      spousePersonId,
+      remarried,
+    })
+  }
+
+  async function mergeSelectedPersonInto(targetPersonId: string) {
+    const source = selectedPerson.value
+    const target = publication.people[targetPersonId]
+    if (!source || !target || source.id === target.id) return
+    await applyEditorAction(
+      { type: 'merge-people', targetPersonId: target.id, sourcePersonId: source.id },
+      `将把“${source.name}”的资料与亲属关系合并到“${target.name}”，并移除“${source.name}”。此操作可通过撤销恢复，是否继续？`,
+    )
   }
 
   function addParents() {
@@ -231,6 +276,10 @@ export function useRelationshipActions(deps: RelationshipActionsDeps) {
     addSpouse,
     addRemarriageSpouse,
     addChild,
+    addChildrenBatch,
+    reparentSelectedPerson,
+    linkExistingSpouse,
+    mergeSelectedPersonInto,
     addParents,
     focusSelectedBranch,
     updateSelectedBranchMode,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { useChildDragAndDrop } from '../composables/useChildDragAndDrop'
 import type { ChildRelationType, Gender, Person } from '../types/family'
 
@@ -27,20 +28,82 @@ const props = defineProps<{
   canAddSpouse: boolean
   hasCompleteParents: boolean
   parentActionLabel: string
+  allPeople?: Person[]
+  currentPersonId?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'select-person', id: string): void
   (e: 'add-spouse'): void
   (e: 'add-remarriage-spouse'): void
+  (e: 'link-existing-spouse', p: { spousePersonId: string; remarried?: boolean }): void
   (e: 'add-child', g: Gender): void
+  (e: 'add-children-batch', rawInput: string): void
   (e: 'add-parents'): void
+  (e: 'reparent-person', targetParentPersonId: string): void
   (e: 'remove-spouse'): void
   (e: 'remove-parents'): void
   (e: 'move-child', p: { childId: string; direction: -1 | 1 }): void
   (e: 'set-child-relation', p: { childId: string; relationType: ChildRelationType }): void
   (e: 'set-primary-parent-family', familyId: string): void
 }>()
+
+type InlineToolMode = 'none' | 'batch-children' | 'link-spouse' | 'reparent'
+const activeTool = ref<InlineToolMode>('none')
+const batchChildrenInput = ref('')
+const candidateQuery = ref('')
+const selectedCandidateId = ref('')
+const linkAsRemarried = ref(false)
+
+watch(
+  () => props.currentPersonId,
+  () => {
+    activeTool.value = 'none'
+    batchChildrenInput.value = ''
+    candidateQuery.value = ''
+    selectedCandidateId.value = ''
+    linkAsRemarried.value = false
+  },
+)
+
+const candidatePeople = computed(() => {
+  const list = (props.allPeople ?? []).filter(p => p.id !== props.currentPersonId)
+  const q = candidateQuery.value.trim().toLowerCase()
+  if (!q) return list.slice(0, 60)
+  return list.filter(p => p.name.toLowerCase().includes(q) || (p.note ?? '').toLowerCase().includes(q)).slice(0, 60)
+})
+
+function toggleTool(mode: InlineToolMode) {
+  activeTool.value = activeTool.value === mode ? 'none' : mode
+  candidateQuery.value = ''
+  selectedCandidateId.value = ''
+  linkAsRemarried.value = Boolean(props.spouse)
+}
+
+function submitBatchChildren() {
+  const text = batchChildrenInput.value.trim()
+  if (!text) return
+  emit('add-children-batch', text)
+  batchChildrenInput.value = ''
+  activeTool.value = 'none'
+}
+
+function submitLinkSpouse() {
+  if (!selectedCandidateId.value) return
+  emit('link-existing-spouse', {
+    spousePersonId: selectedCandidateId.value,
+    remarried: Boolean(props.spouse) || linkAsRemarried.value,
+  })
+  activeTool.value = 'none'
+  selectedCandidateId.value = ''
+}
+
+function submitReparent() {
+  if (!selectedCandidateId.value) return
+  emit('reparent-person', selectedCandidateId.value)
+  activeTool.value = 'none'
+  selectedCandidateId.value = ''
+}
 
 const CHILD_RELATION_CYCLE: ChildRelationType[] = ['biological', 'adoptive', 'foster', 'co_heir']
 const CHILD_RELATION_LABELS: Record<ChildRelationType, string> = {
@@ -100,10 +163,39 @@ function getGenderClass(g: Gender) {
           <span class="ped-rel-tag">再婚</span>
         </button>
         <button class="ped-add-btn" title="添加再婚/继室配偶" @click="$emit('add-remarriage-spouse')">+ 再婚</button>
+        <button v-if="allPeople && allPeople.length > 1" type="button" class="ped-aux-btn" @click="toggleTool('link-spouse')">
+          关联已有
+        </button>
         <button class="ped-aux-btn ped-aux-btn--danger" @click="$emit('remove-spouse')">解除关联</button>
       </template>
-      <button v-else-if="canAddSpouse" class="ped-add-btn" @click="$emit('add-spouse')">+ 添加配偶</button>
+      <template v-else-if="canAddSpouse">
+        <button class="ped-add-btn" @click="$emit('add-spouse')">+ 添加配偶</button>
+        <button v-if="allPeople && allPeople.length > 1" type="button" class="ped-aux-btn" @click="toggleTool('link-spouse')">
+          关联已有
+        </button>
+      </template>
       <span v-else class="ped-nil">—</span>
+
+      <div v-if="activeTool === 'link-spouse'" class="ped-inline-box">
+        <input
+          v-model="candidateQuery"
+          type="text"
+          class="ped-inline-input"
+          placeholder="搜索已有族人姓名..."
+        />
+        <select v-model="selectedCandidateId" class="ped-inline-select">
+          <option value="">选择配偶...</option>
+          <option v-for="cand in candidatePeople" :key="cand.id" :value="cand.id">
+            {{ cand.name }}{{ cand.birth ? `（${cand.birth}）` : '' }}
+          </option>
+        </select>
+        <div class="ped-inline-actions">
+          <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!selectedCandidateId" @click="submitLinkSpouse">
+            确认关联
+          </button>
+          <button type="button" class="ped-aux-btn" @click="activeTool = 'none'">取消</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -139,6 +231,30 @@ function getGenderClass(g: Gender) {
         {{ parentActionLabel || '+ 添加父母' }}
       </button>
       <span v-else class="ped-nil">—</span>
+      <button v-if="allPeople && allPeople.length > 1" type="button" class="ped-aux-btn" title="将此人及其后代整体改挂到指定长辈名下" @click="toggleTool('reparent')">
+        改挂父母
+      </button>
+
+      <div v-if="activeTool === 'reparent'" class="ped-inline-box">
+        <input
+          v-model="candidateQuery"
+          type="text"
+          class="ped-inline-input"
+          placeholder="搜索新父母姓名..."
+        />
+        <select v-model="selectedCandidateId" class="ped-inline-select">
+          <option value="">选择目标父/母...</option>
+          <option v-for="cand in candidatePeople" :key="cand.id" :value="cand.id">
+            {{ cand.name }}{{ cand.birth ? `（${cand.birth}）` : '' }}
+          </option>
+        </select>
+        <div class="ped-inline-actions">
+          <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!selectedCandidateId" @click="submitReparent">
+            确认改挂
+          </button>
+          <button type="button" class="ped-aux-btn" @click="activeTool = 'none'">取消</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -187,6 +303,23 @@ function getGenderClass(g: Gender) {
       </template>
       <button class="ped-add-btn" @click="$emit('add-child', 'male')">+ 添子</button>
       <button class="ped-add-btn" @click="$emit('add-child', 'female')">+ 添女</button>
+      <button type="button" class="ped-add-btn" title="一次录入多位子女" @click="toggleTool('batch-children')">+ 批量速录</button>
+
+      <div v-if="activeTool === 'batch-children'" class="ped-inline-box">
+        <input
+          v-model="batchChildrenInput"
+          type="text"
+          class="ped-inline-input"
+          placeholder="例：周明德、周明远、周蕙兰(女)"
+          @keydown.enter.prevent="submitBatchChildren"
+        />
+        <div class="ped-inline-actions">
+          <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!batchChildrenInput.trim()" @click="submitBatchChildren">
+            批量添加
+          </button>
+          <button type="button" class="ped-aux-btn" @click="activeTool = 'none'">取消</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -401,5 +534,45 @@ function getGenderClass(g: Gender) {
   background: var(--color-accent-muted);
   color: var(--color-accent);
   font-weight: 600;
+}
+
+.ped-inline-box {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-neutral-1);
+}
+
+.ped-inline-input,
+.ped-inline-select {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: var(--text-label-12);
+  font-family: inherit;
+  color: var(--color-neutral-10);
+  background: var(--color-panel-bg);
+  border: 1px solid var(--color-card-stroke);
+  border-radius: var(--radius-sm);
+}
+
+.ped-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ped-aux-btn--primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
+.ped-aux-btn--primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

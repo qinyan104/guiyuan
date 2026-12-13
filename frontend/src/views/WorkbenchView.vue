@@ -18,6 +18,7 @@ import { getUsername } from '../api/auth'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import KinshipCalculatorDialog from '../components/KinshipCalculatorDialog.vue'
 import { downloadGedcom } from '../features/gedcom/gedcom'
+import { findUnreachedPeople } from '../lib/unreachedPeople'
 
 import { PUBLICATION_CONTEXT_KEY, type PublicationSettings } from '../types/family'
 
@@ -33,6 +34,7 @@ const currentUsername = ref(getUsername() ?? '')
 // ─── Confirm Dialog State ─────────────────────────────────────
 const showKinshipDialog = ref(false)
 const validationOpen = ref(false)
+const unreachedPanelOpen = ref(false)
 const confirmMessage = ref<string | null>(null)
 let confirmResolve: ((value: boolean) => void) | null = null
 
@@ -158,6 +160,12 @@ const personEditor = usePersonEditor(context.pub, () => {
 
 const selectedKinshipLabel = computed(() => context.pub.getKinshipNote(context.pub.selectedPersonId.value))
 const selectedPersonIsFederated = computed(() => context.pub.selectedPersonId.value.startsWith('branch_'))
+const unreachedPeopleList = computed(() => {
+  const { unreachedPersonIds } = findUnreachedPeople(context.pub.publication)
+  return unreachedPersonIds
+    .map(id => context.pub.publication.people[id])
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+})
 
 function showFederatedReadOnlyMessage() {
   feedback.statusMessage.value = '挂载分支人物为只读，请进入来源族谱编辑'
@@ -373,12 +381,17 @@ watch(
           :parentActionLabel="context.pub.parentActionLabel.value"
           :branchActionLabel="personEditor.editorBranchActionLabel.value"
           :kinshipLabel="selectedKinshipLabel"
+          :allPeople="Object.values(context.pub.publication.people)"
           @close="closeEditor"
           @select-person="handleSelectPerson"
           @add-spouse="relActions.addSpouse"
           @add-remarriage-spouse="relActions.addRemarriageSpouse"
+          @link-existing-spouse="relActions.linkExistingSpouse($event.spousePersonId, $event.remarried)"
           @add-child="relActions.addChild"
+          @add-children-batch="relActions.addChildrenBatch"
           @add-parents="relActions.addParents"
+          @reparent-person="relActions.reparentSelectedPerson"
+          @merge-person="relActions.mergeSelectedPersonInto"
           @remove-spouse="relActions.removeSpouseRelation"
           @remove-parents="relActions.removeParentsRelation"
           @focus-branch="relActions.focusSelectedBranch"
@@ -392,6 +405,34 @@ watch(
           @apply-note-suggestion="personEditor.updateSelectedPersonField({ field: 'note', value: $event })"
           @delete-person="relActions.deleteSelectedPerson"
         />
+
+        <div
+          v-if="!context.isReadOnly.value && unreachedPeopleList.length > 0"
+          class="unreached-dock"
+        >
+          <button
+            type="button"
+            class="unreached-pill"
+            @click="unreachedPanelOpen = !unreachedPanelOpen"
+          >
+            未接入主图 · {{ unreachedPeopleList.length }} 人
+          </button>
+          <div v-if="unreachedPanelOpen" class="unreached-popover">
+            <div class="unreached-popover__head">点击人物可在右侧抽屉「改挂父母」或「关联已有配偶」接入主树</div>
+            <div class="unreached-popover__list">
+              <button
+                v-for="p in unreachedPeopleList"
+                :key="p.id"
+                type="button"
+                class="unreached-item"
+                @click="handleSelectPerson(p.id)"
+              >
+                <span>{{ p.name }}</span>
+                <span v-if="p.birth" class="unreached-item__meta">{{ p.birth }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -462,6 +503,86 @@ watch(
   overflow: hidden;
   background: var(--color-canvas-bg);
   border: 1px solid var(--color-card-stroke);
+}
+
+.unreached-dock {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.unreached-pill {
+  padding: 6px 12px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-panel-bg);
+  color: var(--color-neutral-9);
+  font-size: var(--text-label-12);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-whisper);
+  transition: all var(--duration-fast);
+}
+
+.unreached-pill:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.unreached-popover {
+  width: 260px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-card-stroke);
+  background: var(--color-panel-bg);
+  box-shadow: var(--shadow-whisper);
+}
+
+.unreached-popover__head {
+  font-size: var(--text-label-12);
+  color: var(--color-neutral-6);
+  padding: 2px 4px 6px;
+  border-bottom: 1px dashed var(--color-card-stroke);
+  margin-bottom: 6px;
+}
+
+.unreached-popover__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.unreached-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-neutral-9);
+  font-size: var(--text-label-12);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--duration-fast);
+}
+
+.unreached-item:hover {
+  background: var(--color-accent-muted);
+  color: var(--color-accent);
+}
+
+.unreached-item__meta {
+  font-size: var(--text-label-12);
+  color: var(--color-neutral-6);
 }
 
 @media (max-width: 960px) {
