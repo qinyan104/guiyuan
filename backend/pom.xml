@@ -92,11 +92,11 @@
 			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<!-- H2 in-memory database for tests -->
+		<!-- H2：测试用内存库 + 便携版/桌面版的嵌入式文件库（runtime 作用域） -->
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
-			<scope>test</scope>
+			<scope>runtime</scope>
 		</dependency>
 		<!-- Pinyin -->
 		<dependency>

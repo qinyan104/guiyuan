@@ -19,6 +19,7 @@ import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -106,6 +107,14 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
     public ApiResponse<Void> handleUploadTooLarge(MaxUploadSizeExceededException e) {
         return ApiResponse.error(413, "上传内容超过允许大小");
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public void handleNoResource(NoResourceFoundException e) {
+        // 单进程部署时前端资源由本进程提供，缺失的静态文件/未知路径应是 404，
+        // 而不是被下面的 RuntimeException 兑成 500 JSON。
+        log.debug("Static resource not found: {}", e.getMessage());
     }
 
     @ExceptionHandler(RuntimeException.class)

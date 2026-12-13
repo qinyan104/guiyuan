@@ -2,6 +2,7 @@ package com.genealogy.server.config;
 
 import com.genealogy.server.security.JwtAuthenticationFilter;
 import com.genealogy.server.security.LoginRateLimitFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,11 +22,20 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    /** 单进程部署时随 jar 分发的静态资源目录（见 WebConfig 的 SPA 回退）。 */
+    private static final List<String> STATIC_PATH_PREFIXES = List.of("/assets/", "/fonts/", "/vrain/");
+
+    /** 根目录静态文件的后缀：图片、字体、脚本、清单。 */
+    private static final Set<String> STATIC_EXTENSIONS = Set.of(
+            "png", "svg", "jpg", "jpeg", "webp", "ico", "gif",
+            "ttf", "otf", "woff", "woff2", "js", "css", "map", "webmanifest");
 
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final LoginRateLimitFilter loginRateLimitFilter;
@@ -66,6 +76,7 @@ public class SecurityConfig {
                 }
                 auth.requestMatchers(HttpMethod.GET, "/api/photos/avatars/**").permitAll();
                 auth.requestMatchers("/api/shares/**").permitAll();
+                auth.requestMatchers(SecurityConfig::isStaticOrSpaNavigation).permitAll();
                 auth.anyRequest().authenticated();
             })
             .sessionManagement(session -> session
@@ -76,6 +87,31 @@ public class SecurityConfig {
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * 单进程部署（便携包 / 桌面版）时前端产物由本进程提供：
+     * 浏览器导航（Accept: text/html）、静态资源与 SPA 深链接不需要登录；
+     * 所有 /api 请求仍然必须过鉴权，避免把接口误开放。
+     */
+    private static boolean isStaticOrSpaNavigation(HttpServletRequest request) {
+        String method = request.getMethod();
+        if (!HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method)) {
+            return false;
+        }
+        String path = request.getRequestURI();
+        if (path == null || path.startsWith("/api/")) {
+            return false;
+        }
+        if (STATIC_PATH_PREFIXES.stream().anyMatch(path::startsWith)) {
+            return true;
+        }
+        String accept = request.getHeader("Accept");
+        if (accept != null && accept.contains("text/html")) {
+            return true;
+        }
+        int dot = path.lastIndexOf('.');
+        return dot > 0 && STATIC_EXTENSIONS.contains(path.substring(dot + 1).toLowerCase());
     }
 
     @Bean
