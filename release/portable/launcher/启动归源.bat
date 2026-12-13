@@ -53,7 +53,7 @@ set "%ADMINENV%=!ADMINPWD!"
 set "JWT_SECRET=!JWTSECRET!"
 set "TZ=Asia/Shanghai"
 
-start "Guiyuan" /min cmd /c ""%JAVA%" -Xms256m -Xmx1024m -jar "%APPDIR%\app.jar" >> "%LOGS%\app.log" 2>&1"
+start "Guiyuan" /min cmd /c ""%JAVA%" -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xms256m -Xmx1024m -jar "%APPDIR%\app.jar" >> "%LOGS%\app.log" 2>&1"
 
 set /a tries=0
 :waitapp

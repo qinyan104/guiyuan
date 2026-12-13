@@ -64,16 +64,31 @@ H2 迁移由 [build-h2-migrations.mjs](build-h2-migrations.mjs) 从 MySQL 迁移
 
 | 指标 | 结果 |
 | --- | --- |
-| 首次启动到 `/api/health` 200 | 27 秒（含 21 个 H2 迁移） |
-| 再次启动 | 25 秒 |
+| 首次启动到 `/api/health` 200 | 20 秒（含 21 个 H2 迁移） |
+| 再次启动 | 18 秒 |
 | `GET /` / 深链接 `/publication/1` | 200 / 200（同一份 SPA） |
 | 未带 token 访问 `/api/publications` | 401 |
 | 用窗口里打印的随机密码登录 | 200 + token |
 | 停止后数据 | 保留（重启后同一密码仍可登录） |
 
+## 启动时间构成（实测）
+
+| 阶段 | 耗时 | 说明 |
+| --- | --- | --- |
+| JVM 启动 + 打开 jar + Spring 首行日志 | 2.8s | 215MB 的 jar（含字体）在此步打开 |
+| Flyway（21 个迁移） | ~2s | 只建库首次生效，之后仅校验版本 |
+| Hibernate `ddl-auto=validate` | **7.5s（已关）** | 对 ~40 张表逐一比对实体映射 |
+| Spring 上下文其余部分（~700 Bean、Jackson、Tomcat） | ~18s | 主体成本，暂无低风险手段 |
+
+据此做了两项低风险优化，首启从 **27s → 20s**、热启 **25s → 18s**：
+
+1. `portable` 档关闭运行期 schema 校验（`ddl-auto=none`）。Flyway 与实体随同同一个 jar 发布，不存在“库先于代码”的漂移；守护改在 CI：
+   `H2SchemaMatchesEntitiesTest` 会以 `validate` 启动一次完整上下文。
+2. 启动器加 `-XX:TieredStopAtLevel=1 -XX:+UseSerialGC`，省约 2.5s（对家庭规模并发无影响）。
+
 ## 已知限制
 
 - 包体 233MB（主要来自出版用中文全字库）。
 - 未签名 → Windows SmartScreen 会提示一次，说明里已写明处理方式。
-- 首次启动 20–30 秒（激活 JVM 与建库），暂无启动画面。
+- 首次启动 18–20 秒（写入启动器参数与关闭 schema 校验后；详细构成见上表），暂无启动画面。
 - 暂不支持局域网访问与自动更新。
