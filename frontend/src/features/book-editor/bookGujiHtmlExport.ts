@@ -113,6 +113,8 @@ interface LeafSpread {
   leftHalf: ColumnCell[]
 }
 
+const EXT_B_SERIF_FALLBACK = '"SimSun-ExtB", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", serif'
+
 const FONT_PRESETS: Record<
   GujiFontStyle,
   {
@@ -127,30 +129,30 @@ const FONT_PRESETS: Record<
   }
 > = {
   fangsong: {
-    body: '"STFangsong", "FangSong_GB2312", "FangSong", "Noto Serif SC", "Songti SC", serif',
-    display: '"STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif',
-    nameFont: '"STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif',
-    accent: '"STKaiti", "Kaiti SC", "KaiTi", "STFangsong", serif',
+    body: `"STFangsong", "FangSong_GB2312", "FangSong", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK}`,
+    display: `"STZhongsong", "Noto Serif SC", "STSong", ${EXT_B_SERIF_FALLBACK}`,
+    nameFont: `"STZhongsong", "Noto Serif SC", "STSong", ${EXT_B_SERIF_FALLBACK}`,
+    accent: `"STKaiti", "Kaiti SC", "KaiTi", "STFangsong", ${EXT_B_SERIF_FALLBACK}`,
     bodyWeight: 500,
     nameWeight: 700,
     letterSpacingEm: 0.05,
     jiazhuSpacingEm: 0.03,
   },
   songti: {
-    body: '"STZhongsong", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif',
-    display: '"STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif',
-    nameFont: '"STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif',
-    accent: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif',
+    body: `"STZhongsong", "Noto Serif SC", "STSong", "SimSun", ${EXT_B_SERIF_FALLBACK}`,
+    display: `"STZhongsong", "Noto Serif SC", "STSong", ${EXT_B_SERIF_FALLBACK}`,
+    nameFont: `"STZhongsong", "Noto Serif SC", "STSong", ${EXT_B_SERIF_FALLBACK}`,
+    accent: `"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK}`,
     bodyWeight: 400,
     nameWeight: 700,
     letterSpacingEm: 0.05,
     jiazhuSpacingEm: 0.03,
   },
   kaiti: {
-    body: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", "Songti SC", serif',
-    display: '"STZhongsong", "STKaiti", "Noto Serif SC", "Songti SC", serif',
-    nameFont: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif',
-    accent: '"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", serif',
+    body: `"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK}`,
+    display: `"STZhongsong", "STKaiti", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK}`,
+    nameFont: `"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK}`,
+    accent: `"STKaiti", "Kaiti SC", "KaiTi", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK}`,
     bodyWeight: 500,
     nameWeight: 700,
     letterSpacingEm: 0.045,
@@ -344,25 +346,32 @@ function tokenizeVerticalContent(
     return tokens
   }
 
-  const parenRe = /（([^（）]{2,})）/g
   let last = 0
-  let match: RegExpExecArray | null = parenRe.exec(text)
-  while (match !== null) {
-    if (match.index > last) pushPlain(text.slice(last, match.index))
-    const inner = match[1]
+  let start = text.indexOf('（', last)
+  while (start !== -1) {
+    let depth = 1
+    let end = start + 1
+    while (end < text.length && depth > 0) {
+      if (text[end] === '（') depth += 1
+      else if (text[end] === '）') depth -= 1
+      end += 1
+    }
+    if (depth !== 0) break
+    if (start > last) pushPlain(text.slice(last, start))
+    const inner = text.slice(start + 1, end - 1)
     const { right, left } = splitInlineJiazhu(inner, punctStyle)
     const rightWeight = Array.from(right).reduce((sum, c) => sum + glyphVerticalWeight(c, punctStyle), 0)
     const leftWeight = Array.from(left).reduce((sum, c) => sum + glyphVerticalWeight(c, punctStyle), 0)
     const blockWeight = Math.max(rightWeight, leftWeight) * 0.56 + 0.34
 
     // 极长括号注记安全兜底：超过单栏可承载阈值时保留平排，防止单块溢出栏底
-    if (blockWeight <= maxInlineWeight) {
+    if (Array.from(inner).length >= 2 && blockWeight <= maxInlineWeight) {
       tokens.push({ kind: 'inlineJiazhu', right, left, weight: blockWeight })
     } else {
-      pushPlain(match[0])
+      pushPlain(text.slice(start, end))
     }
-    last = match.index + match[0].length
-    match = parenRe.exec(text)
+    last = end
+    start = text.indexOf('（', last)
   }
   if (last < text.length) pushPlain(text.slice(last))
   return tokens
@@ -698,12 +707,20 @@ function paginateSpreads(units: FlowUnit[], columnsPerHalf: number): LeafSpread[
   return spreads
 }
 
-function renderColumnCell(cell: ColumnCell): string {
+function rollTitleFontSizePx(title: string, subtitle: string, layout: PaperLayout): number {
+  // Reserve the frame, column padding, two gaps, separator, subtitle and breathing room.
+  const titleHeightPx =
+    (layout.leafHeightMm - layout.topMarginMm - layout.bottomMarginMm - 2.8 - 3.4 - 2.4 - 4.8 - 4 - 4) * (96 / 25.4) -
+    Array.from(subtitle).length * layout.fontSizePx * 0.78 * 1.18
+  return Math.min(layout.fontSizePx * 0.96, titleHeightPx / (Math.max(1, Array.from(title).length) * 1.5))
+}
+
+function renderColumnCell(cell: ColumnCell, layout: PaperLayout): string {
   switch (cell.kind) {
     case 'empty':
       return '<div class="guji-col guji-col--empty" aria-hidden="true"></div>'
     case 'rollHeader':
-      return `<div class="guji-col guji-col--roll"><p class="roll-title">${renderVerticalText(cell.title)}</p><span class="roll-sep" aria-hidden="true"></span><p class="roll-sub">${renderVerticalText(cell.subtitle)}</p></div>`
+      return `<div class="guji-col guji-col--roll"><p class="roll-title" style="font-size: ${rollTitleFontSizePx(cell.title, cell.subtitle, layout)}px">${renderVerticalText(cell.title)}</p><span class="roll-sep" aria-hidden="true"></span><p class="roll-sub">${renderVerticalText(cell.subtitle)}</p></div>`
     case 'section':
       return `<div class="guji-col guji-col--section"><div class="section-cartouche"><h2>${renderVerticalText(cell.text)}</h2></div>${cell.sub ? `<span class="section-divider" aria-hidden="true"></span><span class="section-count">${renderVerticalText(cell.sub)}</span>` : ''}</div>`
     case 'personLead':
@@ -944,9 +961,9 @@ export function buildGujiBookFromModel(model: PublicationBookModel, options: Guj
   ${renderBookEar(spread.earLabel)}
   <div class="leaf-outer">
     <div class="leaf-inner">
-      <div class="half-leaf half-leaf--right">${spread.rightHalf.map(renderColumnCell).join('')}</div>
+      <div class="half-leaf half-leaf--right">${spread.rightHalf.map(cell => renderColumnCell(cell, layout)).join('')}</div>
       ${renderBanxin(model.title, spread.banxinLabel, leafNum, showFishTail)}
-      <div class="half-leaf half-leaf--left">${spread.leftHalf.map(renderColumnCell).join('')}</div>
+      <div class="half-leaf half-leaf--left">${spread.leftHalf.map(cell => renderColumnCell(cell, layout)).join('')}</div>
     </div>
   </div>
 </section>`
@@ -1017,7 +1034,7 @@ body {
   font-family: var(--font-display);
 }
 .v-zero {
-  font-family: "STZhongsong", "Noto Serif SC", "Songti SC", "STSong", serif;
+  font-family: var(--font-display);
 }
 .v-space {
   display: inline-block;
@@ -1033,7 +1050,7 @@ body[data-punct-style="zhudian"] .guji-col--lead .v-punc--pause,
 body[data-punct-style="zhudian"] .guji-col--body .v-punc--pause {
   display: inline-block;
   color: var(--stamp);
-  font-family: "STZhongsong", "Noto Serif SC", "STSong", serif;
+  font-family: var(--font-display);
   font-size: 0.76em;
   inline-size: 0.46em;
   line-height: 1;
@@ -1043,7 +1060,7 @@ body[data-punct-style="zhudian"] .guji-col--lead .v-punc--colon,
 body[data-punct-style="zhudian"] .guji-col--body .v-punc--colon {
   display: inline-block;
   color: var(--stamp);
-  font-family: "STZhongsong", "Noto Serif SC", "STSong", serif;
+  font-family: var(--font-display);
   font-size: 0.78em;
   inline-size: 0.68em;
   line-height: 1;
@@ -1204,6 +1221,8 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
 }
 .roll-sub {
   margin: 0;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-accent);
   font-size: 0.78em;
   font-weight: 500;
@@ -1530,7 +1549,7 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
   display: block;
   writing-mode: vertical-rl;
   text-orientation: mixed;
-  font-family: "STLiti", "STXinwei", "STZhongsong", "Noto Serif SC", serif;
+  font-family: "STLiti", "STXinwei", "STZhongsong", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK};
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -1547,7 +1566,7 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
 }
 .cover-stamp--square .seal-ch {
   fill: currentColor;
-  font-family: "STLiti", "STXinwei", "STZhongsong", "Noto Serif SC", serif;
+  font-family: "STLiti", "STXinwei", "STZhongsong", "Noto Serif SC", ${EXT_B_SERIF_FALLBACK};
   font-size: 23.5px;
   font-weight: 700;
 }

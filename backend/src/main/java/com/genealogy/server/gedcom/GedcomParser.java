@@ -25,6 +25,8 @@ public class GedcomParser {
      */
     public ParseResult parse(InputStream input) throws IOException {
         ParseResult result = new ParseResult();
+        HeaderBuilder header = new HeaderBuilder();
+        boolean inHead = false;
 
         BufferedInputStream bis = new BufferedInputStream(input, 8192);
         Charset charset = detectCharset(bis);
@@ -63,7 +65,7 @@ public class GedcomParser {
             // CONT/CONC 处理：拼接多行文本到上一个标签的值
             if ("CONT".equals(parsed.tag) || "CONC".equals(parsed.tag)) {
                 if (continuationTarget != null) {
-                    String val = parsed.value != null ? parsed.value : "";
+                    String val = parsed.value != null ? unescapeAt(parsed.value) : "";
                     if ("CONT".equals(parsed.tag)) {
                         continuationTarget.append("\n").append(val);
                     } else {
@@ -82,8 +84,9 @@ public class GedcomParser {
                 currentPerson = null;
                 currentFamily = null;
                 level1Context = null;
+                inHead = "HEAD".equals(parsed.tag);
 
-                if ("HEAD".equals(parsed.tag) || "TRLR".equals(parsed.tag)) {
+                if (inHead || "TRLR".equals(parsed.tag)) {
                     if ("TRLR".equals(parsed.tag)) {
                         String trailing;
                         while ((trailing = reader.readLine()) != null) {
@@ -118,6 +121,11 @@ public class GedcomParser {
                 level1Context = null; // 重置
             }
 
+            if (inHead) {
+                if (level == 1) applyHeadTag(header, parsed);
+                continue;
+            }
+
             // 处理 INDI 子标签
             if (currentPerson != null) {
                 continuationTarget = applyPersonTag(currentPerson, parsed, level1Context);
@@ -138,10 +146,23 @@ public class GedcomParser {
         if (currentPerson != null) result.persons().add(currentPerson.build());
         if (currentFamily != null) result.families().add(currentFamily.build());
 
+        // FAMC may appear before or after its FAM record; attach pedigrees after parsing.
+        java.util.Map<String, GedcomFamily> familiesById = new java.util.HashMap<>();
+        for (GedcomFamily family : result.families()) familiesById.put(family.id(), family);
+        for (GedcomPerson person : result.persons()) {
+            for (String familyId : person.familyChildIds()) {
+                GedcomFamily family = familiesById.get(familyId);
+                if (family == null) continue;
+                if (!family.childrenIds().contains(person.id())) family.childrenIds().add(person.id());
+                String relation = person.familyChildRelations().get(familyId);
+                if (relation != null) family.childRelations().put(person.id(), relation);
+            }
+        }
+
         log.info("GEDCOM 解析完成: {} 个人物, {} 个家庭, {} 条警告",
             result.persons().size(), result.families().size(), result.warnings().size());
 
-        return result;
+        return new ParseResult(result.persons(), result.families(), result.warnings(), header.build());
     }
 
     /**
@@ -244,6 +265,24 @@ public class GedcomParser {
         return new GedcomLine(level, id, tag, value);
     }
 
+    private void applyHeadTag(HeaderBuilder header, GedcomLine line) {
+        String value = unescapeAt(line.value);
+        switch (line.tag) {
+            case "_TITLE" -> header.title = value;
+            case "_SUBTITLE" -> header.subtitle = value;
+            case "_HALL" -> header.hallName = value;
+            case "_ORIGIN" -> header.ancestralOrigin = value;
+            case "_MOTTO" -> header.familyMotto = value;
+            case "_DESC" -> header.description = value;
+            case "_REVNOTE" -> header.revisionNotes = value;
+            default -> { }
+        }
+    }
+
+    private String unescapeAt(String value) {
+        return value == null ? null : value.replace("@@", "@");
+    }
+
     /**
      * 将 level-1 标签应用到正在构建的人物记录
      * @param level1Context 当前 level-1 标签（用于 level-2 子标签的上下文判断）
@@ -275,16 +314,16 @@ public class GedcomParser {
                     yield null;
                 }
                 case "NOTE" -> {
-                    person.note = value;
-                    person.noteBuilder = new StringBuilder(value != null ? value : "");
+                    person.note = unescapeAt(value);
+                    person.noteBuilder = new StringBuilder(person.note != null ? person.note : "");
                     yield person.noteBuilder;
                 }
                 case "TITL" -> {
-                    person.titleName = value;
+                    person.titleName = unescapeAt(value);
                     yield null;
                 }
                 case "_CLAN" -> {
-                    person.clan = value;
+                    person.clan = unescapeAt(value);
                     yield null;
                 }
                 case "FAMS" -> {
@@ -292,7 +331,8 @@ public class GedcomParser {
                     yield null;
                 }
                 case "FAMC" -> {
-                    if (value != null) person.familyChildIds.add(value.trim());
+                    person.currentChildFamilyId = value != null ? value.trim() : null;
+                    if (person.currentChildFamilyId != null) person.familyChildIds.add(person.currentChildFamilyId);
                     yield null;
                 }
                 default -> null;
@@ -303,13 +343,30 @@ public class GedcomParser {
         if (line.level == 2 && level1Context != null) {
             if ("BIRT".equals(level1Context)) {
                 switch (tag) {
-                    case "DATE" -> person.birthDate = value;
-                    case "PLAC" -> person.birthPlace = value;
+                    case "DATE" -> person.birthDate = unescapeAt(value);
+                    case "PLAC" -> person.birthPlace = unescapeAt(value);
+                    case "_CAL" -> person.birthCalendar = unescapeAt(value);
                 }
             } else if ("DEAT".equals(level1Context)) {
                 switch (tag) {
-                    case "DATE" -> person.deathDate = value;
-                    case "PLAC" -> person.deathPlace = value;
+                    case "DATE" -> person.deathDate = unescapeAt(value);
+                    case "PLAC" -> person.deathPlace = unescapeAt(value);
+                    case "_CAL" -> person.deathCalendar = unescapeAt(value);
+                }
+            } else if ("FAMC".equals(level1Context) && person.currentChildFamilyId != null) {
+                switch (tag) {
+                    case "PEDI" -> {
+                        String pedigree = unescapeAt(value);
+                        if ("adopted".equalsIgnoreCase(pedigree)) pedigree = "adoptive";
+                        if (pedigree != null && !"birth".equalsIgnoreCase(pedigree)) {
+                            person.familyChildRelations.put(person.currentChildFamilyId, pedigree);
+                        }
+                    }
+                    case "_REL" -> person.familyChildRelations.put(person.currentChildFamilyId, unescapeAt(value));
+                    case "_PRIMARY" -> {
+                        if ("Y".equalsIgnoreCase(value)) person.primaryParentFamilyId = person.currentChildFamilyId;
+                    }
+                    default -> { }
                 }
             }
         }
@@ -317,28 +374,43 @@ public class GedcomParser {
         return null;
     }
 
-    /**
-     * 将标签应用到正在构建的家庭记录
-     */
+    /** Apply FAM tags, retaining every adult in GEDCOM order. */
     private StringBuilder applyFamilyTag(FamilyBuilder family, GedcomLine line) {
+        if (line.level == 2) {
+            if ("_ROLE".equals(line.tag) && family.lastAdultId != null && line.value != null) {
+                family.adultRelations.put(family.lastAdultId, unescapeAt(line.value));
+            }
+            return null;
+        }
         if (line.level != 1) return null;
+        family.lastAdultId = null;
 
         return switch (line.tag) {
             case "HUSB" -> {
-                family.husbandId = line.value != null ? line.value.trim() : null;
+                String id = line.value != null ? line.value.trim() : null;
+                if (family.husbandId == null) family.husbandId = id;
+                if (id != null) family.adultIds.add(id);
+                family.lastAdultId = id;
                 yield null;
             }
             case "WIFE" -> {
-                family.wifeId = line.value != null ? line.value.trim() : null;
+                String id = line.value != null ? line.value.trim() : null;
+                if (family.wifeId == null) family.wifeId = id;
+                if (id != null) family.adultIds.add(id);
+                family.lastAdultId = id;
                 yield null;
             }
             case "CHIL" -> {
                 if (line.value != null) family.childrenIds.add(line.value.trim());
                 yield null;
             }
+            case "_BRANCH" -> {
+                family.branchMode = unescapeAt(line.value);
+                yield null;
+            }
             case "NOTE" -> {
-                family.note = line.value;
-                family.noteBuilder = new StringBuilder(line.value != null ? line.value : "");
+                family.note = unescapeAt(line.value);
+                family.noteBuilder = new StringBuilder(family.note != null ? family.note : "");
                 yield family.noteBuilder;
             }
             default -> null;
@@ -351,7 +423,7 @@ public class GedcomParser {
      */
     private String cleanName(String rawName) {
         if (rawName == null) return null;
-        String name = rawName.trim().replaceAll("/", "").replaceAll("\\s+", " ").trim();
+        String name = unescapeAt(rawName).trim().replaceAll("/", "").replaceAll("\\s+", " ").trim();
         return name.isEmpty() ? null : name;
     }
 

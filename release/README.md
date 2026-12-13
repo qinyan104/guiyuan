@@ -2,6 +2,37 @@
 
 使用 Docker Compose 一键部署族谱管理系统，包含 MySQL、后端、前端三个服务。
 
+## 3 分钟零基础自部署指南
+
+先安装并启动 Docker：Windows/macOS 安装 Docker Desktop；Linux 安装 Docker Engine 和 Compose v2 插件。然后在仓库根目录运行：
+
+**Windows PowerShell 5.1：**
+
+```powershell
+.\release\quick-start.ps1
+# 只检查依赖和配置，不启动容器：
+.\release\quick-start.ps1 -CheckOnly
+```
+
+如果 Windows 执行策略阻止脚本运行，可仅对此次命令临时绕过：
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\release\quick-start.ps1
+```
+
+**Linux/macOS：**
+
+```bash
+chmod +x release/quick-start.sh
+./release/quick-start.sh
+# 只检查依赖和配置，不启动容器：
+./release/quick-start.sh --check
+```
+
+首次运行会在 `release/.env` 写入随机数据库密码、JWT 密钥和初始管理员密码；脚本不会把密钥打印到终端。全新安装的管理员用户名是 `root`，密码请在本机查看 `release/.env` 中的 `INITIAL_ADMIN_PASSWORD`。妥善保管该文件。启动后访问 <http://localhost:5173>。停止服务使用脚本输出的 `docker compose ... down` 命令（不带 `-v` 会保留数据）。向局域网或公网开放时，请先配置 HTTPS 反向代理，并按站点地址设置 `APP_CORS_ALLOWED_ORIGINS`。
+
+MySQL 数据和上传文件分别保存在 `guiyuan_mysql-data`、`guiyuan_backend-uploads` 两个 Docker 卷中。完整备份与恢复命令见[数据与备份](#6-数据与备份)。常见问题：Docker 未启动时先启动 Docker Desktop 或 Linux Docker 服务；端口 `5173` 被占用时先停止占用程序；首次构建需要下载镜像并编译，失败时查看 Docker 输出后重试。
+
 ## 目录内容
 
 ```text
@@ -9,6 +40,8 @@ release/
   .env.example               # 生产环境变量模板
   .env.dev.example            # 本地 HTTP 开发环境变量模板
   .env                        # 你的生产环境变量（不提交到 Git）
+  quick-start.ps1             # Windows 一键自部署
+  quick-start.sh              # Linux/macOS 一键自部署
   docker-compose.dev.yml      # 本地 HTTP 开发部署
   docker-compose.yml          # 生产源码部署（本地构建镜像）
   docker-compose.deploy.yml   # 镜像部署（拉取已发布镜像）
@@ -122,12 +155,54 @@ http://localhost:5173
 
 - `mysql-data` 卷：数据库数据
 - `backend-uploads` 卷：上传的照片文件
-
-常规更新不删除数据。只有执行 `down -v` 才会清除数据卷。
+- 常规更新或 `down` 不会删除数据；不要对生产数据执行 `down -v`。
+- 请将 `release/.env` 和备份放到安全的异地存储。数据库卷备份前先停服，保证文件一致；以下命令从仓库根目录运行。
 
 生产发布使用带提交 SHA 的镜像标签。部署脚本会在更新失败时恢复到旧镜像；不要在发布后手动删除旧镜像，保留至少一个可回滚版本。
 
-数据库备份需要定期复制到主机以外的受控存储，并至少定期执行一次恢复演练。管理员页面的“下载备份”不能替代异地备份。
+Linux/macOS 备份：
+
+```bash
+mkdir -p release/backups
+BACKUP_DIR="$PWD/release/backups"
+docker compose --env-file release/.env -f release/docker-compose.yml down
+docker run --rm -v guiyuan_mysql-data:/data:ro -v "$BACKUP_DIR:/backup" alpine sh -c 'tar -czf /backup/mysql-data.tar.gz -C /data .'
+docker run --rm -v guiyuan_backend-uploads:/data:ro -v "$BACKUP_DIR:/backup" alpine sh -c 'tar -czf /backup/uploads.tar.gz -C /data .'
+docker compose --env-file release/.env -f release/docker-compose.yml up -d
+```
+
+Windows PowerShell 备份：
+
+```powershell
+New-Item -ItemType Directory -Force release/backups | Out-Null
+$backupDir = "$(Get-Location)\release\backups"
+docker compose --env-file release/.env -f release/docker-compose.yml down
+docker run --rm -v guiyuan_mysql-data:/data:ro -v "${backupDir}:/backup" alpine sh -c "tar -czf /backup/mysql-data.tar.gz -C /data ."
+docker run --rm -v guiyuan_backend-uploads:/data:ro -v "${backupDir}:/backup" alpine sh -c "tar -czf /backup/uploads.tar.gz -C /data ."
+docker compose --env-file release/.env -f release/docker-compose.yml up -d
+```
+
+恢复时先执行 `down` 并确认服务已停止，再把每个备份解压到同名卷；例如 Linux/macOS：
+
+```bash
+docker compose --env-file release/.env -f release/docker-compose.yml down
+BACKUP_DIR="$PWD/release/backups"
+docker run --rm -v guiyuan_mysql-data:/data -v "$BACKUP_DIR:/backup" alpine sh -c 'rm -rf /data/* /data/.[!.]* /data/..?* && tar -xzf /backup/mysql-data.tar.gz -C /data'
+docker run --rm -v guiyuan_backend-uploads:/data -v "$BACKUP_DIR:/backup" alpine sh -c 'rm -rf /data/* /data/.[!.]* /data/..?* && tar -xzf /backup/uploads.tar.gz -C /data'
+docker compose --env-file release/.env -f release/docker-compose.yml up -d
+```
+
+Windows PowerShell 恢复：
+
+```powershell
+docker compose --env-file release/.env -f release/docker-compose.yml down
+$backupDir = "$(Get-Location)\release\backups"
+docker run --rm -v guiyuan_mysql-data:/data -v "${backupDir}:/backup" alpine sh -c "rm -rf /data/* /data/.[!.]* /data/..?* && tar -xzf /backup/mysql-data.tar.gz -C /data"
+docker run --rm -v guiyuan_backend-uploads:/data -v "${backupDir}:/backup" alpine sh -c "rm -rf /data/* /data/.[!.]* /data/..?* && tar -xzf /backup/uploads.tar.gz -C /data"
+docker compose --env-file release/.env -f release/docker-compose.yml up -d
+```
+
+定期在异地存储副本上演练恢复；管理员页面的“下载备份”不能替代数据库与上传文件的完整备份。
 
 ## 7. 技术说明
 

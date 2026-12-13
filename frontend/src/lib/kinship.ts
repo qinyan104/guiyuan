@@ -85,6 +85,30 @@ function resolveDirectLine(generationGap: number, alterGender: Gender, isMatrili
   return null
 }
 
+function resolveSpecialParentTerm(publication: PublicationData, childId: string, parentId: string): KinshipTerm | null {
+  const gender = publication.people[parentId]?.gender
+  if (gender !== 'male' && gender !== 'female') return null
+  const family = Object.values(publication.families).find(
+    candidate => candidate.children.includes(childId) && candidate.adults.includes(parentId),
+  )
+  if (!family) return null
+
+  const relation = family.childRelations?.[childId] ?? 'biological'
+  let prefix: string
+  if (relation === 'adoptive') prefix = '嗣'
+  else if (relation === 'co_heir') prefix = '兼祧'
+  else if (relation === 'foster') prefix = '养'
+  else {
+    const primaryId = publication.people[childId]?.primaryParentFamilyId
+    if (!primaryId || primaryId === family.id || !publication.families[primaryId]?.children.includes(childId))
+      return null
+    prefix = '本生'
+  }
+
+  const term = `${prefix}${gender === 'male' ? '父' : '母'}`
+  return { term, description: term, generationGap: 1, isElder: true }
+}
+
 function resolveSameGeneration(
   graph: KinshipGraph,
   personAId: string,
@@ -304,6 +328,12 @@ export function resolveKinshipTerm(
   const { generationGap, isPatrilineal, isEgoLinePatrilineal, alterConnectorGender, alterConnectorId } = path
   const personB = publication.people[personBId]
   const alterGender = personB?.gender ?? 'unknown'
+
+  // Direct parent terms depend on the child's role in this particular family.
+  if (path.upSteps === 1 && path.downSteps === 0) {
+    const specialParent = resolveSpecialParentTerm(publication, personAId, personBId)
+    if (specialParent) return specialParent
+  }
 
   // Direct line: check if matrilineal (path goes through female connector)
   // For upward paths: egoConnector tells us ego's parent gender
@@ -527,6 +557,15 @@ function classifyInLaw(
       }
     }
     if (spouse?.gender === 'male') {
+      const remarriedSpouse =
+        bGender === 'female' &&
+        (bloodTerm.term === '爸爸' || bloodTerm.term === '本生父') &&
+        Object.values(publication.families).some(
+          family => family.adults.includes(spouseId) && family.adultRelations?.[personBId] === 'remarried',
+        )
+      if (remarriedSpouse) {
+        return { term: '继母', description: '父亲的继室', generationGap: 1, isElder: true }
+      }
       const m = MALE_WIFE[bloodTerm.term]
       return {
         term: m ?? `${bloodTerm.term}妻`,
@@ -665,7 +704,20 @@ function termGroup(label: string, terms: string[]): KinshipTermGroup {
 
 export function getSupportedKinshipTermGroups(): KinshipTermGroup[] {
   return [
-    termGroup('直系长辈', [...tableTerms(DIRECT_ELDER_PATRI), ...tableTerms(DIRECT_ELDER_MATRI), '远祖', '外远祖']),
+    termGroup('直系长辈', [
+      ...tableTerms(DIRECT_ELDER_PATRI),
+      ...tableTerms(DIRECT_ELDER_MATRI),
+      '远祖',
+      '外远祖',
+      '嗣父',
+      '嗣母',
+      '本生父',
+      '本生母',
+      '兼祧父',
+      '兼祧母',
+      '养父',
+      '养母',
+    ]),
     termGroup('直系晚辈', [...tableTerms(DIRECT_YOUNGER_PATRI), ...tableTerms(DIRECT_YOUNGER_MATRI), '远孙', '外远孙']),
     termGroup('旁系长辈', [
       ...tableTerms(PATERNAL_ELDER_1),
@@ -710,6 +762,7 @@ export function getSupportedKinshipTermGroups(): KinshipTermGroup[] {
       '亲家母',
       '亲家',
       '姻亲',
+      '继母',
     ]),
     termGroup('自身', ['本人']),
   ]

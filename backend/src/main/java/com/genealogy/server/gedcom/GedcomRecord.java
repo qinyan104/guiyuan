@@ -1,41 +1,46 @@
 package com.genealogy.server.gedcom;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * GEDCOM 解析中间态数据结构
- */
+/** GEDCOM 解析中间态数据结构。 */
 public final class GedcomRecord {
 
     private GedcomRecord() {}
 
-    /**
-     * GEDCOM 解析结果
-     */
+    /** HEAD 中归源的族谱元数据。 */
+    public record GedcomHeader(String title, String subtitle, String hallName,
+                               String ancestralOrigin, String familyMotto,
+                               String description, String revisionNotes) {}
+
     public record ParseResult(
         List<GedcomPerson> persons,
         List<GedcomFamily> families,
-        List<String> warnings
+        List<String> warnings,
+        GedcomHeader header
     ) {
         public ParseResult {
             if (persons == null) persons = new ArrayList<>();
             if (families == null) families = new ArrayList<>();
             if (warnings == null) warnings = new ArrayList<>();
+            if (header == null) header = new GedcomHeader(null, null, null, null, null, null, null);
+        }
+
+        public ParseResult(List<GedcomPerson> persons, List<GedcomFamily> families, List<String> warnings) {
+            this(persons, families, warnings, null);
         }
 
         public ParseResult() {
-            this(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+            this(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), null);
         }
     }
 
-    /**
-     * GEDCOM 人物记录
-     */
     public record GedcomPerson(
-        String id,               // GEDCOM ID, e.g. @I1@
+        String id,
         String name,
-        String sex,              // M / F / U
+        String sex,
         String birthDate,
         String birthPlace,
         String deathDate,
@@ -44,33 +49,54 @@ public final class GedcomRecord {
         String note,
         String titleName,
         String clan,
-        List<String> familySpouseIds,  // FAMS references
-        List<String> familyChildIds    // FAMC references
+        List<String> familySpouseIds,
+        List<String> familyChildIds,
+        String birthCalendar,
+        String deathCalendar,
+        Map<String, String> familyChildRelations,
+        String primaryParentFamilyId
     ) {
         public GedcomPerson {
             if (familySpouseIds == null) familySpouseIds = new ArrayList<>();
             if (familyChildIds == null) familyChildIds = new ArrayList<>();
+            if (familyChildRelations == null) familyChildRelations = new LinkedHashMap<>();
         }
     }
 
-    /**
-     * GEDCOM 家庭记录
-     */
     public record GedcomFamily(
-        String id,               // GEDCOM ID, e.g. @F1@
-        String husbandId,        // HUSB reference
-        String wifeId,           // WIFE reference
-        List<String> childrenIds, // CHIL references
-        String note
+        String id,
+        String husbandId,
+        String wifeId,
+        List<String> childrenIds,
+        String note,
+        List<String> adultIds,
+        String branchMode,
+        Map<String, String> adultRelations,
+        Map<String, String> childRelations
     ) {
         public GedcomFamily {
             if (childrenIds == null) childrenIds = new ArrayList<>();
+            if (adultIds == null) adultIds = new ArrayList<>();
+            if (adultRelations == null) adultRelations = new LinkedHashMap<>();
+            if (childRelations == null) childRelations = new LinkedHashMap<>();
         }
     }
 
-    /**
-     * 解析中间态：正在构建的人物记录
-     */
+    public static class HeaderBuilder {
+        String title;
+        String subtitle;
+        String hallName;
+        String ancestralOrigin;
+        String familyMotto;
+        String description;
+        String revisionNotes;
+
+        public GedcomHeader build() {
+            return new GedcomHeader(title, subtitle, hallName, ancestralOrigin,
+                    familyMotto, description, revisionNotes);
+        }
+    }
+
     public static class PersonBuilder {
         String id;
         String name;
@@ -79,41 +105,45 @@ public final class GedcomRecord {
         String birthPlace;
         String deathDate;
         String deathPlace;
+        String birthCalendar;
+        String deathCalendar;
         boolean deceased;
         String note;
-        StringBuilder noteBuilder; // 用于 CONT/CONC 多行拼接
+        StringBuilder noteBuilder;
         String titleName;
         String clan;
+        String currentChildFamilyId;
+        String primaryParentFamilyId;
         final List<String> familySpouseIds = new ArrayList<>();
         final List<String> familyChildIds = new ArrayList<>();
+        final Map<String, String> familyChildRelations = new LinkedHashMap<>();
 
         public GedcomPerson build() {
-            // 将 StringBuilder 的最终内容写回 note
-            if (noteBuilder != null) {
-                note = noteBuilder.toString();
-            }
+            if (noteBuilder != null) note = noteBuilder.toString();
             return new GedcomPerson(id, name, sex, birthDate, birthPlace,
                 deathDate, deathPlace, deceased, note, titleName, clan,
-                familySpouseIds, familyChildIds);
+                familySpouseIds, familyChildIds, birthCalendar, deathCalendar,
+                familyChildRelations, primaryParentFamilyId);
         }
     }
 
-    /**
-     * 解析中间态：正在构建的家庭记录
-     */
     public static class FamilyBuilder {
         String id;
         String husbandId;
         String wifeId;
+        String lastAdultId;
+        String branchMode;
+        final List<String> adultIds = new ArrayList<>();
         final List<String> childrenIds = new ArrayList<>();
+        final Map<String, String> adultRelations = new LinkedHashMap<>();
+        final Map<String, String> childRelations = new LinkedHashMap<>();
         String note;
         StringBuilder noteBuilder;
 
         public GedcomFamily build() {
-            if (noteBuilder != null) {
-                note = noteBuilder.toString();
-            }
-            return new GedcomFamily(id, husbandId, wifeId, childrenIds, note);
+            if (noteBuilder != null) note = noteBuilder.toString();
+            return new GedcomFamily(id, husbandId, wifeId, childrenIds, note,
+                    adultIds, branchMode, adultRelations, childRelations);
         }
     }
 }

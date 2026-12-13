@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+// Vitest collects src/**/*.test.ts; include the standalone performance gate here.
+import '../../perf/publication-open.test'
 import { defaultSettings, samplePublication } from '../data/sampleFamily'
 import { applyRelationshipAction } from '../features/editor/publicationOperations'
 import { layoutPublication } from './layout'
@@ -65,11 +67,11 @@ describe('layoutPublication', () => {
     const parentCenterX =
       (parentLeftCard.x + parentLeftCard.width / 2 + parentRightCard.x + parentRightCard.width / 2) / 2
     const childCenterX = childCard.x + childCard.width / 2
-    const childBarY = childCard.y - 48
     const bridgeLine = layout.lines.find(
       line =>
-        line.y1 === childBarY &&
-        line.y2 === childBarY &&
+        line.y1 === line.y2 &&
+        line.y1 > parentLeftCard.y + parentLeftCard.height &&
+        line.y1 < childCard.y &&
         line.x1 === Math.min(parentCenterX, childCenterX) &&
         line.x2 === Math.max(parentCenterX, childCenterX),
     )
@@ -133,10 +135,13 @@ describe('layoutPublication', () => {
       firstChildCard.x + firstChildCard.width / 2,
       secondChildCard.x + secondChildCard.width / 2,
     )
-    const childBarY = firstChildCard.y - 48
     const bridgeLine = layout.lines.find(
       line =>
-        line.y1 === childBarY && line.y2 === childBarY && line.x1 === leftChildCenterX && line.x2 === rightChildCenterX,
+        line.y1 === line.y2 &&
+        line.y1 > personCard.y + personCard.height &&
+        line.y1 < firstChildCard.y &&
+        line.x1 === leftChildCenterX &&
+        line.x2 === rightChildCenterX,
     )
 
     expect((leftChildCenterX + rightChildCenterX) / 2).toBe(coupleCenterX)

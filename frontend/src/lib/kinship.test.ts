@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { samplePublication } from '../data/sampleFamily'
+import { createAdversarialChineseGenealogy } from '../test-utils/adversarialChineseGenealogy'
 import type { PublicationData } from '../types/family'
 import {
   findRelationshipPath,
   getKinshipLabel,
+  getKinshipLabelExtended,
   getSupportedKinshipTermGroups,
   getSupportedKinshipTerms,
   resolveKinshipTerm,
@@ -181,6 +183,32 @@ describe('resolveKinshipTerm', () => {
     const term = resolveKinshipTerm(pub, 'p1', 'p17')
     expect(term?.term).toBe('曾孙')
     expect(term?.generationGap).toBe(-3)
+  })
+})
+
+describe('adversarial Chinese kinship', () => {
+  it('recognizes half brothers across the father’s two marriages', () => {
+    const data = createAdversarialChineseGenealogy()
+    expect(findRelationshipPath(data, 'p6', 'p8')?.commonAncestorId).toBe('p2')
+    expect(resolveKinshipTerm(data, 'p6', 'p8')?.term).toBe('弟弟')
+    expect(resolveKinshipTerm(data, 'p8', 'p6')?.term).toBe('哥哥')
+  })
+
+  it('calls the father’s remarried spouse 继母, while keeping both birth mothers', () => {
+    const data = createAdversarialChineseGenealogy()
+    expect(getKinshipLabelExtended(data, 'p6', 'p4')).toBe('继母')
+    expect(resolveKinshipTerm(data, 'p6', 'p3')?.term).toBe('妈妈')
+    expect(resolveKinshipTerm(data, 'p8', 'p4')?.term).toBe('妈妈')
+  })
+
+  it.each([
+    ['p7', 'p5', '嗣父'],
+    ['p7', 'p2', '本生父'],
+    ['p8', 'p9', '兼祧父'],
+    ['p8', 'p2', '爸爸'],
+    ['p10', 'p2', '养父'],
+  ])('labels %s → %s as %s from the child’s family relation', (child, parent, expected) => {
+    expect(resolveKinshipTerm(createAdversarialChineseGenealogy(), child, parent)?.term).toBe(expected)
   })
 })
 

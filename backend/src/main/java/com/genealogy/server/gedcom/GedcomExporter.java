@@ -3,6 +3,7 @@ package com.genealogy.server.gedcom;
 import com.genealogy.server.types.FamilyUnit;
 import com.genealogy.server.types.Person;
 import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.PublicationInfo;
 
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -37,6 +38,16 @@ public class GedcomExporter {
         w.println("2 VERS 5.5");
         w.println("2 FORM LINEAGE-LINKED");
         w.println("1 CHAR UTF-8");
+        writeHeadText(w, "_TITLE", data.title());
+        writeHeadText(w, "_SUBTITLE", data.subtitle());
+        PublicationInfo info = data.info();
+        if (info != null) {
+            writeHeadText(w, "_HALL", info.hallName());
+            writeHeadText(w, "_ORIGIN", info.ancestralOrigin());
+            writeHeadText(w, "_MOTTO", info.familyMotto());
+            writeHeadText(w, "_DESC", info.description());
+            writeHeadText(w, "_REVNOTE", info.revisionNotes());
+        }
 
         // 构建 ID 映射：归源 personId → GEDCOM @I{n}@
         Map<String, String> personIdToGedId = new HashMap<>();
@@ -52,7 +63,7 @@ public class GedcomExporter {
             familyIdToGedId.put(familyId, "F" + (++famCounter));
         }
 
-        // 构建反向映射：personId → 所在的 Family 的 GEDCOM ID（作为 adult 或 child）
+        // Reverse indices keep exports proportional to the number of family links.
         Map<String, List<String>> personAsAdult = new HashMap<>();
         Map<String, List<String>> personAsChild = new HashMap<>();
 
@@ -63,7 +74,7 @@ public class GedcomExporter {
                 personAsAdult.computeIfAbsent(adultId, k -> new java.util.ArrayList<>()).add(gedFamId);
             }
             for (String childId : fam.children()) {
-                personAsChild.computeIfAbsent(childId, k -> new java.util.ArrayList<>()).add(gedFamId);
+                personAsChild.computeIfAbsent(childId, k -> new java.util.ArrayList<>()).add(entry.getKey());
             }
         }
 
@@ -85,18 +96,21 @@ public class GedcomExporter {
             };
             w.println("1 SEX " + sex);
 
-            // 出生
-            if (p.birth() != null && !p.birth().isBlank()) {
+            // Use the structured year when a separate date string is absent.
+            String birthDate = p.birth() != null && !p.birth().isBlank() ? p.birth()
+                    : p.birthYear() != null ? p.birthYear().toString() : null;
+            if (birthDate != null || p.birthCalendar() != null) {
                 w.println("1 BIRT");
-                w.println("2 DATE " + sanitizeSingleLine(p.birth()));
+                if (birthDate != null) w.println("2 DATE " + sanitizeSingleLine(birthDate));
+                if (p.birthCalendar() != null) w.println("2 _CAL " + sanitizeSingleLine(p.birthCalendar()));
             }
 
-            // 去世
-            if (Boolean.TRUE.equals(p.deceased()) || (p.death() != null && !p.death().isBlank())) {
+            String deathDate = p.death() != null && !p.death().isBlank() ? p.death()
+                    : p.deathYear() != null ? p.deathYear().toString() : null;
+            if (Boolean.TRUE.equals(p.deceased()) || deathDate != null || p.deathCalendar() != null) {
                 w.println("1 DEAT");
-                if (p.death() != null && !p.death().isBlank()) {
-                    w.println("2 DATE " + sanitizeSingleLine(p.death()));
-                }
+                if (deathDate != null) w.println("2 DATE " + sanitizeSingleLine(deathDate));
+                if (p.deathCalendar() != null) w.println("2 _CAL " + sanitizeSingleLine(p.deathCalendar()));
             }
 
             // 头衔/辈分
@@ -124,9 +138,20 @@ public class GedcomExporter {
                 w.println("1 FAMS @" + famGedId + "@");
             }
 
-            // FAMC（作为子女的家庭）
-            for (String famGedId : personAsChild.getOrDefault(personId, List.of())) {
+            // FAMC (including this child's relation to each family).
+            for (String familyId : personAsChild.getOrDefault(personId, List.of())) {
+                FamilyUnit family = data.families().get(familyId);
+                String famGedId = familyIdToGedId.get(familyId);
                 w.println("1 FAMC @" + famGedId + "@");
+                String relation = family.childRelations().get(personId);
+                if (relation != null) {
+                    switch (relation) {
+                        case "adoptive" -> w.println("2 PEDI adopted");
+                        case "foster" -> w.println("2 PEDI foster");
+                        default -> w.println("2 _REL " + sanitizeSingleLine(relation));
+                    }
+                }
+                if (familyId.equals(p.primaryParentFamilyId())) w.println("2 _PRIMARY Y");
             }
         }
 
@@ -137,6 +162,7 @@ public class GedcomExporter {
             String gedFamId = familyIdToGedId.get(familyId);
 
             w.println("0 @" + gedFamId + "@ FAM");
+            if (fam.branchMode() != null) w.println("1 _BRANCH " + sanitizeSingleLine(fam.branchMode()));
 
             // adults[0] = HUSB, adults[1] = WIFE；若超过 2 位成人，按性别继续输出以保持与 FAMS 对称
             for (int i = 0; i < fam.adults().size(); i++) {
@@ -153,6 +179,8 @@ public class GedcomExporter {
                     tag = (adult != null && "female".equals(adult.gender())) ? "WIFE" : "HUSB";
                 }
                 w.println("1 " + tag + " @" + adultGedId + "@");
+                String role = fam.adultRelations().get(adultId);
+                if (role != null) w.println("2 _ROLE " + sanitizeSingleLine(role));
             }
 
             for (String childId : fam.children()) {
@@ -167,6 +195,10 @@ public class GedcomExporter {
         if (w.checkError()) {
             throw new IllegalStateException("GEDCOM 导出写入输出流失败");
         }
+    }
+
+    private void writeHeadText(PrintWriter writer, String tag, String value) {
+        if (value != null && !value.isBlank()) writer.println("1 " + tag + " " + sanitizeSingleLine(value));
     }
 
     private String sanitizeSingleLine(String value) {

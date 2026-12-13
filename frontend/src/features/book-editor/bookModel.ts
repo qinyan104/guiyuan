@@ -126,6 +126,7 @@ function genealogyDate(value: string): string {
   const dateParts = clean.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)
   if (dateParts)
     return `${chineseYear(dateParts[1])}年${formatChineseNumber(Number(dateParts[2]))}月${formatChineseNumber(Number(dateParts[3]))}日`
+  if (/^\d{4}$/.test(clean)) return `${chineseYear(clean)}年`
   return clean.replace(/\d{4}(?=年)/g, chineseYear).replace(/\d+(?=[月日])/g, part => formatChineseNumber(Number(part)))
 }
 
@@ -149,7 +150,7 @@ function personName(person?: Person): string {
  */
 function recordName(person: Person): string {
   const name = personName(person)
-  if (person.gender === 'male') return `${name}公`
+  if (person.gender === 'male') return name.endsWith('公') ? name : `${name}公`
   if (person.gender === 'female') {
     if (name.endsWith('氏')) return name
     return Array.from(name).length === 1 ? `${name}氏` : name
@@ -161,23 +162,67 @@ function spouseDisplayName(person: Person): string {
   return recordName(person)
 }
 
-function allChildIds(data: PublicationData): ReadonlySet<string> {
-  return new Set(Object.values(data.families).flatMap(family => family.children))
+interface BookFamilyIndex {
+  adultFamiliesByPerson: Map<string, FamilyUnit[]>
+  parentFamiliesByChild: Map<string, FamilyUnit[]>
+  childPersonIds: Set<string>
+  childOrderByOwner: Map<string, Record<'male' | 'female' | 'unknown', Map<string, number>>>
 }
 
-function parentFamiliesFor(personId: string, data: PublicationData): string[] {
-  return Object.values(data.families)
-    .filter(family => family.children.includes(personId))
-    .map(family => family.id)
+function buildFamilyIndex(data: PublicationData): BookFamilyIndex {
+  const index: BookFamilyIndex = {
+    adultFamiliesByPerson: new Map(),
+    parentFamiliesByChild: new Map(),
+    childPersonIds: new Set(),
+    childOrderByOwner: new Map(),
+  }
+  for (const family of Object.values(data.families)) {
+    for (const adultId of family.adults) {
+      const families = index.adultFamiliesByPerson.get(adultId) ?? []
+      families.push(family)
+      index.adultFamiliesByPerson.set(adultId, families)
+    }
+    for (const childId of family.children) {
+      index.childPersonIds.add(childId)
+      const families = index.parentFamiliesByChild.get(childId) ?? []
+      families.push(family)
+      index.parentFamiliesByChild.set(childId, families)
+    }
+  }
+  for (const [personId, families] of index.adultFamiliesByPerson) {
+    families.sort((a, b) => {
+      const remarried = (family: FamilyUnit) =>
+        family.adults.some(id => id !== personId && family.adultRelations?.[id] === 'remarried') ? 1 : 0
+      return remarried(a) - remarried(b)
+    })
+    const orders = {
+      male: new Map<string, number>(),
+      female: new Map<string, number>(),
+      unknown: new Map<string, number>(),
+    }
+    for (const family of families) {
+      if (findFamilyLineageAdult(data, family.id, index.childPersonIds) !== personId) continue
+      for (const childId of family.children) {
+        const gender = data.people[childId]?.gender
+        if (gender && !orders[gender].has(childId)) orders[gender].set(childId, orders[gender].size)
+      }
+    }
+    index.childOrderByOwner.set(personId, orders)
+  }
+  return index
+}
+
+function parentFamiliesFor(personId: string, index: BookFamilyIndex): string[] {
+  return (index.parentFamiliesByChild.get(personId) ?? []).map(family => family.id)
 }
 
 /** 多父母家庭时优先使用主家庭，其次取第一个有效家庭，避免把合法数据判为冲突。 */
-function primaryParentFamilyFor(personId: string, data: PublicationData): string | null {
-  const candidates = parentFamiliesFor(personId, data)
-  if (candidates.length === 0) return null
+function primaryParentFamilyFor(personId: string, data: PublicationData, index: BookFamilyIndex): string | null {
+  const candidates = index.parentFamiliesByChild.get(personId)
+  if (!candidates?.length) return null
   const declared = data.people[personId]?.primaryParentFamilyId
-  if (declared && candidates.includes(declared)) return declared
-  return candidates[0]
+  if (declared && candidates.some(family => family.id === declared)) return declared
+  return candidates[0].id
 }
 
 /** 识别家庭中属于本谱承系脉络的核心成年人（兼容 adults 顺序任意排列）。 */
@@ -218,22 +263,13 @@ function isLineageOwnerOfFamily(
 function orderedFamiliesForPerson(
   personId: string,
   data: PublicationData,
-  childPersonIds: ReadonlySet<string>,
+  index: BookFamilyIndex,
   requireOwner: boolean,
 ): FamilyUnit[] {
-  const matched = Object.values(data.families).filter(family => {
-    if (!family.adults.includes(personId)) return false
-    if (!requireOwner) return true
-    return isLineageOwnerOfFamily(personId, family, data, childPersonIds)
-  })
-  return matched
-    .map((family, index) => {
-      const otherAdults = family.adults.filter(id => id !== personId && Boolean(data.people[id]))
-      const isRemarried = otherAdults.some(id => family.adultRelations?.[id] === 'remarried')
-      return { family, index, rank: isRemarried ? 1 : 0 }
-    })
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(item => item.family)
+  const matched = index.adultFamiliesByPerson.get(personId) ?? []
+  return requireOwner
+    ? matched.filter(family => isLineageOwnerOfFamily(personId, family, data, index.childPersonIds))
+    : matched
 }
 
 function ordinalPrefix(index: number): string {
@@ -348,11 +384,11 @@ function buildSpouseSummary(spouse: Person): string | undefined {
 function buildMarriagesForPerson(
   personId: string,
   data: PublicationData,
-  childPersonIds: ReadonlySet<string>,
+  index: BookFamilyIndex,
   marriedOutMode: MarriedOutMode,
   requireOwner: boolean,
 ): BookMarriageRecord[] {
-  const families = orderedFamiliesForPerson(personId, data, childPersonIds, requireOwner)
+  const families = orderedFamiliesForPerson(personId, data, index, requireOwner)
   if (families.length === 0) return []
   const self = data.people[personId]
 
@@ -363,7 +399,7 @@ function buildMarriagesForPerson(
   let spouseFamilySeq = 0
 
   for (const family of families) {
-    const branchMode = resolveFamilyBranchMode(data, family.id, childPersonIds)
+    const branchMode = resolveFamilyBranchMode(data, family.id, index.childPersonIds)
     const spouseIds = family.adults.filter(id => id !== personId && Boolean(data.people[id]))
     const childrenClause = formatChildrenClauseForFamily(family, data, branchMode, marriedOutMode) ?? undefined
 
@@ -404,33 +440,27 @@ function buildMarriagesForPerson(
   return records
 }
 
-function buildParentClause(
-  personId: string,
-  data: PublicationData,
-  childPersonIds: ReadonlySet<string>,
-): string | undefined {
-  const familyId = primaryParentFamilyFor(personId, data)
+function buildParentClause(personId: string, data: PublicationData, index: BookFamilyIndex): string | undefined {
+  const familyId = primaryParentFamilyFor(personId, data, index)
   if (!familyId) return undefined
   const family = data.families[familyId]
   if (!family) return undefined
 
-  const { sons, daughters, unknowns } = partitionFamilyChildren(family, data)
   const self = data.people[personId]
+  const owner = findFamilyLineageAdult(data, familyId, index.childPersonIds)
+  const orders = owner ? index.childOrderByOwner.get(owner) : undefined
   let ordinalLabel: string
   if (self.gender === 'male') {
-    const idx = Math.max(0, sons.indexOf(personId))
-    ordinalLabel = `${ordinalPrefix(idx)}子`
+    ordinalLabel = `${ordinalPrefix(orders?.male.get(personId) ?? 0)}子`
   } else if (self.gender === 'female') {
-    const idx = Math.max(0, daughters.indexOf(personId))
-    ordinalLabel = `${ordinalPrefix(idx)}女`
+    ordinalLabel = `${ordinalPrefix(orders?.female.get(personId) ?? 0)}女`
   } else {
-    const idx = Math.max(0, unknowns.indexOf(personId))
-    ordinalLabel = `${ordinalPrefix(idx)}子女`
+    ordinalLabel = `${ordinalPrefix(orders?.unknown.get(personId) ?? 0)}子女`
   }
 
   const relation = family.childRelations?.[personId]
   const relationPrefix = relation ? CHILD_RELATION_LABELS[relation] : ''
-  const branchMode = resolveFamilyBranchMode(data, familyId, childPersonIds)
+  const branchMode = resolveFamilyBranchMode(data, familyId, index.childPersonIds)
   const validAdults = family.adults.filter(id => Boolean(data.people[id]))
   if (validAdults.length === 0) return undefined
 
@@ -439,18 +469,17 @@ function buildParentClause(
     // 外嫁支子女清晰列出双亲（父、母），避免仅看母亲或仅看外婿造成断线
     parentLabel = validAdults.map(id => recordName(data.people[id])).join('、')
   } else {
-    const owner = findFamilyLineageAdult(data, familyId, childPersonIds) ?? validAdults[0]
-    parentLabel = recordName(data.people[owner])
+    parentLabel = recordName(data.people[owner ?? validAdults[0]])
   }
 
   return `${parentLabel}${relationPrefix}${ordinalLabel}`
 }
 
 /** 多父母家庭中，除主家庭外的其他父母关系用附记表达，不改变正文世系。 */
-function extraParentClauses(personId: string, data: PublicationData): string[] {
-  const families = parentFamiliesFor(personId, data)
+function extraParentClauses(personId: string, data: PublicationData, index: BookFamilyIndex): string[] {
+  const families = parentFamiliesFor(personId, index)
   if (families.length <= 1) return []
-  const primary = primaryParentFamilyFor(personId, data)
+  const primary = primaryParentFamilyFor(personId, data, index)
   return families
     .filter(familyId => familyId !== primary)
     .flatMap(familyId => {
@@ -474,15 +503,15 @@ function buildMountClause(person: Person): string | undefined {
   return `下接挂载支谱${countText}`
 }
 
-function walkUpToRoot(startId: string, data: PublicationData, childPersonIds: ReadonlySet<string>): string {
+function walkUpToRoot(startId: string, data: PublicationData, index: BookFamilyIndex): string {
   let current = startId
   const seen = new Set<string>()
   while (true) {
     if (seen.has(current)) throw new Error(`世系关系存在循环：${data.people[startId]?.name || startId}`)
     seen.add(current)
-    const familyId = primaryParentFamilyFor(current, data)
+    const familyId = primaryParentFamilyFor(current, data, index)
     if (!familyId) return current
-    const parentId = findFamilyLineageAdult(data, familyId, childPersonIds)
+    const parentId = findFamilyLineageAdult(data, familyId, index.childPersonIds)
     if (!parentId || !data.people[parentId]) {
       throw new Error(`世系关系不完整：无法确定 ${data.people[current]?.name || current} 的承系长辈`)
     }
@@ -490,16 +519,16 @@ function walkUpToRoot(startId: string, data: PublicationData, childPersonIds: Re
   }
 }
 
-function generationFor(personId: string, data: PublicationData, childPersonIds: ReadonlySet<string>): number {
+function generationFor(personId: string, data: PublicationData, index: BookFamilyIndex): number {
   let current = personId
   let generation = 0
   const seen = new Set<string>()
   while (true) {
     if (seen.has(current)) throw new Error(`世系关系存在循环：${data.people[personId]?.name || personId}`)
     seen.add(current)
-    const familyId = primaryParentFamilyFor(current, data)
+    const familyId = primaryParentFamilyFor(current, data, index)
     if (!familyId) return generation
-    const parentId = findFamilyLineageAdult(data, familyId, childPersonIds)
+    const parentId = findFamilyLineageAdult(data, familyId, index.childPersonIds)
     if (!parentId || !data.people[parentId]) {
       throw new Error(`世系关系不完整：无法确定 ${data.people[current]?.name || current} 的承系长辈`)
     }
@@ -508,26 +537,22 @@ function generationFor(personId: string, data: PublicationData, childPersonIds: 
   }
 }
 
-function rootIds(data: PublicationData, childPersonIds: ReadonlySet<string>): string[] {
+function rootIds(data: PublicationData, index: BookFamilyIndex): string[] {
   const focusFamily = data.families[data.focusFamilyId]
-  const focusAdult = focusFamily ? findFamilyLineageAdult(data, focusFamily.id, childPersonIds) : undefined
+  const focusAdult = focusFamily ? findFamilyLineageAdult(data, focusFamily.id, index.childPersonIds) : undefined
   if (focusAdult) {
-    return [walkUpToRoot(focusAdult, data, childPersonIds)]
+    return [walkUpToRoot(focusAdult, data, index)]
   }
 
-  const roots = Object.keys(data.people).filter(id => !childPersonIds.has(id))
+  const roots = Object.keys(data.people).filter(id => !index.childPersonIds.has(id))
   return roots.length > 0 ? roots : Object.keys(data.people)
 }
 
-function ownedChildrenFor(
-  personId: string,
-  data: PublicationData,
-  childPersonIds: ReadonlySet<string>,
-): ChildReference[] {
-  const families = orderedFamiliesForPerson(personId, data, childPersonIds, true)
+function ownedChildrenFor(personId: string, data: PublicationData, index: BookFamilyIndex): ChildReference[] {
+  const families = orderedFamiliesForPerson(personId, data, index, true)
   const unique = new Map<string, ChildReference>()
   for (const family of families) {
-    const branchMode = resolveFamilyBranchMode(data, family.id, childPersonIds)
+    const branchMode = resolveFamilyBranchMode(data, family.id, index.childPersonIds)
     const { allOrdered } = partitionFamilyChildren(family, data)
     for (const childId of allOrdered) {
       if (!unique.has(childId)) {
@@ -543,15 +568,15 @@ function ownedChildrenFor(
   return [...unique.values()]
 }
 
-function buildLineageGraph(data: PublicationData, childPersonIds: ReadonlySet<string>) {
+function buildLineageGraph(data: PublicationData, index: BookFamilyIndex) {
   const mainNodes: LineageNode[] = []
   const marriedOutNodes: LineageNode[] = []
   const mainGenerations = new Map<string, number>()
   const marriedOutSeeds: LineageNode[] = []
 
-  const mainQueue: LineageNode[] = rootIds(data, childPersonIds).map(personId => ({
+  const mainQueue: LineageNode[] = rootIds(data, index).map(personId => ({
     personId,
-    generation: generationFor(personId, data, childPersonIds),
+    generation: generationFor(personId, data, index),
     isMarriedOutBranch: false,
   }))
 
@@ -559,16 +584,12 @@ function buildLineageGraph(data: PublicationData, childPersonIds: ReadonlySet<st
   while (cursor < mainQueue.length) {
     const next = mainQueue[cursor++]
     const known = mainGenerations.get(next.personId)
-    if (known !== undefined) {
-      if (known !== next.generation) {
-        throw new Error(`世系关系冲突：${data.people[next.personId]?.name || next.personId} 世代不一致`)
-      }
-      continue
-    }
+    if (known !== undefined) continue
     mainGenerations.set(next.personId, next.generation)
     mainNodes.push(next)
 
-    for (const child of ownedChildrenFor(next.personId, data, childPersonIds)) {
+    for (const child of ownedChildrenFor(next.personId, data, index)) {
+      if (primaryParentFamilyFor(child.personId, data, index) !== child.familyId) continue
       if (child.branchMode === 'married-out') {
         marriedOutSeeds.push({
           personId: child.personId,
@@ -585,6 +606,27 @@ function buildLineageGraph(data: PublicationData, childPersonIds: ReadonlySet<st
     }
   }
 
+  // An unmarked biological second parent at a different generation is
+  // contradictory data. Adoption, fostering and co-heir links are valid
+  // additional parents and retain the primary family's generation.
+  for (const [childId, families] of index.parentFamiliesByChild) {
+    if (families.length < 2) continue
+    const childGeneration = mainGenerations.get(childId)
+    const primaryId = primaryParentFamilyFor(childId, data, index)
+    const primaryRelation = primaryId ? data.families[primaryId]?.childRelations?.[childId] : undefined
+    if (childGeneration === undefined || (primaryRelation && primaryRelation !== 'biological')) continue
+    for (const family of families) {
+      if (family.id === primaryId) continue
+      const relation = family.childRelations?.[childId]
+      if (relation && relation !== 'biological') continue
+      const parentId = findFamilyLineageAdult(data, family.id, index.childPersonIds)
+      const parentGeneration = parentId ? mainGenerations.get(parentId) : undefined
+      if (parentGeneration !== undefined && parentGeneration + 1 !== childGeneration) {
+        throw new Error(`世系关系冲突：${data.people[childId]?.name || childId} 世代不一致`)
+      }
+    }
+  }
+
   const marriedOutGenerations = new Map<string, number>()
   let moCursor = 0
   while (moCursor < marriedOutSeeds.length) {
@@ -595,7 +637,8 @@ function buildLineageGraph(data: PublicationData, childPersonIds: ReadonlySet<st
     marriedOutGenerations.set(next.personId, next.generation)
     marriedOutNodes.push(next)
 
-    for (const child of ownedChildrenFor(next.personId, data, childPersonIds)) {
+    for (const child of ownedChildrenFor(next.personId, data, index)) {
+      if (primaryParentFamilyFor(child.personId, data, index) !== child.familyId) continue
       if (!mainGenerations.has(child.personId)) {
         marriedOutSeeds.push({
           personId: child.personId,
@@ -612,13 +655,13 @@ function buildLineageGraph(data: PublicationData, childPersonIds: ReadonlySet<st
 function buildPersonEntry(
   node: LineageNode | { personId: string; isMarriedOutBranch: false },
   data: PublicationData,
-  childPersonIds: ReadonlySet<string>,
+  index: BookFamilyIndex,
   marriedOutMode: MarriedOutMode,
   requireOwner: boolean,
 ): BookPersonEntry {
   const person = data.people[node.personId]
   const generation = 'generation' in node ? node.generation + 1 : null
-  const marriages = buildMarriagesForPerson(node.personId, data, childPersonIds, marriedOutMode, requireOwner)
+  const marriages = buildMarriagesForPerson(node.personId, data, index, marriedOutMode, requireOwner)
   const spouses = marriages.map(m => m.spouseName).filter((name): name is string => Boolean(name))
   const combinedChildren = marriages
     .map(m => m.childrenClause)
@@ -632,15 +675,14 @@ function buildPersonEntry(
     generation,
     generationLabel: generation === null ? '世次不详' : `${formatChineseNumber(generation)}世`,
     isMarriedOutBranch: node.isMarriedOutBranch,
-    parentClause:
-      generation !== null && generation > 1 ? buildParentClause(node.personId, data, childPersonIds) : undefined,
+    parentClause: generation !== null && generation > 1 ? buildParentClause(node.personId, data, index) : undefined,
     titleName: person.titleName?.trim() ? normalizeText(person.titleName) : undefined,
     clan: person.clan?.trim() ? normalizeText(person.clan) : undefined,
     lifeClauses: lifeClauses(person),
     marriages,
     spouses,
     childrenClause: combinedChildren || undefined,
-    extraParentClauses: extraParentClauses(node.personId, data),
+    extraParentClauses: extraParentClauses(node.personId, data, index),
     mountClause: buildMountClause(person),
     note: person.note?.trim() ? normalizeText(person.note) : undefined,
   }
@@ -649,7 +691,7 @@ function buildPersonEntry(
 function groupByGeneration(
   nodes: LineageNode[],
   data: PublicationData,
-  childPersonIds: ReadonlySet<string>,
+  index: BookFamilyIndex,
   marriedOutMode: MarriedOutMode,
 ): BookGenerationSection[] {
   const map = new Map<number, BookGenerationSection>()
@@ -661,7 +703,7 @@ function groupByGeneration(
       section = { generation: gen, chineseLabel: `${formatChineseNumber(gen)}世`, entries: [] }
       map.set(gen, section)
     }
-    section.entries.push(buildPersonEntry(node, data, childPersonIds, marriedOutMode, true))
+    section.entries.push(buildPersonEntry(node, data, index, marriedOutMode, true))
   }
   return [...map.values()].sort((a, b) => a.generation - b.generation)
 }
@@ -735,26 +777,24 @@ export function buildPublicationBookModel(data: PublicationData, options: BookMo
       ? options.marriedOutMode
       : 'stop-at-daughter'
 
-  const childPersonIds = allChildIds(data)
-  const { mainNodes, marriedOutNodes } = buildLineageGraph(data, childPersonIds)
+  const index = buildFamilyIndex(data)
+  const { mainNodes, marriedOutNodes } = buildLineageGraph(data, index)
 
   const allReachedIds = [...mainNodes, ...marriedOutNodes].map(node => node.personId)
   const coveredIds = new Set(
     allReachedIds.flatMap(personId => [
       personId,
-      ...Object.values(data.families)
-        .filter(family => family.adults.includes(personId))
-        .flatMap(family => family.adults),
+      ...(index.adultFamiliesByPerson.get(personId) ?? []).flatMap(family => family.adults),
     ]),
   )
 
   const generations =
     marriedOutMode === 'inline'
-      ? groupByGeneration([...mainNodes, ...marriedOutNodes], data, childPersonIds, marriedOutMode)
-      : groupByGeneration(mainNodes, data, childPersonIds, marriedOutMode)
+      ? groupByGeneration([...mainNodes, ...marriedOutNodes], data, index, marriedOutMode)
+      : groupByGeneration(mainNodes, data, index, marriedOutMode)
 
   const marriedOutGenerations =
-    marriedOutMode === 'appendix' ? groupByGeneration(marriedOutNodes, data, childPersonIds, marriedOutMode) : []
+    marriedOutMode === 'appendix' ? groupByGeneration(marriedOutNodes, data, index, marriedOutMode) : []
 
   const omittedMarriedOutCount = marriedOutMode === 'stop-at-daughter' ? marriedOutNodes.length : 0
 
@@ -770,8 +810,6 @@ export function buildPublicationBookModel(data: PublicationData, options: BookMo
     marriedOutGenerations,
     otherEntries: Object.keys(data.people)
       .filter(personId => !coveredIds.has(personId))
-      .map(personId =>
-        buildPersonEntry({ personId, isMarriedOutBranch: false }, data, childPersonIds, marriedOutMode, false),
-      ),
+      .map(personId => buildPersonEntry({ personId, isMarriedOutBranch: false }, data, index, marriedOutMode, false)),
   }
 }

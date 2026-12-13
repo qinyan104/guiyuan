@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createAdversarialChineseGenealogy } from '../../test-utils/adversarialChineseGenealogy'
 import type { PublicationData } from '../../types/family'
 import { buildPublicationBookModel, formatChineseNumber } from './bookModel'
 import { buildPublicationBookModel as reexportedBuildModel, buildPublicationMarkdown } from './bookPublicationExport'
@@ -271,7 +272,69 @@ describe('buildPublicationBookModel', () => {
     expect(md).toContain('### 郑鑫\n\n郑鑫公，梁波公次子。')
   })
 
-  it('retains cycle, incomplete-lineage and generation-conflict errors verbatim', () => {
+  it('keeps names ending in 公 intact and normalizes four-digit lunar years', () => {
+    const model = buildPublicationBookModel(createAdversarialChineseGenealogy())
+    expect(model.otherEntries.find(entry => entry.personId === 'p17')?.recordName).toBe('周失考公')
+    expect(model.generations[0].entries[0].spouses).toContain('程氏淑贞')
+    expect(model.generations[0].entries[0].marriages[0].spouseSummary).toContain('生于农历一九〇〇年')
+  })
+
+  it('counts sons across a father’s ordered marriages for parentage', () => {
+    const data = publication()
+    data.people.w2 = { id: 'w2', name: '王', gender: 'female' }
+    data.people.p6 = { id: 'p6', name: '戊', gender: 'male' }
+    data.families.f2 = {
+      id: 'f2',
+      adults: ['p1', 'w2'],
+      children: ['p6'],
+      adultRelations: { w2: 'remarried' },
+    }
+    const model = buildPublicationBookModel(data)
+    const sons = model.generations[1].entries.filter(entry => ['p3', 'p6'].includes(entry.personId))
+    expect(sons.map(entry => entry.parentClause)).toEqual(['甲公长子', '甲公次子'])
+  })
+
+  it('keeps the primary generation on cross-generation adoption and co-heir paths', () => {
+    const people: PublicationData['people'] = {
+      a: { id: 'a', name: '甲', gender: 'male' },
+      b: { id: 'b', name: '乙', gender: 'male' },
+      c: { id: 'c', name: '丙', gender: 'male', primaryParentFamilyId: 'f1' },
+    }
+    const data: PublicationData = {
+      title: '',
+      subtitle: '',
+      focusFamilyId: 'f1',
+      people,
+      families: {
+        f1: { id: 'f1', adults: ['a'], children: ['b', 'c'] },
+        f2: { id: 'f2', adults: ['b'], children: ['c'], childRelations: { c: 'co_heir' } },
+      },
+    }
+    const model = buildPublicationBookModel(data)
+    expect(model.generations[1].entries.find(entry => entry.personId === 'c')?.generation).toBe(2)
+    expect(model.generations[1].entries.find(entry => entry.personId === 'c')?.parentClause).toBe('甲公次子')
+    expect(model.generations[2]).toBeUndefined()
+  })
+
+  it('still reports contradictory unmarked biological parentage', () => {
+    const data: PublicationData = {
+      title: '',
+      subtitle: '',
+      focusFamilyId: 'f1',
+      people: {
+        a: { id: 'a', name: '甲', gender: 'male' },
+        b: { id: 'b', name: '乙', gender: 'male' },
+        c: { id: 'c', name: '丙', gender: 'male' },
+      },
+      families: {
+        f1: { id: 'f1', adults: ['a'], children: ['b', 'c'] },
+        f2: { id: 'f2', adults: ['b'], children: ['c'] },
+      },
+    }
+    expect(() => buildPublicationBookModel(data)).toThrow('世系关系冲突：丙 世代不一致')
+  })
+
+  it('retains cycle and incomplete-lineage errors verbatim', () => {
     const people: PublicationData['people'] = {
       a: { id: 'a', name: '甲', gender: 'male' },
       b: { id: 'b', name: '乙', gender: 'male' },
@@ -288,11 +351,6 @@ describe('buildPublicationBookModel', () => {
       f2: { id: 'f2', adults: [], children: ['b'] },
     }
     expect(() => buildPublicationBookModel(data)).toThrow('世系关系不完整：无法确定 乙 的承系长辈')
-    data.families = {
-      f1: { id: 'f1', adults: ['a'], children: ['b', 'c'] },
-      f2: { id: 'f2', adults: ['b'], children: ['c'] },
-    }
-    expect(() => buildPublicationBookModel(data)).toThrow('世系关系冲突：丙 世代不一致')
   })
 })
 

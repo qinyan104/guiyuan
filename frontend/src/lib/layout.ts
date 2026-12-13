@@ -11,21 +11,21 @@ import type {
 import { resolveFamilyBranchMode } from './familyBranchMode'
 
 interface TreeNode {
-  id: string
   adults: string[]
+  marriageGroups: Array<{ spouseIds: string[]; children: TreeNode[]; isRemarried: boolean }>
+  children: TreeNode[]
+  placements: Array<{ child: TreeNode; offsetX: number }>
   branchMode?: FamilyBranchMode
   entryPersonId?: string
   outMarriageEntryPersonId?: string
   inLawAdultIds: string[]
   relationBadge?: string
-  children: TreeNode[]
-  width: number
-  height: number
   adultBlockWidth: number
   adultAnchorOffset: number
-  leftExtent: number
-  rightExtent: number
-  childrenRowWidth: number
+  leftContour: number[]
+  rightContour: number[]
+  width: number
+  height: number
 }
 
 const TITLE_AREA_HEIGHT = 0
@@ -48,17 +48,23 @@ function isPersonId(value: string | undefined): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-function buildAdultFamilyMap(families: Record<string, FamilyUnit>): Map<string, string> {
-  const map = new Map<string, string>()
-
-  Object.values(families).forEach(family => {
-    family.adults.filter(isPersonId).forEach(adultId => {
-      if (!map.has(adultId)) {
-        map.set(adultId, family.id)
-      }
+function buildAdultFamilyMap(data: PublicationData): Map<string, FamilyUnit[]> {
+  const map = new Map<string, FamilyUnit[]>()
+  for (const family of Object.values(data.families)) {
+    for (const adultId of family.adults) {
+      if (!isPersonId(adultId) || !data.people[adultId]) continue
+      const families = map.get(adultId) ?? []
+      families.push(family)
+      map.set(adultId, families)
+    }
+  }
+  for (const [adultId, families] of map) {
+    families.sort((a, b) => {
+      const remarried = (family: FamilyUnit) =>
+        family.adults.some(id => id !== adultId && family.adultRelations?.[id] === 'remarried') ? 1 : 0
+      return remarried(a) - remarried(b)
     })
-  })
-
+  }
   return map
 }
 
@@ -71,12 +77,9 @@ function buildChildFamiliesMap(families: Record<string, FamilyUnit>): {
   for (const family of Object.values(families)) {
     for (const childId of family.children) {
       childPersonIds.add(childId)
-      const list = childFamiliesMap.get(childId)
-      if (list) {
-        list.push(family)
-      } else {
-        childFamiliesMap.set(childId, [family])
-      }
+      const list = childFamiliesMap.get(childId) ?? []
+      list.push(family)
+      childFamiliesMap.set(childId, list)
     }
   }
   return { childPersonIds, childFamiliesMap }
@@ -85,14 +88,11 @@ function buildChildFamiliesMap(families: Record<string, FamilyUnit>): {
 function resolvePrimaryParentFamilyId(
   personId: string,
   data: PublicationData,
-  childFamiliesMap?: Map<string, FamilyUnit[]>,
+  childFamiliesMap: Map<string, FamilyUnit[]>,
 ): string | undefined {
   const explicit = data.people[personId]?.primaryParentFamilyId
-  if (explicit && data.families[explicit]?.children.includes(personId)) {
-    return explicit
-  }
-  const childFamilies =
-    childFamiliesMap?.get(personId) ?? Object.values(data.families).filter(family => family.children.includes(personId))
+  if (explicit && data.families[explicit]?.children.includes(personId)) return explicit
+  const childFamilies = childFamiliesMap.get(personId) ?? []
   const bioFamily = childFamilies.find(
     family => !family.childRelations?.[personId] || family.childRelations[personId] === 'biological',
   )
@@ -104,7 +104,7 @@ function resolveChildRelationBadge(
   familyId: string,
   data: PublicationData,
   isPrimary: boolean,
-  childFamiliesMap?: Map<string, FamilyUnit[]>,
+  childFamiliesMap: Map<string, FamilyUnit[]>,
 ): string | undefined {
   const currentType = data.families[familyId]?.childRelations?.[childId]
   if (!isPrimary) {
@@ -118,180 +118,201 @@ function resolveChildRelationBadge(
   return undefined
 }
 
+function emptyNode(adults: string[], entryPersonId?: string, relationBadge?: string): TreeNode {
+  return {
+    adults,
+    marriageGroups: [],
+    children: [],
+    placements: [],
+    entryPersonId,
+    inLawAdultIds: [],
+    relationBadge,
+    adultBlockWidth: 0,
+    adultAnchorOffset: 0,
+    leftContour: [],
+    rightContour: [],
+    width: 0,
+    height: 0,
+  }
+}
+
 function buildTreeNode(
   familyId: string,
   data: PublicationData,
-  adultFamilyMap: Map<string, string>,
+  adultFamilyMap: Map<string, FamilyUnit[]>,
   childPersonIds: ReadonlySet<string>,
   childFamiliesMap: Map<string, FamilyUnit[]>,
-  visited = new Set<string>(),
+  globalVisited: Set<string>,
   entryPersonId?: string,
-  outMarriageEntryPersonId?: string,
-  globalVisited = new Set<string>(),
+  relationBadge?: string,
 ): TreeNode {
   const family = data.families[familyId]
-  const familyAdults = family?.adults.filter(isPersonId) ?? []
-  const branchMode = family ? resolveFamilyBranchMode(data, familyId, childPersonIds) : undefined
-
   if (!family || globalVisited.has(familyId)) {
-    return {
-      id: !family ? `missing:${familyId}` : `cross:${familyId}`,
-      adults: family ? familyAdults : [],
-      branchMode,
-      entryPersonId,
-      outMarriageEntryPersonId,
-      inLawAdultIds: [],
-      children: [],
-      width: 0,
-      height: 0,
-      adultBlockWidth: 0,
-      adultAnchorOffset: 0,
-      leftExtent: 0,
-      rightExtent: 0,
-      childrenRowWidth: 0,
+    return emptyNode(entryPersonId ? [entryPersonId] : [], entryPersonId, relationBadge)
+  }
+
+  // Each person occupies one adult block. Its primary and later marriages
+  // contribute their own children, but share the focal person's card.
+  const focalAdult = entryPersonId ?? family.adults.find(id => isPersonId(id) && Boolean(data.people[id]))
+  const attachedFamilies = [family]
+  globalVisited.add(familyId)
+  for (const extra of adultFamilyMap.get(focalAdult ?? '') ?? []) {
+    if (globalVisited.has(extra.id)) continue
+    globalVisited.add(extra.id)
+    attachedFamilies.push(extra)
+  }
+
+  const adults: string[] = []
+  const seenAdults = new Set<string>()
+  for (const attached of attachedFamilies) {
+    for (const id of attached.adults) {
+      if (!isPersonId(id) || !data.people[id] || seenAdults.has(id)) continue
+      seenAdults.add(id)
+      adults.push(id)
     }
   }
 
-  globalVisited.add(familyId)
-  // Reuse the current recursion-path set. Copying it for every family makes
-  // a long lineage quadratic in both allocations and membership work.
-  visited.add(familyId)
+  const branchMode = resolveFamilyBranchMode(data, familyId, childPersonIds)
+  const node = emptyNode(adults, entryPersonId, relationBadge)
+  node.branchMode = branchMode
+  node.outMarriageEntryPersonId = branchMode === 'married-out' ? entryPersonId : undefined
+  node.inLawAdultIds =
+    branchMode === 'married-out' || branchMode === 'uxorilocal' ? adults.filter(id => id !== entryPersonId) : []
 
-  const children = family.children.map(childId => {
-    const isPrimary = resolvePrimaryParentFamilyId(childId, data, childFamiliesMap) === familyId
-    const relationBadge = resolveChildRelationBadge(childId, familyId, data, isPrimary, childFamiliesMap)
-    const childFamilyId = isPrimary ? adultFamilyMap.get(childId) : undefined
-    if (childFamilyId && !visited.has(childFamilyId) && !globalVisited.has(childFamilyId)) {
-      const branchMode = resolveFamilyBranchMode(data, childFamilyId, childPersonIds)
-      if (branchMode === 'married-out') {
-        const node = buildTreeNode(
-          childFamilyId,
+  attachedFamilies.forEach((attached, groupIndex) => {
+    const spouseIds = attached.adults.filter(id => id !== focalAdult && Boolean(data.people[id]))
+    const children = attached.children.map(childId => {
+      const isPrimary = resolvePrimaryParentFamilyId(childId, data, childFamiliesMap) === attached.id
+      const badge = resolveChildRelationBadge(childId, attached.id, data, isPrimary, childFamiliesMap)
+      const childFamily = isPrimary
+        ? adultFamilyMap.get(childId)?.find(candidate => !globalVisited.has(candidate.id))
+        : undefined
+      if (childFamily) {
+        return buildTreeNode(
+          childFamily.id,
           data,
           adultFamilyMap,
           childPersonIds,
           childFamiliesMap,
-          visited,
-          childId,
-          childId,
           globalVisited,
+          childId,
+          badge,
         )
-        node.inLawAdultIds = node.adults.filter(adultId => adultId !== childId)
-        node.relationBadge = relationBadge
-        return node
       }
-
-      const node = buildTreeNode(
-        childFamilyId,
-        data,
-        adultFamilyMap,
-        childPersonIds,
-        childFamiliesMap,
-        visited,
-        childId,
-        undefined,
-        globalVisited,
-      )
-      if (branchMode === 'uxorilocal') {
-        node.inLawAdultIds = node.adults.filter(adultId => adultId !== childId)
-      }
-      node.relationBadge = relationBadge
-
-      return node
-    }
-
-    return {
-      id: isPrimary ? `leaf:${childId}` : `ref:${familyId}:${childId}`,
-      adults: [childId],
-      branchMode: undefined,
-      entryPersonId: childId,
-      outMarriageEntryPersonId: undefined,
-      inLawAdultIds: [],
-      relationBadge,
-      children: [],
-      width: 0,
-      height: 0,
-      adultBlockWidth: 0,
-      adultAnchorOffset: 0,
-      leftExtent: 0,
-      rightExtent: 0,
-      childrenRowWidth: 0,
-    }
+      return emptyNode([childId], childId, badge)
+    })
+    node.marriageGroups.push({
+      spouseIds,
+      children,
+      isRemarried: groupIndex > 0 || spouseIds.some(id => attached.adultRelations?.[id] === 'remarried'),
+    })
+    node.children.push(...children)
   })
-
-  const result = {
-    id: familyId,
-    adults: familyAdults,
-    branchMode,
-    entryPersonId,
-    outMarriageEntryPersonId,
-    inLawAdultIds: [],
-    children,
-    width: 0,
-    height: 0,
-    adultBlockWidth: 0,
-    adultAnchorOffset: 0,
-    leftExtent: 0,
-    rightExtent: 0,
-    childrenRowWidth: 0,
-  }
-  visited.delete(familyId)
-  return result
+  return node
 }
 
-// ─── Modern Style Layout (Existing) ──────────────────────────────
-
-function measureNodeModern(node: TreeNode, settings: PublicationSettings): { generations: number } {
+// A contour records the left and right card edges at each relative generation.
+// Siblings only need space where their generations overlap, so shallow branches
+// can tuck under deeper ones without any cards intersecting.
+function measureNodeModern(node: TreeNode, settings: PublicationSettings): number {
   const { width: cardWidth, height: cardHeight, partnerGap } = getCardDimensions(settings)
   node.adultBlockWidth = node.adults.length * cardWidth + Math.max(0, node.adults.length - 1) * partnerGap
-  const entryAdultIndex = node.entryPersonId ? node.adults.indexOf(node.entryPersonId) : -1
+  const entryIndex = node.entryPersonId ? node.adults.indexOf(node.entryPersonId) : -1
   node.adultAnchorOffset =
-    entryAdultIndex >= 0 ? entryAdultIndex * (cardWidth + partnerGap) + cardWidth / 2 : node.adultBlockWidth / 2
+    entryIndex >= 0 ? entryIndex * (cardWidth + partnerGap) + cardWidth / 2 : node.adultBlockWidth / 2
 
   if (node.children.length === 0) {
-    node.leftExtent = node.adultAnchorOffset
-    node.rightExtent = node.adultBlockWidth - node.adultAnchorOffset
-    node.width = node.leftExtent + node.rightExtent
+    node.leftContour = [-node.adultAnchorOffset]
+    node.rightContour = [node.adultBlockWidth - node.adultAnchorOffset]
+    node.width = node.adultBlockWidth
     node.height = cardHeight
-    node.childrenRowWidth = 0
-    return { generations: 1 }
+    return 1
   }
 
-  let childWidth = 0
-  let maxChildHeight = 0
   let maxGenerations = 0
-
-  node.children.forEach((child, index) => {
-    const { generations } = measureNodeModern(child, settings)
-    childWidth += child.width
-    if (index > 0) {
-      childWidth += settings.siblingGap
-    }
+  let maxChildHeight = 0
+  for (const child of node.children) {
+    maxGenerations = Math.max(maxGenerations, measureNodeModern(child, settings))
     maxChildHeight = Math.max(maxChildHeight, child.height)
-    maxGenerations = Math.max(maxGenerations, generations)
-  })
-
-  node.childrenRowWidth = childWidth
-
-  if (node.children.length === 1) {
-    const onlyChild = node.children[0]
-    const childAnchorOffset = node.adultBlockWidth / 2 - node.adultAnchorOffset
-
-    node.leftExtent = Math.max(node.adultAnchorOffset, onlyChild.leftExtent - childAnchorOffset)
-    node.rightExtent = Math.max(
-      node.adultBlockWidth - node.adultAnchorOffset,
-      childAnchorOffset + onlyChild.rightExtent,
-    )
-  } else {
-    const childCenterOffset = node.adultBlockWidth / 2 - node.adultAnchorOffset
-
-    node.leftExtent = Math.max(node.adultAnchorOffset, childWidth / 2 - childCenterOffset)
-    node.rightExtent = Math.max(node.adultBlockWidth - node.adultAnchorOffset, childWidth / 2 + childCenterOffset)
   }
 
-  node.width = node.leftExtent + node.rightExtent
-  node.height = cardHeight + settings.generationGap + maxChildHeight
+  const offsets = [0]
+  const left = [...node.children[0].leftContour]
+  const right = [...node.children[0].rightContour]
+  for (const child of node.children.slice(1)) {
+    let shift = 0
+    for (let depth = 0; depth < Math.min(right.length, child.leftContour.length); depth += 1) {
+      shift = Math.max(shift, right[depth] + settings.siblingGap - child.leftContour[depth])
+    }
+    offsets.push(shift)
+    for (let depth = 0; depth < child.leftContour.length; depth += 1) {
+      const childLeft = child.leftContour[depth] + shift
+      const childRight = child.rightContour[depth] + shift
+      if (depth < left.length) {
+        left[depth] = Math.min(left[depth], childLeft)
+        right[depth] = Math.max(right[depth], childRight)
+      } else {
+        left.push(childLeft)
+        right.push(childRight)
+      }
+    }
+  }
 
-  return { generations: maxGenerations + 1 }
+  const adultCenter = node.adultBlockWidth / 2 - node.adultAnchorOffset
+  const childCenter = (offsets[0] + offsets[offsets.length - 1]) / 2
+  const recenter = adultCenter - childCenter
+  node.placements = node.children.map((child, index) => ({ child, offsetX: offsets[index] + recenter }))
+  node.leftContour = [-node.adultAnchorOffset, ...left.map(edge => edge + recenter)]
+  node.rightContour = [node.adultBlockWidth - node.adultAnchorOffset, ...right.map(edge => edge + recenter)]
+  node.height = cardHeight + settings.generationGap + maxChildHeight
+  let minX = 0
+  let maxX = 0
+  for (let depth = 0; depth < node.leftContour.length; depth += 1) {
+    minX = Math.min(minX, node.leftContour[depth])
+    maxX = Math.max(maxX, node.rightContour[depth])
+  }
+  node.width = maxX - minX
+  return maxGenerations + 1
+}
+
+function lineageRole(node: TreeNode, adultId: string): PositionedCard['lineageRole'] {
+  if (node.outMarriageEntryPersonId && adultId === node.outMarriageEntryPersonId) return 'married-out'
+  if (node.branchMode === 'uxorilocal' && adultId === node.entryPersonId) return 'uxorilocal'
+  if (node.inLawAdultIds.includes(adultId)) return 'in-law'
+  return undefined
+}
+
+function placeAdults(
+  node: TreeNode,
+  startX: number,
+  originY: number,
+  settings: PublicationSettings,
+  cards: PositionedCard[],
+  lines: LineSegment[],
+): void {
+  const { width: cardWidth, height: cardHeight, partnerGap } = getCardDimensions(settings)
+  node.adults.forEach((adultId, index) => {
+    const remarriedSpouse = node.marriageGroups.some(group => group.isRemarried && group.spouseIds.includes(adultId))
+    cards.push({
+      personId: adultId,
+      x: startX + index * (cardWidth + partnerGap),
+      y: originY,
+      width: cardWidth,
+      height: cardHeight,
+      lineageRole: lineageRole(node, adultId),
+      relationBadge: adultId === node.entryPersonId ? node.relationBadge : remarriedSpouse ? '继配' : undefined,
+    })
+    if (index > 0) {
+      const leftCardX = startX + (index - 1) * (cardWidth + partnerGap)
+      lines.push({
+        x1: leftCardX + cardWidth,
+        y1: originY + cardHeight / 2,
+        x2: startX + index * (cardWidth + partnerGap),
+        y2: originY + cardHeight / 2,
+        type: 'spousal',
+      })
+    }
+  })
 }
 
 function placeNodeModern(
@@ -301,135 +322,54 @@ function placeNodeModern(
   settings: PublicationSettings,
   cards: PositionedCard[],
   lines: LineSegment[],
-): number {
-  const { width: cardWidth, height: cardHeight, partnerGap } = getCardDimensions(settings)
+): void {
+  const { height: cardHeight } = getCardDimensions(settings)
   const adultStartX = anchorX - node.adultAnchorOffset
   const adultCenterX = adultStartX + node.adultBlockWidth / 2
-
-  node.adults.forEach((adultId, index) => {
-    const lineageRole = node.outMarriageEntryPersonId
-      ? adultId === node.outMarriageEntryPersonId
-        ? 'married-out'
-        : node.inLawAdultIds.includes(adultId)
-          ? 'in-law'
-          : undefined
-      : node.branchMode === 'uxorilocal' && adultId === node.entryPersonId
-        ? 'uxorilocal'
-        : node.inLawAdultIds.includes(adultId)
-          ? 'in-law'
-          : undefined
-
-    cards.push({
-      personId: adultId,
-      x: adultStartX + index * (cardWidth + partnerGap),
-      y: originY,
-      width: cardWidth,
-      height: cardHeight,
-      lineageRole,
-      relationBadge: adultId === node.entryPersonId ? node.relationBadge : undefined,
-    })
-  })
-
-  if (node.adults.length > 1) {
-    for (let i = 0; i < node.adults.length - 1; i++) {
-      const leftCardX = adultStartX + i * (cardWidth + partnerGap)
-      const rightCardX = leftCardX + cardWidth + partnerGap
-      const partnerY = originY + cardHeight / 2
-
-      lines.push({
-        x1: leftCardX + cardWidth,
-        y1: partnerY,
-        x2: rightCardX,
-        y2: partnerY,
-        type: 'spousal',
-      })
-    }
-  }
-
-  if (node.children.length === 0) {
-    return anchorX
-  }
+  placeAdults(node, adultStartX, originY, settings, cards, lines)
+  if (node.children.length === 0) return
 
   const childrenY = originY + cardHeight + settings.generationGap
-  const childBarY = childrenY - 48
+  const childBarY = originY + cardHeight + Math.min(48, Math.max(8, settings.generationGap * 0.5))
   const childAnchors: number[] = []
-
-  if (node.children.length === 1) {
-    const onlyChild = node.children[0]
-    placeNodeModern(onlyChild, adultCenterX, childrenY, settings, cards, lines)
-    childAnchors.push(adultCenterX)
-  } else {
-    let childStartX = adultCenterX - node.childrenRowWidth / 2
-
-    node.children.forEach(child => {
-      const childAnchorX = childStartX + child.leftExtent
-      placeNodeModern(child, childAnchorX, childrenY, settings, cards, lines)
-      childAnchors.push(childAnchorX)
-      childStartX += child.width + settings.siblingGap
-    })
+  for (const { child, offsetX } of node.placements) {
+    const childAnchor = anchorX + offsetX
+    placeNodeModern(child, childAnchor, childrenY, settings, cards, lines)
+    childAnchors.push(childAnchor)
   }
 
-  const parentAnchorY = node.adults.length > 1 ? originY + cardHeight / 2 : originY + cardHeight
-
-  lines.push({
-    x1: adultCenterX,
-    y1: parentAnchorY,
-    x2: adultCenterX,
-    y2: childBarY,
-  })
-
-  const barStartX = Math.min(adultCenterX, childAnchors[0])
-  const barEndX = Math.max(adultCenterX, childAnchors[childAnchors.length - 1])
-
+  const parentAnchorY = node.adults.length === 2 ? originY + cardHeight / 2 : originY + cardHeight
+  lines.push({ x1: adultCenterX, y1: parentAnchorY, x2: adultCenterX, y2: childBarY })
+  const barStartX = Math.min(adultCenterX, ...childAnchors)
+  const barEndX = Math.max(adultCenterX, ...childAnchors)
   if (barStartX !== barEndX) {
-    lines.push({
-      x1: barStartX,
-      y1: childBarY,
-      x2: barEndX,
-      y2: childBarY,
-    })
+    lines.push({ x1: barStartX, y1: childBarY, x2: barEndX, y2: childBarY })
   }
-
-  childAnchors.forEach(childAnchorX => {
-    lines.push({
-      x1: childAnchorX,
-      y1: childBarY,
-      x2: childAnchorX,
-      y2: childrenY,
-    })
-  })
-
-  return anchorX
+  for (const childAnchor of childAnchors) {
+    lines.push({ x1: childAnchor, y1: childBarY, x2: childAnchor, y2: childrenY })
+  }
 }
 
-// ─── Su Style Layout (Vertical / Indented) ───────────────────────
-
-function measureNodeSu(node: TreeNode, settings: PublicationSettings): { generations: number } {
+function measureNodeSu(node: TreeNode, settings: PublicationSettings): number {
   const { width: cardWidth, height: cardHeight, partnerGap } = getCardDimensions(settings)
   node.adultBlockWidth = node.adults.length * cardWidth + Math.max(0, node.adults.length - 1) * partnerGap
-  node.adultAnchorOffset = 0 // Anchor top-left for Su style
-
   if (node.children.length === 0) {
     node.width = node.adultBlockWidth
     node.height = cardHeight
-    return { generations: 1 }
+    return 1
   }
 
-  let maxWidth = node.adultBlockWidth
-  let totalHeight = cardHeight + settings.siblingGap // Initial height with gap
   let maxGenerations = 0
-
-  node.children.forEach(child => {
-    const { generations } = measureNodeSu(child, settings)
-    const indent = cardWidth * 0.75
-    maxWidth = Math.max(maxWidth, indent + child.width)
-    totalHeight += child.height + settings.siblingGap
-    maxGenerations = Math.max(maxGenerations, generations)
-  })
-
+  let maxWidth = node.adultBlockWidth
+  let height = cardHeight + settings.siblingGap
+  for (const child of node.children) {
+    maxGenerations = Math.max(maxGenerations, measureNodeSu(child, settings))
+    maxWidth = Math.max(maxWidth, cardWidth * 0.75 + child.width)
+    height += child.height + settings.siblingGap
+  }
   node.width = maxWidth
-  node.height = totalHeight
-  return { generations: maxGenerations + 1 }
+  node.height = height
+  return maxGenerations + 1
 }
 
 function placeNodeSu(
@@ -439,87 +379,23 @@ function placeNodeSu(
   settings: PublicationSettings,
   cards: PositionedCard[],
   lines: LineSegment[],
-) {
-  const { width: cardWidth, height: cardHeight, partnerGap } = getCardDimensions(settings)
-  const indent = cardWidth * 0.75
+): void {
+  const { width: cardWidth, height: cardHeight } = getCardDimensions(settings)
   const parentAnchorX = startX + cardWidth / 2
-  const parentAnchorY = startY + cardHeight
-
-  // Place adults
-  node.adults.forEach((adultId, index) => {
-    cards.push({
-      personId: adultId,
-      x: startX + index * (cardWidth + partnerGap),
-      y: startY,
-      width: cardWidth,
-      height: cardHeight,
-      relationBadge: adultId === node.entryPersonId ? node.relationBadge : undefined,
-    })
-  })
-
-  // Horizontal partner line
-  if (node.adults.length > 1) {
-    for (let i = 0; i < node.adults.length - 1; i++) {
-      const partnerY = startY + cardHeight / 2
-      const leftCardX = startX + i * (cardWidth + partnerGap)
-      const rightCardX = leftCardX + cardWidth + partnerGap
-
-      lines.push({
-        x1: leftCardX + cardWidth,
-        y1: partnerY,
-        x2: rightCardX,
-        y2: partnerY,
-        type: 'spousal',
-      })
-    }
-  }
-
-  if (node.children.length === 0) return
-
+  placeAdults(node, startX, startY, settings, cards, lines)
   let currentY = startY + cardHeight + settings.siblingGap
+  let previousSpineY = startY + cardHeight
 
-  node.children.forEach((child, index) => {
-    const childX = startX + indent
-    const childY = currentY
-
-    // Recursive place
-    placeNodeSu(child, childX, childY, settings, cards, lines)
-
-    // Connector: Parent Spine (Vertical)
-    lines.push({
-      x1: parentAnchorX,
-      y1: index === 0 ? parentAnchorY : currentY - settings.siblingGap,
-      x2: parentAnchorX,
-      y2: childY + cardHeight / 2,
-    })
-
-    // Connector: To Child (Horizontal)
-    lines.push({
-      x1: parentAnchorX,
-      y1: childY + cardHeight / 2,
-      x2: childX,
-      y2: childY + cardHeight / 2,
-    })
-
+  for (const child of node.children) {
+    const childX = startX + cardWidth * 0.75
+    placeNodeSu(child, childX, currentY, settings, cards, lines)
+    const childMidY = currentY + cardHeight / 2
+    lines.push({ x1: parentAnchorX, y1: previousSpineY, x2: parentAnchorX, y2: childMidY })
+    lines.push({ x1: parentAnchorX, y1: childMidY, x2: childX, y2: childMidY })
+    previousSpineY = childMidY
     currentY += child.height + settings.siblingGap
-  })
+  }
 }
-
-// ─── Ou Style Layout (Grid / Traditional Matrix) ─────────────────
-
-function placeNodeOu(
-  node: TreeNode,
-  anchorX: number,
-  originY: number,
-  settings: PublicationSettings,
-  cards: PositionedCard[],
-  lines: LineSegment[],
-) {
-  // Use modern placement as base, but ensure grid alignment
-  placeNodeModern(node, anchorX, originY, settings, cards, lines)
-}
-
-// ─── Main Entry ──────────────────────────────────────────────────
 
 function finiteOr(value: number, fallback: number, min = 0): number {
   return Number.isFinite(value) ? Math.max(min, value) : fallback
@@ -542,36 +418,29 @@ export function layoutPublication(data: PublicationData, rawSettings: Publicatio
   const paper = PAPER_PRESETS[settings.paper] || Object.values(PAPER_PRESETS)[0]
   const cards: PositionedCard[] = []
   const lines: LineSegment[] = []
-  const adultFamilyMap = buildAdultFamilyMap(data.families)
+  const adultFamilyMap = buildAdultFamilyMap(data)
   const { childPersonIds, childFamiliesMap } = buildChildFamiliesMap(data.families)
   const rootFamilyId = data.families[data.focusFamilyId] ? data.focusFamilyId : Object.keys(data.families)[0]
-  const tree = buildTreeNode(rootFamilyId, data, adultFamilyMap, childPersonIds, childFamiliesMap)
+  const tree = buildTreeNode(rootFamilyId, data, adultFamilyMap, childPersonIds, childFamiliesMap, new Set())
 
   let width: number
-  let height: number
   let generations: number
-
   if (settings.layoutMode === 'su') {
-    const res = measureNodeSu(tree, settings)
-    generations = res.generations
+    generations = measureNodeSu(tree, settings)
     width = tree.width + settings.paddingX * 2
-    height = tree.height + settings.paddingY * 2
     placeNodeSu(tree, settings.paddingX, settings.paddingY, settings, cards, lines)
   } else {
-    // Ou and Modern share same measurement for now
-    const res = measureNodeModern(tree, settings)
-    generations = res.generations
-    width = tree.width + settings.paddingX * 2
-    height = tree.height + settings.paddingY * 2
-    const treeX = settings.paddingX + tree.leftExtent
-    const treeY = settings.paddingY
-
-    if (settings.layoutMode === 'ou') {
-      placeNodeOu(tree, treeX, treeY, settings, cards, lines)
-    } else {
-      placeNodeModern(tree, treeX, treeY, settings, cards, lines)
+    generations = measureNodeModern(tree, settings)
+    let minX = 0
+    let maxX = 0
+    for (let depth = 0; depth < tree.leftContour.length; depth += 1) {
+      minX = Math.min(minX, tree.leftContour[depth])
+      maxX = Math.max(maxX, tree.rightContour[depth])
     }
+    width = maxX - minX + settings.paddingX * 2
+    placeNodeModern(tree, settings.paddingX - minX, settings.paddingY, settings, cards, lines)
   }
+  const height = tree.height + settings.paddingY * 2
 
   return {
     width,

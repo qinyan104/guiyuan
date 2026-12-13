@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createAdversarialChineseGenealogy } from '../../test-utils/adversarialChineseGenealogy'
 import type { PublicationData } from '../../types/family'
 import {
   buildGujiBookFromModel,
@@ -124,6 +125,47 @@ describe('buildPublicationGujiHtml', () => {
     expect(jiazhuText).toContain('〔附记：迁居江南〕')
     expect(jiazhuText).toContain('〔另系归属：又系生父公名下（兼祧）。〕')
     expect(doc.querySelectorAll('.jiazhu-grid .jiazhu-line').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it.each([
+    ['a4', 16],
+    ['b5', 13],
+  ] as const)('fits the long roll title and 世系传略 within the %s column', (paper, maxFontPx) => {
+    const data = createAdversarialChineseGenealogy()
+    const doc = parse(buildPublicationGujiHtml(data, { ...fixedDate, paper }))
+    const roll = doc.querySelector('.guji-col--roll')
+    const title = roll?.querySelector<HTMLElement>('.roll-title')
+
+    expect(title?.textContent).toBe(data.title)
+    expect(roll?.querySelector('.roll-sub')?.textContent).toBe('世系传略')
+    expect(doc.querySelector('style')?.textContent).toMatch(
+      /\.roll-sub\s*\{[^}]*flex-shrink: 0;[^}]*white-space: nowrap;/,
+    )
+    expect(Number.parseFloat(title?.style.fontSize ?? '')).toBeGreaterThan(0)
+    expect(Number.parseFloat(title?.style.fontSize ?? '')).toBeLessThanOrEqual(maxFontPx)
+  })
+
+  it('scales even longer roll titles while keeping the complete title and subtitle', () => {
+    const data = createAdversarialChineseGenealogy()
+    data.title = `${data.title}${data.title}`
+    const doc = parse(buildPublicationGujiHtml(data, fixedDate))
+    const title = doc.querySelector<HTMLElement>('.guji-col--roll .roll-title')
+
+    expect(title?.textContent).toBe(data.title)
+    expect(Number.parseFloat(title?.style.fontSize ?? '')).toBeLessThan(8)
+    expect(doc.querySelector('.guji-col--roll .roll-sub')?.textContent).toBe('世系传略')
+  })
+
+  it.each(['fangsong', 'songti', 'kaiti'] as const)('uses Extension B serif fallback for rare names in %s', font => {
+    const doc = parse(buildPublicationGujiHtml(createAdversarialChineseGenealogy(), { ...fixedDate, font }))
+    const css = doc.querySelector('style')?.textContent ?? ''
+    const fallback = '"SimSun-ExtB", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", serif'
+
+    expect(doc.body.textContent).toContain('周䶮瑒')
+    for (const property of ['body', 'display', 'name', 'accent']) {
+      expect(css).toContain(`--font-${property}:`)
+      expect(css.match(new RegExp(`--font-${property}: ([^;]+);`))?.[1]).toContain(fallback)
+    }
   })
 
   it('uses zhusilan and wusilan palettes on clean white paper and supports font and punctuation presets', () => {
@@ -362,6 +404,39 @@ describe('buildPublicationGujiHtml', () => {
     expect(offHtml).toContain('data-inline-jiazhu="off"')
     expect(offDoc.querySelectorAll('.inline-jiazhu')).toHaveLength(0)
     expect(offDoc.body.textContent).toContain('（生于一八八五年，卒于一九六二年）')
+  })
+
+  it('keeps nested spouse parentheses inside one inline annotation', () => {
+    const data: PublicationData = {
+      title: '族谱',
+      subtitle: '',
+      focusFamilyId: 'f1',
+      people: {
+        p1: { id: 'p1', name: '周文渊', gender: 'male' },
+        p2: {
+          id: 'p2',
+          name: '沈静姝',
+          gender: 'female',
+          birthYear: 1932,
+          birthCalendar: 'lunar',
+          note: '长房继室（再婚配偶）',
+        },
+      },
+      families: { f1: { id: 'f1', adults: ['p1', 'p2'], children: [] } },
+    }
+    const doc = parse(buildPublicationGujiHtml(data, fixedDate))
+    const notes = [...doc.querySelectorAll('.inline-jiazhu')]
+    expect(notes.some(note => note.textContent === '生于农历一九三二年，附记：长房继室（再婚配偶）')).toBe(true)
+    const bodyOutsideNotes = [...doc.querySelectorAll('.guji-col--body p')]
+      .map(paragraph => {
+        const copy = paragraph.cloneNode(true) as Element
+        copy.querySelectorAll('.inline-jiazhu').forEach(note => {
+          note.remove()
+        })
+        return copy.textContent ?? ''
+      })
+      .join('')
+    expect(bodyOutsideNotes).not.toContain('）')
   })
 
   it('treats untrusted option values as defaults instead of inserting them into CSS', () => {

@@ -188,7 +188,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
       return await createStandalonePublicationSvg({
         svgElement,
         layout: exportLayout,
-        title: (publication.title ?? '').trim() || '归元档案预览',
+        title: (publication.title ?? '').trim() || '归源档案预览',
         theme: activeTheme,
         pdfFriendly,
       })

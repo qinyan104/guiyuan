@@ -273,8 +273,11 @@ export function isOlderSiblingInFamily(graph: KinshipGraph, personAId: string, p
 }
 
 export function areSiblings(graph: KinshipGraph, personAId: string, personBId: string): boolean {
-  const siblings = graph.siblings.get(personAId)
-  return siblings ? siblings.some(s => s.siblingId === personBId) : false
+  if (personAId === personBId) return false
+  if (graph.siblings.get(personAId)?.some(sibling => sibling.siblingId === personBId)) return true
+  const parentsA = graph.parents.get(personAId) ?? []
+  const parentsB = graph.parents.get(personBId) ?? []
+  return parentsA.some(parentId => parentsB.includes(parentId))
 }
 
 export function findParentFamily(
