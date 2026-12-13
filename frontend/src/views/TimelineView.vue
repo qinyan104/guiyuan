@@ -5,6 +5,7 @@ import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { useTimelineData } from '../composables/useTimelineData'
 import { useBackToTop } from '../composables/useBackToTop'
 
@@ -35,6 +36,17 @@ const {
   getLifespanBarLeft,
   getLifespanBarWidth,
 } = timeline
+
+const generationModel = computed({
+  get: () => (selectedGeneration.value === null ? '' : String(selectedGeneration.value)),
+  set: (value: string) => {
+    selectedGeneration.value = value === '' ? null : Number(value)
+  },
+})
+const generationOptions = computed(() => [
+  { value: '', label: '全部世代' },
+  ...availableGenerations.value.map(generation => ({ value: String(generation), label: `第 ${generation} 世` })),
+])
 
 function goBack() {
   router.push({ name: 'workbench', params: { id: props.publicationId } })
@@ -175,14 +187,14 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
           <div class="filter-right">
             <!-- Generation Selector -->
-            <select
+            <AppSelect
               v-if="availableGenerations.length > 1"
-              v-model="selectedGeneration"
+              v-model="generationModel"
+              :options="generationOptions"
+              aria-label="筛选世代"
+              variant="compact"
               class="gen-select"
-            >
-              <option :value="null">全部世代</option>
-              <option v-for="g in availableGenerations" :key="g" :value="g">第 {{ g }} 世</option>
-            </select>
+            />
 
             <!-- Search Input -->
             <div class="search-wrap">
@@ -622,16 +634,10 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   gap: 10px;
 }
 
-.gen-select {
-  padding: 6px 12px;
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-sm);
+.gen-select :deep(.app-select__trigger) {
   background: var(--color-card-fill);
   color: var(--color-neutral-8);
-  font-size: var(--text-label-12);
   font-weight: 600;
-  outline: none;
-  color-scheme: light dark;
 }
 
 .search-wrap {

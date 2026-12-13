@@ -123,7 +123,6 @@ defineEmits<{
 .sort-select-wrapper :deep(.app-select.compact .app-select__trigger:hover) { border-color: var(--color-neutral-5); }
 .sort-select-wrapper :deep(.app-select.open .app-select__trigger), .sort-select-wrapper :deep(.app-select.compact .app-select__trigger:focus-visible) { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-muted); }
 .count-pill { font-size: var(--text-label-12); color: var(--color-neutral-6); background: var(--color-neutral-2); padding: 0 12px; height: 36px; display: flex; align-items: center; border-radius: var(--radius-lg); border: 1px solid var(--color-card-stroke); }
-.search-empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 64px 24px; text-align: center; background: var(--color-card-fill); border: 1px dashed var(--color-card-stroke); border-radius: var(--radius-xl); margin-top: 8px; }
 .archive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px; }
 @media (max-width: 768px) { .archive-header-row, .list-toolbar { flex-direction: column; align-items: stretch; } .search-box { min-width: 0; max-width: none; width: 100%; } .toolbar-controls { justify-content: space-between; } .archive-grid { grid-template-columns: 1fr; } }
 </style>

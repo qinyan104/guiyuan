@@ -6,6 +6,7 @@ import UserAvatar from './UserAvatar.vue'
 import { getRole } from '../api/auth'
 import { PUBLICATION_CONTEXT_KEY, type PublicationContext } from '../types/family'
 import CollaboratorManager from './CollaboratorManager.vue'
+import BaseDialog from './BaseDialog.vue'
 import ExportDialog from '../features/export/ExportDialog.vue'
 import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
@@ -319,43 +320,33 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 导出对话框 -->
-    <Teleport to="body">
-      <ExportDialog
-        v-model="showExportDialog"
-        :isProcessing="exporting"
-        :personCount="personCount"
-        :layoutWidth="layoutWidth"
-        :layoutHeight="layoutHeight"
-        @export-png="(payload) => { emit('download-png', payload); showExportDialog = false }"
-        @export-svg="(payload) => { emit('download-svg', payload?.theme); showExportDialog = false }"
-        @export-share-html="handleExportShareHtml"
-        @export-pdf="handleExportPdf"
-      />
-    </Teleport>
+    <ExportDialog
+      v-model="showExportDialog"
+      :isProcessing="exporting"
+      :personCount="personCount"
+      :layoutWidth="layoutWidth"
+      :layoutHeight="layoutHeight"
+      @export-png="(payload) => { emit('download-png', payload); showExportDialog = false }"
+      @export-svg="(payload) => { emit('download-svg', payload?.theme); showExportDialog = false }"
+      @export-share-html="handleExportShareHtml"
+      @export-pdf="handleExportPdf"
+    />
 
     <!-- 协作者管理对话框 -->
-    <Teleport defer to="body">
-      <transition name="fade">
-        <div v-if="showCollabDialog" role="dialog" aria-modal="true" aria-label="协作者管理" class="glass-modal-overlay" @click.self="showCollabDialog = false" @keydown.escape="showCollabDialog = false">
-          <div class="glass-sheet collab-sheet">
-            <header class="sheet-header">
-              <div class="header-content">
-                <div class="header-icon" aria-hidden="true">修</div>
-                <div class="header-text">
-                  <h2 class="sheet-title">协作者管理</h2>
-                  <p class="sheet-subtitle">管理谁可以查看或编辑您的族谱</p>
-                </div>
-              </div>
-              <button class="close-btn" @click="showCollabDialog = false">&times;</button>
-            </header>
-
-            <div class="sheet-body">
-              <CollaboratorManager :publicationId="Number(route.params.id)" />
-            </div>
+    <BaseDialog v-model:visible="showCollabDialog" title="协作者管理" maxWidth="600px">
+      <template #header>
+        <div class="header-content">
+          <div class="header-icon" aria-hidden="true">修</div>
+          <div class="header-text">
+            <h2 class="sheet-title">协作者管理</h2>
+            <p class="sheet-subtitle">管理谁可以查看或编辑您的族谱</p>
           </div>
         </div>
-      </transition>
-    </Teleport>
+      </template>
+      <div class="sheet-body">
+        <CollaboratorManager :publicationId="Number(route.params.id)" />
+      </div>
+    </BaseDialog>
 
     <!-- GEDCOM 导入对话框 -->
     <GedcomImportDialog
@@ -729,45 +720,7 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* ── Glass Modal (Collaborator) ── */
-.glass-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(var(--overlay-blur));
-  -webkit-backdrop-filter: blur(var(--overlay-blur));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-modal);
-  padding: 24px;
-}
-
-.glass-sheet {
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl);
-  width: 100%;
-  max-width: 480px;
-  max-height: 85vh;
-  padding: 28px;
-  box-shadow: var(--shadow-whisper);
-  display: flex;
-  flex-direction: column;
-}
-
-.glass-sheet.collab-sheet {
-  max-width: 600px;
-}
-
-.sheet-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 20px;
-  flex-shrink: 0;
-}
-
+/* Collaborator dialog content */
 .header-content {
   display: flex;
   gap: 14px;
@@ -802,30 +755,8 @@ onBeforeUnmount(() => {
   margin: 2px 0 0;
 }
 
-.close-btn {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 50%;
-  background: var(--color-neutral-2);
-  color: var(--color-neutral-6);
-  font-size: var(--text-title-18);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--duration-fast);
-  flex-shrink: 0;
-}
-
-.close-btn:hover {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-9);
-}
-
 .sheet-body {
   overflow-y: auto;
-  flex: 1;
   min-height: 0;
 }
 

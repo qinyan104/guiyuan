@@ -66,6 +66,20 @@ describe('WorkbenchHeader', () => {
     expect(wrapper.text()).not.toContain('出版数据')
   })
 
+  it('closes collaborator management with Escape', async () => {
+    const wrapper = mountHeader()
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === '协作者')
+      ?.trigger('click')
+    expect(wrapper.find('[role="dialog"][aria-label="协作者管理"]').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[role="dialog"][aria-label="协作者管理"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('groups the four primary genealogy tools', () => {
     const wrapper = mountHeader()
     const group = wrapper.get('[role="group"][aria-label="谱系工具"]')

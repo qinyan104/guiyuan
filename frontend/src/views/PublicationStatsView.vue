@@ -3,6 +3,7 @@ import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
 import { usePublicationStats } from '../composables/usePublicationStats'
 
 const props = defineProps<{ publicationId: number }>()
@@ -138,7 +139,7 @@ function goPerson(personId: string) {
           </div>
         </div>
 
-        <div v-if="generationDistribution.length === 0" class="empty">暂无世代数据</div>
+        <BaseEmptyState v-if="generationDistribution.length === 0" size="sm" title="暂无世代数据" />
         <div v-else class="gen-pyramid">
           <div
             v-for="stat in generationDetails"
@@ -183,7 +184,7 @@ function goPerson(personId: string) {
             <span v-if="avgLifespan !== null" class="panel-chip">均寿 {{ avgLifespan }} 岁</span>
           </div>
 
-          <div v-if="lifespans.length === 0" class="empty">补充生卒年数据后将在此展现寿数分布</div>
+          <BaseEmptyState v-if="lifespans.length === 0" size="sm" title="补充生卒年数据后将在此展现寿数分布" />
           <div v-else class="lifespan-body">
             <div v-if="oldestPerson" class="longevity-badge" @click="goPerson(oldestPerson.id)">
               <span class="longevity-tag">最高寿先祖</span>
@@ -217,7 +218,7 @@ function goPerson(personId: string) {
             <span class="panel-chip">字辈前列</span>
           </div>
 
-          <div v-if="nameCharDist.length === 0" class="empty">暂无足够名讳数据</div>
+          <BaseEmptyState v-if="nameCharDist.length === 0" size="sm" title="暂无足够名讳数据" />
           <div v-else class="word-grid">
             <div
               v-for="[char, count] in nameCharDist"
@@ -244,7 +245,7 @@ function goPerson(personId: string) {
           <span class="panel-chip">Top {{ surnameDist.length }}</span>
         </div>
 
-        <div v-if="surnameDist.length === 0" class="empty">暂无姓氏数据</div>
+        <BaseEmptyState v-if="surnameDist.length === 0" size="sm" title="暂无姓氏数据" />
         <div v-else class="surname-grid">
           <div
             v-for="([s, c], idx) in surnameDist"
@@ -876,13 +877,6 @@ function goPerson(personId: string) {
   height: 100%;
   border-radius: 2px;
   background: var(--color-accent);
-}
-
-.empty {
-  text-align: center;
-  padding: 28px 0;
-  font-size: 12.5px;
-  color: var(--color-neutral-6);
 }
 
 @media (max-width: 640px) {

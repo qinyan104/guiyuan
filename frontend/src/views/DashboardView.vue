@@ -9,6 +9,7 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 import { useFeedback } from '../composables/useFeedback'
 import UserAvatar from '../components/UserAvatar.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
 import { adminListUsers, adminBackupDatabase, type AdminUser } from '../api/admin'
 import { getUserErrorMessage } from '../api/http'
 
@@ -224,7 +225,7 @@ async function handleCreateFromDashboard() {
               </div>
               <svg class="history-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
             </div>
-            <div v-if="otherRecentPubs.length === 0" class="empty-hint">暂无更多记录</div>
+            <BaseEmptyState v-if="otherRecentPubs.length === 0" size="sm" title="暂无更多记录" />
           </div>
         </div>
 
@@ -725,13 +726,6 @@ async function handleCreateFromDashboard() {
   text-overflow: ellipsis;
 }
 
-
-.empty-hint {
-  text-align: center;
-  color: var(--color-neutral-6);
-  font-size: 11.9px;
-  padding: 28px 0;
-}
 
 /* Users Box */
 .card-users {

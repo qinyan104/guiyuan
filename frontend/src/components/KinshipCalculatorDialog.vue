@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import BaseEmptyState from './BaseEmptyState.vue'
 import type { PublicationData, Person } from '../types/family'
 import { resolvePersonYear } from '../lib/dateUtils'
 import { findRelationshipPathExtended, resolveKinshipTermExtended } from '../lib/kinship'
@@ -420,31 +421,22 @@ function avatarLetter(name: string): string {
           </div>
 
           <!-- No Relationship Found -->
-          <div v-if="selectedA && selectedB && !result" class="kinship-empty">
-            <div class="kinship-empty__icon">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-            </div>
-            <p>未找到这两位族人之间的直接关系</p>
-            <span>可能归属不同支系分支，或暂无血缘与配偶纽带关联</span>
-          </div>
+          <BaseEmptyState
+            v-if="selectedA && selectedB && !result"
+            class="kinship-empty"
+            icon="alert-circle"
+            title="未找到这两位族人之间的直接关系"
+            description="可能归属不同支系分支，或暂无血缘与配偶纽带关联"
+          />
 
           <!-- Empty State -->
-          <div v-if="!selectedA || !selectedB" class="kinship-empty">
-            <div class="kinship-empty__icon">
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </div>
-            <p>选择两位族人，推算两者之间的宗亲称谓</p>
-            <span>支持直系血亲、旁系五服以及姻亲关系的路径推演</span>
-          </div>
+          <BaseEmptyState
+            v-if="!selectedA || !selectedB"
+            class="kinship-empty"
+            icon="users"
+            title="选择两位族人，推算两者之间的宗亲称谓"
+            description="支持直系血亲、旁系五服以及姻亲关系的路径推演"
+          />
         </div>
       </div>
     </div>
@@ -819,15 +811,9 @@ function avatarLetter(name: string): string {
   color: var(--color-error);
 }
 
-/* ── Empty State ── */
+/* Empty state layout */
 .kinship-empty {
   order: 2;
-  text-align: center; padding: 32px 0 12px;
-}
-.kinship-empty__icon { margin-bottom: 14px; }
-.kinship-empty p {
-  font-size: var(--text-copy-14); color: var(--text-soft, var(--color-neutral-6));
-  margin: 0;
 }
 
 .kinship-dialog button:focus-visible,

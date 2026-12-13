@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
 import { getPublicationActivity, type ParsedActivity } from '../api/publication'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 import {
@@ -100,7 +101,7 @@ onMounted(loadActivities)
       </div>
     </header>
 
-    <div v-if="loading" class="activity-empty">正在调取协作记录...</div>
+    <div v-if="loading" class="activity-loading">正在调取协作记录...</div>
     <template v-else>
       <div v-if="activities.length > 0" class="activity-summary">
         <div class="activity-summary__item">
@@ -117,7 +118,7 @@ onMounted(loadActivities)
         </div>
       </div>
 
-      <div v-if="activities.length === 0" class="activity-empty">暂无协作动态</div>
+      <BaseEmptyState v-if="activities.length === 0" size="md" icon="history" title="暂无协作动态" />
       <div v-else class="activity-panel">
         <div class="activity-filters" role="tablist" aria-label="活动筛选">
           <button
@@ -134,7 +135,7 @@ onMounted(loadActivities)
           </button>
         </div>
 
-        <div v-if="filteredActivities.length === 0" class="activity-empty">该分类下暂无记录</div>
+        <BaseEmptyState v-if="filteredActivities.length === 0" size="sm" title="该分类下暂无记录" />
         <article v-for="entry in filteredActivities" :key="entry.id" class="activity-entry">
           <div class="activity-entry__rail">
             <span></span>
@@ -242,7 +243,7 @@ onMounted(loadActivities)
 }
 
 /* ── Loading / Empty ── */
-.activity-empty {
+.activity-loading {
   display: flex;
   flex-direction: column;
   align-items: center;

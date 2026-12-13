@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useChildDragAndDrop } from '../composables/useChildDragAndDrop'
+import AppSelect from './AppSelect.vue'
 import type { ChildRelationType, Gender, Person } from '../types/family'
 
 export interface ChildOrderItem {
@@ -72,6 +73,13 @@ const candidatePeople = computed(() => {
   if (!q) return list.slice(0, 60)
   return list.filter(p => p.name.toLowerCase().includes(q) || (p.note ?? '').toLowerCase().includes(q)).slice(0, 60)
 })
+
+const candidateOptions = computed(() =>
+  candidatePeople.value.map(cand => ({
+    value: cand.id,
+    label: `${cand.name}${cand.birth ? `（${cand.birth}）` : ''}`,
+  })),
+)
 
 function toggleTool(mode: InlineToolMode) {
   activeTool.value = activeTool.value === mode ? 'none' : mode
@@ -183,12 +191,13 @@ function getGenderClass(g: Gender) {
           class="ped-inline-input"
           placeholder="搜索已有族人姓名..."
         />
-        <select v-model="selectedCandidateId" class="ped-inline-select">
-          <option value="">选择配偶...</option>
-          <option v-for="cand in candidatePeople" :key="cand.id" :value="cand.id">
-            {{ cand.name }}{{ cand.birth ? `（${cand.birth}）` : '' }}
-          </option>
-        </select>
+        <AppSelect
+          v-model="selectedCandidateId"
+          class="ped-inline-select"
+          aria-label="选择配偶"
+          placeholder="选择配偶..."
+          :options="[{ value: '', label: '选择配偶...' }, ...candidateOptions]"
+        />
         <div class="ped-inline-actions">
           <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!selectedCandidateId" @click="submitLinkSpouse">
             确认关联
@@ -242,12 +251,13 @@ function getGenderClass(g: Gender) {
           class="ped-inline-input"
           placeholder="搜索新父母姓名..."
         />
-        <select v-model="selectedCandidateId" class="ped-inline-select">
-          <option value="">选择目标父/母...</option>
-          <option v-for="cand in candidatePeople" :key="cand.id" :value="cand.id">
-            {{ cand.name }}{{ cand.birth ? `（${cand.birth}）` : '' }}
-          </option>
-        </select>
+        <AppSelect
+          v-model="selectedCandidateId"
+          class="ped-inline-select"
+          aria-label="选择目标父母"
+          placeholder="选择目标父/母..."
+          :options="[{ value: '', label: '选择目标父/母...' }, ...candidateOptions]"
+        />
         <div class="ped-inline-actions">
           <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!selectedCandidateId" @click="submitReparent">
             确认改挂
@@ -547,8 +557,7 @@ function getGenderClass(g: Gender) {
   background: var(--color-neutral-1);
 }
 
-.ped-inline-input,
-.ped-inline-select {
+.ped-inline-input {
   width: 100%;
   padding: 6px 8px;
   font-size: var(--text-label-12);
@@ -557,6 +566,10 @@ function getGenderClass(g: Gender) {
   background: var(--color-panel-bg);
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-sm);
+}
+
+.ped-inline-select {
+  width: 100%;
 }
 
 .ped-inline-actions {

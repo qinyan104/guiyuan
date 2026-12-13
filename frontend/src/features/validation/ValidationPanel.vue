@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed } from 'vue'
 import { validatePublication, type ValidationFinding, type Severity } from './validationApi'
+import BaseEmptyState from '../../components/BaseEmptyState.vue'
 
 const props = defineProps<{
   pubId: number | null
@@ -146,9 +147,11 @@ watch(() => props.pubId, runValidation)
     </ul>
 
     <!-- 筛选后为空 -->
-    <div v-else-if="!loading && !error && counts.total > 0" class="vp-filter-empty">
-      当前级别暂无问题
-    </div>
+    <BaseEmptyState
+      v-else-if="!loading && !error && counts.total > 0"
+      size="sm"
+      title="当前级别暂无问题"
+    />
   </div>
 </template>
 
@@ -320,13 +323,6 @@ watch(() => props.pubId, runValidation)
 
 .vp-empty-desc {
   font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-
-.vp-filter-empty {
-  text-align: center;
-  padding: 28px 16px;
-  font-size: var(--text-copy-13);
   color: var(--color-neutral-6);
 }
 

@@ -6,6 +6,7 @@ import { useFeedback } from '../composables/useFeedback'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 import BranchMountManager from './BranchMountManager.vue'
 import BranchSyncPanel from './BranchSyncPanel.vue'
+import AppSelect from './AppSelect.vue'
 import PersonBasicInfoSection from './PersonBasicInfoSection.vue'
 import PersonRelativesSection, { type ChildOrderItem, type ParentFamilyItem } from './PersonRelativesSection.vue'
 import type { ChildRelationType, FamilyBranchMode, Gender, Person } from '../types/family'
@@ -338,16 +339,19 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
                 <div v-if="mergePickerOpen && allPeople" class="ped-merge-bar">
-                  <select v-model="mergeTargetId" class="ped-inp">
-                    <option value="">将当前人物合并到目标人物...</option>
-                    <option
-                      v-for="cand in allPeople.filter(p => p.id !== person.id)"
-                      :key="cand.id"
-                      :value="cand.id"
-                    >
-                      {{ cand.name }}{{ cand.birth ? `（${cand.birth}）` : '' }}
-                    </option>
-                  </select>
+                  <AppSelect
+                    v-model="mergeTargetId"
+                    class="ped-merge-select"
+                    aria-label="合并目标人物"
+                    placeholder="将当前人物合并到目标人物..."
+                    :options="[
+                      { value: '', label: '将当前人物合并到目标人物...' },
+                      ...allPeople.filter(p => p.id !== person.id).map(cand => ({
+                        value: cand.id,
+                        label: `${cand.name}${cand.birth ? `（${cand.birth}）` : ''}`,
+                      })),
+                    ]"
+                  />
                   <button
                     type="button"
                     class="ped-chip-btn ped-chip-btn--accent"
@@ -1021,7 +1025,7 @@ onBeforeUnmount(() => {
   margin-top: 8px;
 }
 
-.ped-merge-bar .ped-inp {
+.ped-merge-bar .ped-merge-select {
   flex: 1;
   min-width: 0;
 }

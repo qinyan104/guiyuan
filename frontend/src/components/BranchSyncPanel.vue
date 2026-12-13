@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue'
 import FeedbackStrip from './FeedbackStrip.vue'
+import AppSelect from './AppSelect.vue'
+import BaseEmptyState from './BaseEmptyState.vue'
 import { useFeedback } from '../composables/useFeedback'
 import {
   acceptBranchSyncRequest,
@@ -83,6 +85,11 @@ async function loadRequests() {
   } catch (error) {
     feedback.errorMessage.value = error instanceof Error ? error.message : '加载同步申请失败'
   }
+}
+
+function selectMaster(value: string) {
+  selectedMasterId.value = value === '' ? null : Number(value)
+  void loadRequests()
 }
 
 async function handleSubmit() {
@@ -224,14 +231,18 @@ onMounted(async () => {
     <div v-else class="branch-sync-body">
       <label class="branch-sync-field">
         <span>选择要验收的总谱</span>
-        <select v-model="selectedMasterId" :disabled="loading" @change="loadRequests">
-          <option :value="null">请选择族谱</option>
-          <option v-for="pub in masterOptions" :key="pub.id" :value="pub.id">{{ pub.title }}</option>
-        </select>
+        <AppSelect
+          :modelValue="selectedMasterId === null ? '' : String(selectedMasterId)"
+          :options="[{ value: '', label: '请选择族谱' }, ...masterOptions.map(pub => ({ value: String(pub.id), label: pub.title }))]"
+          :disabled="loading"
+          aria-label="选择要验收的总谱"
+          class="branch-sync-select"
+          @change="selectMaster"
+        />
       </label>
 
       <p v-if="!selectedMasterId" class="branch-sync-hint">选择总谱后查看支谱提交的归宗申请。</p>
-      <p v-else-if="!requests.length" class="branch-sync-hint">暂无同步申请。</p>
+      <BaseEmptyState v-else-if="!requests.length" size="sm" title="暂无同步申请。" />
 
       <ul v-else class="branch-sync-list">
         <li v-for="item in requests" :key="item.id" class="branch-sync-item">
@@ -357,8 +368,7 @@ onMounted(async () => {
   color: var(--color-neutral-7);
 }
 
-.branch-sync-field textarea,
-.branch-sync-field select {
+.branch-sync-field textarea {
   width: 100%;
   border: 1px solid var(--color-card-stroke);
   border-radius: var(--radius-md);
@@ -368,6 +378,10 @@ onMounted(async () => {
   font-size: var(--text-copy-13);
   padding: 8px 10px;
   resize: vertical;
+}
+
+.branch-sync-select {
+  width: 100%;
 }
 
 .branch-sync-actions,

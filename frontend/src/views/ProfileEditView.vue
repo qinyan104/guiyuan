@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { getMyProfile, submitProfileChange, type MyProfile, type MyProfilePerson } from '../api/profile'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
+import AppSelect from '../components/AppSelect.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
 
 const loading = ref(true)
 const profile = ref<MyProfile | null>(null)
@@ -203,15 +205,13 @@ function genderLabel(g: string) {
       </div>
 
       <!-- Error: No linked person -->
-      <div v-else-if="error" class="empty-state">
-        <div class="empty-icon">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-            <circle cx="12" cy="8" r="4" /><path d="M6 21v-2a4 4 0 014-4h4a4 4 0 014 4v2" />
-          </svg>
-        </div>
-        <h2>暂未关联族谱人物</h2>
-        <p>您的账号尚未关联到族谱中的人物。请联系管理员进行账号派生。</p>
-      </div>
+      <BaseEmptyState
+        v-else-if="error"
+        size="lg"
+        icon="users"
+        title="暂未关联族谱人物"
+        description="您的账号尚未关联到族谱中的人物。请联系管理员进行账号派生。"
+      />
 
       <!-- Pending approval banner -->
       <div v-else-if="profile?.hasPendingChanges && !submitSuccess" class="pending-banner">
@@ -244,11 +244,17 @@ function genderLabel(g: string) {
               </div>
               <div class="field">
                 <label>性别</label>
-                <select v-model="form.gender" :disabled="profile.hasPendingChanges">
-                  <option value="male">男</option>
-                  <option value="female">女</option>
-                  <option value="unknown">未知</option>
-                </select>
+                <AppSelect
+                  v-model="form.gender"
+                  class="gender-select"
+                  aria-label="性别"
+                  :disabled="profile.hasPendingChanges"
+                  :options="[
+                    { value: 'male', label: '男' },
+                    { value: 'female', label: '女' },
+                    { value: 'unknown', label: '未知' },
+                  ]"
+                />
               </div>
               <div class="field-row">
                 <div class="field">
@@ -383,7 +389,6 @@ function genderLabel(g: string) {
   margin-bottom: 4.9px;
 }
 .field input[type="text"],
-.field select,
 .field textarea {
   width: 100%;
   padding: 8.4px 11.2px;
@@ -396,11 +401,14 @@ function genderLabel(g: string) {
   box-sizing: border-box;
 }
 .field input:disabled,
-.field select:disabled,
 .field textarea:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.gender-select {
+  width: 100%;
+}
+
 .field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -552,22 +560,6 @@ function genderLabel(g: string) {
   background: var(--color-success-muted);
   color: var(--color-success);
   border: 1px solid var(--color-success);
-}
-.empty-state {
-  text-align: center;
-  padding: 64px 28px;
-  opacity: 0.6;
-}
-.empty-icon {
-  margin-bottom: 14px;
-}
-.empty-state h2 {
-  margin: 0 0 8px;
-  font-size: 17.5px;
-}
-.empty-state p {
-  margin: 0;
-  font-size: 12.6px;
 }
 .loading-state {
   display: flex;

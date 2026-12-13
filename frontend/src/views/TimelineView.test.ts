@@ -17,7 +17,7 @@ vi.mock('vue-router', () => ({
   }),
 }))
 
-function mountView(people: Record<string, unknown>) {
+function mountView(people: Record<string, unknown>, families: Record<string, unknown> = {}) {
   return mount(TimelineView, {
     props: { publicationId: 15 },
     global: {
@@ -28,12 +28,13 @@ function mountView(people: Record<string, unknown>) {
               title: '陈氏宗谱',
               subtitle: '南浦支系',
               people,
-              families: {},
-              focusFamilyId: '',
+              families,
+              focusFamilyId: 'f1',
             },
           },
         },
       },
+      stubs: { Teleport: true },
     },
   })
 }
@@ -47,6 +48,32 @@ describe('TimelineView', () => {
     expect(wrapper.get('[data-testid="timeline-view"]').classes()).toContain('timeline-root')
     expect(wrapper.text()).toContain('陈氏宗谱')
     expect(wrapper.text()).toContain('补充人物生卒年份')
+  })
+
+  it('filters generations and restores all events through the generation picker', async () => {
+    const wrapper = mountView(
+      {
+        p1: { id: 'p1', name: '陈一', gender: 'male', birth: '1801年' },
+        p2: { id: 'p2', name: '陈二', gender: 'female', birth: '1830年' },
+      },
+      { f1: { id: 'f1', adults: ['p1'], children: ['p2'] } },
+    )
+
+    const generationPicker = wrapper.get('button[aria-label="筛选世代"]')
+    await generationPicker.trigger('click')
+    await wrapper
+      .findAll('.app-select__option')
+      .find(option => option.text() === '第 2 世')
+      ?.trigger('click')
+    expect(wrapper.findAll('.event')).toHaveLength(1)
+    expect(wrapper.text()).toContain('陈二')
+
+    await generationPicker.trigger('click')
+    await wrapper
+      .findAll('.app-select__option')
+      .find(option => option.text() === '全部世代')
+      ?.trigger('click')
+    expect(wrapper.findAll('.event')).toHaveLength(2)
   })
 
   it('routes event clicks back to the workbench with a personId query', async () => {

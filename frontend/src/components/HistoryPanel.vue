@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BaseEmptyState from './BaseEmptyState.vue'
+
 interface HistoryDisplayEntry {
   id: string
   label: string
@@ -105,16 +107,14 @@ defineEmits<{
         </div>
       </div>
 
-      <div v-else class="hp-empty">
-        <div class="hp-empty-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        </div>
-        <p>暂无操作记录</p>
-        <span>在画布中修改或编修后将在此记录</span>
-      </div>
+      <BaseEmptyState
+        v-else
+        size="sm"
+        dashed
+        icon="clock"
+        title="暂无操作记录"
+        description="在画布中修改或编修后将在此记录"
+      />
     </section>
   </Transition>
 </template>
@@ -353,50 +353,6 @@ defineEmits<{
   font-weight: 500;
   color: var(--color-neutral-9);
   line-height: 1.4;
-}
-
-.hp-empty {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 24px 16px;
-  border-radius: var(--radius-lg);
-  border: 1px dashed var(--color-neutral-4);
-  color: var(--color-neutral-6);
-  font-size: var(--text-copy-13);
-  line-height: 1.6;
-  flex-shrink: 0;
-}
-
-.hp-empty-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--color-neutral-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 10px;
-  color: var(--color-neutral-5);
-}
-
-.hp-empty p {
-  margin: 0 0 4px;
-  font-size: var(--text-copy-13);
-  font-weight: 600;
-  color: var(--color-neutral-8);
-}
-
-.hp-empty span {
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-
-.hp-empty svg {
-  opacity: 0.35;
 }
 
 .hp-list::-webkit-scrollbar {

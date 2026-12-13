@@ -17,6 +17,7 @@ const props = withDefaults(
     variant?: 'default' | 'compact' | 'inline' | 'privacy'
     searchable?: boolean
     searchPlaceholder?: string
+    ariaLabel?: string
   }>(),
   {
     modelValue: '',
@@ -26,6 +27,7 @@ const props = withDefaults(
     variant: 'default',
     searchable: false,
     searchPlaceholder: '搜索姓名...',
+    ariaLabel: undefined,
   },
 )
 
@@ -187,6 +189,8 @@ onUnmounted(() => {
       class="app-select__trigger"
       type="button"
       :disabled="props.disabled"
+      :aria-label="props.ariaLabel"
+      aria-haspopup="listbox"
       :aria-expanded="isOpen"
       @click="toggle"
     >

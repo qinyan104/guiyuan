@@ -1,30 +1,19 @@
 <!-- src/features/export/ExportDialog.vue -->
 <template>
-  <div
-    v-if="modelValue"
-    class="export-dialog-backdrop"
-    @click.self="$emit('update:modelValue', false)"
-    @keydown.escape="$emit('update:modelValue', false)"
+  <BaseDialog
+    :visible="modelValue"
+    title="导出与分享"
+    maxWidth="490px"
+    @update:visible="emit('update:modelValue', $event)"
   >
-    <div class="export-dialog panel-glass" role="dialog" aria-modal="true" aria-label="导出与分享">
-      <header class="dialog-header">
-        <div class="dialog-header__text">
-          <h2 class="dialog-header__title">导出与分享</h2>
-          <p class="dialog-header__desc">将当前世系图导出为图片、无损矢量图或独立离线网页</p>
-        </div>
-        <button
-          class="close-btn"
-          aria-label="关闭"
-          type="button"
-          @click="$emit('update:modelValue', false)"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </header>
+    <template #header>
+      <div class="dialog-header__text">
+        <h2 class="dialog-header__title">导出与分享</h2>
+        <p class="dialog-header__desc">将当前世系图导出为图片、无损矢量图或独立离线网页</p>
+      </div>
+    </template>
 
+    <div class="export-dialog-content">
       <div class="tabs">
         <button
           :class="['tab-btn', { active: activeTab === 'png' }]"
@@ -357,11 +346,12 @@
         </div>
       </div>
     </div>
-  </div>
+  </BaseDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import BaseDialog from '../../components/BaseDialog.vue'
 import { THEME_PRESETS, type ThemeMode } from './exportTheme'
 import type { PngExportQuality } from './publicationExport'
 import { useUiStore } from '../../stores/ui'
@@ -452,39 +442,8 @@ function emitExportPdf() {
 </script>
 
 <style scoped>
-.export-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--scrim-bg, rgba(8, 10, 16, 0.45));
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-modal);
-  animation: fadeIn var(--duration-fast) ease-out;
-}
-
-.export-dialog {
-  position: relative;
+.export-dialog-content {
   width: 100%;
-  max-width: 490px;
-  margin: 16px;
-  padding: 24px 28px 28px;
-  background: var(--color-neutral-1);
-  border: 1px solid var(--line-soft, rgba(122, 95, 65, 0.16));
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-modal);
-  animation: slideUp var(--duration-normal) cubic-bezier(0.16, 1, 0.3, 1);
-  box-sizing: border-box;
-}
-
-.dialog-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
 }
 
 .dialog-header__text {
@@ -507,29 +466,6 @@ function emitExportPdf() {
   font-size: 11.2px;
   color: var(--text-soft, var(--color-neutral-6));
   line-height: 1.4;
-}
-
-.close-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-md);
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--text-soft, var(--color-neutral-6));
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--duration-fast) ease;
-  flex-shrink: 0;
-  margin-top: -2px;
-  margin-right: -4px;
-}
-
-.close-btn:hover {
-  background: var(--color-neutral-3);
-  border-color: var(--color-card-stroke);
-  color: var(--text-main, var(--color-neutral-9));
 }
 
 .tabs {
@@ -936,11 +872,6 @@ function emitExportPdf() {
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(10px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (max-width: 480px) {

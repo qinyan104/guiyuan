@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AppSelect from './AppSelect.vue'
+import BaseEmptyState from './BaseEmptyState.vue'
 import {
   approveClaim,
   createClaimInvite,
@@ -156,7 +157,7 @@ onMounted(() => {
 
     <p v-if="error" class="claim-error">{{ error }}</p>
 
-    <div v-if="claims.length === 0 && !loading" class="claim-empty">暂无人物认领记录</div>
+    <BaseEmptyState v-if="claims.length === 0 && !loading" size="sm" title="暂无人物认领记录" />
 
     <ul v-else class="claim-list">
       <li v-for="item in claims" :key="item.id" class="claim-item">
@@ -248,11 +249,6 @@ onMounted(() => {
   margin: 0;
   font-size: var(--text-label-12);
   color: var(--color-error);
-}
-
-.claim-empty {
-  font-size: 12.5px;
-  color: var(--color-neutral-6);
 }
 
 .claim-list {

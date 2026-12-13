@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import BaseEmptyState from './BaseEmptyState.vue'
 import { createShareLink, listShareLinks, revokeShareLink, type ShareLinkSummary } from '../api/shareManage'
 import { getUserErrorMessage } from '../api/http'
 
@@ -154,7 +155,7 @@ onMounted(load)
 
     <!-- Links list -->
     <div v-if="loading" class="loading">加载中...</div>
-    <div v-else-if="links.length === 0" class="empty">暂无分享链接</div>
+    <BaseEmptyState v-else-if="links.length === 0" size="sm" icon="link" title="暂无分享链接" />
     <div v-else class="links-list">
       <div v-for="link in links" :key="link.id" class="link-item">
         <div class="link-info">
@@ -270,7 +271,7 @@ onMounted(load)
   border-radius: var(--radius-md);
 }
 
-.loading, .empty {
+.loading {
   text-align: center;
   padding: 16px;
   color: var(--color-neutral-6);

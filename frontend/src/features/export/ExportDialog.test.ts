@@ -9,6 +9,7 @@ describe('ExportDialog', () => {
       props: {
         modelValue: true,
       },
+      global: { stubs: { Teleport: true } },
     })
 
     const tabLabels = wrapper.findAll('.tab-btn').map(button => button.text())
@@ -43,6 +44,18 @@ describe('ExportDialog', () => {
     await wrapper.get('.tab-btn:nth-child(4)').trigger('click')
     await wrapper.get('.btn.btn--primary').trigger('click')
     expect(wrapper.emitted('export-pdf')).toEqual([[{ theme: 'pine' }]])
+    wrapper.unmount()
+  })
+
+  it('closes on a document Escape keydown', async () => {
+    const wrapper = mount(ExportDialog, {
+      props: { modelValue: true },
+      global: { stubs: { Teleport: true } },
+    })
+    await wrapper.vm.$nextTick()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
   })
 
   it('shows large genealogy alert when personCount or dimensions are high', () => {
@@ -53,10 +66,12 @@ describe('ExportDialog', () => {
         layoutWidth: 8000,
         layoutHeight: 2000,
       },
+      global: { stubs: { Teleport: true } },
     })
 
     expect(wrapper.find('.scale-warning-card').exists()).toBe(true)
     expect(wrapper.text()).toContain('当前族谱规模较大（共 68 人）')
     expect(wrapper.text()).toContain('矢量 SVG')
+    wrapper.unmount()
   })
 })
