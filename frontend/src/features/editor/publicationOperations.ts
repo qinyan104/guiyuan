@@ -16,7 +16,22 @@ import { validatePublicationData } from '../validation/draftSchema'
 export type RelationshipAction =
   | { type: 'add-spouse'; personId: string }
   | { type: 'add-remarriage-spouse'; personId: string }
-  | { type: 'add-child'; personId: string; gender: Gender }
+  | { type: 'add-child'; personId: string; gender: Gender; familyId?: string }
+  | {
+      type: 'add-children-batch'
+      personId: string
+      familyId?: string
+      children: Array<{ name: string; gender: Gender }>
+    }
+  | {
+      type: 'reparent-person'
+      personId: string
+      targetParentPersonId: string
+      targetFamilyId?: string
+      relationType?: ChildRelationType
+    }
+  | { type: 'link-existing-spouse'; personId: string; spousePersonId: string; remarried?: boolean }
+  | { type: 'merge-people'; targetPersonId: string; sourcePersonId: string }
   | { type: 'add-parents'; personId: string }
   | { type: 'focus-branch'; personId: string }
   | { type: 'set-branch-mode'; personId: string; branchMode: FamilyBranchMode }
@@ -133,6 +148,166 @@ function ensureAdultFamily(publication: PublicationData, personId: string): Fami
 
   publication.families[familyId] = family
   return family
+}
+
+function familyForAdult(publication: PublicationData, personId: string, familyId?: string): FamilyUnit | undefined {
+  if (familyId !== undefined) {
+    const family = publication.families[familyId]
+    return family?.adults.includes(personId) ? family : undefined
+  }
+  return ensureAdultFamily(publication, personId)
+}
+
+function setChildRelation(family: FamilyUnit, childId: string, relation: ChildRelationType = 'biological') {
+  const relations = { ...(family.childRelations ?? {}) }
+  if (relation === 'biological') {
+    delete relations[childId]
+  } else {
+    relations[childId] = relation
+  }
+  family.childRelations = Object.keys(relations).length > 0 ? relations : undefined
+}
+
+function primaryParentFamilyId(publication: PublicationData, personId: string): string | undefined {
+  const explicit = publication.people[personId]?.primaryParentFamilyId
+  if (explicit && publication.families[explicit]?.children.includes(personId)) return explicit
+  const parents = listFamilies(publication).filter(family => family.children.includes(personId))
+  return (
+    parents.find(family => !family.childRelations?.[personId] || family.childRelations[personId] === 'biological')
+      ?.id ?? parents[0]?.id
+  )
+}
+
+function descendantIds(publication: PublicationData, personId: string): Set<string> {
+  const childrenByAdult = new Map<string, string[]>()
+  for (const family of listFamilies(publication)) {
+    for (const adultId of family.adults) {
+      const children = childrenByAdult.get(adultId) ?? []
+      children.push(...family.children)
+      childrenByAdult.set(adultId, children)
+    }
+  }
+
+  const pending = [personId]
+  const seen = new Set<string>()
+  while (pending.length > 0) {
+    const currentId = pending.pop()
+    if (!currentId || seen.has(currentId)) continue
+    seen.add(currentId)
+    pending.push(...(childrenByAdult.get(currentId) ?? []))
+  }
+  return seen
+}
+
+function remapRelations<T extends string>(
+  relations: Record<string, T> | undefined,
+  sourceId: string,
+  targetId: string,
+): Record<string, T> | undefined {
+  if (!relations) return undefined
+  const remapped = { ...relations }
+  if (sourceId in remapped) {
+    if (!(targetId in remapped)) remapped[targetId] = remapped[sourceId]
+    delete remapped[sourceId]
+  }
+  return Object.keys(remapped).length > 0 ? remapped : undefined
+}
+
+function cleanFamilyRelations(family: FamilyUnit) {
+  const childRelations = Object.fromEntries(
+    Object.entries(family.childRelations ?? {}).filter(([id]) => family.children.includes(id)),
+  )
+  family.childRelations = Object.keys(childRelations).length > 0 ? childRelations : undefined
+  const adultRelations = Object.fromEntries(
+    Object.entries(family.adultRelations ?? {}).filter(([id]) => family.adults.includes(id)),
+  )
+  family.adultRelations = Object.keys(adultRelations).length > 0 ? adultRelations : undefined
+}
+
+function mergePersonFields(target: Person, source: Person) {
+  const protectedFields = new Set<keyof Person>(['id', 'dbId', 'rowVersion', 'primaryParentFamilyId', 'note'])
+  for (const [field, value] of Object.entries(source) as Array<[keyof Person, Person[keyof Person]]>) {
+    if (protectedFields.has(field)) continue
+    const current = target[field]
+    if (
+      current === undefined ||
+      current === null ||
+      (typeof current === 'string' && (!current.trim() || (field === 'gender' && current === 'unknown')))
+    ) {
+      if (value !== undefined && value !== null && !(typeof value === 'string' && !value.trim())) {
+        Object.assign(target, { [field]: value })
+      }
+    }
+  }
+  const targetNote = target.note?.trim()
+  const sourceNote = source.note?.trim()
+  if (sourceNote && !targetNote?.split('\n').includes(sourceNote)) {
+    target.note = targetNote ? `${targetNote}\n${sourceNote}` : sourceNote
+  }
+}
+
+function mergeFamilyReferences(publication: PublicationData, sourceId: string, targetId: string) {
+  for (const family of listFamilies(publication)) {
+    family.adults = family.adults.map(id => (id === sourceId ? targetId : id))
+    family.children = family.children.map(id => (id === sourceId ? targetId : id))
+    family.childRelations = remapRelations(family.childRelations, sourceId, targetId)
+    family.adultRelations = remapRelations(family.adultRelations, sourceId, targetId)
+    normalizeFamilyMembers(publication, family)
+    cleanFamilyRelations(family)
+  }
+
+  // Two records can describe the same couple. Keep their ordered children and
+  // repoint explicit parent-family references when consolidating that couple.
+  const families = listFamilies(publication)
+  for (const [index, family] of families.entries()) {
+    if (!publication.families[family.id] || family.adults.length < 2) continue
+    for (const duplicate of families.slice(index + 1)) {
+      if (!publication.families[duplicate.id] || duplicate.adults.length !== family.adults.length) continue
+      if (!duplicate.adults.every(id => family.adults.includes(id))) continue
+      if (family.branchMode && duplicate.branchMode && family.branchMode !== duplicate.branchMode) continue
+      if (
+        Object.entries(duplicate.childRelations ?? {}).some(
+          ([id, relation]) =>
+            family.children.includes(id) && (family.childRelations?.[id] ?? 'biological') !== relation,
+        )
+      )
+        continue
+      if (
+        Object.entries(duplicate.adultRelations ?? {}).some(
+          ([id, relation]) => family.adultRelations?.[id] && family.adultRelations[id] !== relation,
+        )
+      )
+        continue
+
+      family.children = [...new Set([...family.children, ...duplicate.children])]
+      family.childRelations = { ...duplicate.childRelations, ...family.childRelations }
+      family.adultRelations = { ...duplicate.adultRelations, ...family.adultRelations }
+      family.branchMode ??= duplicate.branchMode
+      for (const person of Object.values(publication.people)) {
+        if (person.primaryParentFamilyId === duplicate.id) person.primaryParentFamilyId = family.id
+      }
+      if (publication.focusFamilyId === duplicate.id) publication.focusFamilyId = family.id
+      delete publication.families[duplicate.id]
+      cleanFamilyRelations(family)
+    }
+  }
+
+  for (const family of listFamilies(publication)) {
+    if (family.adults.length !== 1 || family.children.length > 0) continue
+    const replacement = listFamilies(publication).find(
+      other => other.id !== family.id && other.adults.includes(family.adults[0]),
+    )
+    if (!replacement) continue
+    if (publication.focusFamilyId === family.id) publication.focusFamilyId = replacement.id
+    delete publication.families[family.id]
+  }
+
+  for (const person of Object.values(publication.people)) {
+    const explicit = person.primaryParentFamilyId
+    if (explicit && !publication.families[explicit]?.children.includes(person.id)) {
+      person.primaryParentFamilyId = primaryParentFamilyId(publication, person.id)
+    }
+  }
 }
 
 function normalizeFamilyMembers(publication: PublicationData, family: FamilyUnit) {
@@ -293,8 +468,8 @@ export function applyRelationshipAction(
     }
   }
 
-  const hasPersonId = 'personId' in action
-  const primaryPersonId = hasPersonId ? action.personId : action.parentPersonId
+  const primaryPersonId =
+    'personId' in action ? action.personId : 'parentPersonId' in action ? action.parentPersonId : action.targetPersonId
   const primaryPerson = nextPublication.people[primaryPersonId]
 
   if (!primaryPerson) {
@@ -348,7 +523,8 @@ export function applyRelationshipAction(
     }
 
     case 'add-child': {
-      const family = ensureAdultFamily(nextPublication, action.personId)
+      const family = familyForAdult(nextPublication, action.personId, action.familyId)
+      if (!family) return fail('familyId', '指定的父母家庭无效。')
       const isDaughter = action.gender === 'female'
       const child = createPerson(nextPublication, {
         name: isDaughter ? '待命名女儿' : '待命名儿子',
@@ -357,11 +533,120 @@ export function applyRelationshipAction(
 
       family.children = [...family.children, child.id]
       child.note = suggestLineageNote(nextPublication, child.id) || (isDaughter ? '女儿' : '儿子')
-      if (primaryPerson.gender === 'female') {
+      if (primaryPerson.gender === 'female' || action.familyId) {
         focusCandidates = [family.id]
       }
       selectionCandidates = [child.id]
       historyLabel = `${isDaughter ? '新增女儿' : '新增儿子'} · ${primaryPerson.name}`
+      break
+    }
+
+    case 'add-children-batch': {
+      if (action.children.length === 0) return fail('children', '请至少输入一名子女。')
+      const family = familyForAdult(nextPublication, action.personId, action.familyId)
+      if (!family) return fail('familyId', '指定的父母家庭无效。')
+      if (action.children.some(child => !child.name.trim() || !['male', 'female', 'unknown'].includes(child.gender))) {
+        return fail('children', '子女姓名或性别无效。')
+      }
+      const newChildren = action.children.map(input => {
+        const child = createPerson(nextPublication, { name: input.name.trim(), gender: input.gender })
+        family.children.push(child.id)
+        child.note = suggestLineageNote(nextPublication, child.id) || '子女'
+        return child
+      })
+      selectionCandidates = [newChildren.at(-1)?.id]
+      focusCandidates = [family.id]
+      historyLabel = `批量新增子女 ${newChildren.length} 人 · ${primaryPerson.name}`
+      break
+    }
+
+    case 'reparent-person': {
+      const targetParent = nextPublication.people[action.targetParentPersonId]
+      if (!targetParent) return fail('targetParentPersonId', '目标父母不存在。')
+      const descendants = descendantIds(nextPublication, action.personId)
+      if (descendants.has(targetParent.id)) {
+        return fail('targetParentPersonId', '不能将人物移至其自身或后代名下。')
+      }
+      const family = familyForAdult(nextPublication, targetParent.id, action.targetFamilyId)
+      if (!family) return fail('targetFamilyId', '指定的目标父母家庭无效。')
+      if (family.adults.some(id => descendants.has(id))) {
+        return fail('targetParentPersonId', '不能将人物移至其自身或后代名下。')
+      }
+
+      const oldPrimaryId = primaryParentFamilyId(nextPublication, action.personId)
+      if (oldPrimaryId && oldPrimaryId !== family.id) {
+        const oldFamily = nextPublication.families[oldPrimaryId]
+        oldFamily.children = oldFamily.children.filter(id => id !== action.personId)
+        setChildRelation(oldFamily, action.personId)
+      }
+      if (!family.children.includes(action.personId)) family.children.push(action.personId)
+      setChildRelation(family, action.personId, action.relationType)
+      primaryPerson.primaryParentFamilyId = family.id
+      focusCandidates = [family.id]
+      selectionCandidates = [action.personId]
+      historyLabel = `调整父母家庭 · ${primaryPerson.name}`
+      break
+    }
+
+    case 'link-existing-spouse': {
+      const spouse = nextPublication.people[action.spousePersonId]
+      if (!spouse) return fail('spousePersonId', '目标配偶不存在。')
+      if (spouse.id === action.personId) return fail('spousePersonId', '不能将自己关联为配偶。')
+      if (
+        listFamilies(nextPublication).some(
+          family => family.adults.includes(action.personId) && family.adults.includes(spouse.id),
+        )
+      )
+        return fail('spousePersonId', '两人已存在配偶关系。')
+
+      const hasSpouse = listFamilies(nextPublication).some(
+        family => family.adults.includes(action.personId) && family.adults.some(id => id !== action.personId),
+      )
+      let family: FamilyUnit
+      if (action.remarried || hasSpouse) {
+        const id = getNextEntityId(nextPublication, 'f')
+        family = {
+          id,
+          adults: [action.personId, spouse.id],
+          children: [],
+          adultRelations: { [spouse.id]: 'remarried' },
+        }
+        nextPublication.families[id] = family
+      } else {
+        family =
+          listFamilies(nextPublication).find(
+            item => item.adults.includes(action.personId) && item.adults.length === 1,
+          ) ?? ensureAdultFamily(nextPublication, action.personId)
+        family.adults.push(spouse.id)
+      }
+      for (const redundant of listFamilies(nextPublication)) {
+        if (
+          redundant.id !== family.id &&
+          redundant.adults.length === 1 &&
+          redundant.adults[0] === spouse.id &&
+          redundant.children.length === 0
+        ) {
+          if (nextPublication.focusFamilyId === redundant.id) nextPublication.focusFamilyId = family.id
+          delete nextPublication.families[redundant.id]
+        }
+      }
+      focusCandidates = [family.id]
+      selectionCandidates = [spouse.id]
+      historyLabel = `关联已有配偶 · ${primaryPerson.name}`
+      break
+    }
+
+    case 'merge-people': {
+      if (action.targetPersonId === action.sourcePersonId) return fail('sourcePersonId', '不能合并同一人物。')
+      const source = nextPublication.people[action.sourcePersonId]
+      if (!source) return fail('sourcePersonId', '来源人物不存在。')
+      mergePersonFields(primaryPerson, source)
+      if (!primaryPerson.primaryParentFamilyId) primaryPerson.primaryParentFamilyId = source.primaryParentFamilyId
+      mergeFamilyReferences(nextPublication, source.id, primaryPerson.id)
+      delete nextPublication.people[source.id]
+      focusCandidates = [nextPublication.focusFamilyId, findAdultFamilyIdForPerson(nextPublication, primaryPerson.id)]
+      selectionCandidates = [primaryPerson.id]
+      historyLabel = `合并重复人物 · ${primaryPerson.name}`
       break
     }
 
