@@ -137,78 +137,124 @@ function emptyNode(adults: string[], entryPersonId?: string, relationBadge?: str
 }
 
 function buildTreeNode(
-  familyId: string,
+  rootFamilyId: string,
   data: PublicationData,
   adultFamilyMap: Map<string, FamilyUnit[]>,
   childPersonIds: ReadonlySet<string>,
   childFamiliesMap: Map<string, FamilyUnit[]>,
   globalVisited: Set<string>,
-  entryPersonId?: string,
-  relationBadge?: string,
+  rootEntryPersonId?: string,
+  rootRelationBadge?: string,
 ): TreeNode {
-  const family = data.families[familyId]
-  if (!family || globalVisited.has(familyId)) {
-    return emptyNode(entryPersonId ? [entryPersonId] : [], entryPersonId, relationBadge)
+  function initNode(familyId: string, entryPersonId?: string, relationBadge?: string): {
+    node: TreeNode
+    attachedFamilies: FamilyUnit[]
+    focalAdult?: string
+  } {
+    const family = data.families[familyId]
+    if (!family || globalVisited.has(familyId)) {
+      return {
+        node: emptyNode(entryPersonId ? [entryPersonId] : [], entryPersonId, relationBadge),
+        attachedFamilies: [],
+      }
+    }
+
+    // Each person occupies one adult block. Its primary and later marriages
+    // contribute their own children, but share the focal person's card.
+    const focalAdult = entryPersonId ?? family.adults.find(id => isPersonId(id) && Boolean(data.people[id]))
+    const attachedFamilies = [family]
+    globalVisited.add(familyId)
+    for (const extra of adultFamilyMap.get(focalAdult ?? '') ?? []) {
+      if (globalVisited.has(extra.id)) continue
+      globalVisited.add(extra.id)
+      attachedFamilies.push(extra)
+    }
+
+    const adults: string[] = []
+    const seenAdults = new Set<string>()
+    for (const attached of attachedFamilies) {
+      for (const id of attached.adults) {
+        if (!isPersonId(id) || !data.people[id] || seenAdults.has(id)) continue
+        seenAdults.add(id)
+        adults.push(id)
+      }
+    }
+
+    const branchMode = resolveFamilyBranchMode(data, familyId, childPersonIds)
+    const node = emptyNode(adults, entryPersonId, relationBadge)
+    node.branchMode = branchMode
+    node.outMarriageEntryPersonId = branchMode === 'married-out' ? entryPersonId : undefined
+    node.inLawAdultIds =
+      branchMode === 'married-out' || branchMode === 'uxorilocal' ? adults.filter(id => id !== entryPersonId) : []
+
+    return { node, attachedFamilies, focalAdult }
   }
 
-  // Each person occupies one adult block. Its primary and later marriages
-  // contribute their own children, but share the focal person's card.
-  const focalAdult = entryPersonId ?? family.adults.find(id => isPersonId(id) && Boolean(data.people[id]))
-  const attachedFamilies = [family]
-  globalVisited.add(familyId)
-  for (const extra of adultFamilyMap.get(focalAdult ?? '') ?? []) {
-    if (globalVisited.has(extra.id)) continue
-    globalVisited.add(extra.id)
-    attachedFamilies.push(extra)
+  interface PendingSlot {
+    childId: string
+    attachedId: string
+    groupChildren: TreeNode[]
+    nodeChildren: TreeNode[]
+    slotIndex: number
+    nodeSlotIndex: number
   }
 
-  const adults: string[] = []
-  const seenAdults = new Set<string>()
-  for (const attached of attachedFamilies) {
-    for (const id of attached.adults) {
-      if (!isPersonId(id) || !data.people[id] || seenAdults.has(id)) continue
-      seenAdults.add(id)
-      adults.push(id)
+  const root = initNode(rootFamilyId, rootEntryPersonId, rootRelationBadge)
+  const stack: PendingSlot[] = []
+
+  function enqueueAttached(node: TreeNode, attachedFamilies: FamilyUnit[], focalAdult?: string) {
+    const slots: PendingSlot[] = []
+    for (let groupIndex = 0; groupIndex < attachedFamilies.length; groupIndex += 1) {
+      const attached = attachedFamilies[groupIndex]
+      const spouseIds = attached.adults.filter(id => id !== focalAdult && Boolean(data.people[id]))
+      const groupChildren: TreeNode[] = new Array(attached.children.length)
+      const baseNodeIndex = node.children.length
+      node.children.length += attached.children.length
+      node.marriageGroups.push({
+        spouseIds,
+        children: groupChildren,
+        isRemarried: groupIndex > 0 || spouseIds.some(id => attached.adultRelations?.[id] === 'remarried'),
+      })
+      for (let i = 0; i < attached.children.length; i += 1) {
+        slots.push({
+          childId: attached.children[i],
+          attachedId: attached.id,
+          groupChildren,
+          nodeChildren: node.children,
+          slotIndex: i,
+          nodeSlotIndex: baseNodeIndex + i,
+        })
+      }
+    }
+    // Push in reverse so stack pop preserves exact left-to-right DFS order.
+    for (let i = slots.length - 1; i >= 0; i -= 1) {
+      stack.push(slots[i])
     }
   }
 
-  const branchMode = resolveFamilyBranchMode(data, familyId, childPersonIds)
-  const node = emptyNode(adults, entryPersonId, relationBadge)
-  node.branchMode = branchMode
-  node.outMarriageEntryPersonId = branchMode === 'married-out' ? entryPersonId : undefined
-  node.inLawAdultIds =
-    branchMode === 'married-out' || branchMode === 'uxorilocal' ? adults.filter(id => id !== entryPersonId) : []
+  enqueueAttached(root.node, root.attachedFamilies, root.focalAdult)
 
-  attachedFamilies.forEach((attached, groupIndex) => {
-    const spouseIds = attached.adults.filter(id => id !== focalAdult && Boolean(data.people[id]))
-    const children = attached.children.map(childId => {
-      const isPrimary = resolvePrimaryParentFamilyId(childId, data, childFamiliesMap) === attached.id
-      const badge = resolveChildRelationBadge(childId, attached.id, data, isPrimary, childFamiliesMap)
-      const childFamily = isPrimary
-        ? adultFamilyMap.get(childId)?.find(candidate => !globalVisited.has(candidate.id))
-        : undefined
-      if (childFamily) {
-        return buildTreeNode(
-          childFamily.id,
-          data,
-          adultFamilyMap,
-          childPersonIds,
-          childFamiliesMap,
-          globalVisited,
-          childId,
-          badge,
-        )
-      }
-      return emptyNode([childId], childId, badge)
-    })
-    node.marriageGroups.push({
-      spouseIds,
-      children,
-      isRemarried: groupIndex > 0 || spouseIds.some(id => attached.adultRelations?.[id] === 'remarried'),
-    })
-    node.children.push(...children)
-  })
-  return node
+  while (stack.length > 0) {
+    const slot = stack.pop()
+    if (!slot) continue
+    const isPrimary = resolvePrimaryParentFamilyId(slot.childId, data, childFamiliesMap) === slot.attachedId
+    const badge = resolveChildRelationBadge(slot.childId, slot.attachedId, data, isPrimary, childFamiliesMap)
+    const childFamily = isPrimary
+      ? adultFamilyMap.get(slot.childId)?.find(candidate => !globalVisited.has(candidate.id))
+      : undefined
+    if (childFamily) {
+      const built = initNode(childFamily.id, slot.childId, badge)
+      slot.groupChildren[slot.slotIndex] = built.node
+      slot.nodeChildren[slot.nodeSlotIndex] = built.node
+      enqueueAttached(built.node, built.attachedFamilies, built.focalAdult)
+    } else {
+      const leaf = emptyNode([slot.childId], slot.childId, badge)
+      slot.groupChildren[slot.slotIndex] = leaf
+      slot.nodeChildren[slot.nodeSlotIndex] = leaf
+    }
+  }
+
+  return root.node
 }
 
 // A contour records the left and right card edges at each relative generation.
