@@ -146,7 +146,11 @@ function buildTreeNode(
   rootEntryPersonId?: string,
   rootRelationBadge?: string,
 ): TreeNode {
-  function initNode(familyId: string, entryPersonId?: string, relationBadge?: string): {
+  function initNode(
+    familyId: string,
+    entryPersonId?: string,
+    relationBadge?: string,
+  ): {
     node: TreeNode
     attachedFamilies: FamilyUnit[]
     focalAdult?: string
