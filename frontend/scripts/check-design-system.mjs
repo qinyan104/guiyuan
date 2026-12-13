@@ -298,6 +298,35 @@ for (const file of files) {
       }
     }
   })
+
+  // 9, 10, 11. Vue 专项门禁：<style> 禁止硬编码 Hex，<template> 禁止裸 <select> 与割裂半文言 UI 文案
+  if (file.endsWith('.vue')) {
+    const raw = readFileSync(file, 'utf8')
+    if (rel !== 'components/PersonCardSvg.vue') {
+      for (const sm of raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+        const startLine = raw.slice(0, sm.index).split('\n').length
+        sm[0].split('\n').forEach((sLine, idx) => {
+          const trimmed = sLine.trim()
+          if (!trimmed.startsWith('/*') && !trimmed.startsWith('*') && /#[0-9a-fA-F]{3,8}\b/.test(trimmed)) {
+            report('no-hardcoded-hex-in-vue-style', file, startLine + idx, trimmed)
+          }
+        })
+      }
+    }
+    const tplMatch = raw.match(/<template\b[^>]*>([\s\S]*?)<\/template>/)
+    if (tplMatch) {
+      const startLine = raw.slice(0, tplMatch.index).split('\n').length
+      tplMatch[0].split('\n').forEach((tLine, idx) => {
+        const tLineNo = startLine + idx
+        if (rel !== 'components/AppSelect.vue' && /<select\b/.test(tLine)) {
+          report('no-raw-select', file, tLineNo, tLine.trim())
+        }
+        if (/(?:落卷|誊录|谱主|协修|同修编委|无涯画布|延揽同修)/.test(tLine)) {
+          report('no-split-classical-ui-copy', file, tLineNo, tLine.trim())
+        }
+      })
+    }
+  }
 }
 
 if (violations.length === 0) {
