@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { Check, Copy, Link2, Loader2, Plus } from 'lucide-vue-next'
 import ConfirmDialog from './ConfirmDialog.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
+import BaseTag from './BaseTag.vue'
 import { createShareLink, listShareLinks, revokeShareLink, type ShareLinkSummary } from '../api/shareManage'
 import { getUserErrorMessage } from '../api/http'
 import BaseButton from './BaseButton.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 const props = defineProps<{
   publicationId: number
@@ -15,13 +18,11 @@ const loading = ref(false)
 const creating = ref(false)
 const error = ref<string | null>(null)
 
-// Create form
 const showCreateForm = ref(false)
 const allowExport = ref(false)
 const expiresInDays = ref(30)
 const pendingRevokeLinkId = ref<number | null>(null)
 
-// Newly created token (shown once)
 const newToken = ref<string | null>(null)
 const newTokenCopied = ref(false)
 const newShareUrl = computed(() => (newToken.value ? `${window.location.origin}/share/${newToken.value}` : ''))
@@ -105,44 +106,53 @@ function statusLabel(link: ShareLinkSummary): string {
   return '有效'
 }
 
-function statusClass(link: ShareLinkSummary): string {
-  if (link.status === 'REVOKED') return 'status-badge--revoked'
-  if (link.status === 'EXPIRED' || link.expired) return 'status-badge--expired'
-  return 'status-badge--active'
+function statusVariant(link: ShareLinkSummary): 'error' | 'warning' | 'success' {
+  if (link.status === 'REVOKED') return 'error'
+  if (link.status === 'EXPIRED' || link.expired) return 'warning'
+  return 'success'
 }
 
 onMounted(load)
 </script>
 
 <template>
-  <div class="share-link-manager">
-    <div class="manager-header">
-      <h3>分享链接</h3>
-      <BaseButton
-        variant="primary"
-        size="sm"
-        @click="showCreateForm = !showCreateForm"
-      >
-        {{ showCreateForm ? '取消' : '创建链接' }}
+  <div class="flex flex-col gap-4 p-1">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <Link2 class="size-4 text-muted-foreground" />
+        <h3 class="m-0 text-sm font-semibold text-foreground">分享链接</h3>
+      </div>
+      <BaseButton variant="primary" size="sm" @click="showCreateForm = !showCreateForm">
+        <Plus v-if="!showCreateForm" class="size-3.5" />
+        <span>{{ showCreateForm ? '取消' : '创建链接' }}</span>
       </BaseButton>
     </div>
 
-    <div v-if="error" class="error-msg">{{ error }}</div>
+    <Alert v-if="error" variant="destructive" class="rounded-xl">
+      <AlertDescription>{{ error }}</AlertDescription>
+    </Alert>
 
     <!-- New token display -->
-    <div v-if="newToken" class="new-token-card">
-      <div class="token-warning">此令牌仅显示一次，请立即复制保存。</div>
-      <div class="token-url">
-        <code>{{ newShareUrl }}</code>
+    <div
+      v-if="newToken"
+      class="rounded-xl border border-amber-500/30 bg-amber-500/8 p-4"
+    >
+      <div class="mb-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+        此令牌仅显示一次，请立即复制保存。
       </div>
-      <div class="token-actions">
+      <div class="mb-3 break-all rounded-xl border border-border bg-background px-3 py-2">
+        <code class="font-mono text-xs text-foreground">{{ newShareUrl }}</code>
+      </div>
+      <div class="flex items-center gap-2">
         <BaseButton
           variant="primary"
           size="sm"
           :aria-label="newTokenCopied ? '已复制链接' : '复制分享链接'"
           @click="copyShareUrl"
         >
-          {{ newTokenCopied ? '已复制' : '复制链接' }}
+          <Check v-if="newTokenCopied" class="size-3.5" />
+          <Copy v-else class="size-3.5" />
+          <span>{{ newTokenCopied ? '已复制' : '复制链接' }}</span>
         </BaseButton>
         <BaseButton
           variant="ghost"
@@ -156,33 +166,45 @@ onMounted(load)
     </div>
 
     <!-- Create form -->
-    <div v-if="showCreateForm" class="create-form">
-      <label class="form-field">
-        <input v-model="allowExport" type="checkbox" />
+    <div
+      v-if="showCreateForm"
+      class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-muted/40 p-3.5"
+    >
+      <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+        <input v-model="allowExport" type="checkbox" class="accent-primary" />
         <span>允许导出</span>
       </label>
-      <label class="form-field">
+      <label class="flex items-center gap-2 text-xs font-medium text-foreground">
         <span>有效期（天）</span>
-        <input v-model.number="expiresInDays" type="number" min="1" max="365" />
+        <input
+          v-model.number="expiresInDays"
+          data-plain
+          type="number"
+          min="1"
+          max="365"
+          class="h-8 w-16 rounded-full border border-border bg-background px-2.5 text-center text-xs tabular-nums text-foreground outline-none focus:border-ring"
+        />
       </label>
-      <BaseButton
-        variant="primary"
-        size="sm"
-        :disabled="creating"
-        @click="handleCreate"
-      >
+      <BaseButton variant="primary" size="sm" :disabled="creating" @click="handleCreate">
         {{ creating ? '创建中...' : '确认创建' }}
       </BaseButton>
     </div>
 
     <!-- Links list -->
-    <div v-if="loading" class="loading">加载中...</div>
+    <div v-if="loading" class="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+      <Loader2 class="size-4 animate-spin text-primary" />
+      <span>加载中...</span>
+    </div>
     <BaseEmptyState v-else-if="links.length === 0" size="sm" icon="link" title="暂无分享链接" />
-    <div v-else class="links-list">
-      <div v-for="link in links" :key="link.id" class="link-item">
-        <div class="link-info">
-          <span :class="['status-badge', statusClass(link)]">{{ statusLabel(link) }}</span>
-          <span class="link-meta">
+    <div v-else class="flex flex-col gap-2">
+      <div
+        v-for="link in links"
+        :key="link.id"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseTag size="sm" :variant="statusVariant(link)">{{ statusLabel(link) }}</BaseTag>
+          <span class="text-xs text-muted-foreground">
             {{ link.allowExport ? '可导出' : '仅查看' }}
             · 创建于 {{ formatDate(link.createdAt) }}
             <template v-if="link.expiresAt"> · 有效期至 {{ formatDate(link.expiresAt) }}</template>
@@ -198,6 +220,7 @@ onMounted(load)
         </BaseButton>
       </div>
     </div>
+
     <ConfirmDialog
       :modelValue="pendingRevokeLinkId !== null"
       title="确定要撤销此分享链接吗"
@@ -210,124 +233,3 @@ onMounted(load)
     />
   </div>
 </template>
-
-<style scoped>
-.share-link-manager {
-  padding: 16px;
-}
-
-.manager-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.manager-header h3 {
-  margin: 0;
-  font-size: var(--text-copy-14);
-}
-
-.error-msg {
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  background: var(--color-error-subtle);
-  color: var(--color-error);
-  border-radius: var(--radius-md);
-  font-size: 12.25px;
-}
-
-.new-token-card {
-  padding: 16px;
-  margin-bottom: 16px;
-  background: var(--color-warning-subtle);
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius-lg);
-}
-
-.token-warning {
-  font-size: 12.25px;
-  font-weight: 500;
-  color: var(--color-warning);
-  margin-bottom: 8px;
-}
-
-.token-url {
-  padding: 8px 12px;
-  background: rgba(0,0,0,0.04);
-  border-radius: var(--radius-md);
-  margin-bottom: 12px;
-  word-break: break-all;
-}
-
-.token-url code {
-  font-size: 11.2px;
-}
-
-.token-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.create-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  padding: 12px;
-  margin-bottom: 16px;
-  background: rgba(0,0,0,0.02);
-  border-radius: var(--radius-lg);
-}
-
-.form-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.25px;
-}
-
-.form-field input[type="number"] {
-  width: 60px;
-  padding: 4px 8px;
-  border: 1px solid var(--color-neutral-5);
-  border-radius: var(--radius-md);
-}
-
-.loading {
-  text-align: center;
-  padding: 16px;
-  color: var(--color-neutral-6);
-  font-size: 12.25px;
-}
-
-.links-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.link-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  background: rgba(0,0,0,0.02);
-  border-radius: var(--radius-md);
-}
-
-.link-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-
-.link-meta {
-  font-size: 11.2px;
-  color: var(--color-neutral-7);
-}
-
-</style>
-

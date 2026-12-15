@@ -52,7 +52,7 @@ describe('AdminUsersView', () => {
     await flushPromises()
 
     expect(adminDeleteUser).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain('确认删除编委')
+    expect(document.body.textContent).toContain('确认删除成员')
 
     const confirmButton = document.body.querySelector('button[data-role="confirm"]') as HTMLButtonElement
     confirmButton.click()

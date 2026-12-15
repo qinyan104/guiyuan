@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ArrowLeft } from 'lucide-vue-next'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 
 const props = defineProps<{
@@ -74,137 +75,58 @@ const content = computed(() => {
 </script>
 
 <template>
-  <div class="doc-page">
-    <main class="doc-shell">
-      <div class="doc-topbar">
-        <router-link to="/" class="doc-back">返回首页</router-link>
+  <div class="min-h-dvh bg-background px-4 py-8 text-foreground sm:px-6 sm:py-12">
+    <main class="mx-auto w-full max-w-[760px] rounded-xl border border-border bg-card p-6 sm:p-10">
+      <div class="mb-6 flex items-center justify-between gap-4">
+        <router-link
+          to="/"
+          class="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <ArrowLeft class="size-3.5" />
+          <span>返回首页</span>
+        </router-link>
         <DarkModeToggle />
       </div>
-      <p class="doc-eyebrow">{{ content.eyebrow }}</p>
-      <h1>{{ content.title }}</h1>
-      <p class="doc-intro">{{ content.intro }}</p>
 
-      <section v-for="section in content.sections" :key="section.title" class="doc-section">
-        <h2>{{ section.title }}</h2>
-        <p v-for="item in section.body" :key="item">{{ item }}</p>
+      <p class="m-0 mb-2 text-xs font-semibold tracking-widest uppercase text-muted-foreground">
+        {{ content.eyebrow }}
+      </p>
+      <h1 class="m-0 mb-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+        {{ content.title }}
+      </h1>
+      <p class="m-0 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
+        {{ content.intro }}
+      </p>
+
+      <section
+        v-for="section in content.sections"
+        :key="section.title"
+        class="mt-7 border-t border-border pt-6"
+      >
+        <h2 class="m-0 mb-3 text-lg font-semibold text-foreground">{{ section.title }}</h2>
+        <p
+          v-for="item in section.body"
+          :key="item"
+          class="m-0 mb-2.5 max-w-[60ch] text-sm leading-relaxed text-muted-foreground last:mb-0"
+        >
+          {{ item }}
+        </p>
       </section>
 
-      <div class="doc-actions">
-        <router-link to="/dashboard" class="doc-button doc-button--primary">进入系统</router-link>
-        <router-link to="/" class="doc-button">查看首页</router-link>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <router-link
+          to="/dashboard"
+          class="inline-flex h-10 items-center justify-center rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90"
+        >
+          进入系统
+        </router-link>
+        <router-link
+          to="/"
+          class="inline-flex h-10 items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-medium text-foreground no-underline transition-colors hover:bg-muted"
+        >
+          查看首页
+        </router-link>
       </div>
     </main>
   </div>
 </template>
-
-<style scoped>
-.doc-page {
-  min-height: 100dvh;
-  padding: 32px 20px;
-  background:
-    radial-gradient(circle at top left, rgba(196, 58, 49, 0.1), transparent 20%),
-    linear-gradient(180deg, var(--color-neutral-1) 0%, var(--color-neutral-2) 100%);
-}
-
-.doc-shell {
-  width: min(760px, 100%);
-  margin: 0 auto;
-  padding: 32px;
-  border-radius: var(--radius-2xl);
-  border: 1px solid rgba(20, 19, 18, 0.08);
-  background: rgba(249, 248, 245, 0.88);
-  box-shadow: 0 24px 48px rgba(20, 19, 18, 0.08);
-  backdrop-filter: blur(16px);
-}
-
-.doc-back,
-.doc-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--color-neutral-7);
-  font-size: var(--text-label-12);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.doc-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
-}
-
-.doc-back {
-  margin-bottom: 24px;
-}
-
-.doc-eyebrow {
-  margin-bottom: 14px;
-}
-
-.doc-shell h1 {
-  margin-bottom: 14px;
-  font-size: clamp(33.6px, 6vw, 56px);
-  line-height: 0.98;
-  letter-spacing: -0.04em;
-}
-
-.doc-intro,
-.doc-section p {
-  max-width: 60ch;
-  color: var(--color-neutral-7);
-  line-height: 1.85;
-}
-
-.doc-section {
-  margin-top: 28px;
-  padding-top: 24px;
-  border-top: 1px solid rgba(20, 19, 18, 0.08);
-}
-
-.doc-section h2 {
-  margin-bottom: 12px;
-  font-size: var(--text-title-24);
-}
-
-.doc-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 32px;
-}
-
-.doc-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 46px;
-  padding: 0 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(20, 19, 18, 0.08);
-  background: rgba(255, 255, 255, 0.56);
-  color: var(--color-neutral-8);
-}
-
-.doc-button--primary {
-  border-color: transparent;
-  background: linear-gradient(145deg, var(--color-accent-light), var(--color-accent));
-  color: var(--color-text-on-accent);
-}
-
-@media (max-width: 640px) {
-  .doc-page {
-    padding: 16px 12px 24px;
-  }
-
-  .doc-shell {
-    padding: 24px 20px;
-    border-radius: var(--radius-xl);
-  }
-
-  .doc-actions > * {
-    flex: 1 1 100%;
-  }
-}
-</style>

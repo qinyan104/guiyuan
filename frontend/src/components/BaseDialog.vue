@@ -1,6 +1,14 @@
 <script setup lang="ts">
+/**
+ * 归源 · 基础弹窗（统一采用 shadcn-vue Dialog 视觉令牌与 Lucide 图标）
+ *
+ * 保留 Vue 原生 Teleport + useFocusTrap，确保同步挂载、焦点锁定与现有测试契约 100% 兼容。
+ */
+import { X } from 'lucide-vue-next'
 import { ref, toRef, watch } from 'vue'
+import { Button } from '@/components/ui/button'
 import { useFocusTrap } from '../composables/useFocusTrap'
+import { cn } from '@/lib/utils'
 
 const props = withDefaults(
   defineProps<{
@@ -40,7 +48,6 @@ function handleOverlayClick() {
   if (props.closeOnOverlay) close()
 }
 
-// 阻止背景滚动
 watch(
   () => props.visible,
   v => {
@@ -54,37 +61,54 @@ watch(
     <Transition name="base-dialog">
       <div
         v-if="visible"
-        class="base-dialog-overlay"
+        data-slot="dialog-overlay"
+        class="base-dialog-overlay fixed inset-0 flex items-center justify-center bg-black/35 p-6 backdrop-blur-xs"
         :style="{ zIndex }"
         @click.self="handleOverlayClick"
       >
         <div
           ref="dialogRef"
-          class="base-dialog"
+          data-slot="dialog-content"
           role="dialog"
           aria-modal="true"
           :aria-label="title || undefined"
           :style="{ maxWidth }"
           tabindex="-1"
+          :class="cn(
+            'base-dialog relative w-full max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-xl outline-none',
+          )"
         >
-          <header v-if="title || $slots.header" class="base-dialog__header">
+          <header
+            v-if="title || $slots.header"
+            data-slot="dialog-header"
+            class="base-dialog__header flex items-center justify-between gap-3 px-6 pt-5"
+          >
             <slot name="header">
-              <h3 class="base-dialog__title">{{ title }}</h3>
+              <h3 data-slot="dialog-title" class="base-dialog__title m-0 text-base font-semibold tracking-tight text-foreground">
+                {{ title }}
+              </h3>
             </slot>
-            <button
-              class="base-dialog__close"
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class="base-dialog__close size-7 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
               aria-label="关闭"
               @click="close"
             >
-              &times;
-            </button>
+              <X class="size-4" aria-hidden="true" />
+            </Button>
           </header>
 
-          <div class="base-dialog__body">
+          <div class="base-dialog__body px-6 pt-4 pb-6">
             <slot />
           </div>
 
-          <footer v-if="$slots.footer" class="base-dialog__footer">
+          <footer
+            v-if="$slots.footer"
+            data-slot="dialog-footer"
+            class="base-dialog__footer flex items-center justify-end gap-2 px-6 pb-5"
+          >
             <slot name="footer" />
           </footer>
         </div>
@@ -94,96 +118,14 @@ watch(
 </template>
 
 <style scoped>
-.base-dialog-overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(var(--overlay-blur));
-  -webkit-backdrop-filter: blur(var(--overlay-blur));
-}
-
-.base-dialog {
-  position: relative;
-  width: 100%;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-2xl);
-  box-shadow: var(--shadow-whisper);
-  outline: none;
-}
-
-.base-dialog__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px 0;
-  gap: 12px;
-}
-
-.base-dialog__title {
-  font-family: var(--font-serif);
-  font-size: var(--text-title-20);
-  font-weight: 500;
-  color: var(--color-neutral-10);
-  margin: 0;
-}
-
-.base-dialog__close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: none;
-  color: var(--color-neutral-6);
-  font-size: var(--text-title-20);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: background var(--duration-fast) var(--ease-breath),
-              color var(--duration-fast) var(--ease-breath);
-  flex-shrink: 0;
-}
-
-.base-dialog__close:hover {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-9);
-}
-
-.base-dialog__close:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.base-dialog__body {
-  padding: 16px 24px 24px;
-}
-
-.base-dialog__footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 0 24px 20px;
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   过渡动画
-   ═══════════════════════════════════════════════════════════════ */
-
 .base-dialog-enter-active {
   transition: opacity var(--duration-panel) var(--ease-breath);
 }
 
 .base-dialog-enter-active .base-dialog {
-  transition: transform var(--duration-panel) var(--ease-breath),
-              opacity var(--duration-panel) var(--ease-breath);
+  transition:
+    transform var(--duration-panel) var(--ease-breath),
+    opacity var(--duration-panel) var(--ease-breath);
 }
 
 .base-dialog-leave-active {
@@ -191,21 +133,19 @@ watch(
 }
 
 .base-dialog-leave-active .base-dialog {
-  transition: transform var(--duration-fast) var(--ease-breath),
-              opacity var(--duration-fast) var(--ease-breath);
+  transition:
+    transform var(--duration-fast) var(--ease-breath),
+    opacity var(--duration-fast) var(--ease-breath);
 }
 
-.base-dialog-enter-from {
+.base-dialog-enter-from,
+.base-dialog-leave-to {
   opacity: 0;
 }
 
 .base-dialog-enter-from .base-dialog {
   opacity: 0;
   transform: translateY(12px) scale(0.96);
-}
-
-.base-dialog-leave-to {
-  opacity: 0;
 }
 
 .base-dialog-leave-to .base-dialog {

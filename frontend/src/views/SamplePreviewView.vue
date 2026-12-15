@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, Check, Copy, Info, Loader2 } from 'lucide-vue-next'
+import BaseButton from '../components/BaseButton.vue'
 import BaseTag from '../components/BaseTag.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
-import { useRoute, useRouter } from 'vue-router'
-
 import { getBuiltinSampleById } from '../data/builtinDynastySamples'
 import { defaultSettings } from '../data/sampleFamily'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 import { usePublicationState } from '../composables/usePublicationState'
 import { createPublication } from '../api/publication'
 import { getUserErrorMessage } from '../api/http'
-
 import PublicationCanvas from '../components/PublicationCanvas.vue'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 
@@ -34,7 +34,6 @@ const pub = usePublicationState(
   defaultSettings,
 )
 
-// Stub history (no undo/redo for read-only preview)
 const history = {
   historyPast: ref([]),
   historyFuture: ref([]),
@@ -62,7 +61,6 @@ provide(PUBLICATION_CONTEXT_KEY, {
   viewportPan,
 })
 
-// Watch for route param changes (unlikely but handle it)
 watch(sampleId, newId => {
   const s = getBuiltinSampleById(newId)
   if (s) {
@@ -99,7 +97,6 @@ function goBack() {
   router.push({ name: 'publications' })
 }
 
-// Keyboard shortcuts: Escape to go back
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     goBack()
@@ -114,7 +111,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
 })
 
-// Canvas interaction
 const canvasRef = ref<InstanceType<typeof PublicationCanvas> | null>(null)
 const publicationLayout = computed(() => pub.layout.value)
 
@@ -128,32 +124,37 @@ function handleUpdateZoom(zoom: number) {
 </script>
 
 <template>
-  <div class="sample-preview-root">
+  <div class="relative flex h-dvh flex-col bg-background text-foreground">
     <!-- Top bar -->
-    <header class="preview-header">
-      <div class="header-left">
-        <button class="back-btn" title="返回谱系陈列馆" @click="goBack">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+    <header class="z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-5 py-3 backdrop-blur-md">
+      <div class="flex min-w-0 items-center gap-3">
+        <BaseButton variant="secondary" size="sm" title="返回谱系列表" @click="goBack">
+          <ArrowLeft class="size-3.5" />
           <span>返回</span>
-        </button>
-        <div class="header-divider"></div>
-        <div class="header-info">
-          <BaseTag size="sm" variant="accent">示例</BaseTag>
-          <h2 class="sample-title">{{ sample?.publication.title || sample?.label || '未知示例' }}</h2>
-          <span v-if="sample?.publication.subtitle" class="sample-subtitle">{{ sample.publication.subtitle }}</span>
+        </BaseButton>
+        <span class="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
+        <div class="flex min-w-0 items-center gap-2.5">
+          <BaseTag size="sm" variant="accent" pill>示例</BaseTag>
+          <h2 class="m-0 truncate text-sm font-semibold text-foreground sm:text-base">
+            {{ sample?.publication.title || sample?.label || '未知示例' }}
+          </h2>
+          <span v-if="sample?.publication.subtitle" class="hidden truncate text-xs text-muted-foreground sm:inline">
+            {{ sample.publication.subtitle }}
+          </span>
         </div>
       </div>
-      <div class="header-right">
+
+      <div class="flex shrink-0 items-center gap-2.5">
         <DarkModeToggle />
-        <button class="clone-btn" :disabled="cloning || !!clonedId" @click="handleClone">
-          <svg v-if="cloning" class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="32" /></svg>
-          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-          <span>{{ cloning ? '拓印中...' : clonedId ? '已拓印 ✓' : '拓印至我的典藏' }}</span>
-        </button>
+        <BaseButton variant="primary" size="sm" :disabled="cloning || !!clonedId" @click="handleClone">
+          <Loader2 v-if="cloning" class="size-3.5 animate-spin" />
+          <Check v-else-if="clonedId" class="size-3.5" />
+          <Copy v-else class="size-3.5" />
+          <span>{{ cloning ? '创建中...' : clonedId ? '已创建副本' : '以此建谱' }}</span>
+        </BaseButton>
       </div>
     </header>
 
-    <!-- Feedback -->
     <FeedbackStrip
       :statusMessage="feedbackMessage"
       :errorMessage="feedbackError"
@@ -161,7 +162,7 @@ function handleUpdateZoom(zoom: number) {
     />
 
     <!-- Canvas area -->
-    <div class="canvas-area">
+    <div class="relative flex-1 overflow-hidden">
       <PublicationCanvas
         ref="canvasRef"
         :publication="pub.publication"
@@ -178,166 +179,13 @@ function handleUpdateZoom(zoom: number) {
     </div>
 
     <!-- Bottom hint -->
-    <div class="preview-hint">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
-      <span>预览模式 — 拖拽平移 · 滚轮缩放 · 点击人物查看详情 · 按 <kbd>ESC</kbd> 返回</span>
+    <div class="flex shrink-0 items-center justify-center gap-2 border-t border-border bg-card/95 px-4 py-2 text-xs text-muted-foreground">
+      <Info class="size-3.5 shrink-0" />
+      <span>
+        预览模式 — 拖拽平移 · 滚轮缩放 · 点击人物查看详情 · 按
+        <kbd class="mx-0.5 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">ESC</kbd>
+        返回
+      </span>
     </div>
   </div>
 </template>
-
-<style scoped>
-.sample-preview-root {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-neutral-1);
-  position: relative;
-}
-
-/* ── Header ── */
-.preview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08));
-  background: var(--color-panel-glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  flex-shrink: 0;
-  z-index: 10;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 1px solid var(--border-color, rgba(0,0,0,0.1));
-  border-radius: var(--radius-md);
-  padding: 6px 12px;
-  font-size: 11.9px;
-  font-weight: 500;
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition: all var(--duration-normal);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.back-btn:hover {
-  background: var(--color-neutral-10);
-  color: var(--color-neutral-1);
-  border-color: var(--color-neutral-9);
-}
-
-.header-divider {
-  width: 1px;
-  height: 28px;
-  background: var(--border-color, rgba(0,0,0,0.1));
-  flex-shrink: 0;
-}
-
-.header-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.sample-title {
-  font-family: var(--font-serif);
-  font-size: 16.1px;
-  font-weight: 500;
-  color: var(--color-neutral-10);
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sample-subtitle {
-  font-size: 11.2px;
-  color: var(--color-neutral-6);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ── Right side ── */
-.header-right {
-  flex-shrink: 0;
-}
-
-.clone-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--color-neutral-10);
-  color: var(--color-neutral-1);
-  border: none;
-  border-radius: var(--radius-md);
-  padding: 8px 16px;
-  font-size: 11.9px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--duration-normal);
-  white-space: nowrap;
-}
-.clone-btn:hover:not(:disabled) {
-  opacity: 0.85;
-  transform: translateY(-1px);
-}
-.clone-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-/* ── Canvas ── */
-.canvas-area {
-  flex: 1;
-  overflow: hidden;
-  position: relative;
-}
-
-/* ── Bottom hint ── */
-.preview-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  font-size: 10.92px;
-  color: var(--color-neutral-6);
-  border-top: 1px solid var(--border-color, rgba(0,0,0,0.06));
-  background: var(--color-panel-glass-bg);
-  flex-shrink: 0;
-}
-.preview-hint kbd {
-  display: inline-block;
-  padding: 1px 6px;
-  font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 500;
-  background: var(--color-panel-bg);
-  border: 1px solid var(--border-color, rgba(0,0,0,0.12));
-  border-radius: var(--radius-sm);
-  margin: 0 2px;
-}
-
-/* ── Dark theme overrides ── */
-</style>
-

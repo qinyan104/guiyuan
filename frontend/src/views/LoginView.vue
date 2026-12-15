@@ -72,19 +72,36 @@ function switchToLogin() {
 </script>
 
 <template>
-  <div class="auth-page">
-    <div class="auth-top-bar">
+  <div class="fixed inset-0 flex flex-col items-center justify-start overflow-y-auto bg-background px-4 pt-16 pb-6 sm:justify-center sm:p-6">
+    <div class="absolute right-4 top-4 z-30 flex items-center rounded-lg border border-border bg-card/95 p-0.5 shadow-xs backdrop-blur-md">
       <DarkModeToggle />
     </div>
-    <div v-if="claimCode || claimBannerError" class="claim-context-banner" :class="{ 'is-error': !!claimBannerError }">
+
+    <div
+      v-if="claimCode || claimBannerError"
+      class="mb-4 inline-flex max-w-[min(640px,100%)] items-center gap-2.5 rounded-xl border px-4 py-2 text-xs sm:absolute sm:left-1/2 sm:top-4 sm:z-30 sm:mb-0 sm:max-w-[min(640px,calc(100vw-140px))] sm:-translate-x-1/2 sm:rounded-full"
+      :class="
+        claimBannerError
+          ? 'border-destructive/30 bg-destructive/10 text-destructive'
+          : 'border-border bg-card text-foreground'
+      "
+    >
       <span v-if="claimBannerError">{{ claimBannerError }}</span>
       <span v-else-if="claimProcessing">正在自动登录并完成人物认领...</span>
-      <span v-else>已携带人物认领码 <strong>{{ claimCode }}</strong>，{{ isRegister ? '注册' : '登录' }}后将自动为您认领</span>
-      <button v-if="claimBannerError" type="button" class="claim-continue-btn" @click="navigateAfterLogin()">
+      <span v-else>
+        已携带人物认领码 <strong class="font-semibold">{{ claimCode }}</strong>，{{ isRegister ? '注册' : '登录' }}后将自动为您认领
+      </span>
+      <button
+        v-if="claimBannerError"
+        type="button"
+        class="cursor-pointer border-0 bg-transparent p-0 font-semibold text-current underline"
+        @click="navigateAfterLogin()"
+      >
         进入族谱列表 →
       </button>
     </div>
-    <div class="auth-transition-stage">
+
+    <div class="relative flex w-full items-center justify-center">
       <transition :name="transitionName">
         <RegisterForm
           v-if="isRegister"
@@ -100,81 +117,11 @@ function switchToLogin() {
 </template>
 
 <style scoped>
-.auth-page {
-  position: fixed;
-  inset: 0;
-  overflow-y: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: var(--color-neutral-1);
-}
-
-.auth-top-bar {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  z-index: var(--z-popover);
-  display: flex;
-  justify-content: flex-end;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: var(--color-neutral-2);
-  border: 1px solid var(--color-neutral-4);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow: var(--shadow-whisper);
-}
-
-.claim-context-banner {
-  position: absolute;
-  top: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-popover);
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  max-width: min(640px, calc(100vw - 140px));
-  padding: 8px 16px;
-  border-radius: 999px;
-  font-size: var(--text-copy-13);
-  background: var(--color-card-fill);
-  color: var(--color-neutral-8);
-  border: 1px solid var(--color-neutral-4);
-  box-shadow: var(--shadow-whisper);
-}
-
-.claim-context-banner.is-error {
-  border-color: var(--color-error);
-  color: var(--color-error);
-}
-
-.claim-continue-btn {
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: underline;
-  padding: 0;
-}
-
-.auth-transition-stage {
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* 登录 ↔ 注册方向性平滑交叉滑入（等高卡片，纯 GPU translate3d + opacity） */
 .auth-forward-enter-active,
 .auth-backward-enter-active {
-  transition: opacity var(--duration-slow) cubic-bezier(0.22, 1, 0.36, 1),
-              transform var(--duration-slow) cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+  transition:
+    opacity var(--duration-normal) ease,
+    transform var(--duration-normal) ease;
 }
 
 .auth-forward-leave-active,
@@ -184,66 +131,28 @@ function switchToLogin() {
   left: 0;
   right: 0;
   pointer-events: none;
-  transition: opacity var(--duration-normal) cubic-bezier(0.4, 0, 0.2, 1),
-              transform var(--duration-normal) cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: opacity, transform;
+  transition:
+    opacity var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
 }
 
 .auth-forward-enter-from {
   opacity: 0;
-  transform: translate3d(24px, 0, 0);
+  transform: translate3d(20px, 0, 0);
 }
 
 .auth-forward-leave-to {
   opacity: 0;
-  transform: translate3d(-24px, 0, 0);
+  transform: translate3d(-20px, 0, 0);
 }
 
 .auth-backward-enter-from {
   opacity: 0;
-  transform: translate3d(-24px, 0, 0);
+  transform: translate3d(-20px, 0, 0);
 }
 
 .auth-backward-leave-to {
   opacity: 0;
-  transform: translate3d(24px, 0, 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-forward-enter-active,
-  .auth-forward-leave-active,
-  .auth-backward-enter-active,
-  .auth-backward-leave-active {
-    transition: opacity var(--duration-fast) linear;
-  }
-
-  .auth-forward-enter-from,
-  .auth-forward-leave-to,
-  .auth-backward-enter-from,
-  .auth-backward-leave-to {
-    transform: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .auth-page {
-    padding: 64px 12px 16px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-  }
-
-  .auth-top-bar {
-    top: 8px;
-    right: 8px;
-  }
-
-  .claim-context-banner {
-    position: static;
-    transform: none;
-    max-width: 100%;
-    margin-bottom: 8px;
-    border-radius: var(--radius-md);
-  }
+  transform: translate3d(20px, 0, 0);
 }
 </style>

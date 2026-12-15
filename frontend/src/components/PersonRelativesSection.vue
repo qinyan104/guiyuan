@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { GripVertical } from 'lucide-vue-next'
 import { useChildDragAndDrop } from '../composables/useChildDragAndDrop'
 import AppSelect from './AppSelect.vue'
+import BaseButton from './BaseButton.vue'
 import type { ChildRelationType, Gender, Person } from '../types/family'
 
 export interface ChildOrderItem {
@@ -144,84 +146,157 @@ const {
   payload => emit('move-child', payload),
 )
 
-function getGenderClass(g: Gender) {
-  return g === 'male' ? 'is-male' : g === 'female' ? 'is-female' : 'is-unknown'
+function avatarToneClass(g: Gender): string {
+  if (g === 'female') return 'bg-[var(--color-female-muted)] text-[var(--color-female)]'
+  if (g === 'male') return 'bg-[var(--color-male-muted)] text-[var(--color-male)]'
+  return 'bg-muted text-muted-foreground'
 }
 </script>
 
 <template>
   <!-- Spouses -->
-  <div class="ped-rel-row">
-    <span class="ped-rel-label">配偶</span>
-    <div class="ped-rel-body">
+  <div class="flex items-start gap-3 py-1">
+    <span class="w-9 shrink-0 pt-1.5 text-xs font-semibold text-foreground">配偶</span>
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       <template v-if="spouse">
-        <button class="ped-person-chip" :class="getGenderClass(spouse.gender)" @click="$emit('select-person', spouse.id)">
-          <span class="ped-person-avatar-circle">{{ spouse.name.charAt(0) }}</span>
-          <span class="ped-person-name">{{ spouse.name }}</span>
+        <button
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+          @click="$emit('select-person', spouse.id)"
+        >
+          <span
+            class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+            :class="avatarToneClass(spouse.gender)"
+          >
+            {{ spouse.name.charAt(0) }}
+          </span>
+          <span class="max-w-20 truncate">{{ spouse.name }}</span>
         </button>
+
         <button
           v-for="extra in extraSpouses ?? []"
           :key="extra.id"
-          class="ped-person-chip"
-          :class="getGenderClass(extra.gender)"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
           @click="$emit('select-person', extra.id)"
         >
-          <span class="ped-person-avatar-circle">{{ extra.name.charAt(0) }}</span>
-          <span class="ped-person-name">{{ extra.name }}</span>
-          <span class="ped-rel-tag">再婚</span>
+          <span
+            class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+            :class="avatarToneClass(extra.gender)"
+          >
+            {{ extra.name.charAt(0) }}
+          </span>
+          <span class="max-w-20 truncate">{{ extra.name }}</span>
+          <span class="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">再婚</span>
         </button>
-        <button class="ped-add-btn" title="添加再婚/继室配偶" @click="$emit('add-remarriage-spouse')">+ 再婚</button>
-        <button v-if="allPeople && allPeople.length > 1" type="button" class="ped-aux-btn" @click="toggleTool('link-spouse')">
-          关联已有
-        </button>
-        <button class="ped-aux-btn ped-aux-btn--danger" @click="$emit('remove-spouse')">解除关联</button>
-      </template>
-      <template v-else-if="canAddSpouse">
-        <button class="ped-add-btn" @click="$emit('add-spouse')">+ 添加配偶</button>
-        <button v-if="allPeople && allPeople.length > 1" type="button" class="ped-aux-btn" @click="toggleTool('link-spouse')">
-          关联已有
-        </button>
-      </template>
-      <span v-else class="ped-nil">—</span>
 
-      <div v-if="activeTool === 'link-spouse'" class="ped-inline-box">
+        <button
+          type="button"
+          class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+          title="添加再婚/继室配偶"
+          @click="$emit('add-remarriage-spouse')"
+        >
+          + 再婚
+        </button>
+        <button
+          v-if="allPeople && allPeople.length > 1"
+          type="button"
+          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          @click="toggleTool('link-spouse')"
+        >
+          关联已有
+        </button>
+        <button
+          type="button"
+          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/10"
+          @click="$emit('remove-spouse')"
+        >
+          解除关联
+        </button>
+      </template>
+
+      <template v-else-if="canAddSpouse">
+        <button
+          type="button"
+          class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+          @click="$emit('add-spouse')"
+        >
+          + 添加配偶
+        </button>
+        <button
+          v-if="allPeople && allPeople.length > 1"
+          type="button"
+          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          @click="toggleTool('link-spouse')"
+        >
+          关联已有
+        </button>
+      </template>
+      <span v-else class="py-1 text-xs text-muted-foreground">—</span>
+
+      <div
+        v-if="activeTool === 'link-spouse'"
+        class="mt-1 flex basis-full flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3"
+      >
         <input
           v-model="candidateQuery"
+          data-plain
           type="text"
-          class="ped-inline-input"
+          class="h-8 w-full rounded-full border border-transparent bg-background px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
           placeholder="搜索已有族人姓名..."
         />
         <AppSelect
           v-model="selectedCandidateId"
-          class="ped-inline-select"
+          class="w-full"
           aria-label="选择配偶"
           placeholder="选择配偶..."
           :options="[{ value: '', label: '选择配偶...' }, ...candidateOptions]"
         />
-        <div class="ped-inline-actions">
-          <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!selectedCandidateId" @click="submitLinkSpouse">
+        <div class="flex justify-end gap-2">
+          <BaseButton size="sm" variant="secondary" @click="activeTool = 'none'">取消</BaseButton>
+          <BaseButton size="sm" variant="primary" :disabled="!selectedCandidateId" @click="submitLinkSpouse">
             确认关联
-          </button>
-          <button type="button" class="ped-aux-btn" @click="activeTool = 'none'">取消</button>
+          </BaseButton>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Parents -->
-  <div class="ped-rel-row">
-    <span class="ped-rel-label">父母</span>
-    <div class="ped-rel-body">
+  <div class="flex items-start gap-3 border-t border-dashed border-border pt-3 pb-1">
+    <span class="w-9 shrink-0 pt-1.5 text-xs font-semibold text-foreground">父母</span>
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       <template v-if="parentFamilies && parentFamilies.length > 1">
-        <div v-for="pf in parentFamilies" :key="pf.familyId" class="ped-multi-parent-row">
-          <button v-for="p in pf.parents" :key="p.id" class="ped-person-chip" :class="getGenderClass(p.gender)" @click="$emit('select-person', p.id)">
-            <span class="ped-person-avatar-circle">{{ p.name.charAt(0) }}</span>
-            <span class="ped-person-name">{{ p.name }}</span>
-          </button>
-          <span v-if="pf.relationType !== 'biological'" class="ped-rel-tag">{{ childRelationLabel(pf.relationType) }}</span>
+        <div v-for="pf in parentFamilies" :key="pf.familyId" class="flex w-full flex-wrap items-center gap-1.5">
           <button
-            class="ped-aux-btn"
-            :class="{ 'ped-aux-btn--active': pf.isPrimary }"
+            v-for="p in pf.parents"
+            :key="p.id"
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+            @click="$emit('select-person', p.id)"
+          >
+            <span
+              class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+              :class="avatarToneClass(p.gender)"
+            >
+              {{ p.name.charAt(0) }}
+            </span>
+            <span class="max-w-20 truncate">{{ p.name }}</span>
+          </button>
+          <span
+            v-if="pf.relationType !== 'biological'"
+            class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
+          >
+            {{ childRelationLabel(pf.relationType) }}
+          </span>
+          <button
+            type="button"
+            class="cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:cursor-default"
+            :class="
+              pf.isPrimary
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+            "
             :disabled="pf.isPrimary"
             @click="$emit('set-primary-parent-family', pf.familyId)"
           >
@@ -229,54 +304,93 @@ function getGenderClass(g: Gender) {
           </button>
         </div>
       </template>
+
       <template v-else-if="parents.length">
-        <button v-for="p in parents" :key="p.id" class="ped-person-chip" :class="getGenderClass(p.gender)" @click="$emit('select-person', p.id)">
-          <span class="ped-person-avatar-circle">{{ p.name.charAt(0) }}</span>
-          <span class="ped-person-name">{{ p.name }}</span>
+        <button
+          v-for="p in parents"
+          :key="p.id"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+          @click="$emit('select-person', p.id)"
+        >
+          <span
+            class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+            :class="avatarToneClass(p.gender)"
+          >
+            {{ p.name.charAt(0) }}
+          </span>
+          <span class="max-w-20 truncate">{{ p.name }}</span>
         </button>
-        <button class="ped-aux-btn ped-aux-btn--danger" @click="$emit('remove-parents')">解除关联</button>
+        <button
+          type="button"
+          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/10"
+          @click="$emit('remove-parents')"
+        >
+          解除关联
+        </button>
       </template>
-      <button v-else-if="!hasCompleteParents" class="ped-add-btn" @click="$emit('add-parents')">
+
+      <button
+        v-else-if="!hasCompleteParents"
+        type="button"
+        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        @click="$emit('add-parents')"
+      >
         {{ parentActionLabel || '+ 添加父母' }}
       </button>
-      <span v-else class="ped-nil">—</span>
-      <button v-if="allPeople && allPeople.length > 1" type="button" class="ped-aux-btn" title="将此人及其后代整体改挂到指定长辈名下" @click="toggleTool('reparent')">
+      <span v-else class="py-1 text-xs text-muted-foreground">—</span>
+
+      <button
+        v-if="allPeople && allPeople.length > 1"
+        type="button"
+        class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        title="将此人及其后代整体改挂到指定长辈名下"
+        @click="toggleTool('reparent')"
+      >
         改挂父母
       </button>
 
-      <div v-if="activeTool === 'reparent'" class="ped-inline-box">
+      <div
+        v-if="activeTool === 'reparent'"
+        class="mt-1 flex basis-full flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3"
+      >
         <input
           v-model="candidateQuery"
+          data-plain
           type="text"
-          class="ped-inline-input"
+          class="h-8 w-full rounded-full border border-transparent bg-background px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
           placeholder="搜索新父母姓名..."
         />
         <AppSelect
           v-model="selectedCandidateId"
-          class="ped-inline-select"
+          class="w-full"
           aria-label="选择目标父母"
           placeholder="选择目标父/母..."
           :options="[{ value: '', label: '选择目标父/母...' }, ...candidateOptions]"
         />
-        <div class="ped-inline-actions">
-          <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!selectedCandidateId" @click="submitReparent">
+        <div class="flex justify-end gap-2">
+          <BaseButton size="sm" variant="secondary" @click="activeTool = 'none'">取消</BaseButton>
+          <BaseButton size="sm" variant="primary" :disabled="!selectedCandidateId" @click="submitReparent">
             确认改挂
-          </button>
-          <button type="button" class="ped-aux-btn" @click="activeTool = 'none'">取消</button>
+          </BaseButton>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Children -->
-  <div class="ped-rel-row">
-    <span class="ped-rel-label">子女</span>
-    <div class="ped-rel-body">
+  <div class="flex items-start gap-3 border-t border-dashed border-border pt-3 pb-1">
+    <span class="w-9 shrink-0 pt-1.5 text-xs font-semibold text-foreground">子女</span>
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       <template v-if="childItems.length">
-        <div v-for="c in childItems" :key="c.person.id" class="ped-child-chip-group">
+        <div v-for="c in childItems" :key="c.person.id" class="inline-flex items-center gap-1">
           <button
-            class="ped-person-chip ped-person-chip--drag"
-            :class="[getGenderClass(c.person.gender), { 'is-drag-over': dragOverChildId === c.person.id, 'is-dragging': draggingChildId === c.person.id }]"
+            type="button"
+            class="inline-flex cursor-grab items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted active:cursor-grabbing"
+            :class="[
+              dragOverChildId === c.person.id ? 'border-primary ring-2 ring-primary/30' : '',
+              draggingChildId === c.person.id ? 'opacity-50' : '',
+            ]"
             draggable="true"
             title="可拖拽排序"
             @dragstart="handleChildDragStart(c.person.id, $event)"
@@ -286,24 +400,26 @@ function getGenderClass(g: Gender) {
             @dragend="handleChildDragEnd"
             @click="$emit('select-person', c.person.id)"
           >
-            <span class="ped-drag-handle" title="拖拽排序">
-              <svg width="9" height="12" viewBox="0 0 10 14" fill="currentColor">
-                <circle cx="3" cy="3" r="1.2" />
-                <circle cx="7" cy="3" r="1.2" />
-                <circle cx="3" cy="7" r="1.2" />
-                <circle cx="7" cy="7" r="1.2" />
-                <circle cx="3" cy="11" r="1.2" />
-                <circle cx="7" cy="11" r="1.2" />
-              </svg>
+            <GripVertical class="size-3 shrink-0 text-muted-foreground" />
+            <span class="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+              {{ c.index + 1 }}
             </span>
-            <span class="ped-person-index-badge">{{ c.index + 1 }}</span>
-            <span class="ped-person-avatar-circle">{{ c.person.name.charAt(0) }}</span>
-            <span class="ped-person-name">{{ c.person.name }}</span>
+            <span
+              class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+              :class="avatarToneClass(c.person.gender)"
+            >
+              {{ c.person.name.charAt(0) }}
+            </span>
+            <span class="max-w-20 truncate">{{ c.person.name }}</span>
           </button>
           <button
             type="button"
-            class="ped-rel-cycle-btn"
-            :class="{ 'is-non-bio': c.relationType && c.relationType !== 'biological' }"
+            class="cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors"
+            :class="
+              c.relationType && c.relationType !== 'biological'
+                ? 'border-primary/40 bg-primary/10 font-semibold text-primary'
+                : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+            "
             title="点击切换子女关系（亲生/过继嗣子/收养/兼祧）"
             @click="cycleChildRelation(c.person.id, c.relationType)"
           >
@@ -311,281 +427,49 @@ function getGenderClass(g: Gender) {
           </button>
         </div>
       </template>
-      <button class="ped-add-btn" @click="$emit('add-child', 'male')">+ 添子</button>
-      <button class="ped-add-btn" @click="$emit('add-child', 'female')">+ 添女</button>
-      <button type="button" class="ped-add-btn" title="一次录入多位子女" @click="toggleTool('batch-children')">+ 批量速录</button>
 
-      <div v-if="activeTool === 'batch-children'" class="ped-inline-box">
+      <button
+        type="button"
+        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        @click="$emit('add-child', 'male')"
+      >
+        + 添子
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        @click="$emit('add-child', 'female')"
+      >
+        + 添女
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        title="一次录入多位子女"
+        @click="toggleTool('batch-children')"
+      >
+        + 批量速录
+      </button>
+
+      <div
+        v-if="activeTool === 'batch-children'"
+        class="mt-1 flex basis-full flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3"
+      >
         <input
           v-model="batchChildrenInput"
+          data-plain
           type="text"
-          class="ped-inline-input"
+          class="h-8 w-full rounded-full border border-transparent bg-background px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
           placeholder="例：周明德、周明远、周蕙兰(女)"
           @keydown.enter.prevent="submitBatchChildren"
         />
-        <div class="ped-inline-actions">
-          <button type="button" class="ped-aux-btn ped-aux-btn--primary" :disabled="!batchChildrenInput.trim()" @click="submitBatchChildren">
+        <div class="flex justify-end gap-2">
+          <BaseButton size="sm" variant="secondary" @click="activeTool = 'none'">取消</BaseButton>
+          <BaseButton size="sm" variant="primary" :disabled="!batchChildrenInput.trim()" @click="submitBatchChildren">
             批量添加
-          </button>
-          <button type="button" class="ped-aux-btn" @click="activeTool = 'none'">取消</button>
+          </BaseButton>
         </div>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-/* ── Rel Rows ── */
-.ped-rel-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 4px 0;
-}
-
-.ped-rel-row + .ped-rel-row {
-  border-top: 1px dashed var(--color-card-stroke);
-  padding-top: 10px;
-}
-
-.ped-rel-label {
-  width: 36px;
-  flex-shrink: 0;
-  font-size: var(--text-copy-13);
-  font-weight: 600;
-  color: var(--color-neutral-9);
-  padding-top: 4px;
-}
-
-.ped-rel-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ped-add-btn {
-  font-size: var(--text-label-12);
-  color: var(--color-accent);
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-family: inherit;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  transition: all var(--duration-fast);
-}
-
-.ped-add-btn:hover {
-  background: var(--color-accent-muted);
-}
-
-.ped-nil {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-5);
-  padding: 4px 0;
-}
-
-.ped-aux-btn {
-  font-size: 11px;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all var(--duration-fast);
-}
-
-.ped-aux-btn:hover {
-  border-color: var(--color-neutral-5);
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-10);
-}
-
-.ped-aux-btn--danger {
-  color: var(--color-error);
-}
-
-.ped-aux-btn--danger:hover {
-  background: var(--color-error-muted);
-  border-color: var(--color-error-muted);
-}
-
-/* ── Person Chips ── */
-.ped-person-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 6px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 12.5px;
-  color: var(--color-neutral-10);
-  transition: all var(--duration-fast);
-}
-
-.ped-person-chip:hover {
-  border-color: var(--color-accent);
-  background: var(--color-accent-muted);
-}
-
-.ped-person-chip--drag {
-  cursor: grab;
-}
-
-.ped-person-chip--drag:active {
-  cursor: grabbing;
-}
-
-.ped-drag-handle {
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-neutral-4);
-  margin-right: -2px;
-  cursor: grab;
-}
-
-.ped-person-chip--drag:hover .ped-drag-handle {
-  color: var(--color-neutral-6);
-}
-
-.ped-person-avatar-circle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--color-neutral-3);
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--color-neutral-7);
-  flex-shrink: 0;
-}
-
-.ped-person-index-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--color-neutral-3);
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--color-neutral-6);
-  flex-shrink: 0;
-}
-
-.ped-person-name {
-  font-weight: 500;
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.is-drag-over {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent);
-}
-
-.is-dragging {
-  opacity: 0.5;
-}
-
-.ped-rel-tag {
-  font-size: var(--text-caption-10);
-  padding: 1px 4px;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-  font-weight: 600;
-}
-
-.ped-multi-parent-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-}
-
-.ped-aux-btn--active {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.ped-child-chip-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.ped-rel-cycle-btn {
-  font-size: 10.5px;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-6);
-  cursor: pointer;
-}
-
-.ped-rel-cycle-btn.is-non-bio {
-  border-color: var(--color-accent);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-  font-weight: 600;
-}
-
-.ped-inline-box {
-  flex-basis: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-neutral-1);
-}
-
-.ped-inline-input {
-  width: 100%;
-  padding: 6px 8px;
-  font-size: var(--text-label-12);
-  font-family: inherit;
-  color: var(--color-neutral-10);
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-sm);
-}
-
-.ped-inline-select {
-  width: 100%;
-}
-
-.ped-inline-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.ped-aux-btn--primary {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-}
-
-.ped-aux-btn--primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-</style>

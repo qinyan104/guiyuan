@@ -1,18 +1,30 @@
 <script setup lang="ts">
-import { ref, inject, computed, onMounted, onBeforeUnmount } from 'vue'
+import {
+  ArrowLeft,
+  BarChart3,
+  BookOpen,
+  ChevronDown,
+  Clock,
+  Download,
+  FileDown,
+  FileText,
+  FileUp,
+  Upload,
+} from 'lucide-vue-next'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import DarkModeToggle from './DarkModeToggle.vue'
-import UserAvatar from './UserAvatar.vue'
-import { getRole } from '../api/auth'
-import { PUBLICATION_CONTEXT_KEY, type PublicationContext } from '../types/family'
-import CollaboratorManager from './CollaboratorManager.vue'
-import BaseDialog from './BaseDialog.vue'
+import { cn } from '@/lib/utils'
 import ExportDialog from '../features/export/ExportDialog.vue'
 import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
 import GedcomImportDialog from '../features/gedcom/GedcomImportDialog.vue'
-import BaseButton from './BaseButton.vue'
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../lib/syncStatusCopy'
+import { PUBLICATION_CONTEXT_KEY, type PublicationContext } from '../types/family'
+import BaseButton from './BaseButton.vue'
+import BaseDialog from './BaseDialog.vue'
+import CollaboratorManager from './CollaboratorManager.vue'
+import DarkModeToggle from './DarkModeToggle.vue'
+import UserAvatar from './UserAvatar.vue'
 
 type WorkbenchHeaderContext = PublicationContext
 
@@ -28,7 +40,6 @@ const router = useRouter()
 const context = inject<WorkbenchHeaderContext | null>(PUBLICATION_CONTEXT_KEY, null)
 
 const isOwner = computed(() => context?.currentAccessRole?.value === 'OWNER')
-// 未显式传入时退回上下文角色判断；都没有时按可编辑处理，避免样例/旧调用被误锁。
 const isReadOnly = computed(() => props.readOnly ?? context?.isReadOnly?.value === true)
 const publicationTitle = computed(() => {
   const title = context?.pub?.publication?.title
@@ -51,6 +62,20 @@ const draftDescriptor = computed(() => {
   const name = props.fileName.trim()
   if (name) return name
   return props.nativeFileAccess ? '未命名本地草稿' : '云端草稿'
+})
+
+const syncDotClass = computed(() => {
+  switch (props.syncStatus) {
+    case 'syncing':
+      return 'bg-warning animate-pulse'
+    case 'error':
+    case 'conflict':
+      return 'bg-destructive'
+    case 'pending':
+      return 'bg-warning'
+    default:
+      return 'bg-success'
+  }
 })
 
 const personCount = computed(() => {
@@ -115,7 +140,7 @@ const emit = defineEmits<{
 }>()
 
 const userDropdownOpen = ref(false)
-const avatarTone = computed(() => (getRole() ?? 'USER').toLowerCase())
+
 function closeTransientUi() {
   activeMenu.value = null
   userDropdownOpen.value = false
@@ -152,9 +177,7 @@ function openCollaboratorDialog() {
 }
 
 function handleGedcomImported() {
-  // 导入成功后，如果是在合并模式下，刷新当前页面数据
-  // 如果是新建模式，GedcomImportDialog 内部会跳转到新族谱
-  // 这里什么都不做，由 dialog 内部处理
+  // Handled inside GedcomImportDialog
 }
 
 function handleDocumentClick(event: MouseEvent) {
@@ -183,130 +206,184 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header ref="headerRoot" class="topbar">
-    <!-- 隐藏的文件输入框 -->
+  <header
+    ref="headerRoot"
+    class="topbar relative z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-2 text-foreground shadow-xs backdrop-blur-md sm:px-5"
+  >
     <input
       ref="fileInputRef"
       type="file"
       accept=".json"
-      style="display: none"
+      class="hidden"
       @change="emit('import-json', $event)"
     />
 
-    <div class="topbar__intro">
-      <div class="topbar__intro-copy">
-        <p class="topbar-eyebrow">族谱工作台 · {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }}</p>
-        <div class="topbar__name-row">
-          <button type="button" class="topbar-title" @click="emit('go-back')">返回族谱列表</button>
-          <span class="sync-dot" :class="`sync-dot--${syncStatus}`" :title="syncStatusLabel"></span>
-          <span class="topbar__status-text">{{ syncStatusLabel }}</span>
+    <!-- 左侧：返回 + 族谱标题 + 同步状态 -->
+    <div class="flex min-w-0 items-center gap-3">
+      <button
+        type="button"
+        class="topbar-title inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        @click="emit('go-back')"
+      >
+        <ArrowLeft class="size-3.5" />
+        <span>返回族谱列表</span>
+      </button>
+
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="truncate font-serif text-base font-medium text-foreground">
+            《{{ publicationTitle }}》
+          </span>
+          <span class="hidden text-xs text-muted-foreground sm:inline">
+            {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }} &middot; {{ draftDescriptor }}
+          </span>
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-0.5 text-[11px] text-muted-foreground">
+            <span :class="cn('sync-dot size-1.5 rounded-full', `sync-dot--${syncStatus}`, syncDotClass)" :title="syncStatusLabel" />
+            <span class="topbar__status-text">{{ syncStatusLabel }}</span>
+          </span>
         </div>
-        <p class="topbar__manuscript">《{{ publicationTitle }}》<span>{{ draftDescriptor }}</span></p>
       </div>
     </div>
 
-    <div class="topbar__actions" aria-label="工作台操作">
-      <div class="topbar__action-strip">
-        <div class="topbar__primary-tools" role="group" aria-label="谱系工具">
-          <BaseButton
-            title="家族统计"
-            @click="emit('view-stats')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 20V10" /><path d="M12 20V4" /><path d="M6 20v-6" /></svg>
-            统计
-          </BaseButton>
-          <BaseButton
-            title="家族时间线"
-            @click="emit('view-timeline')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
-            时间线
-          </BaseButton>
-
-          <div v-if="!isReadOnly" class="dropdown">
-            <BaseButton
-              class="dropdown-trigger"
-              aria-haspopup="menu"
-              :aria-expanded="activeMenu === 'research'"
-              @click="toggleMenu('research')"
-            >
-              导入 <span class="caret">&#x25BE;</span>
-            </BaseButton>
-            <div v-if="activeMenu === 'research'" class="dropdown-menu" role="menu">
-              <button class="dropdown-item" type="button" @click="handleImportClick">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
-                导入 JSON
-              </button>
-              <div class="dropdown-divider"></div>
-              <button class="dropdown-item" type="button" @click="activeMenu = null; showGedcomImport = true">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="18" x2="12" y2="12" /><polyline points="9 15 12 18 15 15" /></svg>
-                导入 GEDCOM
-              </button>
-            </div>
-          </div>
-
-          <div class="dropdown">
-            <BaseButton
-              class="dropdown-trigger"
-              aria-haspopup="menu"
-              :aria-expanded="activeMenu === 'export'"
-              @click="toggleMenu('export')"
-            >
-              导出 <span class="caret">&#x25BE;</span>
-            </BaseButton>
-            <div v-if="activeMenu === 'export'" class="dropdown-menu" role="menu">
-              <button class="dropdown-item" type="button" @click="openExportDialog">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
-                导出图片与 HTML
-              </button>
-              <button class="dropdown-item" type="button" @click="openPublicationData">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></svg>
-                出版数据
-              </button>
-              <div class="dropdown-divider"></div>
-              <button class="dropdown-item" type="button" @click="activeMenu = null; emit('export-json')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-                导出 JSON
-              </button>
-              <button class="dropdown-item" type="button" @click="activeMenu = null; emit('export-gedcom')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><polyline points="8 13 12 17 16 13" /><line x1="12" y1="17" x2="12" y2="9" /></svg>
-                导出 GEDCOM
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <BaseButton
-          v-if="isOwner"
-          @click="openCollaboratorDialog"
-        >
-          协作者
+    <!-- 右侧：工具组 + 协作者 + 主题 + 用户 -->
+    <div class="flex flex-wrap items-center gap-2" aria-label="工作台操作">
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="谱系工具">
+        <BaseButton size="sm" variant="secondary" title="家族统计" @click="emit('view-stats')">
+          <BarChart3 class="size-3.5" />
+          统计
+        </BaseButton>
+        <BaseButton size="sm" variant="secondary" title="家族时间线" @click="emit('view-timeline')">
+          <Clock class="size-3.5" />
+          时间线
         </BaseButton>
 
-        <span class="topbar__action-divider" aria-hidden="true" />
-        <DarkModeToggle />
-        <span class="topbar__action-divider" aria-hidden="true" />
-
-        <div class="user-dropdown-container">
-          <button type="button" class="user-profile-pill" :class="{'is-open': userDropdownOpen}" @click="toggleUserDropdown">
-            <UserAvatar :name="currentUsername || '成员'" :tone="avatarTone" />
-            <span class="username">{{ currentUsername || '成员' }}</span>
-            <svg class="dropdown-chevron" :class="{'rotated': userDropdownOpen}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-
-          <!-- Dropdown Popover -->
-          <transition name="glass-pop">
-            <div v-if="userDropdownOpen" class="user-popover">
-              <div class="popover-header">
-                <span class="popover-title">当前账号</span>
-                <div class="popover-account">{{ currentUsername || '成员' }}</div>
-              </div>
-              <div class="popover-menu">
-                <div class="popover-hint">您正在编辑无限画布</div>
-              </div>
-            </div>
-          </transition>
+        <div v-if="!isReadOnly" class="relative">
+          <BaseButton
+            size="sm"
+            variant="secondary"
+            class="dropdown-trigger"
+            aria-haspopup="menu"
+            :aria-expanded="activeMenu === 'research'"
+            @click="toggleMenu('research')"
+          >
+            导入
+            <ChevronDown class="size-3.5 opacity-65" />
+          </BaseButton>
+          <div
+            v-if="activeMenu === 'research'"
+            class="dropdown-menu absolute top-[calc(100%+8px)] right-0 z-[2100] min-w-[168px] rounded-xl border border-border bg-popover/95 p-1.5 text-popover-foreground shadow-lg backdrop-blur-xl"
+            role="menu"
+          >
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="handleImportClick"
+            >
+              <Upload class="size-4 text-muted-foreground" />
+              导入 JSON
+            </button>
+            <div class="my-1 h-px bg-border/70" />
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; showGedcomImport = true"
+            >
+              <FileUp class="size-4 text-muted-foreground" />
+              导入 GEDCOM
+            </button>
+          </div>
         </div>
+
+        <div class="relative">
+          <BaseButton
+            size="sm"
+            variant="secondary"
+            class="dropdown-trigger"
+            aria-haspopup="menu"
+            :aria-expanded="activeMenu === 'export'"
+            @click="toggleMenu('export')"
+          >
+            导出
+            <ChevronDown class="size-3.5 opacity-65" />
+          </BaseButton>
+          <div
+            v-if="activeMenu === 'export'"
+            class="dropdown-menu absolute top-[calc(100%+8px)] right-0 z-[2100] min-w-[184px] rounded-xl border border-border bg-popover/95 p-1.5 text-popover-foreground shadow-lg backdrop-blur-xl"
+            role="menu"
+          >
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="openExportDialog"
+            >
+              <FileText class="size-4 text-muted-foreground" />
+              导出图片与 HTML
+            </button>
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="openPublicationData"
+            >
+              <BookOpen class="size-4 text-muted-foreground" />
+              出版数据
+            </button>
+            <div class="my-1 h-px bg-border/70" />
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('export-json')"
+            >
+              <Download class="size-4 text-muted-foreground" />
+              导出 JSON
+            </button>
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('export-gedcom')"
+            >
+              <FileDown class="size-4 text-muted-foreground" />
+              导出 GEDCOM
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <BaseButton v-if="isOwner" size="sm" variant="secondary" @click="openCollaboratorDialog">
+        协作者
+      </BaseButton>
+
+      <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
+      <DarkModeToggle />
+      <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
+
+      <div class="relative">
+        <button
+          type="button"
+          :class="cn(
+            'user-profile-pill flex cursor-pointer items-center gap-2 rounded-md border border-transparent bg-transparent py-1 pr-2.5 pl-1.5 text-sm text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30',
+            userDropdownOpen && 'is-open border-border bg-accent/60',
+          )"
+          @click="toggleUserDropdown"
+        >
+          <UserAvatar :name="currentUsername || '成员'" :seed="currentUsername" />
+          <span class="hidden max-w-[100px] truncate text-xs font-medium sm:inline">{{ currentUsername || '成员' }}</span>
+          <ChevronDown
+            :class="cn('size-3.5 text-muted-foreground transition-transform duration-150', userDropdownOpen && 'rotate-180')"
+          />
+        </button>
+
+        <Transition name="glass-pop">
+          <div
+            v-if="userDropdownOpen"
+            class="user-popover absolute top-[calc(100%+8px)] right-0 z-[2100] w-48 origin-top-right rounded-xl border border-border bg-popover/95 p-2 text-popover-foreground shadow-lg backdrop-blur-xl"
+          >
+            <div class="border-b border-border/70 px-2 pb-2">
+              <span class="block text-[11px] text-muted-foreground">当前账号</span>
+              <div class="mt-0.5 truncate text-sm font-medium text-foreground">{{ currentUsername || '成员' }}</div>
+            </div>
+            <div class="px-2 pt-2 text-xs text-muted-foreground">您正在编辑无限画布</div>
+          </div>
+        </Transition>
       </div>
     </div>
 
@@ -326,17 +403,17 @@ onBeforeUnmount(() => {
     <!-- 协作者管理对话框 -->
     <BaseDialog v-model:visible="showCollabDialog" title="协作者管理" maxWidth="600px">
       <template #header>
-        <div class="header-content">
-          <div class="header-icon" aria-hidden="true">修</div>
-          <div class="header-text">
-            <h2 class="sheet-title">协作者管理</h2>
-            <p class="sheet-subtitle">管理谁可以查看或编辑您的族谱</p>
+        <div class="flex items-center gap-3">
+          <div class="flex size-9 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 font-serif text-base font-medium text-primary" aria-hidden="true">
+            修
+          </div>
+          <div>
+            <h2 class="m-0 font-serif text-lg font-medium text-foreground">协作者管理</h2>
+            <p class="m-0 text-xs text-muted-foreground">管理谁可以查看或编辑您的族谱</p>
           </div>
         </div>
       </template>
-      <div class="sheet-body">
-        <CollaboratorManager :publicationId="Number(route.params.id)" />
-      </div>
+      <CollaboratorManager :publicationId="Number(route.params.id)" />
     </BaseDialog>
 
     <!-- GEDCOM 导入对话框 -->
@@ -349,471 +426,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* ── Topbar ── */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 20px;
-  background: var(--workbench-header-bg, var(--color-panel-bg));
-  border: 1px solid var(--workbench-header-border, var(--color-card-stroke));
-  border-radius: var(--radius-2xl);
-  box-shadow: var(--workbench-header-shadow, var(--shadow-whisper));
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  position: sticky;
-  top: 12px;
-  z-index: var(--z-popover);
-  margin-bottom: 12px;
-}
-
-/* ── Left: Title + Sync ── */
-.topbar__intro {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.topbar__intro-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.topbar-eyebrow {
-  margin: 0;
-  color: var(--workbench-text-soft, var(--color-neutral-6));
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.topbar__name-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.topbar-title {
-  display: inline-flex;
-  align-items: center;
-  font-family: var(--font-serif);
-  font-size: var(--text-title-20);
-  font-weight: 500;
-  color: var(--workbench-text-main, var(--color-neutral-10));
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  letter-spacing: 0.06em;
-  transition: opacity var(--duration-fast);
-}
-
-.topbar-title:hover {
-  opacity: 0.7;
-}
-
-.topbar__status-text {
-  color: var(--workbench-text-soft, var(--color-neutral-6));
-  font-size: var(--text-label-12);
-  font-weight: 600;
-}
-
-.topbar__manuscript {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--workbench-text-sub, var(--color-neutral-8));
-  font-size: var(--text-copy-13);
-  line-height: 1.5;
-}
-
-.topbar__manuscript span {
-  color: var(--workbench-text-soft, var(--color-neutral-6));
-  font-size: var(--text-label-12);
-}
-
-/* Sync dot */
-.sync-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  transition: background var(--duration-slow);
-  box-shadow: 0 0 0 4px var(--color-accent-muted);
-}
-
-.sync-dot--saved { background: var(--color-success); }
-.sync-dot--syncing { background: var(--color-warning); animation: pulse 1.2s ease-in-out infinite; }
-.sync-dot--pending { background: var(--color-neutral-4); }
-.sync-dot--error { background: var(--color-error); }
-.sync-dot--conflict { background: var(--color-warning); animation: pulse 0.6s ease-in-out infinite; }
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
-}
-
-/* ── Right: Actions ── */
-.topbar__actions {
-  display: flex;
-  align-items: center;
-}
-
-.topbar__action-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.topbar__primary-tools {
-  display: inline-flex;
-  align-items: stretch;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--workbench-line-soft, var(--color-neutral-4));
-  border-radius: 999px;
-  background: var(--workbench-panel-muted, var(--color-neutral-1));
-  box-shadow:
-    inset 0 1px 0 var(--glass-border-highlight, rgba(255, 255, 255, 0.72)),
-    0 8px 18px rgba(0, 0, 0, 0.04);
-}
-
-.topbar__primary-tools > .base-btn,
-.topbar__primary-tools > .dropdown > .base-btn {
-  min-height: 34px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-neutral-7);
-}
-
-.topbar__primary-tools > :not(:first-child) {
-  border-left: 0;
-}
-
-.topbar__primary-tools > .base-btn:hover,
-.topbar__primary-tools > .dropdown > .base-btn:hover,
-.topbar__primary-tools > .dropdown > .dropdown-trigger[aria-expanded='true'] {
-  background: var(--workbench-panel-strong, var(--color-neutral-2));
-  color: var(--color-accent);
-  border-color: transparent;
-}
-
-.topbar__primary-tools .dropdown-menu {
-  top: calc(100% + 11px);
-}
-
-/* ── Buttons ── */
-.base-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  background: transparent;
-  font-size: var(--text-copy-13);
-  font-weight: 500;
-  color: var(--color-neutral-8);
-  cursor: pointer;
-  transition: all var(--duration-fast);
-  white-space: nowrap;
-}
-
-.base-btn:hover {
-  background: var(--workbench-panel-muted, var(--color-neutral-2));
-}
-
-.base-btn--secondary {
-  background: var(--workbench-panel-muted, var(--color-neutral-1));
-  border-color: var(--workbench-line-soft, var(--color-neutral-4));
-  border-radius: 999px;
-  padding: 8px 20px;
-}
-
-.base-btn--secondary:hover {
-  background: var(--workbench-panel-strong, var(--color-neutral-2));
-  border-color: var(--color-neutral-5);
-}
-
-.user-profile-pill:focus-visible {
-  outline: 3px solid var(--color-accent-muted);
-  outline-offset: 2px;
-}
-
-.caret {
-  font-size: var(--text-caption-10);
-  opacity: 0.4;
-  margin-left: 2px;
-}
-
-/* ── Dropdown ── */
-.dropdown {
-  position: relative;
-}
-
-/* invisible bridge to prevent gap between trigger and menu */
-.dropdown::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: 8px;
-}
-
-.dropdown-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: var(--z-modal);
-  min-width: 200px;
-  background: var(--workbench-panel-strong, var(--color-panel-bg));
-  border: 1px solid var(--workbench-line-soft, var(--color-card-stroke));
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-float);
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-size: var(--text-copy-13);
-  font-weight: 500;
-  color: var(--color-neutral-8);
-  cursor: pointer;
-  transition: all var(--duration-fast);
-  text-align: left;
-  width: 100%;
-}
-
-.dropdown-item:hover {
-  background: var(--workbench-panel-muted, var(--color-neutral-2));
-  color: var(--color-neutral-10);
-}
-
-.dropdown-item svg {
-  color: var(--color-neutral-5);
-  flex-shrink: 0;
-}
-
-.dropdown-divider {
-  height: 1px;
-  background: var(--color-neutral-3);
-  margin: 4px 8px;
-}
-
-/* ── Action Divider ── */
-.topbar__action-divider {
-  width: 1px;
-  height: 24px;
-  background: var(--workbench-line-soft, var(--color-neutral-4));
-  margin: 0 4px;
-  flex-shrink: 0;
-}
-
-/* ── User Profile Pill ── */
-.user-dropdown-container {
-  position: relative;
-}
-
-.user-profile-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 4px;
-  border: 1px solid var(--workbench-line-soft, var(--color-neutral-4));
-  border-radius: 999px;
-  background: var(--workbench-panel-muted, var(--color-neutral-1));
-  cursor: pointer;
-  transition: all var(--duration-fast);
-}
-
-.user-profile-pill:hover,
-.user-profile-pill.is-open {
-  background: var(--workbench-panel-strong, var(--color-neutral-2));
-  border-color: var(--color-neutral-5);
-}
-
-.username {
-  font-weight: 500;
-  font-size: var(--text-copy-13);
-  color: var(--color-neutral-9);
-}
-
-.dropdown-chevron {
-  color: var(--color-neutral-5);
-  transition: transform var(--duration-normal) ease;
-  margin-left: 2px;
-}
-
-.dropdown-chevron.rotated {
-  transform: rotate(180deg);
-}
-
-/* ── User Popover ── */
-.user-popover {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 220px;
-  border-radius: var(--radius-xl);
-  background: var(--workbench-panel-strong, var(--color-panel-bg));
-  border: 1px solid var(--workbench-line-soft, var(--color-card-stroke));
-  box-shadow: var(--shadow-modal);
-  padding: 8px;
-  z-index: var(--z-critical);
-  transform-origin: top right;
-}
-
-.popover-header {
-  padding: 10px 12px 8px;
-}
-
-.popover-title {
-  font-family: monospace;
-  font-size: var(--text-caption-10);
-  letter-spacing: 0.12em;
-  color: var(--color-neutral-5);
-  text-transform: uppercase;
-}
-
-.popover-account {
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  color: var(--color-neutral-10);
-  margin-top: 2px;
-}
-
-.popover-menu {
-  display: flex;
-  flex-direction: column;
-}
-
-.popover-hint {
-  padding: 10px 12px;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-  text-align: center;
-}
-
-/* Collaborator dialog content */
-.header-content {
-  display: flex;
-  gap: 14px;
-}
-
-.header-icon {
-  width: 44px;
-  height: 44px;
-  background: var(--color-accent-muted);
-  border-radius: var(--radius-lg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-serif);
-  font-size: var(--text-title-18);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--color-accent);
-}
-
-.sheet-title {
-  font-family: var(--font-serif);
-  font-size: var(--text-title-18);
-  font-weight: 500;
-  color: var(--color-neutral-10);
-  margin: 0;
-}
-
-.sheet-subtitle {
-  font-size: var(--text-copy-13);
-  color: var(--color-neutral-6);
-  margin: 2px 0 0;
-}
-
-.sheet-body {
-  overflow-y: auto;
-  min-height: 0;
-}
-
-/* ── Transitions ── */
 .glass-pop-enter-active,
 .glass-pop-leave-active {
-  transition: opacity var(--duration-normal) ease, transform var(--duration-normal) ease;
+  transition: opacity var(--duration-fast) var(--ease-breath), transform var(--duration-fast) var(--ease-breath);
 }
 
 .glass-pop-enter-from,
 .glass-pop-leave-to {
   opacity: 0;
-  transform: scale(0.95) translateY(-6px);
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity var(--duration-normal) ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-@media (max-width: 1280px) {
-  .topbar {
-    flex-wrap: wrap;
-  }
-
-  .topbar__actions {
-    width: 100%;
-  }
-
-  .topbar__action-strip {
-    width: 100%;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 960px) {
-  .topbar {
-    align-items: stretch;
-    padding-inline: 16px;
-  }
-
-  .topbar__intro {
-    justify-content: space-between;
-  }
-
-  .topbar__manuscript {
-    flex-wrap: wrap;
-  }
-
-  .topbar__actions {
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-
-  .topbar__action-strip {
-    width: max-content;
-    min-width: 100%;
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-  }
+  transform: translateY(-4px) scale(0.97);
 }
 </style>
-
-

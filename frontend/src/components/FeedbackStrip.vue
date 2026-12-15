@@ -1,20 +1,12 @@
 <script setup lang="ts">
 /**
- * FeedbackStrip — 统一反馈条组件
- *
- * 使用：
- *   <FeedbackStrip status-message="保存成功" @dismiss="clear" />
- *   <FeedbackStrip error-message="保存失败" @dismiss="clear" />
- *   <FeedbackStrip warning-message="部分数据未同步" @dismiss="clear" />
- *   <FeedbackStrip info-message="正在处理..." @dismiss="clear" />
- *
- * 样式由 interaction-baseline.css 提供：
- *   .feedback-strip          — 成功（默认）
- *   .feedback-strip--error   — 错误
- *   .feedback-strip--warning — 警告
- *   .feedback-strip--info    — 信息
+ * FeedbackStrip — 统一反馈条组件（已统一迁移至 shadcn-vue Alert + Button）
  */
+import type { AlertVariants } from '@/components/ui/alert'
 import { computed } from 'vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 const props = defineProps<{
   errorMessage?: string
@@ -50,86 +42,39 @@ const labels: Record<Variant, string> = {
 
 const variantLabel = computed(() => (variant.value ? labels[variant.value] : ''))
 
+const alertVariant = computed<AlertVariants['variant']>(() => {
+  if (variant.value === 'error') return 'destructive'
+  if (variant.value === 'warning') return 'warning'
+  if (variant.value === 'info') return 'info'
+  return 'success'
+})
+
 function dismiss() {
   emit('dismiss')
 }
 </script>
 
 <template>
-  <div
+  <Alert
     v-if="message"
-    class="feedback-strip"
-    :class="{
-      'feedback-strip--error': variant === 'error',
-      'feedback-strip--warning': variant === 'warning',
-      'feedback-strip--info': variant === 'info',
-    }"
+    :variant="alertVariant"
+    :class="cn(
+      'feedback-strip mb-4 px-5 py-2.5',
+      variant === 'error' && 'feedback-strip--error',
+      variant === 'warning' && 'feedback-strip--warning',
+      variant === 'info' && 'feedback-strip--info',
+    )"
   >
-    <strong>{{ variantLabel }}</strong>
-    <span>{{ message }}</span>
-    <button type="button" @click="dismiss">关闭</button>
-  </div>
+    <AlertTitle>{{ variantLabel }}</AlertTitle>
+    <AlertDescription>{{ message }}</AlertDescription>
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      class="h-7 shrink-0 px-2.5 text-xs"
+      @click="dismiss"
+    >
+      关闭
+    </Button>
+  </Alert>
 </template>
-
-<style scoped>
-/* ── Feedback Strip ── */
-.feedback-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 20px;
-  border-radius: var(--radius-lg);
-  margin-bottom: 16px;
-  font-size: var(--text-copy-14);
-  line-height: 1.4;
-  background: var(--color-success-muted);
-  color: var(--color-success);
-  border: 1px solid var(--color-success-muted);
-  box-shadow: var(--shadow-whisper);
-}
-
-.feedback-strip strong {
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.feedback-strip span {
-  flex: 1;
-}
-
-.feedback-strip button {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-2);
-  color: var(--color-neutral-7);
-  font-size: var(--text-label-12);
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-breath);
-}
-
-.feedback-strip button:hover {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-9);
-}
-
-.feedback-strip--error {
-  background: var(--color-error-muted);
-  color: var(--color-error);
-  border-color: var(--color-error-muted);
-}
-
-.feedback-strip--warning {
-  background: var(--color-warning-muted);
-  color: var(--color-warning);
-  border-color: var(--color-warning-muted);
-}
-
-.feedback-strip--info {
-  background: var(--color-info-muted);
-  color: var(--color-info);
-  border-color: var(--color-info-muted);
-}
-</style>

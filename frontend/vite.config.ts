@@ -1,9 +1,16 @@
+import { fileURLToPath, URL } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { shareViewerWatch } from './share-viewer/watchPlugin'
 
 export default defineConfig({
-  plugins: [vue(), shareViewerWatch()],
+  plugins: [vue(), tailwindcss(), shareViewerWatch()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   base: '/',
   build: {
     rollupOptions: {
@@ -20,7 +27,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8080',
         changeOrigin: true,
         timeout: 30000,
         proxyTimeout: 30000,

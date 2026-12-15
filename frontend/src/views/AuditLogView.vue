@@ -1,89 +1,25 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import { AlertCircle, ChevronDown, Download, EyeOff, Loader2, RefreshCw, Search, X } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { listLogs, type AuditLogEntry } from '../api/audit'
-import { useLexiconStore } from '../stores/lexicon'
+import BaseButton from '../components/BaseButton.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseTag from '../components/BaseTag.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
-import BaseEmptyState from '../components/BaseEmptyState.vue'
-import BaseButton from '../components/BaseButton.vue'
-import BaseTag from '../components/BaseTag.vue'
 import { useToast } from '../composables/useToast'
-
-interface ActionMeta {
-  category: 'publication' | 'collaboration' | 'user' | 'system'
-  label: string
-  narrative: string
-  tone: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral'
-}
-
-const ACTION_METAS: Record<string, ActionMeta> = {
-  // 谱牒与世系
-  CREATE_PUB: { category: 'publication', label: '起草立谱', narrative: '起草立案了新宗谱', tone: 'success' },
-  UPDATE_PUB: { category: 'publication', label: '修缮谱卷', narrative: '修缮并封存了谱牒卷宗', tone: 'primary' },
-  UPDATE_PUB_META: { category: 'publication', label: '勘校卷目', narrative: '勘误校正了谱目信息', tone: 'primary' },
-  DELETE_PUB: { category: 'publication', label: '废除宗谱', narrative: '将谱牒档案移出馆藏并封存', tone: 'danger' },
-  UPDATE_PERSON: { category: 'publication', label: '辑录人物', narrative: '修订录入了世系人物纪略', tone: 'primary' },
-  GEDCOM_EXPORT: { category: 'publication', label: '传拓输出', narrative: '传拓导出了 GEDCOM 标准谱牒', tone: 'info' },
-  GEDCOM_IMPORT: {
-    category: 'publication',
-    label: '录入外卷',
-    narrative: '融贯导入了外部 GEDCOM 档案',
-    tone: 'success',
-  },
-  GEDCOM_MERGE: { category: 'publication', label: '汇融世系', narrative: '校对合并了 GEDCOM 家族脉络', tone: 'info' },
-
-  // 协作与分享
-  ADD_COLLABORATOR: { category: 'collaboration', label: '添加协作者', narrative: '邀请添加了协作者', tone: 'success' },
-  UPDATE_COLLABORATOR_ROLE: {
-    category: 'collaboration',
-    label: '调整职分',
-    narrative: '调整了修谱成员的协作权限',
-    tone: 'info',
-  },
-  REMOVE_COLLABORATOR: {
-    category: 'collaboration',
-    label: '解任修撰',
-    narrative: '解任移出了修谱成员',
-    tone: 'warning',
-  },
-  CREATE_SHARE_LINK: {
-    category: 'collaboration',
-    label: '颁赐符印',
-    narrative: '铸造颁发了公开阅览符印',
-    tone: 'info',
-  },
-  REVOKE_SHARE_LINK: {
-    category: 'collaboration',
-    label: '收回符印',
-    narrative: '收回废止了公开阅览符印',
-    tone: 'neutral',
-  },
-
-  // 编委与账号
-  ADMIN_CREATE_USER: { category: 'user', label: '延纳编委', narrative: '引荐敕设了新编委账号', tone: 'success' },
-  CREATE_USER: { category: 'user', label: '新增同道', narrative: '引荐录入了新同道账号', tone: 'success' },
-  ADMIN_DELETE_USER: { category: 'user', label: '除名编委', narrative: '将编委账号除名削籍', tone: 'danger' },
-  DELETE_USER: { category: 'user', label: '除名账号', narrative: '将账号除名削籍', tone: 'danger' },
-  ADMIN_BATCH_DELETE_USERS: {
-    category: 'user',
-    label: '批量削籍',
-    narrative: '批量除名削籍了多位编委',
-    tone: 'danger',
-  },
-  ADMIN_RESET_PASSWORD: { category: 'user', label: '重铸密匙', narrative: '重铸了编委登录密匙', tone: 'warning' },
-  RESET_PASSWORD: { category: 'user', label: '重置密码', narrative: '重铸了登录密码', tone: 'warning' },
-  ADMIN_CHANGE_ROLE: { category: 'user', label: '更替职官', narrative: '更替了编委后台系统职司', tone: 'info' },
-
-  // 系统安全与运维
-  BACKUP: { category: 'system', label: '全阁归档', narrative: '将全阁卷宗数据库备份归档', tone: 'success' },
-  BACKUP_FAILED: { category: 'system', label: '归档未果', narrative: '数据库归档封存失败', tone: 'danger' },
-  RESTORE_DB: { category: 'system', label: '启封还元', narrative: '从归档副本还原了数据库', tone: 'warning' },
-  RESTORE_DB_FAILED: { category: 'system', label: '还元未果', narrative: '数据库启封还原失败', tone: 'danger' },
-  LOGIN: { category: 'system', label: '步入阁中', narrative: '步入阁中检视宗卷', tone: 'neutral' },
-  LOGOUT: { category: 'system', label: '掩扉离阁', narrative: '掩扉离阁', tone: 'neutral' },
-  WX_LOGIN: { category: 'system', label: '微信入阁', narrative: '通过微信授权凭据登入谱阁', tone: 'neutral' },
-  WX_REGISTER: { category: 'system', label: '微信初见', narrative: '首次通过微信授权登记归源', tone: 'success' },
-}
+import { useLexiconStore } from '../stores/lexicon'
+import {
+  auditToneToTagVariant,
+  formatAuditLogDetail,
+  getAuditActionMeta,
+  getAuditDisplaySummary,
+  parseAuditPatchRecords,
+} from '../utils/auditFormat'
 
 const lexiconStore = useLexiconStore()
 const lexicon = computed(() => lexiconStore.lexicon)
@@ -97,37 +33,32 @@ const currentPage = ref(0)
 const pageSize = 50
 const hasMore = ref(true)
 
-// Filter & Search states
 const searchQuery = ref('')
 const activeCategory = ref<'all' | 'publication' | 'collaboration' | 'user' | 'system'>('all')
+const hideLoginEvents = ref(false)
+const expandedLogIds = ref<Set<number>>(new Set())
+
+const LOGIN_ACTIONS = new Set(['LOGIN', 'LOGOUT', 'WX_LOGIN'])
 
 const categoryConfig = {
-  all: { label: '全部纪事' },
-  publication: { label: '谱牒世系' },
+  all: { label: '全部' },
+  publication: { label: '族谱编辑' },
   collaboration: { label: '协作分享' },
-  user: { label: '编委职官' },
-  system: { label: '系统安全' },
+  user: { label: '成员权限' },
+  system: { label: '登录安全' },
 }
 
-function toneVariant(tone: string): 'accent' | 'success' | 'warning' | 'error' | 'info' | 'neutral' {
-  if (tone === 'primary' || tone === 'accent') return 'accent'
-  if (tone === 'success') return 'success'
-  if (tone === 'warning') return 'warning'
-  if (tone === 'danger' || tone === 'error') return 'error'
-  if (tone === 'info') return 'info'
-  return 'neutral'
-}
+const getActionMeta = getAuditActionMeta
+const toneVariant = auditToneToTagVariant
 
-function getActionMeta(action: string): ActionMeta {
-  if (ACTION_METAS[action]) {
-    return ACTION_METAS[action]
+function toggleExpandLog(id: number) {
+  const next = new Set(expandedLogIds.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
   }
-  return {
-    category: 'system',
-    label: action,
-    narrative: action,
-    tone: 'neutral',
-  }
+  expandedLogIds.value = next
 }
 
 async function loadLogs(reset = true) {
@@ -152,10 +83,9 @@ async function loadLogs(reset = true) {
     }
   } catch {
     if (reset) {
-      errorMsg.value = '暂无法加载操作日志（请确认已具备管理员权限）'
-      logs.value = []
+      errorMsg.value = '暂无法加载操作日志，请确认当前账号具备管理员权限。'
     } else {
-      showToast('加载更早记录失败', 'error')
+      showToast('加载更多日志失败', 'error')
     }
   } finally {
     loading.value = false
@@ -164,66 +94,53 @@ async function loadLogs(reset = true) {
 }
 
 async function handleLoadMore() {
-  if (loadingMore.value || !hasMore.value) return
+  if (!hasMore.value || loadingMore.value) return
   currentPage.value += 1
   await loadLogs(false)
 }
 
-onMounted(() => loadLogs(true))
-
-// Counts for tabs
-const tabCounts = computed(() => {
-  const all = logs.value.length
-  let pubCount = 0
-  let collabCount = 0
-  let userCount = 0
-  let sysCount = 0
-
-  for (const log of logs.value) {
-    const cat = getActionMeta(log.action).category
-    if (cat === 'publication') pubCount++
-    else if (cat === 'collaboration') collabCount++
-    else if (cat === 'user') userCount++
-    else if (cat === 'system') sysCount++
-  }
-
-  return {
-    all,
-    publication: pubCount,
-    collaboration: collabCount,
-    user: userCount,
-    system: sysCount,
-  }
+onMounted(() => {
+  loadLogs(true)
 })
 
-// Filtered logs
-const filteredLogs = computed(() => {
-  let result = logs.value
+const baseVisibleLogs = computed(() => {
+  if (!hideLoginEvents.value) return logs.value
+  return logs.value.filter(l => !LOGIN_ACTIONS.has(l.action))
+})
 
-  // Category filter
+const tabCounts = computed(() => {
+  const counts = { all: 0, publication: 0, collaboration: 0, user: 0, system: 0 }
+  for (const log of baseVisibleLogs.value) {
+    counts.all++
+    const cat = getActionMeta(log.action).category
+    counts[cat]++
+  }
+  return counts
+})
+
+const filteredLogs = computed(() => {
+  let result = baseVisibleLogs.value
   if (activeCategory.value !== 'all') {
     result = result.filter(l => getActionMeta(l.action).category === activeCategory.value)
   }
-
-  // Keyword search
   const q = searchQuery.value.trim().toLowerCase()
   if (q) {
     result = result.filter(l => {
       const meta = getActionMeta(l.action)
+      const summary = formatAuditLogDetail(l.detail).toLowerCase()
       return (
-        l.username.toLowerCase().includes(q) ||
+        (l.username && l.username.toLowerCase().includes(q)) ||
         (l.detail && l.detail.toLowerCase().includes(q)) ||
+        summary.includes(q) ||
+        l.action.toLowerCase().includes(q) ||
         meta.label.toLowerCase().includes(q) ||
-        meta.narrative.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q)
+        meta.narrative.toLowerCase().includes(q)
       )
     })
   }
-
   return result
 })
 
-// Group logs by day
 interface DayGroup {
   dateKey: string
   dateTitle: string
@@ -234,30 +151,28 @@ interface DayGroup {
 const groupedLogs = computed<DayGroup[]>(() => {
   const groups: Record<string, DayGroup> = {}
   const now = new Date()
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-
-  const yesterday = new Date(now)
-  yesterday.setDate(yesterday.getDate() - 1)
-  const yesterdayStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const yesterday = new Date(now.getTime() - 86400000)
+  const yesterdayKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`
 
   for (const log of filteredLogs.value) {
     const d = new Date(log.createdAt)
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const y = d.getFullYear()
+    const m = d.getMonth() + 1
+    const day = d.getDate()
+    const key = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
     if (!groups[key]) {
-      let title = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
-      let isToday = false
-      if (key === todayStr) {
-        title = `今日 · ${d.getMonth() + 1}月${d.getDate()}日`
-        isToday = true
-      } else if (key === yesterdayStr) {
-        title = `昨日 · ${d.getMonth() + 1}月${d.getDate()}日`
+      let title = `${y}年${m}月${day}日`
+      if (key === todayKey) {
+        title = `今天 · ${m}月${day}日`
+      } else if (key === yesterdayKey) {
+        title = `昨天 · ${m}月${day}日`
       }
-
       groups[key] = {
         dateKey: key,
         dateTitle: title,
-        isToday,
+        isToday: key === todayKey,
         logs: [],
       }
     }
@@ -267,11 +182,17 @@ const groupedLogs = computed<DayGroup[]>(() => {
   return Object.values(groups)
 })
 
-function formatChronicleTime(dateStr: string) {
+function formatTime(dateStr: string) {
   const d = new Date(dateStr)
   const h = d.getHours().toString().padStart(2, '0')
   const min = d.getMinutes().toString().padStart(2, '0')
   return `${h}:${min}`
+}
+
+function resetFilters() {
+  searchQuery.value = ''
+  activeCategory.value = 'all'
+  hideLoginEvents.value = false
 }
 
 function handleExportJson() {
@@ -285,8 +206,8 @@ function handleExportJson() {
     operator: l.username,
     action: l.action,
     actionLabel: getActionMeta(l.action).label,
-    narrative: getActionMeta(l.action).narrative,
-    detail: l.detail || '',
+    summary: getAuditDisplaySummary(l.action, l.detail),
+    rawDetail: l.detail || '',
   }))
   const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -295,653 +216,248 @@ function handleExportJson() {
   a.download = `guiyuan-audit-logs-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
   URL.revokeObjectURL(url)
-  showToast(`已导出 ${exportData.length} 条纪事`, 'success')
+  showToast(`已导出 ${exportData.length} 条日志`, 'success')
 }
 </script>
 
 <template>
-  <div class="audit-log-view-root">
-    <div class="audit-log-view">
-      <PoeticHeader
-        :eyebrow="lexicon.logs.headerEyebrow"
-        :title="lexicon.logs.headerTitle"
-        :titleItalic="lexicon.logs.headerTitleItalic"
-      >
-        <template #extra>
-          <p class="poetic-quote">{{ lexicon.logs.quote.replace(/\\n/g, '\n') }}</p>
-          <div class="header-actions">
-            <BaseButton
-              variant="ghost"
-              title="导出当前日志"
-              @click="handleExportJson"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-              导出纪事
-            </BaseButton>
-            <BaseButton
-              variant="ghost"
-              title="刷新记录"
-              @click="loadLogs(true)"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg>
-              刷新记录
-            </BaseButton>
-          </div>
-        </template>
-      </PoeticHeader>
+  <div class="w-full">
+    <PoeticHeader
+      :eyebrow="lexicon.logs.headerEyebrow"
+      :title="lexicon.logs.headerTitle"
+      description="按时间记录族谱编辑、权限变更与系统运维操作，支持按模块筛选和展开查看字段明细。"
+    >
+      <template #extra>
+        <BaseButton variant="secondary" title="导出当前日志" @click="handleExportJson">
+          <Download class="size-4" />
+          导出 JSON
+        </BaseButton>
+        <BaseButton variant="secondary" title="刷新记录" @click="loadLogs(true)">
+          <RefreshCw class="size-4" />
+          刷新
+        </BaseButton>
+      </template>
+    </PoeticHeader>
 
-      <!-- Control Toolbar: Search & Category Filter -->
-      <div class="audit-toolbar">
-        <div class="search-bar">
-          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-          <input
-            v-model="searchQuery"
-            type="text"
-            class="search-input"
-            placeholder="搜索操作者、谱目、世系变动或关键词..."
-          />
-          <button v-if="searchQuery" class="search-clear" title="清空搜索" @click="searchQuery = ''">&times;</button>
-        </div>
-
-        <div class="glass-tabs">
-          <button
-            v-for="cat in (['all', 'publication', 'collaboration', 'user', 'system'] as const)"
-            :key="cat"
-            class="glass-tab"
-            :class="{ 'is-active': activeCategory === cat }"
-            @click="activeCategory = cat"
-          >
-            {{ categoryConfig[cat].label }}
-            <span class="tab-count">{{ tabCounts[cat] }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Result Feedback Strip -->
-      <div v-if="searchQuery || activeCategory !== 'all'" class="filter-status-row">
-        <span>当前筛选已匹配 <strong>{{ filteredLogs.length }}</strong> 条纪事</span>
-        <button v-if="searchQuery || activeCategory !== 'all'" class="reset-filter-link" @click="searchQuery = ''; activeCategory = 'all'">
-          重置筛选条件
+    <!-- 工具栏：左侧搜索框 + 右侧分类分段 + 隐藏登录开关 -->
+    <div class="mb-4 flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
+      <div class="relative flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 transition-colors hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 xl:max-w-xs">
+        <Search class="size-4 shrink-0 text-muted-foreground" />
+        <input
+          v-model="searchQuery"
+          data-plain
+          type="text"
+          class="search-input h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-0 focus:shadow-none"
+          placeholder="搜索操作人、族谱、人物或操作..."
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="清空搜索"
+          @click="searchQuery = ''"
+        >
+          <X class="size-3.5" />
         </button>
       </div>
 
-      <!-- Error Notice -->
-      <div v-if="errorMsg" class="audit-notice bento-card panel-glass">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-        {{ errorMsg }}
-      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex h-9 w-fit flex-wrap items-center rounded-md border border-border bg-muted/60 p-0.5">
+          <button
+            v-for="cat in (['all', 'publication', 'collaboration', 'user', 'system'] as const)"
+            :key="cat"
+            type="button"
+            :class="cn(
+              'glass-tab inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
+              activeCategory === cat
+                ? 'is-active bg-card text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )"
+            @click="activeCategory = cat"
+          >
+            <span>{{ categoryConfig[cat].label }}</span>
+            <span
+              :class="cn(
+                'font-mono text-[11px] tabular-nums',
+                activeCategory === cat ? 'text-foreground' : 'text-muted-foreground/80',
+              )"
+            >
+              {{ tabCounts[cat] }}
+            </span>
+          </button>
+        </div>
 
-      <!-- Loading State -->
-      <div v-if="loading" class="loading-state">
-        <div class="spinner"></div>
-        <span>追溯纪事卷宗中...</span>
-      </div>
-
-      <!-- Empty State -->
-      <BaseEmptyState
-        v-else-if="filteredLogs.length === 0 && !errorMsg"
-        icon="clock"
-        size="lg"
-        :title="searchQuery || activeCategory !== 'all' ? '未找到符合条件的纪事' : '暂无任何操作纪事'"
-        :description="searchQuery ? '请尝试更换检索关键词或切换分类' : '系统操作日志将自动留痕于此'"
-      >
-        <BaseButton
-          v-if="searchQuery || activeCategory !== 'all'"
-          variant="secondary"
-          size="sm"
-          @click="searchQuery = ''; activeCategory = 'all'"
+        <button
+          type="button"
+          :aria-pressed="hideLoginEvents"
+          :class="cn(
+            'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
+            hideLoginEvents
+              ? 'border-foreground/30 bg-accent text-foreground'
+              : 'border-input bg-card text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+          )"
+          @click="hideLoginEvents = !hideLoginEvents"
         >
-          清空所有检索
-        </BaseButton>
-      </BaseEmptyState>
+          <EyeOff class="size-3.5" />
+          <span>隐藏登录</span>
+        </button>
+      </div>
+    </div>
 
-      <!-- Chronicle Layout -->
-      <div v-else-if="filteredLogs.length > 0" class="bento-card panel-glass chronicle-card">
-        <div class="chronicle-stream">
-          <div v-for="group in groupedLogs" :key="group.dateKey" class="day-section">
-            <!-- Day Header Anchor -->
-            <div class="day-header" :class="{ 'is-today': group.isToday }">
-              <span class="day-dot"></span>
-              <span class="day-title">{{ group.dateTitle }}</span>
-              <span class="day-count">{{ group.logs.length }} 桩行事</span>
+    <!-- 筛选状态提示 -->
+    <div
+      v-if="searchQuery || activeCategory !== 'all' || hideLoginEvents"
+      class="mb-4 flex items-center justify-between rounded-md border border-border bg-muted/50 px-3.5 py-2 text-xs text-muted-foreground"
+    >
+      <span>已筛选显示 <strong class="font-semibold tabular-nums text-foreground">{{ filteredLogs.length }}</strong> 条记录</span>
+      <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="resetFilters">
+        重置筛选
+      </Button>
+    </div>
+
+    <!-- 错误提示 -->
+    <Alert v-if="errorMsg" variant="destructive" class="mb-4">
+      <AlertCircle class="size-4 shrink-0" />
+      <AlertDescription>{{ errorMsg }}</AlertDescription>
+    </Alert>
+
+    <!-- 加载态 -->
+    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-20 text-sm text-muted-foreground">
+      <Loader2 class="size-5 animate-spin text-primary" />
+      <span>加载操作日志中...</span>
+    </div>
+
+    <!-- 空状态 -->
+    <BaseEmptyState
+      v-else-if="filteredLogs.length === 0 && !errorMsg"
+      icon="clock"
+      size="lg"
+      dashed
+      :title="searchQuery || activeCategory !== 'all' || hideLoginEvents ? '未找到符合条件的日志' : '暂无操作日志'"
+      :description="searchQuery ? '尝试更换关键词或重置筛选条件' : '系统操作记录会自动归档于此'"
+    >
+      <BaseButton
+        v-if="searchQuery || activeCategory !== 'all' || hideLoginEvents"
+        variant="secondary"
+        size="sm"
+        @click="resetFilters"
+      >
+        重置筛选
+      </BaseButton>
+    </BaseEmptyState>
+
+    <!-- 清晰 4 列结构化日志表（按日期分组，支持点击展开字段级变更明细） -->
+    <Card v-else-if="filteredLogs.length > 0" class="gap-0 overflow-hidden py-0">
+      <!-- 表头 -->
+      <div class="hidden border-b border-border bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[64px_136px_108px_1fr] md:gap-4">
+        <span>时间</span>
+        <span>操作人</span>
+        <span>操作类型</span>
+        <span>变动内容</span>
+      </div>
+
+      <div v-for="group in groupedLogs" :key="group.dateKey" class="border-b border-border last:border-b-0">
+        <!-- 日期分组栏 -->
+        <div
+          :class="cn(
+            'day-header flex items-center justify-between border-b border-border/80 bg-muted/30 px-5 py-2 text-xs',
+            group.isToday && 'is-today',
+          )"
+        >
+          <div class="flex items-center gap-2 font-medium text-foreground">
+            <span :class="cn('size-1.5 rounded-full', group.isToday ? 'bg-foreground' : 'bg-muted-foreground/50')" />
+            <span>{{ group.dateTitle }}</span>
+          </div>
+          <span class="tabular-nums text-muted-foreground">{{ group.logs.length }} 条</span>
+        </div>
+
+        <!-- 当日结构化记录行 -->
+        <div class="divide-y divide-border/70">
+          <div v-for="log in group.logs" :key="log.id" class="transition-colors hover:bg-accent/25">
+            <div class="grid grid-cols-1 items-center gap-2 px-5 py-3 md:grid-cols-[64px_136px_108px_1fr] md:gap-4">
+              <!-- 时间 -->
+              <span class="font-mono text-xs tabular-nums text-muted-foreground">
+                {{ formatTime(log.createdAt) }}
+              </span>
+
+              <!-- 操作人 -->
+              <div class="flex min-w-0 items-center gap-2">
+                <UserAvatar :name="log.username" :seed="log.username" size="sm" />
+                <span class="truncate text-sm font-medium text-foreground">{{ log.username }}</span>
+              </div>
+
+              <!-- 操作类型 -->
+              <div>
+                <BaseTag size="sm" :variant="toneVariant(getActionMeta(log.action).tone)">
+                  {{ getActionMeta(log.action).label }}
+                </BaseTag>
+              </div>
+
+              <!-- 变动内容（单行直给，不重复说三遍；带结构化变更的记录可展开看明细） -->
+              <div class="flex min-w-0 items-center justify-between gap-3">
+                <p
+                  class="m-0 min-w-0 flex-1 truncate text-sm text-foreground/85"
+                  :title="getAuditDisplaySummary(log.action, log.detail)"
+                >
+                  {{ getAuditDisplaySummary(log.action, log.detail) }}
+                </p>
+
+                <button
+                  v-if="parseAuditPatchRecords(log.detail)"
+                  type="button"
+                  class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  @click="toggleExpandLog(log.id)"
+                >
+                  <span>{{ expandedLogIds.has(log.id) ? '收起' : '明细' }}</span>
+                  <ChevronDown
+                    :class="cn('size-3.5 transition-transform duration-150', expandedLogIds.has(log.id) && 'rotate-180')"
+                  />
+                </button>
+              </div>
             </div>
 
-            <div class="day-timeline">
-              <div v-for="log in group.logs" :key="log.id" class="chronicle-row">
-                <!-- Time Column -->
-                <div class="chronicle-time">
-                  <span class="c-hour">{{ formatChronicleTime(log.createdAt) }}</span>
-                </div>
-
-                <!-- Timeline Node -->
-                <div class="chronicle-node" :class="getActionMeta(log.action).tone"></div>
-
-                <!-- Content Area -->
-                <div class="chronicle-content">
-                  <div class="c-main-line">
-                    <div class="c-operator-wrap">
-                      <UserAvatar :name="log.username" size="sm" :tone="getActionMeta(log.action).tone" />
-                      <span class="c-user" :title="'经办编委：' + log.username">{{ log.username }}</span>
-                    </div>
-
-                    <BaseTag pill :variant="toneVariant(getActionMeta(log.action).tone)">
-                      {{ getActionMeta(log.action).label }}
-                    </BaseTag>
-
-                    <span class="c-narrative">{{ getActionMeta(log.action).narrative }}</span>
-                  </div>
-
-                  <!-- Optional Action Details -->
-                  <div v-if="log.detail" class="c-detail-row">
-                    <span class="c-detail-branch">↳</span>
-                    <span class="c-detail-text" :title="log.detail">{{ log.detail }}</span>
+            <!-- 展开后的结构化字段变更明细 -->
+            <div
+              v-if="expandedLogIds.has(log.id) && parseAuditPatchRecords(log.detail)"
+              class="border-t border-border/60 bg-muted/20 px-5 py-3 md:pl-[356px]"
+            >
+              <div class="flex flex-col gap-2 text-xs">
+                <div
+                  v-for="(rec, rIdx) in parseAuditPatchRecords(log.detail)"
+                  :key="`${log.id}-${rec.personId || rIdx}`"
+                  class="flex flex-col gap-1"
+                >
+                  <div class="font-medium text-foreground">{{ rec.personName }}</div>
+                  <div
+                    v-for="(chg, cIdx) in rec.changes"
+                    :key="`${log.id}-${rIdx}-${cIdx}`"
+                    class="flex flex-wrap items-center gap-2 text-muted-foreground"
+                  >
+                    <span class="min-w-12 text-foreground/75">{{ chg.fieldLabel }}：</span>
+                    <span class="line-through opacity-75">{{ chg.oldValue }}</span>
+                    <span>→</span>
+                    <span class="font-medium text-foreground">{{ chg.newValue }}</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-
-        <!-- Load More / End of Stream Footer -->
-        <div class="stream-footer">
-          <BaseButton
-            v-if="hasMore"
-            variant="ghost"
-            class="load-more-btn"
-            :disabled="loadingMore"
-            @click="handleLoadMore"
-          >
-            <div v-if="loadingMore" class="spinner-sm"></div>
-            <span>{{ loadingMore ? '正在追溯更早纪事...' : '查阅更早历史纪事' }}</span>
-          </BaseButton>
-          <div v-else class="stream-end-marker">
-            <span class="end-line"></span>
-            <span class="end-text">历史纪事至此已全数载入</span>
-            <span class="end-line"></span>
-          </div>
-        </div>
       </div>
-    </div>
+
+      <!-- 加载更多 -->
+      <div v-if="hasMore" class="flex justify-center border-t border-border bg-muted/20 p-3.5">
+        <BaseButton
+          variant="secondary"
+          size="sm"
+          class="load-more-btn"
+          :disabled="loadingMore"
+          @click="handleLoadMore"
+        >
+          <Loader2 v-if="loadingMore" class="size-3.5 animate-spin" />
+          {{ loadingMore ? '加载中...' : '加载更早记录' }}
+        </BaseButton>
+      </div>
+    </Card>
   </div>
 </template>
-
-<style scoped>
-.audit-log-view {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* ── Toolbar: Search & Filter ── */
-.audit-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.search-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  background: var(--color-card-fill);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-whisper);
-  min-width: 280px;
-  flex: 1;
-  max-width: 440px;
-  transition: all var(--duration-fast) var(--ease-breath);
-}
-
-.search-bar:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: none;
-}
-
-.search-icon {
-  color: var(--color-neutral-5);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  border: none !important;
-  background: transparent !important;
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-10);
-  outline: none !important;
-  box-shadow: none !important;
-  height: 26px;
-  line-height: 26px;
-  padding: 0 4px !important;
-  width: 100%;
-}
-
-.search-input:focus,
-.search-input:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
-  background: transparent !important;
-}
-
-.search-input::placeholder {
-  color: var(--color-neutral-5);
-}
-
-.search-clear {
-  width: 22px;
-  height: 22px;
-  border: none;
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
-  border-radius: 50%;
-  font-size: 14px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  transition: all var(--duration-fast);
-}
-
-.search-clear:hover {
-  background: var(--color-neutral-4);
-  color: var(--color-neutral-10);
-}
-
-/* ── Glass Tabs ── */
-.glass-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 4px;
-  background: var(--color-neutral-1);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-neutral-4);
-  overflow-x: auto;
-  max-width: 100%;
-}
-
-.glass-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all var(--duration-fast);
-}
-
-.glass-tab:hover {
-  color: var(--color-neutral-10);
-}
-
-.glass-tab.is-active {
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-10);
-  box-shadow: var(--shadow-whisper);
-}
-
-.tab-count {
-  padding: 1px 8px;
-  background: var(--color-neutral-3);
-  border-radius: 999px;
-  font-size: 11px;
-  font-family: monospace;
-  color: var(--color-neutral-6);
-}
-
-.glass-tab.is-active .tab-count {
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-}
-
-/* ── Filter Feedback Row ── */
-.filter-status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-  padding: 2px 4px;
-}
-
-.reset-filter-link {
-  background: transparent;
-  border: none;
-  color: var(--color-accent);
-  cursor: pointer;
-  font-size: var(--text-label-12);
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* ── Notice & Bento ── */
-.bento-card {
-  border-radius: var(--radius-xl);
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  box-shadow: var(--shadow-whisper);
-}
-
-.audit-notice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: rgba(234, 179, 8, 0.08);
-  border-color: rgba(234, 179, 8, 0.25);
-  color: var(--color-warning-text);
-  font-weight: 500;
-  padding: 16px 20px;
-  border-radius: var(--radius-lg);
-}
-
-/* ── Empty & Loading States ── */
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 64px 24px;
-  text-align: center;
-  color: var(--color-neutral-6);
-  gap: 12px;
-}
-
-.spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--color-neutral-3);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-.spinner-sm {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--color-neutral-4);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* ── Chronicle Stream ── */
-.chronicle-card {
-  padding: 28px 32px;
-}
-
-.chronicle-stream {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-
-.day-section {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-
-.day-header {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--color-neutral-2);
-  border: 1px solid var(--color-neutral-4);
-  width: fit-content;
-  margin-bottom: 16px;
-  font-family: var(--font-serif);
-}
-
-.day-header.is-today {
-  background: var(--color-accent-muted);
-  border-color: rgba(184, 51, 42, 0.25);
-  color: var(--color-accent);
-}
-
-.day-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-neutral-6);
-}
-
-.day-header.is-today .day-dot {
-  background: var(--color-accent);
-}
-
-.day-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-neutral-9);
-}
-
-.day-header.is-today .day-title {
-  color: var(--color-accent);
-}
-
-.day-count {
-  font-size: 11px;
-  color: var(--color-neutral-5);
-}
-
-/* Day timeline connecting line */
-.day-timeline {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding-left: 20px;
-}
-
-.day-timeline::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 79px;
-  width: 1px;
-  background: var(--color-neutral-4);
-}
-
-/* Chronicle Row */
-.chronicle-row {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  padding: 10px 0;
-  transition: transform var(--duration-fast) var(--ease-breath);
-}
-
-.chronicle-row:hover {
-  transform: translateX(3px);
-}
-
-.chronicle-time {
-  width: 50px;
-  text-align: right;
-  padding-right: 20px;
-  padding-top: 2px;
-  flex-shrink: 0;
-}
-
-.c-hour {
-  font-family: monospace;
-  font-size: 12px;
-  color: var(--color-neutral-6);
-}
-
-/* Timeline Node */
-.chronicle-node {
-  position: absolute;
-  left: 59px;
-  top: 17px;
-  transform: translate(-50%, -50%);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--color-neutral-6);
-  box-shadow: 0 0 0 3px var(--color-panel-bg);
-  z-index: 1;
-  transition: transform var(--duration-fast) var(--ease-breath);
-}
-
-.chronicle-row:hover .chronicle-node {
-  transform: translate(-50%, -50%) scale(1.4);
-}
-
-.chronicle-node.primary { background: var(--color-accent); }
-.chronicle-node.success { background: var(--color-success); }
-.chronicle-node.warning { background: var(--color-warning); }
-.chronicle-node.danger  { background: var(--color-error); }
-.chronicle-node.info    { background: var(--color-info); }
-.chronicle-node.neutral { background: var(--color-neutral-5); }
-
-/* Chronicle Content */
-.chronicle-content {
-  flex: 1;
-  padding-left: 24px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.c-main-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.c-operator-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.c-user {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--color-neutral-10);
-}
-
-/* Action Badges */
-
-.c-narrative {
-  font-family: var(--font-serif);
-  font-size: 13.5px;
-  color: var(--color-neutral-8);
-}
-
-/* Detail Line */
-.c-detail-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 4px 10px;
-  background: var(--color-neutral-2);
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--color-neutral-4);
-  width: fit-content;
-  max-width: 100%;
-}
-
-.c-detail-branch {
-  color: var(--color-neutral-5);
-  font-size: 12px;
-  line-height: 1.4;
-  flex-shrink: 0;
-}
-
-.c-detail-text {
-  font-size: 12px;
-  color: var(--color-neutral-7);
-  line-height: 1.4;
-  word-break: break-all;
-}
-
-/* ── Stream Footer ── */
-.stream-footer {
-  display: flex;
-  justify-content: center;
-  padding-top: 24px;
-  margin-top: 12px;
-  border-top: 1px solid var(--color-card-stroke);
-}
-
-.load-more-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 24px;
-}
-
-.stream-end-marker {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--color-neutral-5);
-  font-size: 12px;
-  font-family: var(--font-serif);
-}
-
-.end-line {
-  width: 40px;
-  height: 1px;
-  background: var(--color-neutral-4);
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .chronicle-card {
-    padding: 20px 16px;
-  }
-  .audit-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .search-bar {
-    max-width: 100%;
-  }
-  .day-timeline {
-    padding-left: 0;
-  }
-  .day-timeline::before {
-    left: 49px;
-  }
-  .chronicle-time {
-    width: 42px;
-    padding-right: 12px;
-  }
-  .chronicle-node {
-    left: 49px;
-  }
-  .chronicle-content {
-    padding-left: 16px;
-  }
-}
-</style>

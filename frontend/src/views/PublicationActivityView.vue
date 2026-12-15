@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ArrowLeft, Loader2 } from 'lucide-vue-next'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
+import BaseButton from '../components/BaseButton.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseTag from '../components/BaseTag.vue'
 import { getPublicationActivity, type ParsedActivity } from '../api/publication'
@@ -90,458 +92,136 @@ onMounted(loadActivities)
 </script>
 
 <template>
-  <section class="activity-view">
-    <div class="activity-topbar">
-      <button class="activity-back" type="button" data-testid="activity-back" @click="goBack">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" /></svg>
-        返回
-      </button>
+  <section class="mx-auto flex max-w-[960px] flex-col gap-6 px-4 py-8 pb-12 text-foreground">
+    <div class="flex items-center justify-between gap-4">
+      <BaseButton variant="secondary" size="sm" data-testid="activity-back" @click="goBack">
+        <ArrowLeft class="size-3.5" />
+        <span>返回</span>
+      </BaseButton>
       <DarkModeToggle />
     </div>
 
-    <header class="activity-header">
-      <div class="activity-heading">
-        <p class="activity-eyebrow">协作动态</p>
-        <h1>{{ publicationTitle }}</h1>
-        <p>{{ publicationSubtitle }}</p>
-      </div>
+    <header class="flex flex-col gap-1">
+      <p class="m-0 text-xs font-semibold tracking-wider text-muted-foreground">协作动态</p>
+      <h1 class="m-0 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{{ publicationTitle }}</h1>
+      <p class="m-0 text-sm text-muted-foreground">{{ publicationSubtitle }}</p>
     </header>
 
-    <div v-if="loading" class="activity-loading">正在调取协作记录...</div>
+    <div
+      v-if="loading"
+      class="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-sm text-muted-foreground"
+    >
+      <Loader2 class="size-5 animate-spin text-primary" />
+      <span>正在调取协作记录...</span>
+    </div>
+
     <template v-else>
-      <div v-if="activities.length > 0" class="activity-summary">
-        <div class="activity-summary__item">
-          <span>最近编辑</span>
-          <strong>{{ summary.latestUsername }}</strong>
+      <div v-if="activities.length > 0" class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <div class="rounded-xl border border-border bg-card p-5">
+          <span class="mb-1.5 block text-xs font-medium text-muted-foreground">最近编辑</span>
+          <strong class="text-lg font-semibold text-foreground">{{ summary.latestUsername }}</strong>
         </div>
-        <div class="activity-summary__item">
-          <span>最近动作</span>
-          <strong>{{ summary.latestActionLabel }}</strong>
+        <div class="rounded-xl border border-border bg-card p-5">
+          <span class="mb-1.5 block text-xs font-medium text-muted-foreground">最近动作</span>
+          <strong class="text-lg font-semibold text-foreground">{{ summary.latestActionLabel }}</strong>
         </div>
-        <div class="activity-summary__item">
-          <span>今日 / 全部</span>
-          <strong>{{ summary.todayCount }} / {{ summary.totalCount }}</strong>
+        <div class="rounded-xl border border-border bg-card p-5">
+          <span class="mb-1.5 block text-xs font-medium text-muted-foreground">今日 / 全部</span>
+          <strong class="text-lg font-semibold tabular-nums text-foreground">
+            {{ summary.todayCount }} / {{ summary.totalCount }}
+          </strong>
         </div>
       </div>
 
       <BaseEmptyState v-if="activities.length === 0" size="md" icon="history" title="暂无协作动态" />
-      <div v-else class="activity-panel">
-        <div class="activity-filters" role="tablist" aria-label="活动筛选">
+
+      <div v-else class="rounded-xl border border-border bg-card p-6">
+        <div class="mb-6 flex flex-wrap gap-2 border-b border-border pb-5" role="tablist" aria-label="活动筛选">
           <button
             v-for="filter in filterOptions"
             :key="filter.key"
             type="button"
-            class="activity-filter"
-            :class="{ 'activity-filter--active': activeFilter === filter.key }"
+            class="inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
+            :class="
+              activeFilter === filter.key
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+            "
             :data-testid="`activity-filter-${filter.key}`"
             @click="activeFilter = filter.key"
           >
             <span>{{ filter.label }}</span>
-            <small>{{ filter.count }}</small>
+            <small
+              class="min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums"
+              :class="
+                activeFilter === filter.key
+                  ? 'bg-primary-foreground/20 text-primary-foreground'
+                  : 'bg-muted text-muted-foreground'
+              "
+            >
+              {{ filter.count }}
+            </small>
           </button>
         </div>
 
         <BaseEmptyState v-if="filteredActivities.length === 0" size="sm" title="该分类下暂无记录" />
-        <article v-for="entry in filteredActivities" :key="entry.id" class="activity-entry">
-          <div class="activity-entry__rail">
-            <span></span>
-          </div>
-          <div class="activity-entry__card">
-            <div class="activity-entry__meta">
-              <span class="activity-avatar">{{ entry.username.charAt(0).toUpperCase() }}</span>
-              <strong>{{ entry.username }}</strong>
-              <time :datetime="entry.createdAt">{{ formatRelativeTime(entry.createdAt) }}</time>
-              <BaseTag class="activity-tag" pill :variant="actionTagVariant(entry.action)">
-                {{ actionLabel(entry.action) }}
-              </BaseTag>
+
+        <div v-else class="flex flex-col">
+          <article
+            v-for="(entry, idx) in filteredActivities"
+            :key="entry.id"
+            class="relative flex gap-4"
+          >
+            <div class="relative flex w-4 shrink-0 flex-col items-center">
+              <span class="z-10 mt-3 size-2.5 shrink-0 rounded-full border-2 border-primary bg-card" />
+              <div
+                v-if="idx < filteredActivities.length - 1"
+                class="w-px flex-1 bg-border"
+              />
             </div>
 
-            <div v-if="entry.parsedDetail" class="activity-diff">
-              <div v-for="person in entry.parsedDetail" :key="person.personId" class="activity-diff__person">
-                <strong>{{ person.personName }}</strong>
-                <div v-for="change in person.changes" :key="change.field" class="activity-diff__field">
-                  <span>{{ change.fieldLabel }}</span>
-                  <del>{{ change.old || '（空）' }}</del>
-                  <b>{{ change.new || '（空）' }}</b>
+            <div class="min-w-0 flex-1 pb-6">
+              <div class="mb-2.5 flex flex-wrap items-center gap-2.5">
+                <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                  {{ entry.username.charAt(0).toUpperCase() }}
+                </span>
+                <strong class="text-sm font-semibold text-foreground">{{ entry.username }}</strong>
+                <time :datetime="entry.createdAt" class="font-mono text-xs text-muted-foreground">
+                  {{ formatRelativeTime(entry.createdAt) }}
+                </time>
+                <BaseTag class="sm:ml-auto" pill :variant="actionTagVariant(entry.action)">
+                  {{ actionLabel(entry.action) }}
+                </BaseTag>
+              </div>
+
+              <div v-if="entry.parsedDetail" class="rounded-xl border border-border bg-muted/35 p-3.5">
+                <div v-for="person in entry.parsedDetail" :key="person.personId" class="flex flex-col gap-1.5">
+                  <strong class="text-sm font-semibold text-foreground">{{ person.personName }}</strong>
+                  <div
+                    v-for="change in person.changes"
+                    :key="change.field"
+                    class="grid grid-cols-1 items-baseline gap-2 border-t border-border/60 py-1.5 text-xs first:border-t-0 sm:grid-cols-[80px_1fr_1fr]"
+                  >
+                    <span class="font-medium text-muted-foreground">{{ change.fieldLabel }}</span>
+                    <del class="rounded-md bg-destructive/10 px-2 py-0.5 text-destructive line-through">
+                      {{ change.old || '（空）' }}
+                    </del>
+                    <b class="rounded-md bg-emerald-500/12 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+                      {{ change.new || '（空）' }}
+                    </b>
+                  </div>
                 </div>
               </div>
+              <p
+                v-else
+                class="m-0 rounded-xl border border-border bg-muted/35 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground"
+              >
+                {{ entry.detail }}
+              </p>
             </div>
-            <p v-else class="activity-entry__detail">{{ entry.detail }}</p>
-          </div>
-        </article>
+          </article>
+        </div>
       </div>
     </template>
   </section>
 </template>
-
-<style scoped>
-/* ── Layout ── */
-.activity-view {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 32px 16px 48px;
-}
-
-/* ── Header ── */
-.activity-header {
-  /* heading block, back button is separate above */
-}
-
-.activity-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
-}
-
-.activity-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  font-size: var(--text-copy-13);
-  font-weight: 500;
-  white-space: nowrap;
-  transition: all var(--duration-fast);
-  width: fit-content;
-}
-
-.activity-back:hover {
-  background: var(--color-neutral-2);
-  border-color: var(--color-neutral-5);
-  color: var(--color-neutral-9);
-}
-
-.activity-heading {
-  flex: 1;
-  min-width: 0;
-}
-
-.activity-eyebrow {
-  margin: 0 0 4px;
-  color: var(--color-accent);
-  font-size: var(--text-label-12);
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.activity-heading h1 {
-  margin: 0 0 4px;
-  color: var(--color-neutral-10);
-  font-family: var(--font-serif);
-  font-size: var(--text-title-28);
-  font-weight: 500;
-}
-
-.activity-heading p {
-  margin: 0;
-  color: var(--color-neutral-6);
-  font-size: var(--text-copy-14);
-}
-
-/* ── Loading / Empty ── */
-.activity-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 48px 24px;
-  color: var(--color-neutral-5);
-  font-size: var(--text-copy-14);
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl);
-}
-
-/* ── Summary Cards ── */
-.activity-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-}
-
-.activity-summary__item {
-  padding: 20px 20px;
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-lg);
-  transition: box-shadow var(--duration-normal);
-}
-
-.activity-summary__item:hover {
-  box-shadow: var(--shadow-whisper);
-}
-
-.activity-summary__item span {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--color-neutral-5);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.activity-summary__item strong {
-  color: var(--color-neutral-10);
-  font-size: var(--text-title-18);
-  font-weight: 500;
-  font-family: var(--font-serif);
-}
-
-/* ── Panel ── */
-.activity-panel {
-  padding: 24px;
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-whisper);
-}
-
-/* ── Filters ── */
-.activity-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 24px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--color-neutral-3);
-}
-
-.activity-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--color-neutral-4);
-  border-radius: 999px;
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  font-size: var(--text-copy-13);
-  font-weight: 500;
-  transition: all var(--duration-fast) ease;
-}
-
-.activity-filter small {
-  color: var(--color-neutral-5);
-  font-size: 11px;
-  background: var(--color-neutral-3);
-  padding: 1px 8px;
-  border-radius: 999px;
-  min-width: 20px;
-  text-align: center;
-}
-
-.activity-filter:hover {
-  border-color: var(--color-neutral-5);
-  background: var(--color-neutral-2);
-}
-
-.activity-filter--active {
-  border-color: var(--color-accent);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-}
-
-.activity-filter--active small {
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-}
-
-/* ── Timeline Entry ── */
-.activity-entry {
-  display: flex;
-  gap: 20px;
-  position: relative;
-}
-
-.activity-entry:last-child .activity-entry__card {
-  padding-bottom: 0;
-}
-
-.activity-entry:last-child .activity-entry__rail::before {
-  bottom: 50%;
-}
-
-/* Rail / timeline line */
-.activity-entry__rail {
-  width: 16px;
-  flex-shrink: 0;
-  position: relative;
-}
-
-.activity-entry__rail::before {
-  content: '';
-  position: absolute;
-  top: 28px;
-  bottom: -8px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 2px;
-  background: var(--color-neutral-3);
-  border-radius: 1px;
-}
-
-/* Rail dot — color varies by action tag parent */
-.activity-entry__rail span {
-  position: absolute;
-  top: 22px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 10px;
-  height: 10px;
-  border: 2.5px solid var(--color-neutral-4);
-  border-radius: 50%;
-  background: var(--color-panel-bg);
-  z-index: 1;
-}
-
-/* ── Entry Card ── */
-.activity-entry__card {
-  flex: 1;
-  padding: 10px 0 28px;
-  min-width: 0;
-}
-
-.activity-entry__meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
-
-.activity-avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-deep));
-  color: var(--color-text-on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--text-label-12);
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.activity-entry__meta strong {
-  color: var(--color-neutral-9);
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-}
-
-.activity-entry__meta time {
-  color: var(--color-neutral-5);
-  font-size: var(--text-label-12);
-  font-family: monospace;
-}
-
-/* Action tag */
-.activity-tag {
-  margin-left: auto;
-}
-
-/* ── Diff card ── */
-.activity-diff {
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-lg);
-  background: var(--color-neutral-1);
-  padding: 14px 16px;
-}
-
-.activity-diff__person {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.activity-diff__person > strong {
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-10);
-  font-family: var(--font-serif);
-}
-
-.activity-diff__field {
-  display: grid;
-  grid-template-columns: 80px 1fr 1fr;
-  gap: 10px;
-  align-items: baseline;
-  font-size: var(--text-copy-13);
-  padding: 6px 0;
-}
-
-.activity-diff__field + .activity-diff__field {
-  border-top: 1px solid var(--color-neutral-3);
-}
-
-.activity-diff__field > span {
-  color: var(--color-neutral-5);
-  font-size: var(--text-label-12);
-  font-weight: 500;
-}
-
-.activity-diff__field del {
-  color: var(--color-accent);
-  background: rgba(196, 58, 49, 0.06);
-  border-radius: var(--radius-sm);
-  padding: 2px 8px;
-  text-decoration: line-through;
-  font-size: var(--text-label-12);
-}
-
-.activity-diff__field b {
-  color: var(--color-success);
-  background: var(--color-success-muted);
-  border-radius: var(--radius-sm);
-  padding: 2px 8px;
-  font-weight: 500;
-  font-size: var(--text-label-12);
-}
-
-/* ── Plain detail text ── */
-.activity-entry__detail {
-  margin: 0;
-  padding: 12px 16px;
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-7);
-  font-size: var(--text-copy-13);
-  line-height: 1.6;
-}
-
-/* ── Responsive ── */
-@media (max-width: 640px) {
-
-
-  .activity-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .activity-entry__meta {
-    flex-wrap: wrap;
-  }
-
-  .activity-tag {
-    margin-left: 0;
-  }
-
-  .activity-diff__field {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-}
-</style>
-

@@ -15,13 +15,22 @@ export interface ThemeOption {
 
 export const THEME_PRESETS: ThemeOption[] = [
   {
+    id: 'pure',
+    name: '极简 · 纯白',
+    desc: '微灰画布与纯白卡片，锐利纯黑高对比默认工作台',
+    bgPreview: '#FAFAFA',
+    cardPreview: '#FFFFFF',
+    accentColor: '#09090B',
+    textColor: '#09090B',
+  },
+  {
     id: 'paper',
     name: '经典 · 宣纸',
-    desc: '典雅温润古风宣纸，朱砂沉香',
-    bgPreview: '#FAF9F6',
-    cardPreview: '#F3F1EB',
-    accentColor: '#C63C2E',
-    textColor: '#1C1A17',
+    desc: '典雅温润宣纸底色，矿物朱砂点缀',
+    bgPreview: '#F9F8F4',
+    cardPreview: '#FFFFFF',
+    accentColor: '#B83B2A',
+    textColor: '#22201E',
   },
   {
     id: 'slate',
@@ -33,22 +42,13 @@ export const THEME_PRESETS: ThemeOption[] = [
     textColor: '#252D3A',
   },
   {
-    id: 'pure',
-    name: '纸白 · 徽墨',
-    desc: '清透纸白与沉凝徽墨，水墨留白文人素雅',
-    bgPreview: '#F8F9FA',
-    cardPreview: '#FFFFFF',
-    accentColor: '#2C3238',
-    textColor: '#1F2327',
-  },
-  {
     id: 'pine',
     name: '宣白 · 松绿',
     desc: '柔和宣白与松绿，安静整理家族记忆',
-    bgPreview: '#F6F7F3',
+    bgPreview: '#F7F8F6',
     cardPreview: '#FFFFFF',
-    accentColor: '#356451',
-    textColor: '#26332D',
+    accentColor: '#14532D',
+    textColor: '#161D17',
   },
   {
     id: 'dark',
@@ -72,13 +72,13 @@ function loadPreference(): ThemeMode {
     if (preset) return preset.id
     const oldDarkStored = localStorage.getItem(OLD_DARK_STORAGE_KEY)
     if (oldDarkStored !== null) {
-      return oldDarkStored === 'true' ? 'dark' : 'paper'
+      return oldDarkStored === 'true' ? 'dark' : 'pure'
     }
   } catch {
     /* ignore */
   }
 
-  return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'paper'
+  return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'pure'
 }
 
 function apply(theme: ThemeMode) {
@@ -94,6 +94,7 @@ function apply(theme: ThemeMode) {
 export const useUiStore = defineStore('ui', () => {
   const currentTheme = ref<ThemeMode>(loadPreference())
   const isDark = computed(() => currentTheme.value === 'dark')
+  const settingsDialogOpen = ref(false)
 
   // 初始应用
   apply(currentTheme.value)
@@ -114,19 +115,30 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function toggle() {
-    currentTheme.value = currentTheme.value === 'dark' ? 'paper' : 'dark'
+    currentTheme.value = currentTheme.value === 'dark' ? 'pure' : 'dark'
   }
 
   function setDark(value: boolean) {
-    currentTheme.value = value ? 'dark' : 'paper'
+    currentTheme.value = value ? 'dark' : 'pure'
+  }
+
+  function openSettingsDialog() {
+    settingsDialogOpen.value = true
+  }
+
+  function closeSettingsDialog() {
+    settingsDialogOpen.value = false
   }
 
   return {
     currentTheme,
     isDark,
+    settingsDialogOpen,
     setTheme,
     toggle,
     setDark,
+    openSettingsDialog,
+    closeSettingsDialog,
     THEME_PRESETS,
   }
 })

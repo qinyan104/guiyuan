@@ -1,31 +1,38 @@
 <script setup lang="ts">
+import { Eye, EyeOff, KeyRound, Loader2, Lock, Plus, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 import {
-  adminListUsers,
+  adminBatchDeleteUsers,
+  adminChangeRole,
   adminCreateUser,
   adminDeleteUser,
+  adminListUsers,
   adminResetPassword,
-  adminChangeRole,
-  adminBatchDeleteUsers,
   type AdminUser,
 } from '../api/admin'
-import { getUserErrorMessage } from '../api/http'
 import { isSuperAdmin } from '../api/auth'
-import { useLexiconStore } from '../stores/lexicon'
+import { getUserErrorMessage } from '../api/http'
 import AdminUserCreateForm from '../components/AdminUserCreateForm.vue'
 import AppSelect from '../components/AppSelect.vue'
+import BaseButton from '../components/BaseButton.vue'
 import BaseDialog from '../components/BaseDialog.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
+import BaseTag from '../components/BaseTag.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
-import BaseEmptyState from '../components/BaseEmptyState.vue'
-import BaseButton from '../components/BaseButton.vue'
-import BaseTag from '../components/BaseTag.vue'
 import { useToast } from '../composables/useToast'
+import { useLexiconStore } from '../stores/lexicon'
 
 const { lexicon } = useLexiconStore()
 const { showToast } = useToast()
-const usersQuote = computed(() => lexicon.users.quote.replace(/\\n/g, '\n'))
+const usersQuote = computed(() => lexicon.users.quote.replace(/\\n/g, ' '))
 const users = ref<AdminUser[]>([])
 const loading = ref(true)
 const currentPage = ref(0)
@@ -45,37 +52,33 @@ const resetNewPassword = ref('')
 const deleteUserId = ref<number | null>(null)
 const pendingRoleChange = ref<{ userId: number; role: string } | null>(null)
 
-// Search / filter
 const searchQuery = ref('')
 
-// 批量选择
 const selectedUserIds = ref<Set<number>>(new Set())
 const showBatchDeleteConfirm = ref(false)
 const batchDeleting = ref(false)
 
 const canManageRoles = computed(() => isSuperAdmin())
-
 const selectableUsers = computed(() => filteredUsers.value.filter(u => !isProtected(u)))
-
 const isAllSelected = computed(
   () => selectableUsers.value.length > 0 && selectableUsers.value.every(u => selectedUserIds.value.has(u.id)),
 )
 
 const roleConfig: Record<string, { label: string }> = {
-  SUPER_ADMIN: { label: '主修' },
+  SUPER_ADMIN: { label: '超级管理员' },
   ADMIN: { label: '管理员' },
-  USER: { label: '编委' },
+  USER: { label: '普通成员' },
 }
 
 function roleTagVariant(role: string): 'accent' | 'info' | 'neutral' {
   const r = (role || '').toUpperCase()
-  if (r === 'SUPER_ADMIN') return 'accent'
+  if (r === 'SUPER_ADMIN') return 'neutral'
   if (r === 'ADMIN') return 'info'
   return 'neutral'
 }
 
 const roleOptions = [
-  { value: 'USER', label: '编委' },
+  { value: 'USER', label: '普通成员' },
   { value: 'ADMIN', label: '管理员' },
 ]
 
@@ -94,7 +97,6 @@ const tabCounts = computed(() => ({
 }))
 
 const filteredUsers = computed(() => users.value)
-
 const showPasswordPlain = ref(false)
 
 function generateRandomPassword() {
@@ -265,758 +267,314 @@ function formatDate(dateStr: string) {
 </script>
 
 <template>
-  <div class="admin-users-view-root">
-    <div class="admin-users-view">
-      <PoeticHeader
-        :eyebrow="lexicon.users.headerEyebrow"
-        :title="lexicon.users.headerTitle"
-        :titleItalic="lexicon.users.headerTitleItalic"
-      >
-        <template #extra>
-          <p class="poetic-quote">{{ usersQuote }}</p>
-          <BaseButton
-            variant="primary"
-            @click="showCreateForm = true"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-            添加编委
-          </BaseButton>
-        </template>
-      </PoeticHeader>
+  <div class="w-full">
+    <PoeticHeader
+      :eyebrow="lexicon.users.headerEyebrow"
+      :title="lexicon.users.headerTitle"
+      :description="usersQuote"
+    >
+      <template #extra>
+        <BaseButton variant="primary" @click="showCreateForm = true">
+          <Plus class="size-4" />
+          新增成员
+        </BaseButton>
+      </template>
+    </PoeticHeader>
 
-      <!-- Search & Quick Filter -->
-      <div class="search-bar">
-        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+    <!-- 统一工具栏：左侧细边搜索框 + 右侧分段筛选 Tabs -->
+    <div class="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
+      <div class="relative flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 transition-colors hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 md:max-w-sm">
+        <Search class="size-4 shrink-0 text-muted-foreground" />
         <input
           v-model="searchQuery"
+          data-plain
           type="text"
-          class="search-input"
-          placeholder="搜索用户名、字号昵称、卷号ID或职官..."
+          class="search-input h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-0 focus:shadow-none"
+          placeholder="搜索用户名、昵称或编号..."
         />
-        <button v-if="searchQuery" class="search-clear" title="清空搜索" @click="searchQuery = ''">&times;</button>
-      </div>
-
-      <!-- Filter feedback row -->
-      <div v-if="searchQuery" class="filter-status-row">
-        <span>检索已匹配 <strong>{{ displayedUsers.length }}</strong> 位编委</span>
-        <button class="reset-filter-link" @click="searchQuery = ''">清空搜索条件</button>
-      </div>
-
-      <!-- Role Tabs -->
-      <div class="glass-tabs">
         <button
-          v-for="tab in (['all', 'SUPER_ADMIN', 'ADMIN', 'USER'] as const)"
-          :key="tab"
-          class="glass-tab"
-          :class="{ 'is-active': activeTab === tab }"
-          @click="changeTab(tab)"
+          v-if="searchQuery"
+          type="button"
+          class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          title="清空搜索"
+          @click="searchQuery = ''"
         >
-          {{ tab === 'all' ? '全部账号' : roleConfig[tab].label }}
-          <span class="tab-count">{{ tabCounts[tab] }}</span>
+          <X class="size-3.5" />
         </button>
       </div>
 
-      <!-- Batch action bar -->
-      <transition name="glass-pop">
-        <div v-if="selectedUserIds.size > 0" class="batch-bar">
-          <span class="batch-count">已选 {{ selectedUserIds.size }} 人</span>
-          <BaseButton
-            variant="danger"
-            size="sm"
-            :disabled="batchDeleting"
-            @click="showBatchDeleteConfirm = true"
+      <div class="inline-flex h-9 w-fit flex-wrap items-center rounded-md border border-border bg-muted/60 p-0.5">
+        <button
+          v-for="tab in (['all', 'SUPER_ADMIN', 'ADMIN', 'USER'] as const)"
+          :key="tab"
+          type="button"
+          :class="cn(
+            'glass-tab inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
+            activeTab === tab
+              ? 'is-active bg-card text-foreground shadow-2xs'
+              : 'text-muted-foreground hover:text-foreground',
+          )"
+          @click="changeTab(tab)"
+        >
+          <span>{{ tab === 'all' ? '全部账号' : roleConfig[tab].label }}</span>
+          <span
+            :class="cn(
+              'font-mono text-[11px] tabular-nums',
+              activeTab === tab ? 'text-foreground' : 'text-muted-foreground/80',
+            )"
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
+            {{ tabCounts[tab] }}
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 搜索结果提示条 -->
+    <div v-if="searchQuery" class="mb-3 flex items-center justify-between rounded-md border border-border bg-muted/50 px-3.5 py-2 text-xs text-muted-foreground">
+      <span>检索已匹配 <strong class="font-semibold text-foreground">{{ displayedUsers.length }}</strong> 位成员</span>
+      <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="searchQuery = ''">清空搜索条件</Button>
+    </div>
+
+    <!-- 批量操作栏 -->
+    <Transition name="fade">
+      <div
+        v-if="selectedUserIds.size > 0"
+        class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 shadow-2xs"
+      >
+        <span class="text-sm font-medium text-foreground">已选择 {{ selectedUserIds.size }} 人</span>
+        <div class="flex items-center gap-2">
+          <BaseButton variant="danger" size="sm" :disabled="batchDeleting" @click="showBatchDeleteConfirm = true">
+            <Trash2 class="size-3.5" />
             {{ batchDeleting ? '删除中...' : '批量删除' }}
           </BaseButton>
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            @click="selectedUserIds = new Set()"
-          >
-            取消选择
-          </BaseButton>
+          <BaseButton variant="ghost" size="sm" @click="selectedUserIds = new Set()">取消选择</BaseButton>
         </div>
-      </transition>
-
-      <!-- Data Table -->
-      <div v-if="loading" class="loading-state">
-        <div class="spinner"></div>
-        <span>加载名录中...</span>
       </div>
+    </Transition>
 
-      <div v-else-if="displayedUsers.length > 0" class="bento-card table-card">
-        <div class="table-header">
-          <label class="check-col">
-            <input type="checkbox" :checked="isAllSelected" @change="toggleSelectAll" />
-          </label>
-          <span class="col-id">卷号</span>
-          <span class="col-user">名讳 / 字号</span>
-          <span class="col-role">职官</span>
-          <span class="col-date">入录时日</span>
-          <span class="col-ops">行事</span>
-        </div>
-        <div class="table-body">
-          <div v-for="user in displayedUsers" :key="user.id" class="table-row" :class="{ 'is-protected': isProtected(user), 'is-selected': selectedUserIds.has(user.id) }">
-            <label class="check-col" @click.stop>
-              <input type="checkbox" :checked="selectedUserIds.has(user.id)" :disabled="isProtected(user)" @change="toggleSelectUser(user.id)" />
-            </label>
-            <span class="col-id">{{ String(user.id).padStart(4, '0') }}</span>
-            <div class="col-user">
-              <UserAvatar :src="user.avatarUrl" :name="user.nickname || user.username" :tone="user.role.toLowerCase()" size="md" />
-              <div class="user-info">
-                <span class="uname">
-                  {{ user.username }}
-                  <svg v-if="isProtected(user)" class="lock-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                </span>
-                <span class="unick">{{ user.nickname || '未设置昵称' }}</span>
+    <!-- 加载态 -->
+    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-20 text-sm text-muted-foreground">
+      <Loader2 class="size-5 animate-spin text-primary" />
+      <span>加载成员列表中...</span>
+    </div>
+
+    <!-- 标准 shadcn-vue Data Table -->
+    <Card v-else-if="displayedUsers.length > 0" class="gap-0 overflow-hidden py-0">
+      <Table>
+        <TableHeader class="bg-muted/50">
+          <TableRow class="hover:bg-transparent">
+            <TableHead class="w-11 px-4">
+              <input type="checkbox" :checked="isAllSelected" class="size-4 accent-primary" @change="toggleSelectAll" />
+            </TableHead>
+            <TableHead class="w-24">编号</TableHead>
+            <TableHead>成员</TableHead>
+            <TableHead class="w-40">角色</TableHead>
+            <TableHead class="w-36">加入日期</TableHead>
+            <TableHead class="w-28 pr-4 text-right">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow
+            v-for="user in displayedUsers"
+            :key="user.id"
+            :data-state="selectedUserIds.has(user.id) ? 'selected' : undefined"
+          >
+            <TableCell class="px-4" @click.stop>
+              <input
+                type="checkbox"
+                :checked="selectedUserIds.has(user.id)"
+                :disabled="isProtected(user)"
+                class="size-4 accent-primary disabled:opacity-40"
+                @change="toggleSelectUser(user.id)"
+              />
+            </TableCell>
+            <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
+              {{ String(user.id).padStart(4, '0') }}
+            </TableCell>
+            <TableCell>
+              <div class="flex items-center gap-3">
+                <UserAvatar
+                  :src="user.avatarUrl"
+                  :name="user.nickname || user.username"
+                  :seed="user.username"
+                  size="md"
+                />
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                    <span class="truncate">{{ user.username }}</span>
+                    <Lock v-if="isProtected(user)" class="size-3.5 shrink-0 text-muted-foreground" />
+                  </div>
+                  <div class="truncate text-xs text-muted-foreground">{{ user.nickname || '未设置昵称' }}</div>
+                </div>
               </div>
-            </div>
-            <span class="col-role">
+            </TableCell>
+            <TableCell>
               <AppSelect
                 v-if="canManageRoles && !isProtected(user)"
                 :modelValue="user.role"
                 :options="roleOptions"
-                variant="inline"
-                class="role-select"
+                variant="compact"
+                class="role-select w-28"
                 :class="user.role.toLowerCase()"
                 @change="(role: string) => { if (role !== user.role) requestRoleChange(user.id, role) }"
               />
-              <BaseTag
-                v-else
-                size="lg"
-                pill
-                :variant="roleTagVariant(user.role)"
-              >
+              <BaseTag v-else size="md" :variant="roleTagVariant(user.role)">
                 {{ roleConfig[user.role]?.label || user.role }}
               </BaseTag>
-            </span>
-            <span class="col-date">{{ formatDate(user.createdAt) }}</span>
-            <div class="col-ops">
-              <button class="icon-btn reset" title="重置密码" aria-label="重置密码" @click="resetUserId = user.id; resetNewPassword = ''">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6" /><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /></svg>
-              </button>
-              <button
-                v-if="!isProtected(user)"
-                class="icon-btn danger"
-                title="删除编委"
-                aria-label="删除编委"
-                @click="deleteUserId = user.id"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+            </TableCell>
+            <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
+              {{ formatDate(user.createdAt) }}
+            </TableCell>
+            <TableCell class="pr-4 text-right">
+              <div class="inline-flex items-center justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  class="icon-btn reset size-8"
+                  title="重置密码"
+                  aria-label="重置密码"
+                  @click="resetUserId = user.id; resetNewPassword = ''"
+                >
+                  <RotateCcw class="size-3.5" />
+                </Button>
+                <Button
+                  v-if="!isProtected(user)"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="icon-btn danger size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  title="删除成员"
+                  aria-label="删除成员"
+                  @click="deleteUserId = user.id"
+                >
+                  <Trash2 class="size-3.5" />
+                </Button>
+              </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
 
-      <div v-if="!loading && totalPages > 1" class="pagination-bar">
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          :disabled="currentPage === 0"
-          @click="goToPage(currentPage - 1)"
-        >
+    <!-- 分页 -->
+    <div v-if="!loading && totalPages > 1" class="mt-4 flex items-center justify-between text-xs text-muted-foreground">
+      <span>共 {{ totalUsers }} 位成员</span>
+      <div class="flex items-center gap-2">
+        <BaseButton variant="secondary" size="sm" :disabled="currentPage === 0" @click="goToPage(currentPage - 1)">
           上一页
         </BaseButton>
-        <span>第 {{ currentPage + 1 }} / {{ totalPages }} 页，共 {{ totalUsers }} 人</span>
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          :disabled="currentPage >= totalPages - 1"
-          @click="goToPage(currentPage + 1)"
-        >
+        <span class="px-2">第 {{ currentPage + 1 }} / {{ totalPages }} 页</span>
+        <BaseButton variant="secondary" size="sm" :disabled="currentPage >= totalPages - 1" @click="goToPage(currentPage + 1)">
           下一页
         </BaseButton>
       </div>
-
-      <!-- Empty State -->
-      <BaseEmptyState
-        v-if="!loading && displayedUsers.length === 0"
-        icon="search"
-        size="lg"
-        :title="searchQuery ? '未找到匹配账号' : '暂无此类账号'"
-        :description="searchQuery ? '尝试其他用户名、字号或卷号' : '该角色下还没有编委账号'"
-      >
-        <BaseButton v-if="searchQuery" variant="secondary" size="sm" @click="searchQuery = ''">
-          清空搜索条件
-        </BaseButton>
-      </BaseEmptyState>
-
-      <BaseDialog
-        :visible="showCreateForm"
-        title="新增编委账号"
-        maxWidth="720px"
-        @update:visible="(v: boolean) => { showCreateForm = v }"
-      >
-        <AdminUserCreateForm
-          :creating="creatingUser"
-          @submit="handleCreate"
-          @cancel="showCreateForm = false"
-        />
-      </BaseDialog>
-
-      <BaseDialog
-        :visible="resetUserId !== null"
-        title="重铸编委登录密匙"
-        maxWidth="440px"
-        @update:visible="(v: boolean) => { if (!v) resetUserId = null }"
-      >
-        <div class="dialog-field">
-          <div class="field-label-row">
-            <label>为该编委设置新密码</label>
-            <button type="button" class="quick-gen-btn" @click="generateRandomPassword">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg>
-              随机生成强密码
-            </button>
-          </div>
-          <div class="password-input-wrap">
-            <input
-              v-model="resetNewPassword"
-              :type="showPasswordPlain ? 'text' : 'password'"
-              placeholder="输入新密码（至少 6 位）"
-              class="reset-input"
-              @keyup.enter="handleResetPassword"
-            />
-            <button
-              type="button"
-              class="pwd-toggle-btn"
-              :title="showPasswordPlain ? '隐藏明文' : '显示明文'"
-              :aria-label="showPasswordPlain ? '隐藏明文' : '显示明文'"
-              @click="showPasswordPlain = !showPasswordPlain"
-            >
-              <svg v-if="showPasswordPlain" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
-              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
-            </button>
-          </div>
-          <span class="field-hint">重置后该编委账号需使用新密码登录，旧会话将自动失效。</span>
-        </div>
-        <template #footer>
-          <BaseButton
-            variant="ghost"
-            @click="resetUserId = null"
-          >
-            取消
-          </BaseButton>
-          <BaseButton
-            variant="primary"
-            :disabled="!resetNewPassword.trim()"
-            @click="handleResetPassword"
-          >
-            确认重置
-          </BaseButton>
-        </template>
-      </BaseDialog>
-
-      <ConfirmDialog
-        :modelValue="pendingRoleChange !== null"
-        title="确认调整系统角色"
-        :message="'此操作会立即改变该账号的后台权限范围。请确认这是预期的角色变更。'"
-        confirmLabel="确认调整"
-        tone="warning"
-        @confirm="confirmRoleChange"
-        @cancel="cancelRoleChange"
-        @update:model-value="(v: boolean) => { if (!v) cancelRoleChange() }"
-      />
-
-      <ConfirmDialog
-        :modelValue="showBatchDeleteConfirm"
-        title="确认批量删除"
-        :message="`将永久移除已选的 ${selectedUserIds.size} 个账号访问权限，该操作不可撤销。`"
-        :confirmLabel="`确认删除 ${selectedUserIds.size} 个账号`"
-        cancelLabel="保留"
-        tone="danger"
-        @confirm="handleBatchDelete"
-        @cancel="showBatchDeleteConfirm = false"
-        @update:model-value="(v: boolean) => { showBatchDeleteConfirm = v }"
-      />
-
-      <ConfirmDialog
-        :modelValue="deleteUserId !== null"
-        title="确认删除编委"
-        message="此操作将永久移除该编委的系统访问权限，该操作不可撤销。"
-        confirmLabel="确认删除"
-        cancelLabel="保留"
-        tone="danger"
-        @confirm="deleteUserId !== null && handleDelete(deleteUserId)"
-        @cancel="deleteUserId = null"
-        @update:model-value="(v: boolean) => { if (!v) deleteUserId = null }"
-      />
     </div>
+
+    <!-- 空状态 -->
+    <BaseEmptyState
+      v-if="!loading && displayedUsers.length === 0"
+      icon="search"
+      size="lg"
+      dashed
+      :title="searchQuery ? '未找到匹配账号' : '暂无此类账号'"
+      :description="searchQuery ? '尝试其他用户名、昵称或编号' : '该角色下还没有成员账号'"
+    >
+      <BaseButton v-if="searchQuery" variant="secondary" size="sm" @click="searchQuery = ''">
+        清空搜索条件
+      </BaseButton>
+    </BaseEmptyState>
+
+    <!-- 新增成员对话框 -->
+    <BaseDialog
+      :visible="showCreateForm"
+      title="新增成员账号"
+      maxWidth="680px"
+      @update:visible="(v: boolean) => { showCreateForm = v }"
+    >
+      <AdminUserCreateForm :creating="creatingUser" @submit="handleCreate" @cancel="showCreateForm = false" />
+    </BaseDialog>
+
+    <!-- 重置密码对话框 -->
+    <BaseDialog
+      :visible="resetUserId !== null"
+      title="重置登录密码"
+      maxWidth="440px"
+      @update:visible="(v: boolean) => { if (!v) resetUserId = null }"
+    >
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <Label for="reset-user-pwd">为该成员设置新密码</Label>
+          <Button type="button" variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs text-primary" @click="generateRandomPassword">
+            <Sparkles class="size-3.5" />
+            随机生成强密码
+          </Button>
+        </div>
+        <div class="relative">
+          <Input
+            id="reset-user-pwd"
+            v-model="resetNewPassword"
+            :type="showPasswordPlain ? 'text' : 'password'"
+            placeholder="输入新密码（至少 6 位）"
+            class="pr-10"
+            @keyup.enter="handleResetPassword"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="absolute top-1/2 right-1 -translate-y-1/2 size-7"
+            :title="showPasswordPlain ? '隐藏明文' : '显示明文'"
+            :aria-label="showPasswordPlain ? '隐藏明文' : '显示明文'"
+            @click="showPasswordPlain = !showPasswordPlain"
+          >
+            <EyeOff v-if="showPasswordPlain" class="size-3.5" />
+            <Eye v-else class="size-3.5" />
+          </Button>
+        </div>
+        <p class="m-0 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <KeyRound class="size-3.5 shrink-0" />
+          重置后该账号需使用新密码登录，旧会话将自动失效。
+        </p>
+      </div>
+      <template #footer>
+        <BaseButton variant="ghost" @click="resetUserId = null">取消</BaseButton>
+        <BaseButton variant="primary" :disabled="!resetNewPassword.trim()" @click="handleResetPassword">
+          确认重置
+        </BaseButton>
+      </template>
+    </BaseDialog>
+
+    <ConfirmDialog
+      :modelValue="pendingRoleChange !== null"
+      title="确认调整系统角色"
+      message="此操作会立即改变该账号的后台权限范围。请确认这是预期的角色变更。"
+      confirmLabel="确认调整"
+      tone="warning"
+      @confirm="confirmRoleChange"
+      @cancel="cancelRoleChange"
+      @update:model-value="(v: boolean) => { if (!v) cancelRoleChange() }"
+    />
+
+    <ConfirmDialog
+      :modelValue="showBatchDeleteConfirm"
+      title="确认批量删除"
+      :message="`将永久移除已选的 ${selectedUserIds.size} 个账号访问权限，该操作不可撤销。`"
+      :confirmLabel="`确认删除 ${selectedUserIds.size} 个账号`"
+      cancelLabel="保留"
+      tone="danger"
+      @confirm="handleBatchDelete"
+      @cancel="showBatchDeleteConfirm = false"
+      @update:model-value="(v: boolean) => { showBatchDeleteConfirm = v }"
+    />
+
+    <ConfirmDialog
+      :modelValue="deleteUserId !== null"
+      title="确认删除成员"
+      message="删除后该账号将永久无法登录，但不会影响已创建的族谱数据。"
+      confirmLabel="确认删除"
+      tone="danger"
+      @confirm="deleteUserId !== null && handleDelete(deleteUserId)"
+      @cancel="deleteUserId = null"
+      @update:model-value="(v: boolean) => { if (!v) deleteUserId = null }"
+    />
   </div>
 </template>
-
-<style scoped>
-.admin-users-view {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* ── Tabs ── */
-.glass-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 6px;
-  background: var(--color-neutral-1);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-neutral-4);
-  width: fit-content;
-}
-
-.glass-tab {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition: all var(--duration-fast);
-}
-
-.glass-tab:hover { color: var(--color-neutral-9); }
-
-.glass-tab.is-active {
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-9);
-  box-shadow: var(--shadow-whisper);
-}
-
-.tab-count {
-  padding: 2px 8px;
-  background: var(--color-neutral-3);
-  border-radius: 999px;
-  font-size: var(--text-label-12);
-  font-family: monospace;
-  color: var(--color-neutral-6);
-}
-
-.glass-tab.is-active .tab-count {
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-}
-
-/* ── Cards ── */
-.bento-card {
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-whisper);
-  padding: 24px;
-}
-
-/* ── Table ── */
-.table-card {
-  padding: 0;
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-whisper);
-}
-
-.table-header {
-  display: grid;
-  grid-template-columns: 40px 60px 1fr 130px 130px 100px;
-  gap: 16px;
-  padding: 14px 24px;
-  background: var(--color-neutral-1);
-  border-bottom: 1px solid var(--color-neutral-4);
-  font-size: var(--text-label-12);
-  font-weight: 500;
-  color: var(--color-neutral-6);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.table-body {
-  background: var(--color-panel-bg);
-}
-
-.table-row {
-  display: grid;
-  grid-template-columns: 40px 60px 1fr 130px 130px 100px;
-  gap: 16px;
-  padding: 16px 24px;
-  align-items: center;
-  border-bottom: 1px solid var(--color-neutral-3);
-  transition: background var(--duration-fast) ease;
-}
-
-.table-row:last-child {
-  border-bottom: none;
-}
-
-.table-row:hover {
-  background: var(--color-neutral-1);
-}
-
-.table-row.is-selected {
-  background: var(--color-accent-muted);
-  border-bottom-color: rgba(196, 58, 49, 0.12);
-}
-
-.table-row.is-selected + .table-row {
-  border-top-color: rgba(196, 58, 49, 0.12);
-}
-
-.batch-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  background: rgba(196, 58, 49, 0.06);
-  border: 1px dashed var(--color-accent);
-  border-radius: var(--radius-md);
-}
-
-.batch-bar span {
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  color: var(--color-accent);
-}
-
-.check-col input[type="checkbox"] { accent-color: var(--color-accent); }
-
-.col-id {
-  font-family: monospace;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-5);
-}
-
-.col-user {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.user-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.uname {
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  color: var(--color-neutral-9);
-}
-
-.unick {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-
-.col-role {
-  font-size: var(--text-copy-14);
-}
-
-.role-select {
-  min-width: 82px;
-}
-
-.role-select :deep(.app-select__trigger) {
-  border-color: transparent;
-  border-radius: 999px;
-  padding: 4px 8px 4px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-
-.role-select.admin :deep(.app-select__trigger) {
-  background: rgba(61, 104, 150, 0.08);
-  color: var(--color-info);
-}
-
-.role-select.user :deep(.app-select__trigger) {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
-}
-
-.role-select :deep(.app-select__trigger:hover),
-.role-select :deep(.app-select__trigger:focus-visible) {
-  border-color: var(--color-neutral-4);
-}
-
-/* ── Columns ── */
-.col-date {
-  font-size: 13px;
-  color: var(--color-neutral-6);
-}
-
-.col-ops {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-.icon-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--duration-fast) ease;
-}
-
-.icon-btn.reset {
-  color: var(--color-info);
-}
-
-.icon-btn.reset:hover {
-  background: rgba(61, 104, 150, 0.08);
-  border-color: rgba(61, 104, 150, 0.15);
-}
-
-.icon-btn.danger {
-  color: var(--color-neutral-5);
-}
-
-.icon-btn.danger:hover {
-  color: var(--color-error);
-  background: rgba(196, 58, 49, 0.08);
-  border-color: rgba(196, 58, 49, 0.15);
-}
-
-.dialog-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dialog-field label {
-  font-size: var(--text-label-12);
-  font-weight: 500;
-  color: var(--color-neutral-6);
-}
-
-.dialog-field input {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-neutral-5);
-  background: var(--color-neutral-1);
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-9);
-  outline: none;
-}
-
-.dialog-field input:focus {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-muted);
-}
-
-.glass-pop-enter-active,
-.glass-pop-leave-active {
-  transition: opacity var(--duration-normal) ease, transform var(--duration-normal) var(--ease-breath);
-}
-
-.glass-pop-enter-from,
-.glass-pop-leave-to {
-  opacity: 0;
-  transform: scale(0.96) translateY(8px);
-}
-
-/* ── Loading ── */
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 64px;
-  color: var(--color-neutral-7);
-}
-
-.spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid var(--color-neutral-3);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-/* ── Search Bar ── */
-.search-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  background: var(--color-card-fill);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-whisper);
-  transition: all var(--duration-fast) var(--ease-breath);
-}
-
-.search-bar:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: none;
-}
-
-.search-icon {
-  color: var(--color-neutral-5);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  border: none !important;
-  background: transparent !important;
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-9);
-  outline: none !important;
-  box-shadow: none !important;
-  height: 26px;
-  line-height: 26px;
-  padding: 0 4px !important;
-  width: 100%;
-}
-
-.search-input:focus,
-.search-input:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
-  background: transparent !important;
-}
-
-.search-input::placeholder {
-  color: var(--color-neutral-5);
-}
-
-.search-clear {
-  width: 22px;
-  height: 22px;
-  border: none;
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-7);
-  border-radius: 50%;
-  font-size: 14px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  transition: all var(--duration-fast);
-}
-
-.search-clear:hover {
-  background: var(--color-neutral-4);
-  color: var(--color-neutral-9);
-}
-
-/* Filter status strip */
-.filter-status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-  padding: 2px 4px;
-}
-
-.reset-filter-link {
-  background: transparent;
-  border: none;
-  color: var(--color-accent);
-  cursor: pointer;
-  font-size: var(--text-label-12);
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* Reset password custom fields */
-.field-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.quick-gen-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: transparent;
-  border: none;
-  color: var(--color-accent);
-  font-size: var(--text-label-12);
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: var(--radius-sm);
-}
-.quick-gen-btn:hover {
-  background: var(--color-accent-muted);
-}
-
-.password-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.reset-input {
-  width: 100%;
-  padding-right: 40px !important;
-}
-
-.pwd-toggle-btn {
-  position: absolute;
-  right: 8px;
-  background: transparent;
-  border: none;
-  color: var(--color-neutral-6);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-}
-.pwd-toggle-btn:hover {
-  color: var(--color-neutral-9);
-  background: var(--color-neutral-3);
-}
-
-.field-hint {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-5);
-  line-height: 1.4;
-}
-
-/* ── Pagination ── */
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  color: var(--color-neutral-6);
-  font-size: var(--text-label-12);
-}
-
-/* ── Empty State ── */
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* ── 响应式 ── */
-@media (max-width: 960px) {
-  .table-header { display: none; }
-  .table-row {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    padding: 14px;
-  }
-  .col-id, .check-col { display: none; }
-  .col-ops { justify-content: flex-end; }
-}
-</style>
-

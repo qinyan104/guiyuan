@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { useRoute } from 'vue-router'
+import { AlertTriangle, Clock, Link2Off, Loader2 } from 'lucide-vue-next'
+import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { getSharePublication, getShareMeta, getSharePhotoUrl } from '../api/share'
 import { getUserErrorMessage } from '../api/http'
 import { usePublicationState } from '../composables/usePublicationState'
@@ -72,7 +73,6 @@ async function load() {
     const publicationData = data.publication as PublicationData
     const settingsData = { ...DEFAULT_SETTINGS, ...(data.settings || {}) } as PublicationSettings
 
-    // Rewrite photo URLs to use share proxy
     for (const person of Object.values(publicationData.people ?? {})) {
       if (person.avatarUrl && person.avatarUrl.startsWith('/api/photos/')) {
         const photoId = person.avatarUrl.split('/').pop()
@@ -115,42 +115,54 @@ function handleSelectPerson(personId: string) {
 </script>
 
 <template>
-  <div class="share-view">
+  <div class="flex h-dvh w-screen flex-col overflow-hidden bg-background text-foreground">
     <!-- Loading -->
-    <div v-if="loading" class="share-overlay">
-      <div class="spinner"></div>
-      <p>正在加载族谱...</p>
+    <div v-if="loading" class="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+      <Loader2 class="size-8 animate-spin text-primary" />
+      <p class="m-0">正在加载族谱...</p>
     </div>
 
     <!-- Error -->
-    <div v-else-if="error" class="share-overlay share-error">
-      <div class="error-icon">
-        <template v-if="errorCode === 404">🔗</template>
-        <template v-else-if="errorCode === 410">⏰</template>
-        <template v-else>⚠️</template>
+    <div v-else-if="error" class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+      <div class="flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Link2Off v-if="errorCode === 404" class="size-6" />
+        <Clock v-else-if="errorCode === 410" class="size-6" />
+        <AlertTriangle v-else class="size-6 text-destructive" />
       </div>
-      <h2>{{ errorCode === 404 ? '链接无效' : errorCode === 410 ? '链接已失效' : '加载失败' }}</h2>
-      <p>{{ error }}</p>
+      <h2 class="m-0 text-lg font-semibold text-foreground">
+        {{ errorCode === 404 ? '链接无效' : errorCode === 410 ? '链接已失效' : '加载失败' }}
+      </h2>
+      <p class="m-0 max-w-sm text-sm text-muted-foreground">{{ error }}</p>
     </div>
 
     <!-- Content -->
     <template v-else>
-      <header class="share-header">
-        <div class="share-header-content">
-          <h1>{{ pub.publication.title || '未命名族谱' }}</h1>
-          <p v-if="pub.publication.subtitle" class="subtitle">{{ pub.publication.subtitle }}</p>
-          <div v-if="meta" class="meta-tags">
-            <BaseTag v-if="pub.publication.info?.ancestralOrigin">{{ pub.publication.info.ancestralOrigin }}</BaseTag>
-            <BaseTag v-if="pub.publication.info?.hallName">{{ pub.publication.info.hallName }}</BaseTag>
-            <BaseTag v-if="pub.publication.info?.familyMotto">{{ pub.publication.info.familyMotto }}</BaseTag>
+      <header class="z-10 flex items-center justify-between gap-4 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-md sm:px-6">
+        <div class="min-w-0">
+          <h1 class="m-0 truncate text-base font-semibold text-foreground sm:text-lg">
+            {{ pub.publication.title || '未命名族谱' }}
+          </h1>
+          <p v-if="pub.publication.subtitle" class="m-0 mt-0.5 truncate text-xs text-muted-foreground">
+            {{ pub.publication.subtitle }}
+          </p>
+          <div v-if="meta" class="mt-2 flex flex-wrap gap-1.5">
+            <BaseTag v-if="pub.publication.info?.ancestralOrigin" size="sm" pill>
+              {{ pub.publication.info.ancestralOrigin }}
+            </BaseTag>
+            <BaseTag v-if="pub.publication.info?.hallName" size="sm" pill>
+              {{ pub.publication.info.hallName }}
+            </BaseTag>
+            <BaseTag v-if="pub.publication.info?.familyMotto" size="sm" pill>
+              {{ pub.publication.info.familyMotto }}
+            </BaseTag>
           </div>
         </div>
-        <div class="share-header-actions">
+        <div class="shrink-0">
           <DarkModeToggle />
         </div>
       </header>
 
-      <div class="share-canvas-wrapper">
+      <div class="relative flex-1 overflow-hidden">
         <PublicationCanvas
           :publication="pub.publication"
           :settings="pub.settings"
@@ -164,164 +176,10 @@ function handleSelectPerson(personId: string) {
         />
       </div>
 
-      <footer class="share-footer">
+      <footer class="border-t border-border bg-card/95 px-4 py-2 text-center text-xs text-muted-foreground">
         <span>{{ pub.totalPeople }} 人</span>
-        <span v-if="meta?.expiresAt">· 有效期至 {{ new Date(meta.expiresAt).toLocaleDateString() }}</span>
+        <span v-if="meta?.expiresAt"> · 有效期至 {{ new Date(meta.expiresAt).toLocaleDateString() }}</span>
       </footer>
     </template>
   </div>
 </template>
-
-<style scoped>
-.share-view {
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--canvas-bg, var(--color-neutral-1));
-  overflow: hidden;
-}
-
-.share-overlay {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  color: var(--text-secondary, var(--color-neutral-7));
-}
-
-.spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--color-neutral-4);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.share-error {
-  text-align: center;
-}
-
-.error-icon {
-  font-size: var(--text-display-48);
-  line-height: 1;
-}
-
-.share-error h2 {
-  margin: 0;
-  font-size: 17.5px;
-  color: var(--text-primary, var(--color-neutral-9));
-}
-
-.share-error p {
-  margin: 0;
-  color: var(--text-secondary, var(--color-neutral-7));
-}
-
-.share-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px;
-  background: var(--color-panel-glass-bg);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--color-neutral-4);
-  z-index: 10;
-}
-
-.share-header-content h1 {
-  margin: 0;
-  font-size: 17.5px;
-  font-weight: 500;
-  color: var(--text-primary, var(--color-neutral-9));
-}
-
-.share-header-content .subtitle {
-  margin: 4px 0 0;
-  font-size: 12.25px;
-  color: var(--text-secondary, var(--color-neutral-7));
-}
-
-.meta-tags {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
-
-.share-canvas-wrapper {
-  flex: 1;
-  position: relative;
-  overflow: hidden;
-}
-
-.share-footer {
-  padding: 8px 24px;
-  text-align: center;
-  font-size: 10.5px;
-  color: var(--color-neutral-6);
-  background: var(--color-panel-glass-bg);
-  border-top: 1px solid var(--color-neutral-4);
-}
-
-@media (max-width: 640px) {
-  .share-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-    padding: 12px 16px;
-  }
-
-  .share-header-content h1 {
-    font-size: var(--text-copy-14);
-  }
-
-  .share-header-content .subtitle {
-    font-size: 11.2px;
-  }
-
-  .meta-tags {
-    gap: 4px;
-  }
-
-  .meta-tags :deep(.base-tag) {
-    padding: 1px 6px;
-    font-size: var(--text-caption-10);
-  }
-
-  .share-footer {
-    padding: 8px 16px;
-    font-size: 10.08px;
-  }
-
-  .share-overlay {
-    gap: 12px;
-    padding: 20px;
-  }
-
-  .spinner {
-    width: 28px;
-    height: 28px;
-  }
-
-  .share-error h2 {
-    font-size: 15.4px;
-  }
-
-  .share-error p {
-    font-size: 12.6px;
-  }
-
-  .error-icon {
-    font-size: 40px;
-  }
-}
-</style>
-

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
+import { AlertTriangle, ArrowRight, CheckCircle2, FileText, FileUp, RotateCcw } from 'lucide-vue-next'
 import { PUBLICATION_CONTEXT_KEY } from '../../types/family'
+import BaseDialog from '../../components/BaseDialog.vue'
 import BaseButton from '../../components/BaseButton.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { importGedcom, mergeGedcom, type GedcomImportResult, type GedcomMergeResult } from './gedcom'
 
 const props = defineProps<{
@@ -110,473 +113,195 @@ function reset() {
   loading.value = false
 }
 
-function handleClose() {
-  reset()
-  displayVisible.value = false
+function handleVisibilityChange(val: boolean) {
+  if (!val) {
+    reset()
+  }
+  displayVisible.value = val
 }
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="dialog-fade">
-      <div
-        v-if="displayVisible"
-        class="gedcom-overlay"
-        role="dialog"
-        aria-modal="true"
-        aria-label="GEDCOM 导入"
-        @click.self="handleClose"
-        @keydown.escape="handleClose"
-      >
-        <div class="gedcom-dialog">
-          <header class="gedcom-dialog__header">
-            <h2>导入 GEDCOM 文件</h2>
-            <button class="close-btn" aria-label="关闭" @click="handleClose">×</button>
-          </header>
+  <BaseDialog
+    :visible="displayVisible"
+    title="导入 GEDCOM 文件"
+    maxWidth="480px"
+    @update:visible="handleVisibilityChange"
+  >
+    <template #header>
+      <div class="flex flex-col gap-1">
+        <h2 class="m-0 text-base font-semibold text-foreground">导入 GEDCOM 文件</h2>
+        <p class="m-0 text-xs text-muted-foreground">支持标准 GEDCOM 5.5 格式，创建新族谱或合并至当前族谱</p>
+      </div>
+    </template>
 
-          <div class="gedcom-dialog__body">
-            <!-- 未选择文件：显示上传区域 -->
-            <div
-              v-if="!selectedFile && !result"
-              class="drop-zone"
-              :class="{ 'drop-zone--active': isDragOver }"
-              @drop.prevent="onDrop"
-              @dragover="onDragOver"
-              @dragleave="onDragLeave"
-              @click="fileInput?.click()"
-            >
-              <input
-                ref="fileInput"
-                type="file"
-                accept=".ged,.GED"
-                style="display: none"
-                @change="onFileSelect"
-              />
-              <div class="drop-zone__icon">📄</div>
-              <p class="drop-zone__text">
-                拖拽 .ged 文件到此处，或点击选择文件
-              </p>
-              <p class="drop-zone__hint">
-                支持 GEDCOM 5.5 格式，兼容大多数族谱软件导出的文件
-              </p>
-            </div>
+    <!-- 未选择文件：显示上传区域 -->
+    <div
+      v-if="!selectedFile && !result"
+      class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors"
+      :class="
+        isDragOver
+          ? 'border-primary bg-muted/70'
+          : 'border-border bg-muted/30 hover:border-foreground/30 hover:bg-muted/50'
+      "
+      @drop.prevent="onDrop"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @click="fileInput?.click()"
+    >
+      <input
+        ref="fileInput"
+        type="file"
+        accept=".ged,.GED"
+        class="hidden"
+        @change="onFileSelect"
+      />
+      <div class="mb-3 flex size-12 items-center justify-center rounded-full bg-muted text-foreground">
+        <FileUp class="size-5" />
+      </div>
+      <p class="m-0 mb-1.5 text-sm font-semibold text-foreground">
+        拖拽 .ged 文件到此处，或点击选择文件
+      </p>
+      <p class="m-0 text-xs text-muted-foreground">
+        支持 GEDCOM 5.5 格式，兼容大多数族谱软件导出的文件（10MB 以内）
+      </p>
+    </div>
 
-            <!-- 已选择文件：显示文件信息和导入选项 -->
-            <div v-if="selectedFile && !result" class="file-info">
-              <div class="file-info__detail">
-                <span class="file-info__icon">📄</span>
-                <div>
-                  <p class="file-info__name">{{ selectedFile.name }}</p>
-                  <p class="file-info__size">
-                    {{ (selectedFile.size / 1024).toFixed(1) }} KB
-                  </p>
-                </div>
-              </div>
-
-              <BaseButton size="sm" class="change-file-btn" @click="selectedFile = null">
-                更换文件
-              </BaseButton>
-
-              <!-- 导入模式选择 -->
-              <div class="import-mode">
-                <label class="mode-option">
-                  <input
-                    v-model="importMode"
-                    type="radio"
-                    value="new"
-                  />
-                  <span class="mode-option__label">
-                    <strong>创建新族谱</strong>
-                    <small>从 GEDCOM 文件创建一个全新的族谱</small>
-                  </span>
-                </label>
-
-                <label
-                  class="mode-option"
-                  :class="{ 'mode-option--disabled': !currentPubId }"
-                >
-                  <input
-                    v-model="importMode"
-                    type="radio"
-                    value="merge"
-                    :disabled="!currentPubId"
-                  />
-                  <span class="mode-option__label">
-                    <strong>合并到当前族谱</strong>
-                    <small>将文件中的人物和家庭全部新增到当前族谱，重复导入会产生重复记录</small>
-                  </span>
-                </label>
-              </div>
-
-              <!-- 错误提示 -->
-              <div v-if="error" class="error-message">
-                <span class="error-icon">⚠️</span>
-                {{ error }}
-              </div>
-
-              <!-- 导入按钮 -->
-              <BaseButton
-                block
-                variant="primary"
-                :loading="loading"
-                @click="handleImport"
-              >
-                {{ loading ? '导入中...' : '开始导入' }}
-              </BaseButton>
-            </div>
-
-            <!-- 导入成功：显示结果 -->
-            <div v-if="result" class="import-result">
-              <div class="result-header">
-                <span class="result-icon">✅</span>
-                <h3>导入成功</h3>
-              </div>
-
-              <div class="result-stats">
-                <div class="stat">
-                  <span class="stat__value">{{ 'personCount' in result ? result.personCount : result.newPersons }}</span>
-                  <span class="stat__label">个人物</span>
-                </div>
-                <div class="stat">
-                  <span class="stat__value">{{ 'familyCount' in result ? result.familyCount : result.newFamilies }}</span>
-                  <span class="stat__label">个家庭</span>
-                </div>
-              </div>
-
-              <!-- 警告信息 -->
-              <div v-if="result.warnings.length > 0" class="warnings">
-                <p class="warnings__title">⚠️ {{ result.warnings.length }} 条提醒：</p>
-                <ul class="warnings__list">
-                  <li v-for="(w, i) in result.warnings" :key="i">{{ w }}</li>
-                </ul>
-              </div>
-
-              <div class="result-actions">
-                <BaseButton
-                  v-if="'pubId' in result"
-                  variant="primary"
-                  class="go-btn"
-                  @click="goToPublication"
-                >
-                  查看族谱 →
-                </BaseButton>
-                <BaseButton @click="reset">
-                  继续导入
-                </BaseButton>
-              </div>
-            </div>
+    <!-- 已选择文件：显示文件信息和导入选项 -->
+    <div v-if="selectedFile && !result" class="flex flex-col gap-4">
+      <div class="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
+        <div class="flex min-w-0 items-center gap-3">
+          <div class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background text-foreground border border-border">
+            <FileText class="size-4" />
+          </div>
+          <div class="min-w-0">
+            <p class="m-0 truncate text-sm font-semibold text-foreground">{{ selectedFile.name }}</p>
+            <p class="m-0 mt-0.5 text-xs text-muted-foreground">
+              {{ (selectedFile.size / 1024).toFixed(1) }} KB
+            </p>
           </div>
         </div>
+        <BaseButton size="sm" variant="secondary" @click="selectedFile = null">
+          更换文件
+        </BaseButton>
       </div>
-    </Transition>
-  </Teleport>
+
+      <!-- 导入模式选择 -->
+      <div class="flex flex-col gap-2.5">
+        <label
+          class="flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors"
+          :class="
+            importMode === 'new'
+              ? 'border-primary bg-card ring-2 ring-primary/15'
+              : 'border-border bg-card hover:border-foreground/25'
+          "
+        >
+          <input
+            v-model="importMode"
+            type="radio"
+            value="new"
+            class="mt-1 accent-primary"
+          />
+          <span class="flex flex-col gap-0.5">
+            <strong class="text-sm font-semibold text-foreground">创建新族谱</strong>
+            <small class="text-xs text-muted-foreground">从 GEDCOM 文件创建一个全新的族谱</small>
+          </span>
+        </label>
+
+        <label
+          class="flex items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors"
+          :class="[
+            !currentPubId
+              ? 'cursor-not-allowed border-border bg-muted/40 opacity-55'
+              : importMode === 'merge'
+                ? 'cursor-pointer border-primary bg-card ring-2 ring-primary/15'
+                : 'cursor-pointer border-border bg-card hover:border-foreground/25',
+          ]"
+        >
+          <input
+            v-model="importMode"
+            type="radio"
+            value="merge"
+            :disabled="!currentPubId"
+            class="mt-1 accent-primary"
+          />
+          <span class="flex flex-col gap-0.5">
+            <strong class="text-sm font-semibold text-foreground">合并到当前族谱</strong>
+            <small class="text-xs text-muted-foreground">
+              将文件中的人物和家庭全部新增到当前族谱，重复导入会产生重复记录
+            </small>
+          </span>
+        </label>
+      </div>
+
+      <!-- 错误提示 -->
+      <Alert v-if="error" variant="destructive" class="rounded-xl">
+        <AlertTriangle class="size-4" />
+        <AlertDescription>{{ error }}</AlertDescription>
+      </Alert>
+
+      <!-- 导入按钮 -->
+      <BaseButton block variant="primary" :loading="loading" @click="handleImport">
+        {{ loading ? '导入中...' : '开始导入' }}
+      </BaseButton>
+    </div>
+
+    <!-- 导入成功：显示结果 -->
+    <div v-if="result" class="flex flex-col gap-4">
+      <div class="flex items-center gap-2.5">
+        <div class="flex size-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 class="size-5" />
+        </div>
+        <div>
+          <h3 class="m-0 text-base font-semibold text-foreground">导入成功</h3>
+          <p class="m-0 text-xs text-muted-foreground">已成功解析并写入族谱档案</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="flex flex-col items-center rounded-xl border border-border bg-muted/40 px-4 py-4">
+          <span class="text-2xl font-bold tabular-nums text-foreground">
+            {{ 'personCount' in result ? result.personCount : result.newPersons }}
+          </span>
+          <span class="mt-0.5 text-xs text-muted-foreground">个人物</span>
+        </div>
+        <div class="flex flex-col items-center rounded-xl border border-border bg-muted/40 px-4 py-4">
+          <span class="text-2xl font-bold tabular-nums text-foreground">
+            {{ 'familyCount' in result ? result.familyCount : result.newFamilies }}
+          </span>
+          <span class="mt-0.5 text-xs text-muted-foreground">个家庭</span>
+        </div>
+      </div>
+
+      <!-- 警告信息 -->
+      <div
+        v-if="result.warnings.length > 0"
+        class="rounded-xl border border-amber-500/25 bg-amber-500/8 px-4 py-3 text-amber-800 dark:text-amber-300"
+      >
+        <p class="m-0 mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
+          <AlertTriangle class="size-3.5 shrink-0" />
+          <span>{{ result.warnings.length }} 条提醒：</span>
+        </p>
+        <ul class="m-0 list-disc space-y-1 pl-4 text-xs leading-relaxed">
+          <li v-for="(w, i) in result.warnings" :key="i">{{ w }}</li>
+        </ul>
+      </div>
+
+      <div class="flex items-center gap-2.5 pt-1">
+        <BaseButton
+          v-if="'pubId' in result"
+          variant="primary"
+          class="flex-1"
+          @click="goToPublication"
+        >
+          <span>查看族谱</span>
+          <ArrowRight class="size-4" />
+        </BaseButton>
+        <BaseButton variant="secondary" @click="reset">
+          <RotateCcw class="size-3.5" />
+          <span>继续导入</span>
+        </BaseButton>
+      </div>
+    </div>
+  </BaseDialog>
 </template>
-
-<style scoped>
-.gedcom-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(var(--overlay-blur));
-  -webkit-backdrop-filter: blur(var(--overlay-blur));
-}
-
-.gedcom-dialog {
-  width: 480px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow-y: auto;
-  background: var(--color-neutral-1);
-  border: 1px solid var(--border-color, rgba(111, 89, 67, 0.2));
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-modal);
-}
-
-.gedcom-dialog__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--border-color, rgba(111, 89, 67, 0.12));
-}
-
-.gedcom-dialog__header h2 {
-  margin: 0;
-  font-size: var(--text-title-18);
-  font-weight: 700;
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.close-btn {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--text-title-20);
-  color: var(--text-soft, var(--color-neutral-6));
-  cursor: pointer;
-  transition: background var(--duration-fast);
-}
-
-.close-btn:hover {
-  background: rgba(0, 0, 0, 0.06);
-}
-
-.gedcom-dialog__body {
-  padding: 20px 24px 24px;
-}
-
-/* 拖拽上传区域 */
-.drop-zone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 24px;
-  border: 2px dashed var(--border-color, rgba(111, 89, 67, 0.25));
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--duration-normal);
-  text-align: center;
-}
-
-.drop-zone:hover,
-.drop-zone--active {
-  border-color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 4%, transparent);
-}
-
-.drop-zone__icon {
-  font-size: 40px;
-  margin-bottom: 12px;
-}
-
-.drop-zone__text {
-  margin: 0 0 8px;
-  font-size: var(--text-copy-15);
-  font-weight: 600;
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.drop-zone__hint {
-  margin: 0;
-  font-size: var(--text-copy-13);
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
-/* 文件信息 */
-.file-info {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.file-info__detail {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  background: rgba(0, 0, 0, 0.03);
-  border-radius: var(--radius-md);
-}
-
-.file-info__icon {
-  font-size: var(--text-title-28);
-}
-
-.file-info__name {
-  margin: 0;
-  font-size: var(--text-copy-14);
-  font-weight: 600;
-  color: var(--text-main, var(--color-neutral-9));
-  word-break: break-all;
-}
-
-.file-info__size {
-  margin: 2px 0 0;
-  font-size: var(--text-label-12);
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
-.change-file-btn {
-  align-self: flex-start;
-}
-
-/* 导入模式 */
-.import-mode {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.mode-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-color, rgba(111, 89, 67, 0.15));
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: border-color var(--duration-fast);
-}
-
-.mode-option:hover {
-  border-color: var(--color-accent);
-}
-
-.mode-option--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.mode-option input[type="radio"] {
-  margin-top: 4px;
-  accent-color: var(--color-accent);
-}
-
-.mode-option__label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mode-option__label strong {
-  font-size: var(--text-copy-14);
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.mode-option__label small {
-  font-size: var(--text-label-12);
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
-/* 错误提示 */
-.error-message {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 14px;
-  background: rgba(220, 53, 69, 0.08);
-  border: 1px solid rgba(220, 53, 69, 0.2);
-  border-radius: var(--radius-md);
-  font-size: var(--text-copy-13);
-  color: var(--color-error-text);
-}
-
-.error-icon {
-  flex-shrink: 0;
-}
-
-/* 导入结果 */
-.import-result {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.result-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.result-icon {
-  font-size: var(--text-title-24);
-}
-
-.result-header h3 {
-  margin: 0;
-  font-size: var(--text-title-18);
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.result-stats {
-  display: flex;
-  gap: 24px;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 16px 24px;
-  background: rgba(0, 0, 0, 0.03);
-  border-radius: var(--radius-md);
-}
-
-.stat__value {
-  font-size: var(--text-title-28);
-  font-weight: 700;
-  color: var(--color-accent);
-}
-
-.stat__label {
-  font-size: var(--text-copy-13);
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
-/* 警告 */
-.warnings {
-  padding: 12px 14px;
-  background: rgba(255, 193, 7, 0.08);
-  border: 1px solid rgba(255, 193, 7, 0.2);
-  border-radius: var(--radius-md);
-}
-
-.warnings__title {
-  margin: 0 0 8px;
-  font-size: var(--text-copy-13);
-  font-weight: 600;
-  color: var(--color-warning-text);
-}
-
-.warnings__list {
-  margin: 0;
-  padding-left: 20px;
-  font-size: var(--text-label-12);
-  color: var(--color-warning-text);
-  line-height: 1.6;
-}
-
-/* 结果操作按钮 */
-.result-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.go-btn {
-  flex: 1;
-}
-
-/* 过渡动画 */
-.dialog-fade-enter-active,
-.dialog-fade-leave-active {
-  transition: opacity var(--duration-normal) ease;
-}
-
-.dialog-fade-enter-from,
-.dialog-fade-leave-to {
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .close-btn,
-  .drop-zone,
-  .mode-option {
-    transition: none;
-  }
-
-  .dialog-fade-enter-active,
-  .dialog-fade-leave-active {
-    transition: none;
-  }
-}
-</style>

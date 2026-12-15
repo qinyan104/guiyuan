@@ -1,51 +1,38 @@
 <script setup lang="ts">
+/**
+ * ToastHost — 全局轻提示（已统一使用 shadcn-vue 语义令牌与 Lucide 图标）
+ */
+import { CheckCircle2, XCircle } from 'lucide-vue-next'
 import { useToast } from '../composables/useToast'
+import { cn } from '@/lib/utils'
 
 const { toast } = useToast()
 </script>
 
 <template>
   <Teleport to="body">
-    <transition name="toast-fade">
-      <div v-if="toast" class="toast" :class="toast.type">
-        <svg v-if="toast.type === 'success'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
-        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
+    <Transition name="toast-fade">
+      <div
+        v-if="toast"
+        role="status"
+        aria-live="polite"
+        :class="cn(
+          'toast fixed top-6 left-1/2 z-[9100] flex -translate-x-1/2 items-center gap-2.5 rounded-xl border px-5 py-3 text-sm font-medium shadow-lg backdrop-blur-md pointer-events-none',
+          toast.type,
+          toast.type === 'success'
+            ? 'border-success/30 bg-popover/95 text-success'
+            : 'border-destructive/30 bg-popover/95 text-destructive',
+        )"
+      >
+        <CheckCircle2 v-if="toast.type === 'success'" class="size-4 shrink-0" aria-hidden="true" />
+        <XCircle v-else class="size-4 shrink-0" aria-hidden="true" />
         <span>{{ toast.message }}</span>
       </div>
-    </transition>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
-.toast {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-toast);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 24px;
-  border-radius: var(--radius-lg);
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  box-shadow: var(--shadow-whisper);
-  pointer-events: none;
-}
-
-.toast.success {
-  background: var(--color-success-muted);
-  color: var(--color-success-text);
-  border: 1px solid var(--color-success-border);
-}
-
-.toast.error {
-  background: var(--color-error-muted);
-  color: var(--color-error-text);
-  border: 1px solid var(--color-error-border);
-}
-
 .toast-fade-enter-active,
 .toast-fade-leave-active {
   transition: opacity var(--duration-slow) ease, transform var(--duration-slow) ease;
