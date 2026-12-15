@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * ConfirmDialog — 统一确认弹窗组件（统一采用 shadcn-vue Dialog 视觉令牌 + Button）
+ * ConfirmDialog — 统一确认弹窗组件（标准 shadcn AlertDialog 风格）
  */
-import { computed, ref, toRef, watch } from 'vue'
-import AppIcon from './AppIcon.vue'
-import BaseButton from './BaseButton.vue'
-import { useFocusTrap } from '../composables/useFocusTrap'
+import { computed, onUnmounted, ref, toRef, watch } from 'vue'
+import { Button, type ButtonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { useFocusTrap } from '../composables/useFocusTrap'
 
 const props = defineProps<{
   modelValue: boolean
@@ -26,14 +25,34 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLElement | null>(null)
 const active = toRef(props, 'modelValue')
+let previousBodyOverflow: string | null = null
 
 useFocusTrap(dialogRef, active, () => onCancel())
 
 const sizeClass = computed(() => {
-  if (props.size === 'sm') return 'dialog-sm max-w-[320px] p-6'
-  if (props.size === 'lg') return 'dialog-lg max-w-[520px] p-10'
-  return 'max-w-[400px] p-8'
+  if (props.size === 'sm') return 'dialog-sm max-w-[360px] p-5'
+  if (props.size === 'lg') return 'dialog-lg max-w-[520px] p-6'
+  return 'max-w-[440px] p-6'
 })
+
+const confirmVariant = computed<ButtonVariants['variant']>(() => {
+  if (props.tone === 'danger') return 'destructive'
+  return 'default'
+})
+
+function lockBodyScroll() {
+  if (previousBodyOverflow === null) {
+    previousBodyOverflow = document.body.style.overflow
+  }
+  document.body.style.overflow = 'hidden'
+}
+
+function restoreBodyScroll() {
+  if (previousBodyOverflow !== null) {
+    document.body.style.overflow = previousBodyOverflow
+    previousBodyOverflow = null
+  }
+}
 
 function onConfirm() {
   emit('confirm')
@@ -47,10 +66,16 @@ function onCancel() {
 
 watch(
   () => props.modelValue,
-  v => {
-    document.body.style.overflow = v ? 'hidden' : ''
+  visible => {
+    if (visible) lockBodyScroll()
+    else restoreBodyScroll()
   },
+  { immediate: true },
 )
+
+onUnmounted(() => {
+  restoreBodyScroll()
+})
 </script>
 
 <template>
@@ -59,70 +84,60 @@ watch(
       <div
         v-if="modelValue"
         data-slot="dialog-overlay"
-        class="confirm-overlay fixed inset-0 z-[9000] flex items-center justify-center bg-black/35 backdrop-blur-xs"
+        class="confirm-overlay fixed inset-0 z-[9000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
         @click.self="onCancel"
       >
         <div
           ref="dialogRef"
           data-slot="dialog-content"
-          role="dialog"
+          role="alertdialog"
           aria-modal="true"
           :aria-label="title"
           tabindex="-1"
           :class="cn(
-            'confirm-dialog m-4 w-full rounded-xl border border-border bg-popover/95 text-popover-foreground shadow-xl backdrop-blur-md outline-none',
+            'confirm-dialog w-full rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none',
             `tone-${tone || 'default'}`,
             sizeClass,
           )"
         >
-          <div
-            v-if="tone === 'danger'"
-            class="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-destructive/12 text-destructive ring-4 ring-destructive/10"
-          >
-            <AppIcon name="alert-circle" :size="28" :stroke-width="1.5" />
+          <div class="space-y-2">
+            <h3
+              data-slot="dialog-title"
+              class="confirm-title m-0 text-base font-semibold leading-snug tracking-tight text-foreground"
+            >
+              {{ title }}
+            </h3>
+
+            <p
+              v-if="message"
+              data-slot="dialog-description"
+              class="confirm-message m-0 text-sm leading-relaxed text-muted-foreground"
+            >
+              {{ message }}
+            </p>
           </div>
-          <div
-            v-else-if="tone === 'warning'"
-            class="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-warning/15 text-warning ring-4 ring-warning/10"
-          >
-            <AppIcon name="alert-triangle" :size="28" :stroke-width="1.5" />
-          </div>
 
-          <h3
-            data-slot="dialog-title"
-            :class="cn(
-              'confirm-title m-0 mb-2.5 text-center text-base font-semibold tracking-tight text-foreground',
-              tone === 'danger' && 'text-destructive',
-              tone === 'warning' && 'text-warning',
-            )"
-          >
-            {{ title }}
-          </h3>
-
-          <p
-            data-slot="dialog-description"
-            class="confirm-message m-0 mb-6 text-center text-sm leading-relaxed text-muted-foreground"
-          >
-            {{ message }}
-          </p>
-
-          <div class="confirm-actions flex gap-2.5">
-            <BaseButton
-              variant="ghost"
+          <div class="confirm-actions mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               data-role="cancel"
-              class="flex-1 justify-center"
+              class="h-9 px-4"
               @click="onCancel"
             >
               {{ cancelLabel || '取消' }}
-            </BaseButton>
-            <BaseButton
-              :variant="tone === 'danger' ? 'danger' : tone === 'warning' ? 'secondary' : 'primary'"
+            </Button>
+            <Button
+              type="button"
+              :variant="confirmVariant"
+              size="sm"
               data-role="confirm"
-              class="flex-1 justify-center"
+              class="h-9 px-4"
               @click="onConfirm"
             >
               {{ confirmLabel || '确认' }}
-            </BaseButton>
+            </Button>
           </div>
         </div>
       </div>
@@ -132,13 +147,13 @@ watch(
 
 <style scoped>
 .confirm-dialog-enter-active {
-  transition: opacity var(--duration-normal) var(--ease-spring-gentle);
+  transition: opacity var(--duration-normal) var(--ease-breath);
 }
 
 .confirm-dialog-enter-active .confirm-dialog {
   transition:
-    transform var(--duration-normal) var(--ease-spring-gentle),
-    opacity var(--duration-normal) var(--ease-spring-gentle);
+    transform var(--duration-normal) var(--ease-breath),
+    opacity var(--duration-normal) var(--ease-breath);
 }
 
 .confirm-dialog-leave-active {
@@ -158,12 +173,12 @@ watch(
 
 .confirm-dialog-enter-from .confirm-dialog {
   opacity: 0;
-  transform: translateY(16px) scale(0.94);
+  transform: translateY(8px) scale(0.97);
 }
 
 .confirm-dialog-leave-to .confirm-dialog {
   opacity: 0;
-  transform: translateY(8px) scale(0.98);
+  transform: translateY(4px) scale(0.98);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -87,4 +87,25 @@ describe('AdminUsersView', () => {
 
     expect(adminChangeRole).toHaveBeenCalledWith(7, 'ADMIN')
   })
+
+  it('clears selection and avoids fake zero counts on inactive tabs when switching role filter', async () => {
+    const wrapper = mount(AdminUsersView, {
+      attachTo: document.body,
+    })
+
+    await flushPromises()
+    const rowCheckbox = wrapper.get('tbody input[type="checkbox"]')
+    await rowCheckbox.trigger('change')
+    expect(wrapper.text()).toContain('已选择 1 人')
+
+    const adminTab = wrapper
+      .findAll('.glass-tab')
+      .find(btn => btn.text().includes('管理员') && !btn.text().includes('超级'))
+    await adminTab?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('已选择 1 人')
+    const allTab = wrapper.findAll('.glass-tab').find(btn => btn.text().includes('全部账号'))
+    expect(allTab?.text().trim()).toBe('全部账号')
+  })
 })

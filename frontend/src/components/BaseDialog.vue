@@ -5,7 +5,7 @@
  * 保留 Vue 原生 Teleport + useFocusTrap，确保同步挂载、焦点锁定与现有测试契约 100% 兼容。
  */
 import { X } from 'lucide-vue-next'
-import { ref, toRef, watch } from 'vue'
+import { onUnmounted, ref, toRef, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { useFocusTrap } from '../composables/useFocusTrap'
 import { cn } from '@/lib/utils'
@@ -36,8 +36,23 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLElement | null>(null)
 const visibleRef = toRef(props, 'visible')
+let previousBodyOverflow: string | null = null
 
 useFocusTrap(dialogRef, visibleRef, () => close())
+
+function lockBodyScroll() {
+  if (previousBodyOverflow === null) {
+    previousBodyOverflow = document.body.style.overflow
+  }
+  document.body.style.overflow = 'hidden'
+}
+
+function restoreBodyScroll() {
+  if (previousBodyOverflow !== null) {
+    document.body.style.overflow = previousBodyOverflow
+    previousBodyOverflow = null
+  }
+}
 
 function close() {
   emit('update:visible', false)
@@ -51,9 +66,15 @@ function handleOverlayClick() {
 watch(
   () => props.visible,
   v => {
-    document.body.style.overflow = v ? 'hidden' : ''
+    if (v) lockBodyScroll()
+    else restoreBodyScroll()
   },
+  { immediate: true },
 )
+
+onUnmounted(() => {
+  restoreBodyScroll()
+})
 </script>
 
 <template>
@@ -62,7 +83,7 @@ watch(
       <div
         v-if="visible"
         data-slot="dialog-overlay"
-        class="base-dialog-overlay fixed inset-0 flex items-center justify-center bg-black/35 p-6 backdrop-blur-xs"
+        class="base-dialog-overlay fixed inset-0 flex items-center justify-center bg-black/40 p-6 backdrop-blur-[2px]"
         :style="{ zIndex }"
         @click.self="handleOverlayClick"
       >
@@ -75,7 +96,7 @@ watch(
           :style="{ maxWidth }"
           tabindex="-1"
           :class="cn(
-            'base-dialog relative w-full max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-xl outline-none',
+            'base-dialog relative w-full max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none',
           )"
         >
           <header

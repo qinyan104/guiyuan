@@ -48,6 +48,7 @@ const creatingUser = ref(false)
 
 const resetUserId = ref<number | null>(null)
 const resetNewPassword = ref('')
+const resettingPassword = ref(false)
 
 const deleteUserId = ref<number | null>(null)
 const pendingRoleChange = ref<{ userId: number; role: string } | null>(null)
@@ -89,15 +90,11 @@ type CreateUserPayload = {
   role: 'ADMIN' | 'USER'
 }
 
-const tabCounts = computed(() => ({
-  all: totalUsers.value,
-  SUPER_ADMIN: users.value.filter(u => u.role === 'SUPER_ADMIN').length,
-  ADMIN: users.value.filter(u => u.role === 'ADMIN').length,
-  USER: users.value.filter(u => u.role === 'USER').length,
-}))
-
 const filteredUsers = computed(() => users.value)
 const showPasswordPlain = ref(false)
+const canConfirmResetPassword = computed(
+  () => resetUserId.value !== null && resetNewPassword.value.trim().length >= 6 && !resettingPassword.value,
+)
 
 function generateRandomPassword() {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$'
@@ -114,6 +111,7 @@ const displayedUsers = computed(() => filteredUsers.value)
 async function loadUsers(page = 0) {
   const requestId = ++usersRequestId
   loading.value = true
+  selectedUserIds.value = new Set()
   try {
     const result = await adminListUsers(
       page,
@@ -184,15 +182,32 @@ async function handleDelete(id: number) {
   }
 }
 
+function openResetPasswordDialog(userId: number) {
+  resetUserId.value = userId
+  resetNewPassword.value = ''
+  showPasswordPlain.value = false
+}
+
+function closeResetPasswordDialog() {
+  if (resettingPassword.value) return
+  resetUserId.value = null
+  resetNewPassword.value = ''
+  showPasswordPlain.value = false
+}
+
 async function handleResetPassword() {
-  if (resetUserId.value === null || !resetNewPassword.value.trim()) return
+  if (!canConfirmResetPassword.value || resetUserId.value === null) return
+  resettingPassword.value = true
   try {
     await adminResetPassword(resetUserId.value, resetNewPassword.value.trim())
     resetUserId.value = null
     resetNewPassword.value = ''
+    showPasswordPlain.value = false
     showToast('密码已重置', 'success')
   } catch (error) {
     showToast(getUserErrorMessage(error, '重置密码失败'), 'error')
+  } finally {
+    resettingPassword.value = false
   }
 }
 
@@ -303,27 +318,25 @@ function formatDate(dateStr: string) {
         </button>
       </div>
 
-      <div class="inline-flex h-9 w-fit flex-wrap items-center rounded-md border border-border bg-muted/60 p-0.5">
+      <div class="inline-flex h-9 w-fit flex-wrap items-center rounded-lg bg-muted p-0.5">
         <button
           v-for="tab in (['all', 'SUPER_ADMIN', 'ADMIN', 'USER'] as const)"
           :key="tab"
           type="button"
           :class="cn(
-            'glass-tab inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
+            'glass-tab inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs font-medium transition-colors',
             activeTab === tab
-              ? 'is-active bg-card text-foreground shadow-2xs'
-              : 'text-muted-foreground hover:text-foreground',
+              ? 'is-active bg-background font-semibold text-foreground shadow-xs'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
           )"
           @click="changeTab(tab)"
         >
           <span>{{ tab === 'all' ? '全部账号' : roleConfig[tab].label }}</span>
           <span
-            :class="cn(
-              'font-mono text-[11px] tabular-nums',
-              activeTab === tab ? 'text-foreground' : 'text-muted-foreground/80',
-            )"
+            v-if="activeTab === tab && !loading"
+            class="font-mono text-[11px] tabular-nums text-muted-foreground"
           >
-            {{ tabCounts[tab] }}
+            {{ totalUsers }}
           </span>
         </button>
       </div>
@@ -433,7 +446,7 @@ function formatDate(dateStr: string) {
                   class="icon-btn reset size-8"
                   title="重置密码"
                   aria-label="重置密码"
-                  @click="resetUserId = user.id; resetNewPassword = ''"
+                  @click="openResetPasswordDialog(user.id)"
                 >
                   <RotateCcw class="size-3.5" />
                 </Button>
@@ -487,10 +500,15 @@ function formatDate(dateStr: string) {
     <BaseDialog
       :visible="showCreateForm"
       title="新增成员账号"
-      maxWidth="680px"
+      maxWidth="640px"
       @update:visible="(v: boolean) => { showCreateForm = v }"
     >
-      <AdminUserCreateForm :creating="creatingUser" @submit="handleCreate" @cancel="showCreateForm = false" />
+      <AdminUserCreateForm
+        v-if="showCreateForm"
+        :creating="creatingUser"
+        @submit="handleCreate"
+        @cancel="showCreateForm = false"
+      />
     </BaseDialog>
 
     <!-- 重置密码对话框 -->
@@ -498,12 +516,12 @@ function formatDate(dateStr: string) {
       :visible="resetUserId !== null"
       title="重置登录密码"
       maxWidth="440px"
-      @update:visible="(v: boolean) => { if (!v) resetUserId = null }"
+      @update:visible="(v: boolean) => { if (!v) closeResetPasswordDialog() }"
     >
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
           <Label for="reset-user-pwd">为该成员设置新密码</Label>
-          <Button type="button" variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs text-primary" @click="generateRandomPassword">
+          <Button type="button" variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs text-foreground" @click="generateRandomPassword">
             <Sparkles class="size-3.5" />
             随机生成强密码
           </Button>
@@ -536,9 +554,9 @@ function formatDate(dateStr: string) {
         </p>
       </div>
       <template #footer>
-        <BaseButton variant="ghost" @click="resetUserId = null">取消</BaseButton>
-        <BaseButton variant="primary" :disabled="!resetNewPassword.trim()" @click="handleResetPassword">
-          确认重置
+        <BaseButton variant="ghost" :disabled="resettingPassword" @click="closeResetPasswordDialog">取消</BaseButton>
+        <BaseButton variant="primary" :disabled="!canConfirmResetPassword" @click="handleResetPassword">
+          {{ resettingPassword ? '重置中...' : '确认重置' }}
         </BaseButton>
       </template>
     </BaseDialog>

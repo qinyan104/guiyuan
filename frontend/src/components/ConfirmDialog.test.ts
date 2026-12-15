@@ -53,4 +53,19 @@ describe('ConfirmDialog', () => {
     })
     expect(wrapper.find('.confirm-overlay').exists()).toBe(false)
   })
+
+  it('restores document body overflow when unmounted while open', async () => {
+    document.body.style.overflow = ''
+    const wrapper = mount(ConfirmDialog, {
+      props: { modelValue: true, title: '删除确认', message: '操作不可撤销', tone: 'danger' },
+      attachTo: document.body,
+    })
+
+    await nextTick()
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull()
+
+    wrapper.unmount()
+    expect(document.body.style.overflow).toBe('')
+  })
 })

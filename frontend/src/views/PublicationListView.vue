@@ -18,12 +18,14 @@ import BaseButton from '../components/BaseButton.vue'
 import BaseDialog from '../components/BaseDialog.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import CollaboratorManager from '../components/CollaboratorManager.vue'
+import ConfirmDialog from '../components/ConfirmDialog.vue'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import PublicationArchiveSection from '../components/PublicationArchiveSection.vue'
 import PublicationTemplateSection from '../components/PublicationTemplateSection.vue'
 import ShareLinkManager from '../components/ShareLinkManager.vue'
 import { useFeedback } from '../composables/useFeedback'
+import { useToast } from '../composables/useToast'
 import { builtinSamples } from '../data/builtinDynastySamples'
 import { blankPublication, defaultSettings } from '../data/sampleFamily'
 import { usePublicationListFilters } from '../features/publications/usePublicationListFilters'
@@ -32,6 +34,7 @@ import type { PublicationInfo } from '../types/family'
 
 const router = useRouter()
 const feedback = useFeedback()
+const { showToast } = useToast()
 const lexiconStore = useLexiconStore()
 const lexicon = computed(() => lexiconStore.lexicon)
 const publicationsQuote = computed(() => lexicon.value.publications.quote.replace(/\\n/g, ' '))
@@ -55,6 +58,7 @@ const editForm = ref({
 })
 
 const deleteConfirmId = ref<number | null>(null)
+const deleteTarget = computed(() => publications.value.find(p => p.id === deleteConfirmId.value) ?? null)
 const deletingId = ref<number | null>(null)
 const saving = ref(false)
 const creating = ref(false)
@@ -190,6 +194,7 @@ async function handleDelete(id: number) {
     await deletePublication(id)
     publications.value = publications.value.filter(p => p.id !== id)
     deleteConfirmId.value = null
+    showToast('族谱已删除', 'success')
   } catch (err: unknown) {
     feedback.setError('删除失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
@@ -306,7 +311,6 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         :sortBy="sortBy"
         :sortOptions="sortOptions"
         :openingId="openingId"
-        :deleteConfirmId="deleteConfirmId"
         :deletingId="deletingId"
         @update:search-query="searchQuery = $event"
         @update:sort-by="sortBy = $event"
@@ -318,8 +322,6 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         @open-collaborators="openCollabDialog"
         @open-share="openShareDialog"
         @request-delete="deleteConfirmId = $event"
-        @confirm-delete="handleDelete"
-        @cancel-delete="deleteConfirmId = null"
       />
     </div>
 
@@ -388,6 +390,18 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
     <BaseDialog :visible="showShareDialog && Boolean(shareDialogPubId)" title="分享链接管理" maxWidth="540px" @update:visible="showShareDialog = $event">
       <ShareLinkManager v-if="shareDialogPubId" :publicationId="shareDialogPubId" />
     </BaseDialog>
+
+    <!-- 删除族谱确认弹窗 -->
+    <ConfirmDialog
+      :modelValue="deleteTarget !== null"
+      title="确认删除族谱"
+      :message="deleteTarget ? `确定要删除「${deleteTarget.title}」吗？删除后该族谱及世系数据将无法恢复。` : ''"
+      confirmLabel="确认删除"
+      tone="danger"
+      @confirm="deleteTarget && handleDelete(deleteTarget.id)"
+      @cancel="deleteConfirmId = null"
+      @update:model-value="(v: boolean) => { if (!v) deleteConfirmId = null }"
+    />
   </div>
 </template>
 

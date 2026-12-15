@@ -16,13 +16,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { PublicationSummary } from '../api/publication'
-import BaseButton from './BaseButton.vue'
 import BaseTag from './BaseTag.vue'
 
 defineProps<{
   publication: PublicationSummary
   openingId: number | null
-  deleteConfirmId: number | null
   deletingId: number | null
 }>()
 
@@ -35,8 +33,6 @@ defineEmits<{
   (event: 'open-collaborators', id: number): void
   (event: 'open-share', id: number): void
   (event: 'request-delete', id: number): void
-  (event: 'confirm-delete', id: number): void
-  (event: 'cancel-delete'): void
 }>()
 
 function getSurnameSeal(title: string): string {
@@ -257,38 +253,15 @@ function formatRelativeTime(dateStr: string) {
           variant="ghost"
           size="icon-sm"
           class="action-btn action-btn--danger size-7 hover:bg-destructive/10 hover:text-destructive"
-          title="删除档案"
-          aria-label="删除档案"
+          :disabled="deletingId === publication.id"
+          title="删除族谱"
+          aria-label="删除族谱"
           @click.stop="$emit('request-delete', publication.id)"
         >
           <Trash2 class="size-3.5" />
         </Button>
       </div>
     </div>
-
-    <!-- 删除二次确认遮罩 -->
-    <Transition name="fade">
-      <div
-        v-if="deleteConfirmId === publication.id"
-        class="delete-overlay absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-xl bg-popover/95 p-5 backdrop-blur-sm"
-        @click.stop
-      >
-        <p class="m-0 max-w-[260px] text-center text-sm font-medium leading-relaxed text-foreground">
-          确定要删除「{{ publication.title }}」吗？此操作不可撤销。
-        </p>
-        <div class="flex gap-2">
-          <BaseButton
-            variant="danger"
-            size="sm"
-            :disabled="deletingId === publication.id"
-            @click="$emit('confirm-delete', publication.id)"
-          >
-            {{ deletingId === publication.id ? '删除中...' : '确认删除' }}
-          </BaseButton>
-          <BaseButton variant="secondary" size="sm" @click="$emit('cancel-delete')">取消</BaseButton>
-        </div>
-      </div>
-    </Transition>
   </article>
 </template>
 

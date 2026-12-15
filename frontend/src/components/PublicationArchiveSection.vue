@@ -15,7 +15,6 @@ defineProps<{
   sortBy: string
   sortOptions: AppSelectOption[]
   openingId: number | null
-  deleteConfirmId: number | null
   deletingId: number | null
 }>()
 
@@ -30,8 +29,6 @@ defineEmits<{
   (event: 'open-collaborators', id: number): void
   (event: 'open-share', id: number): void
   (event: 'request-delete', id: number): void
-  (event: 'confirm-delete', id: number): void
-  (event: 'cancel-delete'): void
 }>()
 </script>
 
@@ -96,7 +93,6 @@ defineEmits<{
         :key="pub.id"
         :publication="pub"
         :openingId="openingId"
-        :deleteConfirmId="deleteConfirmId"
         :deletingId="deletingId"
         @open="$emit('open', $event)"
         @open-book-editor="$emit('open-book-editor', $event)"
@@ -106,8 +102,6 @@ defineEmits<{
         @open-collaborators="$emit('open-collaborators', $event)"
         @open-share="$emit('open-share', $event)"
         @request-delete="$emit('request-delete', $event)"
-        @confirm-delete="$emit('confirm-delete', $event)"
-        @cancel-delete="$emit('cancel-delete')"
       />
     </div>
   </section>

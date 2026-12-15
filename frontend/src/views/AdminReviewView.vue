@@ -1,23 +1,28 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ArrowRight, Check, Loader2, X } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ExternalLink, Loader2, X } from 'lucide-vue-next'
 import { listReviews, approveReview, rejectReview, batchReview, type ReviewItem } from '../api/review'
 import { getUserErrorMessage } from '../api/http'
 import BaseDialog from '../components/BaseDialog.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import FeedbackStrip from '../components/FeedbackStrip.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
 import BaseTag from '../components/BaseTag.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useToast } from '../composables/useToast'
 import { Textarea } from '@/components/ui/textarea'
 
 const props = defineProps<{ pubId: number }>()
+const router = useRouter()
+const { showToast } = useToast()
 
 const reviews = ref<ReviewItem[]>([])
 const loading = ref(true)
+const processing = ref(false)
 const errorMessage = ref('')
-const activeTab = ref<'all' | 'pending' | 'approved' | 'rejected'>('pending')
+const activeTab = ref<'pending' | 'all' | 'approved' | 'rejected'>('pending')
 const expandedId = ref<number | null>(null)
 
 const showApproveConfirm = ref(false)
@@ -27,7 +32,16 @@ const showRejectDialog = ref(false)
 const rejectTargetId = ref<number | null>(null)
 const rejectReason = ref('')
 
+const showBatchApproveConfirm = ref(false)
+const showBatchRejectDialog = ref(false)
+const batchRejectReason = ref('批量拒绝')
+
 const selectedIds = ref<Set<number>>(new Set())
+
+const pendingReviews = computed(() => reviews.value.filter(r => r.status === 'pending'))
+const isAllPendingSelected = computed(
+  () => pendingReviews.value.length > 0 && pendingReviews.value.every(r => selectedIds.value.has(r.id)),
+)
 
 async function loadReviews() {
   loading.value = true
@@ -45,18 +59,11 @@ async function loadReviews() {
 
 onMounted(loadReviews)
 
-watch(activeTab, () => {
+watch([activeTab, () => props.pubId], () => {
   expandedId.value = null
-  selectedIds.value.clear()
+  selectedIds.value = new Set()
   loadReviews()
 })
-
-const tabCounts = computed(() => ({
-  all: reviews.value.length,
-  pending: reviews.value.filter(r => r.status === 'pending').length,
-  approved: reviews.value.filter(r => r.status === 'approved').length,
-  rejected: reviews.value.filter(r => r.status === 'rejected').length,
-}))
 
 function toggleExpand(id: number) {
   expandedId.value = expandedId.value === id ? null : id
@@ -74,59 +81,76 @@ function requestReject(id: number) {
 }
 
 async function confirmApprove() {
-  if (approveTargetId.value === null) return
+  if (approveTargetId.value === null || processing.value) return
+  processing.value = true
   try {
     errorMessage.value = ''
     await approveReview(props.pubId, approveTargetId.value)
     showApproveConfirm.value = false
     approveTargetId.value = null
+    showToast('已通过该条修改申请', 'success')
     await loadReviews()
   } catch (err) {
     errorMessage.value = `审批通过失败：${getUserErrorMessage(err, '未知错误')}`
+  } finally {
+    processing.value = false
   }
 }
 
 async function confirmReject() {
-  if (rejectTargetId.value === null || !rejectReason.value.trim()) return
+  if (rejectTargetId.value === null || !rejectReason.value.trim() || processing.value) return
+  processing.value = true
   try {
     errorMessage.value = ''
     await rejectReview(props.pubId, rejectTargetId.value, rejectReason.value.trim())
     showRejectDialog.value = false
     rejectTargetId.value = null
     rejectReason.value = ''
+    showToast('已拒绝该条修改申请', 'success')
     await loadReviews()
   } catch (err) {
     errorMessage.value = `拒绝操作失败：${getUserErrorMessage(err, '未知错误')}`
+  } finally {
+    processing.value = false
   }
 }
 
 function toggleSelect(id: number) {
-  const s = new Set(selectedIds.value)
-  if (s.has(id)) s.delete(id)
-  else s.add(id)
-  selectedIds.value = s
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
 }
 
-function selectAll() {
-  const pending = reviews.value.filter(r => r.status === 'pending')
-  if (selectedIds.value.size === pending.length) {
-    selectedIds.value.clear()
+function toggleSelectAll() {
+  if (isAllPendingSelected.value) {
+    selectedIds.value = new Set()
   } else {
-    selectedIds.value = new Set(pending.map(r => r.id))
+    selectedIds.value = new Set(pendingReviews.value.map(r => r.id))
   }
 }
 
-async function handleBatch(action: 'approve' | 'reject') {
+function openBatchRejectDialog() {
+  batchRejectReason.value = '批量拒绝'
+  showBatchRejectDialog.value = true
+}
+
+async function executeBatch(action: 'approve' | 'reject', reason?: string) {
   const ids = Array.from(selectedIds.value)
-  if (ids.length === 0) return
+  if (ids.length === 0 || processing.value) return
+  processing.value = true
   try {
     errorMessage.value = ''
-    const reason = action === 'reject' ? '批量拒绝' : undefined
-    await batchReview(props.pubId, ids, action, reason)
-    selectedIds.value.clear()
+    await batchReview(props.pubId, ids, action, action === 'reject' ? reason?.trim() || '批量拒绝' : undefined)
+    showBatchApproveConfirm.value = false
+    showBatchRejectDialog.value = false
+    selectedIds.value = new Set()
+    showToast(action === 'approve' ? `已批量通过 ${ids.length} 条申请` : `已批量拒绝 ${ids.length} 条申请`, 'success')
     await loadReviews()
   } catch (err) {
     errorMessage.value = `批量操作失败：${getUserErrorMessage(err, '未知错误')}`
+  } finally {
+    processing.value = false
   }
 }
 
@@ -167,57 +191,83 @@ function formatTime(t: string | null) {
 
 <template>
   <div class="flex flex-col gap-5 text-foreground">
-    <PoeticHeader eyebrow="族谱管理" title="审批中心" description="集中审阅族人提交的人物资料修订申请。">
-      <template v-if="selectedIds.size > 0" #extra>
+    <PoeticHeader eyebrow="族谱管理" title="审批中心" description="审阅族人提交的人物资料修订申请，确认后将直接写入族谱。">
+      <template #extra>
         <div class="flex items-center gap-2">
-          <span class="text-xs text-muted-foreground">已选 {{ selectedIds.size }} 条</span>
-          <BaseButton variant="success" size="sm" @click="handleBatch('approve')">批量通过</BaseButton>
-          <BaseButton variant="warning" size="sm" @click="handleBatch('reject')">批量拒绝</BaseButton>
+          <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'dashboard' })">
+            <ArrowLeft class="size-3.5" />
+            <span>返回工作台</span>
+          </BaseButton>
+          <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'workbench', params: { id: pubId } })">
+            <ExternalLink class="size-3.5" />
+            <span>打开画布</span>
+          </BaseButton>
         </div>
       </template>
     </PoeticHeader>
 
-    <Alert v-if="errorMessage" variant="destructive" class="rounded-xl" role="alert">
-      <AlertDescription>{{ errorMessage }}</AlertDescription>
-    </Alert>
+    <FeedbackStrip :errorMessage="errorMessage" @dismiss="errorMessage = ''" />
 
-    <!-- Tabs -->
+    <!-- Tabs & Bulk Select -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="inline-flex flex-wrap items-center rounded-md border border-border bg-muted/60 p-0.5">
+      <div class="inline-flex h-9 flex-wrap items-center rounded-lg bg-muted p-0.5">
         <button
-          v-for="tab in (['all', 'pending', 'approved', 'rejected'] as const)"
+          v-for="tab in (['pending', 'all', 'approved', 'rejected'] as const)"
           :key="tab"
           type="button"
-          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border-0 px-2.5 text-xs transition-colors"
+          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
           :class="
             activeTab === tab
-              ? 'bg-card font-medium text-foreground shadow-2xs'
+              ? 'bg-background font-semibold text-foreground shadow-xs'
               : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
           "
           @click="activeTab = tab"
         >
           <span>{{ statusLabel(tab) }}</span>
-          <span class="font-mono text-[11px] tabular-nums opacity-75">{{ tabCounts[tab] }}</span>
+          <span
+            v-if="activeTab === tab && !loading"
+            class="font-mono text-[11px] tabular-nums text-muted-foreground"
+          >
+            {{ reviews.length }}
+          </span>
         </button>
       </div>
 
       <BaseButton
-        v-if="(activeTab === 'pending' || activeTab === 'all') && reviews.some(r => r.status === 'pending')"
+        v-if="(activeTab === 'pending' || activeTab === 'all') && pendingReviews.length > 0"
         variant="ghost"
         size="sm"
-        @click="selectAll"
+        @click="toggleSelectAll"
       >
-        {{
-          selectedIds.size === reviews.filter(r => r.status === 'pending').length && selectedIds.size > 0
-            ? '取消全选'
-            : '全选待审批'
-        }}
+        {{ isAllPendingSelected ? '取消全选' : '全选待审批' }}
       </BaseButton>
     </div>
 
+    <!-- Batch Action Bar -->
+    <div
+      v-if="selectedIds.size > 0"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 shadow-2xs"
+    >
+      <span class="text-xs font-medium text-foreground">已选择 {{ selectedIds.size }} 条待审批申请</span>
+      <div class="flex items-center gap-2">
+        <BaseButton variant="primary" size="sm" :disabled="processing" @click="showBatchApproveConfirm = true">
+          <Check class="size-3.5" />
+          <span>批量通过</span>
+        </BaseButton>
+        <BaseButton variant="danger" size="sm" :disabled="processing" @click="openBatchRejectDialog">
+          <X class="size-3.5" />
+          <span>批量拒绝</span>
+        </BaseButton>
+        <BaseButton variant="ghost" size="sm" :disabled="processing" @click="selectedIds = new Set()">
+          取消选择
+        </BaseButton>
+      </div>
+    </div>
+
     <!-- Loading -->
-    <div v-if="loading" class="flex justify-center py-12 text-muted-foreground">
-      <Loader2 class="size-6 animate-spin text-primary" />
+    <div v-if="loading" class="flex items-center justify-center gap-2 py-14 text-xs text-muted-foreground">
+      <Loader2 class="size-4 animate-spin text-foreground" />
+      <span>正在加载审批记录...</span>
     </div>
 
     <!-- Empty -->
@@ -228,15 +278,11 @@ function formatTime(t: string | null) {
       :title="activeTab === 'pending' ? '暂无待审批的修改' : '暂无记录'"
     />
 
-    <!-- Review List -->
-    <div v-else class="flex flex-col gap-2.5">
-      <div
-        v-for="item in reviews"
-        :key="item.id"
-        class="overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20"
-      >
+    <!-- Hairline-Divided Review List -->
+    <div v-else class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+      <div v-for="item in reviews" :key="item.id">
         <div
-          class="flex cursor-pointer items-center gap-3 px-4 py-3.5"
+          class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/35"
           @click="toggleExpand(item.id)"
         >
           <div v-if="item.status === 'pending'" class="shrink-0" @click.stop>
@@ -248,44 +294,48 @@ function formatTime(t: string | null) {
             />
           </div>
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <span class="text-sm font-semibold text-foreground">{{ item.personName }}</span>
+            <span class="text-sm font-medium text-foreground">{{ item.personName }}</span>
             <BaseTag size="sm" pill>{{ fieldLabel(item.fieldName) }}</BaseTag>
             <span class="text-xs text-muted-foreground">由 {{ item.submitterName }} 提交</span>
           </div>
           <div class="flex shrink-0 items-center gap-2.5">
             <BaseTag :variant="statusVariant(item.status)" size="sm" pill>{{ statusLabel(item.status) }}</BaseTag>
-            <span class="text-xs tabular-nums text-muted-foreground">{{ formatTime(item.createdAt) }}</span>
+            <span class="font-mono text-xs tabular-nums text-muted-foreground">{{ formatTime(item.createdAt) }}</span>
+            <ChevronDown
+              class="size-4 text-muted-foreground transition-transform duration-150"
+              :class="expandedId === item.id ? 'rotate-180 text-foreground' : ''"
+            />
           </div>
         </div>
 
-        <div v-if="expandedId === item.id" class="border-t border-border bg-muted/25 px-4 py-4">
+        <div v-if="expandedId === item.id" class="border-t border-border/70 bg-muted/25 px-4 py-3.5">
           <div class="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
-            <div class="rounded-xl border border-destructive/20 bg-destructive/8 p-3 text-xs">
-              <div class="mb-1 text-[10px] font-semibold tracking-wider text-muted-foreground">旧值</div>
-              <div class="break-all text-foreground">{{ item.oldValue || '(空)' }}</div>
+            <div class="rounded-lg border border-destructive/20 bg-destructive/8 p-3 text-xs">
+              <div class="mb-1 text-[11px] font-medium text-muted-foreground">修改前</div>
+              <div class="break-all text-foreground">{{ item.oldValue || '（空）' }}</div>
             </div>
             <div class="hidden text-muted-foreground sm:flex">
               <ArrowRight class="size-4" />
             </div>
-            <div class="rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-3 text-xs">
-              <div class="mb-1 text-[10px] font-semibold tracking-wider text-muted-foreground">新值</div>
-              <div class="break-all text-foreground">{{ item.newValue || '(空)' }}</div>
+            <div class="rounded-lg border border-emerald-500/25 bg-emerald-500/8 p-3 text-xs">
+              <div class="mb-1 text-[11px] font-medium text-muted-foreground">修改后</div>
+              <div class="break-all text-foreground">{{ item.newValue || '（空）' }}</div>
             </div>
           </div>
 
           <div
             v-if="item.status === 'rejected' && item.rejectReason"
-            class="mt-3 rounded-xl border border-destructive/20 bg-destructive/8 px-3 py-2 text-xs text-destructive"
+            class="mt-3 rounded-lg border border-destructive/20 bg-destructive/8 px-3 py-2 text-xs text-destructive"
           >
             <strong>拒绝原因：</strong>{{ item.rejectReason }}
           </div>
 
           <div v-if="item.status === 'pending'" class="mt-3.5 flex items-center gap-2">
-            <BaseButton variant="success" size="sm" @click="requestApprove(item.id)">
+            <BaseButton variant="primary" size="sm" :disabled="processing" @click="requestApprove(item.id)">
               <Check class="size-3.5" />
               <span>通过</span>
             </BaseButton>
-            <BaseButton variant="warning" size="sm" @click="requestReject(item.id)">
+            <BaseButton variant="danger" size="sm" :disabled="processing" @click="requestReject(item.id)">
               <X class="size-3.5" />
               <span>拒绝</span>
             </BaseButton>
@@ -294,7 +344,7 @@ function formatTime(t: string | null) {
       </div>
     </div>
 
-    <!-- Approve Confirm -->
+    <!-- Single Approve Confirm -->
     <ConfirmDialog
       :modelValue="showApproveConfirm"
       title="确认通过"
@@ -306,7 +356,19 @@ function formatTime(t: string | null) {
       @update:model-value="(v: boolean) => { if (!v) showApproveConfirm = false }"
     />
 
-    <!-- Reject Reason Dialog -->
+    <!-- Batch Approve Confirm -->
+    <ConfirmDialog
+      :modelValue="showBatchApproveConfirm"
+      title="确认批量通过"
+      :message="`将通过已选的 ${selectedIds.size} 条修改申请并立即写入人物数据。`"
+      :confirmLabel="`确认通过 ${selectedIds.size} 条`"
+      tone="default"
+      @confirm="executeBatch('approve')"
+      @cancel="showBatchApproveConfirm = false"
+      @update:model-value="(v: boolean) => { if (!v) showBatchApproveConfirm = false }"
+    />
+
+    <!-- Single Reject Reason Dialog -->
     <BaseDialog
       :visible="showRejectDialog"
       title="填写拒绝原因"
@@ -320,9 +382,35 @@ function formatTime(t: string | null) {
           placeholder="请说明拒绝理由，将反馈给提交人..."
         />
         <div class="flex justify-end gap-2">
-          <BaseButton variant="secondary" @click="showRejectDialog = false">取消</BaseButton>
-          <BaseButton variant="danger" :disabled="!rejectReason.trim()" @click="confirmReject">
-            确认拒绝
+          <BaseButton variant="secondary" :disabled="processing" @click="showRejectDialog = false">取消</BaseButton>
+          <BaseButton variant="danger" :disabled="!rejectReason.trim() || processing" @click="confirmReject">
+            {{ processing ? '提交中...' : '确认拒绝' }}
+          </BaseButton>
+        </div>
+      </div>
+    </BaseDialog>
+
+    <!-- Batch Reject Reason Dialog -->
+    <BaseDialog
+      :visible="showBatchRejectDialog"
+      :title="`批量拒绝 ${selectedIds.size} 条申请`"
+      maxWidth="440px"
+      @update:visible="(v: boolean) => { if (!v) showBatchRejectDialog = false }"
+    >
+      <div class="flex flex-col gap-4">
+        <Textarea
+          v-model="batchRejectReason"
+          rows="3"
+          placeholder="填写批量拒绝原因，将反馈给对应提交人..."
+        />
+        <div class="flex justify-end gap-2">
+          <BaseButton variant="secondary" :disabled="processing" @click="showBatchRejectDialog = false">取消</BaseButton>
+          <BaseButton
+            variant="danger"
+            :disabled="!batchRejectReason.trim() || processing"
+            @click="executeBatch('reject', batchRejectReason)"
+          >
+            {{ processing ? '提交中...' : `确认拒绝 ${selectedIds.size} 条` }}
           </BaseButton>
         </div>
       </div>

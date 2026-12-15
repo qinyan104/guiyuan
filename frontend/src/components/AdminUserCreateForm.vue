@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import BaseButton from './BaseButton.vue'
@@ -30,7 +30,10 @@ const password = ref('')
 const nickname = ref('')
 const role = ref<'ADMIN' | 'USER'>('USER')
 
+const canSubmit = computed(() => Boolean(username.value.trim() && password.value.trim()) && !props.creating)
+
 function handleSubmit() {
+  if (!canSubmit.value) return
   emit('submit', {
     username: username.value.trim(),
     password: password.value.trim(),
@@ -52,27 +55,51 @@ function handleSubmit() {
         <Input id="create-password" v-model="password" type="password" placeholder="设置初始密码" />
       </div>
       <div class="flex flex-col gap-1.5">
-        <Label for="create-nickname">真实姓名/昵称</Label>
+        <Label for="create-nickname">真实姓名 / 昵称</Label>
         <Input id="create-nickname" v-model="nickname" type="text" placeholder="选填" />
       </div>
     </div>
-    <div class="flex flex-col items-stretch justify-between gap-3.5 md:flex-row md:items-center">
-      <div class="flex flex-wrap items-center gap-3 text-sm text-foreground">
-        <span class="text-xs font-medium text-muted-foreground">分配角色：</span>
-        <label class="inline-flex cursor-pointer items-center gap-1.5 leading-none">
-          <input v-model="role" type="radio" value="USER" class="size-3.5 accent-primary" />
-          <span>普通成员</span>
-        </label>
-        <label class="inline-flex cursor-pointer items-center gap-1.5 leading-none">
-          <input v-model="role" type="radio" value="ADMIN" class="size-3.5 accent-primary" />
-          <span>管理员</span>
-        </label>
+
+    <div class="flex flex-col items-stretch justify-between gap-3.5 border-t border-border pt-4 md:flex-row md:items-center">
+      <div class="flex items-center gap-2.5">
+        <span class="text-xs font-medium text-muted-foreground">分配角色</span>
+        <div class="inline-flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="分配角色">
+          <button
+            type="button"
+            role="radio"
+            :aria-checked="role === 'USER'"
+            class="cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs transition-colors"
+            :class="
+              role === 'USER'
+                ? 'bg-background font-semibold text-foreground shadow-xs'
+                : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+            "
+            @click="role = 'USER'"
+          >
+            普通成员
+          </button>
+          <button
+            type="button"
+            role="radio"
+            :aria-checked="role === 'ADMIN'"
+            class="cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs transition-colors"
+            :class="
+              role === 'ADMIN'
+                ? 'bg-background font-semibold text-foreground shadow-xs'
+                : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+            "
+            @click="role = 'ADMIN'"
+          >
+            管理员
+          </button>
+        </div>
       </div>
-      <div class="flex flex-col gap-2.5 md:flex-row">
+
+      <div class="flex flex-col gap-2 md:flex-row">
         <BaseButton variant="ghost" @click="emit('cancel')">
           取消
         </BaseButton>
-        <BaseButton variant="primary" type="submit" :disabled="props.creating">
+        <BaseButton variant="primary" type="submit" :disabled="!canSubmit">
           {{ props.creating ? '创建中...' : '确认创建' }}
         </BaseButton>
       </div>
