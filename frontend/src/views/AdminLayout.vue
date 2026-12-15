@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { cn } from '@/lib/utils'
 import { getUsername, isAdmin, logout } from '../api/auth'
 import AccountSettingsDialog from '../components/AccountSettingsDialog.vue'
+import BrandMark from '../components/BrandMark.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import GlobalSearch from '../components/GlobalSearch.vue'
 import UserAvatar from '../components/UserAvatar.vue'
@@ -79,9 +80,7 @@ onBeforeUnmount(() => {
     <!-- 左侧标准 shadcn 侧边栏 -->
     <aside class="flex shrink-0 flex-row items-center justify-between border-b border-border bg-card px-4 py-2.5 md:w-56 md:flex-col md:items-stretch md:justify-start md:border-r md:border-b-0 md:p-0">
       <div class="flex items-center gap-2.5 md:h-14 md:border-b md:border-border md:px-4">
-        <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary font-serif text-sm font-semibold text-primary-foreground">
-          {{ lexicon.logo.seal }}
-        </div>
+        <BrandMark size="md" />
         <div class="hidden min-w-0 flex-col md:flex">
           <span class="truncate text-sm font-semibold leading-tight text-foreground">{{ lexicon.logo.title }}</span>
           <span class="truncate text-[11px] text-muted-foreground">{{ lexicon.logo.subtitle }}</span>
