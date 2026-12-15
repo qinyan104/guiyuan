@@ -460,6 +460,19 @@ describe('BookEditorView', () => {
     expect(wrapper.get('[data-testid="guji-preview-frame"]').attributes('srcdoc')).toContain('外嫁支录')
   })
 
+  it('copies complete Markdown content from the preview header bar', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = shallowMount(BookEditorView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="copy-markdown"]').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith(buildPublicationMarkdown(publication()))
+    expect(wrapper.get('[role="status"]').text()).toBe('Markdown 全文已复制')
+  })
+
   it('returns to the current publication', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()

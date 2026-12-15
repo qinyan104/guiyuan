@@ -38,10 +38,25 @@ const tabs: { mode: ExportMode; label: string; icon: IconName }[] = [
   { mode: 'guji', label: '古籍竖排', icon: 'book' },
 ]
 
-const gujiFontTiles: { value: GujiFontStyle; label: string; title: string }[] = [
-  { value: 'fangsong', label: '清刻仿宋', title: '聚珍仿宋瘦劲风骨，最贴近清代线装谱本' },
-  { value: 'songti', label: '雕版宋体', title: '明清刻本端庄中宋，横细竖粗辨识度高' },
-  { value: 'kaiti', label: '写刻楷体', title: '温润书卷写刻气息，适合家藏手书风格' },
+const gujiFontTiles: { value: GujiFontStyle; label: string; title: string; fontFamily: string }[] = [
+  {
+    value: 'fangsong',
+    label: '清刻仿宋',
+    title: '聚珍仿宋瘦劲风骨，最贴近清代线装谱本',
+    fontFamily: "'FangSong', 'STFangsong', '仿宋', serif",
+  },
+  {
+    value: 'songti',
+    label: '雕版宋体',
+    title: '明清刻本端庄中宋，横细竖粗辨识度高',
+    fontFamily: "'Songti SC', 'Noto Serif SC', 'SimSun', '宋体', serif",
+  },
+  {
+    value: 'kaiti',
+    label: '写刻楷体',
+    title: '温润书卷写刻气息，适合家藏手书风格',
+    fontFamily: "'KaiTi', 'STKaiti', '楷体', serif",
+  },
 ]
 
 const marriedOutOptions: AppSelectOption[] = [
@@ -395,16 +410,33 @@ function exportGuji() {
   downloadTextFile('html', gujiHtml.value, 'text/html;charset=utf-8', '古籍 HTML 已下载，可离线打开并打印')
 }
 
-async function copyCompileCommand() {
+async function copyTextContent(content: string, successMessage: string, fallbackMessage: string) {
+  if (!content) return
   message.value = ''
   actionError.value = ''
   try {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
-    await navigator.clipboard.writeText(compileCommand.value)
-    message.value = '编译命令已复制'
+    await navigator.clipboard.writeText(content)
+    message.value = successMessage
   } catch {
-    actionError.value = `无法访问剪贴板，请手动复制：${compileCommand.value}`
+    actionError.value = fallbackMessage
   }
+}
+
+async function copyMarkdown() {
+  await copyTextContent(
+    markdown.value,
+    'Markdown 全文已复制',
+    '无法访问剪贴板，请使用右上角「下载 Markdown」获取全文。',
+  )
+}
+
+async function copyTypstSource() {
+  await copyTextContent(typst.value, 'Typst 源码已复制', '无法访问剪贴板，请使用右上角「下载 .typ」获取源码。')
+}
+
+async function copyCompileCommand() {
+  await copyTextContent(compileCommand.value, '编译命令已复制', `无法访问剪贴板，请手动复制：${compileCommand.value}`)
 }
 
 function printPreviewFrame(frame: HTMLIFrameElement | null, fallbackHint: string) {
@@ -432,13 +464,13 @@ function printGuji() {
 
 <template>
   <main class="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
-    <!-- Top Studio Header -->
+    <!-- Top Studio Header (48px aligned with WorkbenchHeader) -->
     <header
-      class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6"
+      class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-1.5 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-5"
     >
       <div class="flex min-w-0 items-center gap-2.5">
         <button
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           type="button"
           title="返回族谱"
           data-testid="back-publication"
@@ -448,7 +480,7 @@ function printGuji() {
           <span>返回</span>
         </button>
         <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-        <h1 class="m-0 truncate text-sm font-semibold text-foreground sm:text-base">
+        <h1 class="m-0 truncate text-sm font-semibold text-foreground">
           {{ publication?.title || '族谱出版工作台' }}
         </h1>
         <BaseTag v-if="publication && !loading && !loadError" size="sm" outlined>{{ revisionLabel }}</BaseTag>
@@ -456,7 +488,7 @@ function printGuji() {
 
       <div
         v-if="publication && !loading && !loadError"
-        class="inline-flex items-center gap-1 rounded-full bg-muted p-1"
+        class="inline-flex items-center gap-1 rounded-lg bg-muted p-1"
         role="tablist"
         aria-label="出版格式"
       >
@@ -466,10 +498,10 @@ function printGuji() {
           :key="tab.mode"
           type="button"
           role="tab"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-0 px-3.5 py-1.5 text-xs transition-colors"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 text-xs transition-all"
           :class="
             activeTab === tab.mode
-              ? 'bg-background font-semibold text-foreground shadow-xs'
+              ? 'bg-card font-medium text-foreground shadow-2xs'
               : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
           "
           :data-testid="`tab-${tab.mode}`"
@@ -484,11 +516,11 @@ function printGuji() {
         </button>
       </div>
 
-      <div class="flex items-center justify-end gap-2">
+      <div class="flex items-center justify-end gap-1.5">
         <template v-if="publication && !loading && !loadError && bookModel && !bookError">
           <template v-if="activeTab === 'markdown'">
             <button
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               type="button"
               data-testid="download-markdown"
               @click="exportMarkdown"
@@ -499,7 +531,7 @@ function printGuji() {
           </template>
           <template v-else-if="activeTab === 'typst'">
             <button
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
               type="button"
               data-testid="download-typst"
               @click="exportTypst"
@@ -509,7 +541,7 @@ function printGuji() {
             </button>
             <button
               v-if="typstViewMode === 'preview'"
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
               type="button"
               data-testid="print-modern"
               :disabled="!modernReady"
@@ -521,7 +553,7 @@ function printGuji() {
           </template>
           <template v-else>
             <button
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
               type="button"
               data-testid="download-guji"
               @click="exportGuji"
@@ -530,7 +562,7 @@ function printGuji() {
               <span>下载 HTML</span>
             </button>
             <button
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
               type="button"
               data-testid="print-guji"
               :disabled="!gujiReady"
@@ -540,7 +572,7 @@ function printGuji() {
               <span>打印 / 竖排 PDF</span>
             </button>
           </template>
-          <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          <span class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
         </template>
         <DarkModeToggle />
       </div>
@@ -575,399 +607,407 @@ function printGuji() {
       </p>
 
       <template v-else-if="bookModel">
-        <!-- Left Config Sidebar -->
+        <!-- Left Config Sidebar (flat hairline-divided layout) -->
         <aside
-          class="flex max-h-64 w-full shrink-0 flex-col gap-5 overflow-y-auto border-b border-border bg-card p-5 lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r"
+          class="flex max-h-64 w-full shrink-0 flex-col overflow-hidden border-b border-border bg-card lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r"
           aria-label="出版参数配置"
         >
           <div
-            class="flex items-center justify-between rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs"
+            class="flex shrink-0 items-center justify-between border-b border-border bg-muted/20 px-4 py-2.5 text-xs"
             aria-label="族谱数据统计"
           >
-            <span class="font-semibold text-foreground">印前校样</span>
+            <span class="font-medium text-foreground">印前校样</span>
             <span class="tabular-nums text-muted-foreground">{{ colophonSummary }}</span>
           </div>
 
-          <div class="flex flex-col gap-4">
-            <h2 class="m-0 text-xs font-semibold tracking-wider text-muted-foreground">
-              {{ activeTab === 'markdown' ? '草稿说明' : activeTab === 'typst' ? '现代谱书版式' : '古籍刻本版式' }}
-            </h2>
+          <div class="min-h-0 flex-1 divide-y divide-border overflow-y-auto px-4">
+            <div class="flex flex-col gap-3.5 py-4">
+              <h2 class="m-0 text-[11px] font-medium text-muted-foreground">
+                {{ activeTab === 'markdown' ? '草稿说明' : activeTab === 'typst' ? '现代谱书版式' : '古籍刻本版式' }}
+              </h2>
 
-            <template v-if="activeTab === 'markdown'">
-              <p class="m-0 text-xs leading-relaxed text-muted-foreground">
-                按世代与人物整理的标准 Markdown 正文，适合导入 Word、WPS、Typora 或 Obsidian 深度校订。
-              </p>
-              <div class="flex items-center justify-between rounded-xl border border-border bg-muted/35 px-3 py-2 text-xs">
-                <span class="text-muted-foreground">正文规模</span>
-                <span class="font-semibold tabular-nums text-foreground">{{ markdown.length }} 字</span>
-              </div>
-              <p v-if="markdown.length > markdownPreview.length" class="m-0 text-xs leading-relaxed text-muted-foreground">
-                右侧预览前 {{ markdownPreview.length }} 字，点击右上角「下载 Markdown」获取全本。
-              </p>
-            </template>
-
-            <template v-else-if="activeTab === 'typst'">
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">预览视图</span>
-                <div class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label="现代谱书视图">
-                  <button
-                    type="button"
-                    class="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      typstViewMode === 'preview'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="typstViewMode === 'preview'"
-                    data-testid="typst-view-preview"
-                    @click="typstViewMode = 'preview'"
-                  >
-                    成书预览
-                  </button>
-                  <button
-                    type="button"
-                    class="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      typstViewMode === 'source'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="typstViewMode === 'source'"
-                    data-testid="typst-view-source"
-                    @click="typstViewMode = 'source'"
-                  >
-                    .typ 源码
-                  </button>
+              <template v-if="activeTab === 'markdown'">
+                <p class="m-0 text-xs leading-relaxed text-muted-foreground">
+                  按世代与人物整理的标准 Markdown 正文，适合导入 Word、WPS、Typora 或 Obsidian 深度校订。
+                </p>
+                <div class="flex items-center justify-between border-t border-border/70 pt-3 text-xs">
+                  <span class="text-muted-foreground">正文规模</span>
+                  <span class="font-medium tabular-nums text-foreground">{{ markdown.length }} 字</span>
                 </div>
-              </div>
+                <p v-if="markdown.length > markdownPreview.length" class="m-0 text-[11px] leading-relaxed text-muted-foreground">
+                  右侧预览前 {{ markdownPreview.length }} 字，可点击「复制全文」或「下载 Markdown」获取完整内容。
+                </p>
+              </template>
 
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">版式配色</span>
-                <div class="grid grid-cols-2 gap-2" role="group" aria-label="现代谱书配色" data-testid="typst-accent">
-                  <button
-                    type="button"
-                    class="flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left transition-colors"
-                    :class="
-                      typstAccent === 'vermilion'
-                        ? 'border-primary bg-card ring-2 ring-primary/15'
-                        : 'border-border bg-card hover:bg-muted/40'
-                    "
-                    :aria-pressed="typstAccent === 'vermilion'"
-                    data-testid="typst-accent-vermilion"
-                    @click="typstAccent = 'vermilion'"
-                  >
-                    <span class="h-7 w-1.5 shrink-0 rounded-full bg-red-700" aria-hidden="true" />
-                    <span class="flex flex-col">
-                      <span class="text-xs font-semibold text-foreground">朱红典雅</span>
-                      <span class="text-[10px] text-muted-foreground">朱砂题签</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left transition-colors"
-                    :class="
-                      typstAccent === 'ink'
-                        ? 'border-primary bg-card ring-2 ring-primary/15'
-                        : 'border-border bg-card hover:bg-muted/40'
-                    "
-                    :aria-pressed="typstAccent === 'ink'"
-                    data-testid="typst-accent-ink"
-                    @click="typstAccent = 'ink'"
-                  >
-                    <span class="h-7 w-1.5 shrink-0 rounded-full bg-zinc-900 dark:bg-zinc-200" aria-hidden="true" />
-                    <span class="flex flex-col">
-                      <span class="text-xs font-semibold text-foreground">墨黑素雅</span>
-                      <span class="text-[10px] text-muted-foreground">纯墨雅致</span>
-                    </span>
-                  </button>
+              <template v-else-if="activeTab === 'typst'">
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">预览视图</span>
+                  <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="现代谱书视图">
+                    <button
+                      type="button"
+                      class="h-7 cursor-pointer rounded-md border-0 text-xs transition-all"
+                      :class="
+                        typstViewMode === 'preview'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="typstViewMode === 'preview'"
+                      data-testid="typst-view-preview"
+                      @click="typstViewMode = 'preview'"
+                    >
+                      成书预览
+                    </button>
+                    <button
+                      type="button"
+                      class="h-7 cursor-pointer rounded-md border-0 text-xs transition-all"
+                      :class="
+                        typstViewMode === 'source'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="typstViewMode === 'source'"
+                      data-testid="typst-view-source"
+                      @click="typstViewMode = 'source'"
+                    >
+                      .typ 源码
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">纸张开本</span>
-                <div class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label="现代谱书纸张开本" data-testid="typst-paper">
-                  <button
-                    type="button"
-                    class="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      typstPaper === 'a4'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="typstPaper === 'a4'"
-                    data-testid="typst-paper-a4"
-                    @click="typstPaper = 'a4'"
-                  >
-                    A4 标准版
-                  </button>
-                  <button
-                    type="button"
-                    class="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      typstPaper === 'b5'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="typstPaper === 'b5'"
-                    data-testid="typst-paper-b5"
-                    @click="typstPaper = 'b5'"
-                  >
-                    B5 精装本
-                  </button>
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">版式配色</span>
+                  <div class="grid grid-cols-2 gap-2" role="group" aria-label="现代谱书配色" data-testid="typst-accent">
+                    <button
+                      type="button"
+                      class="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-left transition-colors"
+                      :class="
+                        typstAccent === 'vermilion'
+                          ? 'border-foreground bg-muted/40'
+                          : 'border-border bg-card hover:bg-accent/60'
+                      "
+                      :aria-pressed="typstAccent === 'vermilion'"
+                      data-testid="typst-accent-vermilion"
+                      @click="typstAccent = 'vermilion'"
+                    >
+                      <span class="h-6 w-1 shrink-0 rounded-full bg-red-700" aria-hidden="true" />
+                      <span class="flex flex-col">
+                        <span class="text-xs font-medium text-foreground">朱红典雅</span>
+                        <span class="text-[10px] text-muted-foreground">朱砂题签</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-left transition-colors"
+                      :class="
+                        typstAccent === 'ink'
+                          ? 'border-foreground bg-muted/40'
+                          : 'border-border bg-card hover:bg-accent/60'
+                      "
+                      :aria-pressed="typstAccent === 'ink'"
+                      data-testid="typst-accent-ink"
+                      @click="typstAccent = 'ink'"
+                    >
+                      <span class="h-6 w-1 shrink-0 rounded-full bg-zinc-900 dark:bg-zinc-200" aria-hidden="true" />
+                      <span class="flex flex-col">
+                        <span class="text-xs font-medium text-foreground">墨黑素雅</span>
+                        <span class="text-[10px] text-muted-foreground">纯墨雅致</span>
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                role="switch"
-                class="flex w-full cursor-pointer items-center justify-between rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
-                :aria-checked="includeIndex"
-                data-testid="typst-index"
-                @click="includeIndex = !includeIndex"
-              >
-                <span>附双栏人名索引</span>
-                <span
-                  class="flex h-4.5 w-8 items-center rounded-full p-0.5 transition-colors"
-                  :class="includeIndex ? 'bg-primary justify-end' : 'bg-muted-foreground/30 justify-start'"
-                  aria-hidden="true"
-                >
-                  <span class="size-3.5 rounded-full bg-background shadow-xs" />
-                </span>
-              </button>
-
-              <div v-if="typstViewMode === 'source'" class="flex flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3">
-                <div class="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>本地 Typst 编译命令</span>
-                  <button
-                    class="inline-flex cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 py-0.5 text-xs font-medium text-primary hover:bg-muted"
-                    type="button"
-                    data-testid="copy-typst-command"
-                    @click="copyCompileCommand"
-                  >
-                    <AppIcon name="copy" :size="12" :stroke-width="1.8" />
-                    <span>复制</span>
-                  </button>
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">纸张开本</span>
+                  <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="现代谱书纸张开本" data-testid="typst-paper">
+                    <button
+                      type="button"
+                      class="h-7 cursor-pointer rounded-md border-0 text-xs transition-all"
+                      :class="
+                        typstPaper === 'a4'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="typstPaper === 'a4'"
+                      data-testid="typst-paper-a4"
+                      @click="typstPaper = 'a4'"
+                    >
+                      A4 标准版
+                    </button>
+                    <button
+                      type="button"
+                      class="h-7 cursor-pointer rounded-md border-0 text-xs transition-all"
+                      :class="
+                        typstPaper === 'b5'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="typstPaper === 'b5'"
+                      data-testid="typst-paper-b5"
+                      @click="typstPaper = 'b5'"
+                    >
+                      B5 精装本
+                    </button>
+                  </div>
                 </div>
-                <code class="break-all rounded-lg bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground">
-                  {{ compileCommand }}
-                </code>
-                <span v-if="typst.length > typstPreview.length" class="text-[11px] text-muted-foreground">
-                  共 {{ typst.length }} 字（预览前 {{ typstPreview.length }} 字）
-                </span>
-              </div>
-            </template>
 
-            <template v-else>
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">栏线风格</span>
-                <div class="grid grid-cols-2 gap-2" role="group" aria-label="古籍栏线风格" data-testid="guji-style">
-                  <button
-                    type="button"
-                    class="flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left transition-colors"
-                    :class="
-                      gujiStyle === 'zhusilan'
-                        ? 'border-primary bg-card ring-2 ring-primary/15'
-                        : 'border-border bg-card hover:bg-muted/40'
-                    "
-                    :aria-pressed="gujiStyle === 'zhusilan'"
-                    data-testid="guji-style-zhusilan"
-                    @click="gujiStyle = 'zhusilan'"
-                  >
-                    <span class="h-7 w-1.5 shrink-0 rounded-full bg-red-700" aria-hidden="true" />
-                    <span class="flex flex-col">
-                      <span class="text-xs font-semibold text-foreground">朱丝栏</span>
-                      <span class="text-[10px] text-muted-foreground">朱红界行</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 text-left transition-colors"
-                    :class="
-                      gujiStyle === 'wusilan'
-                        ? 'border-primary bg-card ring-2 ring-primary/15'
-                        : 'border-border bg-card hover:bg-muted/40'
-                    "
-                    :aria-pressed="gujiStyle === 'wusilan'"
-                    data-testid="guji-style-wusilan"
-                    @click="gujiStyle = 'wusilan'"
-                  >
-                    <span class="h-7 w-1.5 shrink-0 rounded-full bg-zinc-900 dark:bg-zinc-200" aria-hidden="true" />
-                    <span class="flex flex-col">
-                      <span class="text-xs font-semibold text-foreground">乌丝栏</span>
-                      <span class="text-[10px] text-muted-foreground">墨黑界行</span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">刻本字体</span>
-                <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="古籍刻本字体" data-testid="guji-font">
-                  <button
-                    v-for="item in gujiFontTiles"
-                    :key="item.value"
-                    type="button"
-                    class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border py-2 text-center transition-colors"
-                    :class="
-                      gujiFont === item.value
-                        ? 'border-primary bg-card ring-2 ring-primary/15'
-                        : 'border-border bg-card hover:bg-muted/40'
-                    "
-                    :aria-pressed="gujiFont === item.value"
-                    :title="item.title"
-                    :data-testid="`guji-font-${item.value}`"
-                    @click="gujiFont = item.value"
-                  >
-                    <span class="font-serif text-lg font-bold text-foreground" aria-hidden="true">永</span>
-                    <span class="text-[10px] font-medium text-muted-foreground">{{ item.label }}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">句读样式</span>
-                <div class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label="古籍句读样式" data-testid="guji-punct">
-                  <button
-                    type="button"
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      gujiPunct === 'zhudian'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="gujiPunct === 'zhudian'"
-                    title="句读偏右以朱砂轻点，如善本批校"
-                    data-testid="guji-punct-zhudian"
-                    @click="gujiPunct = 'zhudian'"
-                  >
-                    <span class="size-2 rounded-full bg-red-700" aria-hidden="true" />
-                    <span>朱笔句读</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      gujiPunct === 'ink'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="gujiPunct === 'ink'"
-                    title="全墨竖排现代标点，清晰素净"
-                    data-testid="guji-punct-ink"
-                    @click="gujiPunct = 'ink'"
-                  >
-                    <span class="size-2 rounded-full bg-zinc-900 dark:bg-zinc-200" aria-hidden="true" />
-                    <span>墨色标点</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <span class="text-xs font-medium text-foreground">纸张开本</span>
-                <div class="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="group" aria-label="古籍纸张开本" data-testid="guji-paper">
-                  <button
-                    type="button"
-                    class="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      gujiPaper === 'a4'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="gujiPaper === 'a4'"
-                    data-testid="guji-paper-a4"
-                    @click="gujiPaper = 'a4'"
-                  >
-                    A4 标准版
-                  </button>
-                  <button
-                    type="button"
-                    class="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs transition-colors"
-                    :class="
-                      gujiPaper === 'b5'
-                        ? 'bg-background font-semibold text-foreground shadow-xs'
-                        : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
-                    "
-                    :aria-pressed="gujiPaper === 'b5'"
-                    data-testid="guji-paper-b5"
-                    @click="gujiPaper = 'b5'"
-                  >
-                    B5 精装本
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-2">
                 <button
                   type="button"
                   role="switch"
-                  class="flex w-full cursor-pointer items-center justify-between rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
-                  :aria-checked="showFishTail"
-                  data-testid="guji-fish-tail"
-                  @click="showFishTail = !showFishTail"
+                  class="flex w-full cursor-pointer items-center justify-between border-t border-border/70 bg-transparent pt-3 text-xs font-medium text-foreground transition-colors"
+                  :aria-checked="includeIndex"
+                  data-testid="typst-index"
+                  @click="includeIndex = !includeIndex"
                 >
-                  <span>版心双花鱼尾</span>
+                  <span>附双栏人名索引</span>
                   <span
                     class="flex h-4.5 w-8 items-center rounded-full p-0.5 transition-colors"
-                    :class="showFishTail ? 'bg-primary justify-end' : 'bg-muted-foreground/30 justify-start'"
+                    :class="includeIndex ? 'bg-primary justify-end' : 'bg-muted-foreground/30 justify-start'"
                     aria-hidden="true"
                   >
                     <span class="size-3.5 rounded-full bg-background shadow-xs" />
                   </span>
                 </button>
-                <button
-                  type="button"
-                  role="switch"
-                  class="flex w-full cursor-pointer items-center justify-between rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
-                  :aria-checked="inlineJiazhu"
-                  title="将配偶生卒等括号注记转为传统行内双行小字夹注"
-                  data-testid="guji-inline-jiazhu"
-                  @click="inlineJiazhu = !inlineJiazhu"
-                >
-                  <span>行内双行夹注</span>
-                  <span
-                    class="flex h-4.5 w-8 items-center rounded-full p-0.5 transition-colors"
-                    :class="inlineJiazhu ? 'bg-primary justify-end' : 'bg-muted-foreground/30 justify-start'"
-                    aria-hidden="true"
-                  >
-                    <span class="size-3.5 rounded-full bg-background shadow-xs" />
-                  </span>
-                </button>
-              </div>
-            </template>
-          </div>
 
-          <div class="flex flex-col gap-2.5 border-t border-border pt-4">
-            <h2 class="m-0 text-xs font-semibold tracking-wider text-muted-foreground">修谱体例</h2>
-            <div class="flex flex-col gap-1.5">
-              <span class="text-xs font-medium text-foreground">外嫁支处理</span>
-              <AppSelect
-                v-model="marriedOutMode"
-                variant="compact"
-                :options="marriedOutOptions"
-                data-testid="married-out-mode"
-              />
+                <div v-if="typstViewMode === 'source'" class="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
+                  <div class="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>本地 Typst 编译命令</span>
+                    <button
+                      class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+                      type="button"
+                      data-testid="copy-typst-command"
+                      @click="copyCompileCommand"
+                    >
+                      <AppIcon name="copy" :size="12" :stroke-width="1.8" />
+                      <span>复制</span>
+                    </button>
+                  </div>
+                  <code class="break-all rounded-md border border-border bg-card px-2 py-1.5 font-mono text-[11px] text-foreground">
+                    {{ compileCommand }}
+                  </code>
+                  <span v-if="typst.length > typstPreview.length" class="text-[11px] text-muted-foreground">
+                    共 {{ typst.length }} 字（预览前 {{ typstPreview.length }} 字）
+                  </span>
+                </div>
+              </template>
+
+              <template v-else>
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">栏线风格</span>
+                  <div class="grid grid-cols-2 gap-2" role="group" aria-label="古籍栏线风格" data-testid="guji-style">
+                    <button
+                      type="button"
+                      class="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-left transition-colors"
+                      :class="
+                        gujiStyle === 'zhusilan'
+                          ? 'border-foreground bg-muted/40'
+                          : 'border-border bg-card hover:bg-accent/60'
+                      "
+                      :aria-pressed="gujiStyle === 'zhusilan'"
+                      data-testid="guji-style-zhusilan"
+                      @click="gujiStyle = 'zhusilan'"
+                    >
+                      <span class="h-6 w-1 shrink-0 rounded-full bg-red-700" aria-hidden="true" />
+                      <span class="flex flex-col">
+                        <span class="text-xs font-medium text-foreground">朱丝栏</span>
+                        <span class="text-[10px] text-muted-foreground">朱红界行</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-left transition-colors"
+                      :class="
+                        gujiStyle === 'wusilan'
+                          ? 'border-foreground bg-muted/40'
+                          : 'border-border bg-card hover:bg-accent/60'
+                      "
+                      :aria-pressed="gujiStyle === 'wusilan'"
+                      data-testid="guji-style-wusilan"
+                      @click="gujiStyle = 'wusilan'"
+                    >
+                      <span class="h-6 w-1 shrink-0 rounded-full bg-zinc-900 dark:bg-zinc-200" aria-hidden="true" />
+                      <span class="flex flex-col">
+                        <span class="text-xs font-medium text-foreground">乌丝栏</span>
+                        <span class="text-[10px] text-muted-foreground">墨黑界行</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">刻本字体</span>
+                  <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="古籍刻本字体" data-testid="guji-font">
+                    <button
+                      v-for="item in gujiFontTiles"
+                      :key="item.value"
+                      type="button"
+                      class="flex cursor-pointer flex-col items-center gap-1 rounded-lg border py-2 text-center transition-colors"
+                      :class="
+                        gujiFont === item.value
+                          ? 'border-foreground bg-muted/40'
+                          : 'border-border bg-card hover:bg-accent/60'
+                      "
+                      :aria-pressed="gujiFont === item.value"
+                      :title="item.title"
+                      :data-testid="`guji-font-${item.value}`"
+                      @click="gujiFont = item.value"
+                    >
+                      <span
+                        class="text-lg leading-none text-foreground"
+                        :style="{ fontFamily: item.fontFamily }"
+                        aria-hidden="true"
+                      >
+                        永
+                      </span>
+                      <span class="text-[10px] font-medium text-muted-foreground">{{ item.label }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">句读样式</span>
+                  <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍句读样式" data-testid="guji-punct">
+                    <button
+                      type="button"
+                      class="inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs transition-all"
+                      :class="
+                        gujiPunct === 'zhudian'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="gujiPunct === 'zhudian'"
+                      title="句读偏右以朱砂轻点，如善本批校"
+                      data-testid="guji-punct-zhudian"
+                      @click="gujiPunct = 'zhudian'"
+                    >
+                      <span class="size-1.5 rounded-full bg-red-700" aria-hidden="true" />
+                      <span>朱笔句读</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs transition-all"
+                      :class="
+                        gujiPunct === 'ink'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="gujiPunct === 'ink'"
+                      title="全墨竖排现代标点，清晰素净"
+                      data-testid="guji-punct-ink"
+                      @click="gujiPunct = 'ink'"
+                    >
+                      <span class="size-1.5 rounded-full bg-zinc-900 dark:bg-zinc-200" aria-hidden="true" />
+                      <span>墨色标点</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-medium text-foreground">纸张开本</span>
+                  <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍纸张开本" data-testid="guji-paper">
+                    <button
+                      type="button"
+                      class="h-7 cursor-pointer rounded-md border-0 text-xs transition-all"
+                      :class="
+                        gujiPaper === 'a4'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="gujiPaper === 'a4'"
+                      data-testid="guji-paper-a4"
+                      @click="gujiPaper = 'a4'"
+                    >
+                      A4 标准版
+                    </button>
+                    <button
+                      type="button"
+                      class="h-7 cursor-pointer rounded-md border-0 text-xs transition-all"
+                      :class="
+                        gujiPaper === 'b5'
+                          ? 'bg-card font-medium text-foreground shadow-2xs'
+                          : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+                      "
+                      :aria-pressed="gujiPaper === 'b5'"
+                      data-testid="guji-paper-b5"
+                      @click="gujiPaper = 'b5'"
+                    >
+                      B5 精装本
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-2.5 border-t border-border/70 pt-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    class="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent p-0 text-xs font-medium text-foreground"
+                    :aria-checked="showFishTail"
+                    data-testid="guji-fish-tail"
+                    @click="showFishTail = !showFishTail"
+                  >
+                    <span>版心双花鱼尾</span>
+                    <span
+                      class="flex h-4.5 w-8 items-center rounded-full p-0.5 transition-colors"
+                      :class="showFishTail ? 'bg-primary justify-end' : 'bg-muted-foreground/30 justify-start'"
+                      aria-hidden="true"
+                    >
+                      <span class="size-3.5 rounded-full bg-background shadow-xs" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="flex w-full cursor-pointer items-center justify-between border-0 bg-transparent p-0 text-xs font-medium text-foreground"
+                    :aria-checked="inlineJiazhu"
+                    title="将配偶生卒等括号注记转为传统行内双行小字夹注"
+                    data-testid="guji-inline-jiazhu"
+                    @click="inlineJiazhu = !inlineJiazhu"
+                  >
+                    <span>行内双行夹注</span>
+                    <span
+                      class="flex h-4.5 w-8 items-center rounded-full p-0.5 transition-colors"
+                      :class="inlineJiazhu ? 'bg-primary justify-end' : 'bg-muted-foreground/30 justify-start'"
+                      aria-hidden="true"
+                    >
+                      <span class="size-3.5 rounded-full bg-background shadow-xs" />
+                    </span>
+                  </button>
+                </div>
+              </template>
             </div>
-            <p class="m-0 text-xs leading-relaxed text-muted-foreground" data-testid="married-out-mode-desc">
-              {{ marriedOutDescriptions[marriedOutMode] }}
-            </p>
-            <p
-              v-if="bookModel.omittedMarriedOutCount > 0"
-              class="m-0 rounded-xl bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
-              data-testid="omitted-married-out-hint"
-            >
-              当前已略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人，可随时切换上方体例显示。
-            </p>
+
+            <div class="flex flex-col gap-2.5 py-4">
+              <h2 class="m-0 text-[11px] font-medium text-muted-foreground">修谱体例</h2>
+              <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-medium text-foreground">外嫁支处理</span>
+                <AppSelect
+                  v-model="marriedOutMode"
+                  variant="compact"
+                  :options="marriedOutOptions"
+                  data-testid="married-out-mode"
+                />
+              </div>
+              <p class="m-0 text-xs leading-relaxed text-muted-foreground" data-testid="married-out-mode-desc">
+                {{ marriedOutDescriptions[marriedOutMode] }}
+              </p>
+              <p
+                v-if="bookModel.omittedMarriedOutCount > 0"
+                class="m-0 border-l-2 border-border pl-2.5 text-xs leading-relaxed text-muted-foreground"
+                data-testid="omitted-married-out-hint"
+              >
+                当前已略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人，可随时切换上方体例显示。
+              </p>
+            </div>
           </div>
 
-          <div class="mt-auto hidden border-t border-border pt-3 lg:block">
+          <div class="hidden shrink-0 border-t border-border px-4 py-2.5 lg:block">
             <p v-if="activeTab === 'guji'" class="m-0 text-[11px] leading-relaxed text-muted-foreground">
-              Ctrl + 滚轮缩放书叶 · 打印时关闭页眉页脚，自动按 100% 原大输出
+              Ctrl + 滚轮缩放书叶 · 打印时关闭页眉页脚即可原大输出
             </p>
             <p v-else-if="activeTab === 'typst'" class="m-0 text-[11px] leading-relaxed text-muted-foreground">
-              Ctrl + 滚轮缩放页面 · 支持直接打印或下载 .typ 源码本地编译印刷版
+              Ctrl + 滚轮缩放页面 · 支持直接打印或本地 Typst 编译
             </p>
             <p v-else class="m-0 text-[11px] leading-relaxed text-muted-foreground">
-              三种格式共用同一份世系模型，主画布更新后此处自动同步
+              三种格式共用同一世系模型，画布保存后此处自动同步
             </p>
           </div>
         </aside>
@@ -976,8 +1016,25 @@ function printGuji() {
         <div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-muted/30">
           <template v-if="activeTab === 'markdown'">
             <div class="flex-1 overflow-y-auto p-4 sm:p-8">
-              <article class="mx-auto max-w-[820px] rounded-xl border border-border bg-card p-6 sm:p-10">
-                <pre class="markdown-preview m-0 whitespace-pre-wrap break-words font-mono text-xs leading-7 text-foreground">{{ markdownPreview }}</pre>
+              <article class="mx-auto max-w-[820px] overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+                <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/25 px-5 py-2.5">
+                  <div class="flex min-w-0 items-center gap-2 text-xs">
+                    <span class="truncate font-mono font-medium text-foreground">{{ fileName }}.md</span>
+                    <span class="shrink-0 tabular-nums text-muted-foreground">
+                      {{ markdown.length }} 字<template v-if="markdown.length > markdownPreview.length">（预览前 {{ markdownPreview.length }} 字）</template>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    data-testid="copy-markdown"
+                    @click="copyMarkdown"
+                  >
+                    <AppIcon name="copy" :size="12" :stroke-width="1.8" />
+                    <span>复制全文</span>
+                  </button>
+                </div>
+                <pre class="markdown-preview m-0 whitespace-pre-wrap break-words p-6 font-mono text-xs leading-7 text-foreground sm:p-8">{{ markdownPreview }}</pre>
               </article>
             </div>
           </template>
@@ -986,7 +1043,7 @@ function printGuji() {
             <template v-if="typstViewMode === 'preview'">
               <p
                 v-if="!modernReady"
-                class="m-0 border-b border-border bg-card px-4 py-2 text-center text-xs text-muted-foreground"
+                class="pointer-events-none absolute top-3 left-1/2 z-10 m-0 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-md"
                 role="status"
               >
                 正在渲染现代谱书预览...
@@ -1002,8 +1059,23 @@ function printGuji() {
               />
             </template>
             <div v-else class="flex-1 overflow-y-auto p-4 sm:p-8">
-              <article class="mx-auto max-w-[820px] rounded-xl border border-border bg-card p-6 sm:p-10">
-                <pre class="typst-preview m-0 whitespace-pre-wrap break-words font-mono text-xs leading-7 text-foreground">{{ typstPreview }}</pre>
+              <article class="mx-auto max-w-[820px] overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+                <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/25 px-5 py-2.5">
+                  <div class="flex min-w-0 items-center gap-2 text-xs">
+                    <span class="truncate font-mono font-medium text-foreground">{{ fileName }}.typ</span>
+                    <span class="shrink-0 tabular-nums text-muted-foreground">{{ typst.length }} 字</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    data-testid="copy-typst-source"
+                    @click="copyTypstSource"
+                  >
+                    <AppIcon name="copy" :size="12" :stroke-width="1.8" />
+                    <span>复制源码</span>
+                  </button>
+                </div>
+                <pre class="typst-preview m-0 whitespace-pre-wrap break-words p-6 font-mono text-xs leading-7 text-foreground sm:p-8">{{ typstPreview }}</pre>
               </article>
             </div>
           </template>
@@ -1011,7 +1083,7 @@ function printGuji() {
           <template v-else>
             <p
               v-if="!gujiReady"
-              class="m-0 border-b border-border bg-card px-4 py-2 text-center text-xs text-muted-foreground"
+              class="pointer-events-none absolute top-3 left-1/2 z-10 m-0 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-md"
               role="status"
             >
               正在准备古籍竖排预览...
@@ -1027,17 +1099,17 @@ function printGuji() {
             />
           </template>
 
-          <!-- Floating Zoom HUD -->
+          <!-- Floating Zoom HUD (unified 36px dock matching Workbench canvas) -->
           <div
             v-if="isZoomablePreview"
-            class="absolute bottom-5 right-5 z-20 inline-flex items-center gap-1 rounded-full border border-border bg-card/95 p-1 shadow-md backdrop-blur-md"
+            class="absolute right-4 bottom-4 z-20 inline-flex h-9 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-xs backdrop-blur-md"
             role="group"
             aria-label="预览缩放控制"
             title="支持 Ctrl + 滚轮缩放"
             data-testid="preview-zoom-hud"
           >
             <button
-              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
               type="button"
               aria-label="缩小预览"
               data-testid="zoom-out"
@@ -1047,7 +1119,7 @@ function printGuji() {
               <AppIcon name="minus" :size="13" :stroke-width="2" />
             </button>
             <button
-              class="min-w-12 cursor-pointer rounded-full border-0 bg-transparent px-2 py-1 font-mono text-xs font-semibold tabular-nums text-foreground transition-colors hover:bg-muted"
+              class="inline-flex h-7 min-w-11 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent px-1.5 font-mono text-xs font-medium tabular-nums text-foreground transition-colors hover:bg-accent"
               type="button"
               title="点击重置为 100%"
               data-testid="zoom-reset"
@@ -1056,7 +1128,7 @@ function printGuji() {
               {{ activeZoomPercent }}
             </button>
             <button
-              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
               type="button"
               aria-label="放大预览"
               data-testid="zoom-in"
@@ -1065,25 +1137,25 @@ function printGuji() {
             >
               <AppIcon name="plus" :size="13" :stroke-width="2" />
             </button>
-            <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+            <span class="mx-0.5 h-3.5 w-px bg-border" aria-hidden="true" />
             <button
-              class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               type="button"
-              title="按当前窗口缩放完整展示一页"
+              title="适应整页（按当前窗口完整展示一页）"
+              aria-label="适应整页"
               data-testid="zoom-fit"
               @click="fitPreviewToStage"
             >
-              <AppIcon name="maximize" :size="12" :stroke-width="1.8" />
-              <span>适应整页</span>
+              <AppIcon name="maximize" :size="13" :stroke-width="1.8" />
             </button>
           </div>
         </div>
       </template>
 
-      <div v-if="actionError || message" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2">
+      <div v-if="actionError || message" class="pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2">
         <p
           v-if="actionError"
-          class="pointer-events-auto m-0 rounded-full border border-destructive/30 bg-destructive px-4 py-2 text-xs font-medium text-destructive-foreground shadow-lg"
+          class="pointer-events-auto m-0 rounded-lg border border-destructive/30 bg-destructive px-3.5 py-2 text-xs font-medium text-destructive-foreground shadow-md"
           role="alert"
           data-testid="export-error"
         >
@@ -1091,7 +1163,7 @@ function printGuji() {
         </p>
         <p
           v-if="message"
-          class="pointer-events-auto m-0 rounded-full border border-border bg-foreground px-4 py-2 text-xs font-medium text-background shadow-lg"
+          class="pointer-events-auto m-0 rounded-lg border border-border bg-foreground px-3.5 py-2 text-xs font-medium text-background shadow-md"
           role="status"
         >
           {{ message }}
