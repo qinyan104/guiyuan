@@ -231,11 +231,11 @@ onBeforeUnmount(() => {
           @click.stop
         >
           <!-- Header -->
-          <header class="flex shrink-0 items-center justify-between border-b border-border bg-card px-6 py-4">
-            <h3 class="m-0 text-base font-semibold text-foreground">编辑人物</h3>
+          <header class="flex shrink-0 items-center justify-between border-b border-border bg-card px-6 py-3.5">
+            <h3 class="m-0 text-sm font-semibold text-foreground">编辑人物</h3>
             <button
               type="button"
-              class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               title="关闭 (Esc)"
               aria-label="关闭"
               @click="$emit('close')"
@@ -248,15 +248,15 @@ onBeforeUnmount(() => {
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
             <!-- Left Sidebar: Avatar, Name, Context Tags -->
             <div
-              class="flex w-full shrink-0 flex-col items-center justify-center gap-4 border-b border-border bg-muted/30 px-5 py-6 md:w-60 md:overflow-y-auto md:border-b-0 md:border-r"
+              class="flex w-full shrink-0 flex-col items-center justify-start gap-4 border-b border-border bg-muted/25 px-5 py-7 md:w-60 md:overflow-y-auto md:border-b-0 md:border-r"
             >
-              <div class="ped-avatar-container flex flex-col items-center gap-1.5">
+              <div class="ped-avatar-container flex flex-col items-center gap-2">
                 <label
                   class="relative inline-flex shrink-0 cursor-pointer items-center justify-center overflow-hidden transition-colors"
                   :class="
                     person.avatarUrl
-                      ? 'max-h-[140px] max-w-[140px] rounded-xl'
-                      : 'size-24 rounded-xl border border-dashed border-border bg-card hover:border-primary/40 hover:bg-muted/60'
+                      ? 'max-h-[140px] max-w-[140px] rounded-xl border border-border bg-card'
+                      : 'size-24 rounded-xl border border-dashed border-border bg-card hover:border-foreground/30 hover:bg-muted/50'
                   "
                   title="点击上传/更换人物照片"
                 >
@@ -266,8 +266,8 @@ onBeforeUnmount(() => {
                     class="ped-avatar-img block max-h-[140px] max-w-[140px] rounded-xl object-contain"
                     alt="人物照片"
                   />
-                  <div v-else class="flex flex-col items-center gap-1 text-muted-foreground">
-                    <User class="size-7" />
+                  <div v-else class="flex flex-col items-center gap-1.5 text-muted-foreground">
+                    <User class="size-6" />
                     <span class="text-[11px]">{{ person.avatarUrl ? '点击更换照片' : '上传照片' }}</span>
                   </div>
                   <input
@@ -280,35 +280,35 @@ onBeforeUnmount(() => {
                 <button
                   v-if="person.avatarUrl"
                   type="button"
-                  class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  class="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   @click="handleUploadAvatarClick"
                 >
                   更换照片
                 </button>
               </div>
 
-              <div class="flex w-full flex-col items-center gap-1.5">
+              <div class="flex w-full flex-col items-center gap-2">
                 <input
                   :value="person.name"
                   data-plain
                   type="text"
-                  class="w-full border-0 border-b-2 border-transparent bg-transparent py-1 text-center text-2xl font-bold text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
-                  placeholder="姓名"
+                  class="w-full border-0 border-b border-transparent bg-transparent py-1 text-center text-xl font-semibold text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus:border-foreground"
+                  placeholder="输入姓名"
                   @input="updatePersonField('name', $event)"
                 />
 
-                <div v-if="kinshipLabel || lineageSuggestion" class="mt-1 flex flex-wrap justify-center gap-1.5">
-                  <BaseTag v-if="kinshipLabel" size="sm" variant="accent" pill>{{ kinshipLabel }}</BaseTag>
+                <div v-if="kinshipLabel || lineageSuggestion" class="flex flex-wrap justify-center gap-1.5">
+                  <BaseTag v-if="kinshipLabel" size="sm" variant="neutral" pill>{{ kinshipLabel }}</BaseTag>
                   <BaseTag v-if="lineageSuggestion" size="sm" outlined pill>{{ lineageSuggestion }}</BaseTag>
                 </div>
               </div>
             </div>
 
-            <!-- Right Content: Form Sections -->
-            <div class="flex min-w-0 flex-1 flex-col gap-4 p-5 sm:p-6 md:overflow-y-auto">
+            <!-- Right Content: Flat Divided Form Sections -->
+            <div class="flex min-w-0 flex-1 flex-col divide-y divide-border px-6 py-5 md:overflow-y-auto">
               <!-- Group 1: Basic Info -->
-              <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                <div class="border-b border-border pb-2 text-xs font-semibold text-foreground">基本信息</div>
+              <section class="flex flex-col gap-3 pb-5">
+                <h4 class="m-0 text-xs font-semibold text-foreground">基本信息</h4>
                 <PersonBasicInfoSection
                   :person="person"
                   @update-person-field="$emit('update-person-field', $event)"
@@ -317,8 +317,8 @@ onBeforeUnmount(() => {
               </section>
 
               <!-- Group 2: Relatives -->
-              <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                <div class="border-b border-border pb-2 text-xs font-semibold text-foreground">亲属关系</div>
+              <section class="flex flex-col gap-2.5 py-5">
+                <h4 class="m-0 text-xs font-semibold text-foreground">亲属关系</h4>
                 <PersonRelativesSection
                   :spouse="spouse"
                   :extraSpouses="extraSpouses"
@@ -347,9 +347,32 @@ onBeforeUnmount(() => {
                 />
               </section>
 
-              <!-- Group 3: Branch Settings -->
-              <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                <div class="border-b border-border pb-2 text-xs font-semibold text-foreground">支系设置</div>
+              <!-- Group 3: Notes -->
+              <section class="flex flex-col gap-3 py-5">
+                <div class="flex items-center justify-between gap-2">
+                  <h4 class="m-0 text-xs font-semibold text-foreground">生平与注记</h4>
+                  <button
+                    v-if="lineageSuggestion && person.note !== lineageSuggestion"
+                    type="button"
+                    class="cursor-pointer rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+                    @click="$emit('apply-note-suggestion', lineageSuggestion)"
+                  >
+                    采纳「{{ lineageSuggestion }}」
+                  </button>
+                </div>
+                <textarea
+                  :value="person.note"
+                  data-plain
+                  rows="3"
+                  class="w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
+                  placeholder="例：长房长子、字号、履历简介或备注说明"
+                  @input="updatePersonField('note', $event)"
+                />
+              </section>
+
+              <!-- Group 4: Branch & Collaboration -->
+              <section class="flex flex-col gap-3 pt-5">
+                <h4 class="m-0 text-xs font-semibold text-foreground">支系与协作</h4>
                 <div class="flex flex-wrap gap-2">
                   <BaseButton
                     size="sm"
@@ -405,82 +428,55 @@ onBeforeUnmount(() => {
                     确认合并
                   </BaseButton>
                 </div>
-              </section>
 
-              <!-- Group 4: Notes & Branch Mount -->
-              <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                <div class="border-b border-border pb-2 text-xs font-semibold text-foreground">生平与注记</div>
-                <label class="flex flex-col gap-1.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-medium text-muted-foreground">排行 / 注记</span>
-                    <button
-                      v-if="lineageSuggestion && person.note !== lineageSuggestion"
-                      type="button"
-                      class="cursor-pointer rounded-full border-0 bg-muted px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted/80"
-                      @click="$emit('apply-note-suggestion', lineageSuggestion)"
-                    >
-                      采纳「{{ lineageSuggestion }}」
-                    </button>
-                  </div>
-                  <textarea
-                    :value="person.note"
-                    data-plain
-                    rows="3"
-                    class="w-full resize-y rounded-xl border border-transparent bg-muted px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
-                    placeholder="例：长房长子、贡生、任职略历、墓葬所处等"
-                    @input="updatePersonField('note', $event)"
-                  />
-                </label>
-
-                <div class="my-1 h-px bg-border" />
                 <BranchMountManager :person="person" :publicationId="publicationId" />
                 <BranchSyncPanel :publicationId="publicationId" />
 
-                <template v-if="publicationId && person.dbId && !person.deceased">
-                  <div class="my-1 h-px bg-border" />
-                  <div class="flex flex-wrap items-center gap-2">
-                    <BaseButton
-                      size="sm"
-                      variant="secondary"
-                      :disabled="claimInviteLoading"
-                      @click="handleCreateClaimInvite"
-                    >
-                      {{ claimInviteLoading ? '生成中...' : '生成人物认领码' }}
-                    </BaseButton>
-                    <BaseButton
-                      v-if="claimInviteCode"
-                      size="sm"
-                      variant="ghost"
-                      title="点击复制认领码"
-                      @click="copyClaimInviteCode"
-                    >
-                      认领码：<strong class="font-mono font-semibold">{{ claimInviteCode }}</strong>（点击复制）
-                    </BaseButton>
-                    <BaseButton
-                      v-if="claimInviteCode"
-                      size="sm"
-                      variant="ghost"
-                      title="点击复制免输码认领链接"
-                      @click="copyClaimInviteLink"
-                    >
-                      复制认领链接
-                    </BaseButton>
-                  </div>
-                </template>
+                <div
+                  v-if="publicationId && person.dbId && !person.deceased"
+                  class="flex flex-wrap items-center gap-2 pt-1"
+                >
+                  <BaseButton
+                    size="sm"
+                    variant="secondary"
+                    :disabled="claimInviteLoading"
+                    @click="handleCreateClaimInvite"
+                  >
+                    {{ claimInviteLoading ? '生成中...' : '生成人物认领码' }}
+                  </BaseButton>
+                  <BaseButton
+                    v-if="claimInviteCode"
+                    size="sm"
+                    variant="ghost"
+                    title="点击复制认领码"
+                    @click="copyClaimInviteCode"
+                  >
+                    认领码：<strong class="font-mono font-semibold">{{ claimInviteCode }}</strong>（点击复制）
+                  </BaseButton>
+                  <BaseButton
+                    v-if="claimInviteCode"
+                    size="sm"
+                    variant="ghost"
+                    title="点击复制免输码认领链接"
+                    @click="copyClaimInviteLink"
+                  >
+                    复制认领链接
+                  </BaseButton>
+                </div>
               </section>
-
-              <!-- Danger Zone -->
-              <div class="flex justify-start pt-1">
-                <BaseButton size="sm" variant="danger" @click="$emit('delete-person')">
-                  <Trash2 class="size-3.5" />
-                  <span>删除人物</span>
-                </BaseButton>
-              </div>
             </div>
           </div>
 
           <!-- Footer -->
-          <footer class="flex shrink-0 items-center justify-end border-t border-border bg-card px-6 py-3.5">
+          <footer class="flex shrink-0 items-center justify-between border-t border-border bg-muted/20 px-6 py-3">
+            <button
+              type="button"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+              @click="$emit('delete-person')"
+            >
+              <Trash2 class="size-3.5" />
+              <span>删除人物</span>
+            </button>
             <BaseButton variant="primary" @click="$emit('close')">完成</BaseButton>
           </footer>
         </article>

@@ -86,7 +86,7 @@ function revealPersonInCanvas(personId: string, options: { center?: boolean } = 
       padding: 40,
       leftInset,
       rightInset,
-      topInset: 84,
+      topInset: 72,
       bottomInset: 48,
       center: options.center,
     })
@@ -270,7 +270,7 @@ watch(
 </script>
 
 <template>
-  <div class="app-shell relative min-h-screen min-w-0 bg-background p-2 pb-5 text-foreground md:p-3 md:pb-6">
+  <div class="app-shell relative flex h-screen w-screen min-w-0 flex-col overflow-hidden bg-background text-foreground">
     <WorkbenchHeader
       :fileName="fileOps.draftFileName.value"
       :dirty="fileOps.hasUnsavedFileChanges.value"
@@ -302,8 +302,8 @@ watch(
       @dismiss="feedback.dismiss"
     />
 
-    <main class="relative block">
-      <section class="relative min-h-[calc(100vh-128px)] overflow-hidden rounded-xl border border-border bg-[var(--color-canvas-bg)] md:min-h-[calc(100vh-140px)]">
+    <main class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <section class="relative min-h-0 flex-1 overflow-hidden bg-[var(--color-canvas-bg)]">
         <WorkbenchPanels
           :layoutPanelOpen="panels.layoutPanelOpen.value"
           :historyOpen="panels.historyOpen.value"
@@ -347,6 +347,7 @@ watch(
           ref="canvasRef"
           v-model:panX="context.viewportPan.value.x"
           v-model:panY="context.viewportPan.value.y"
+          class="!min-h-0 h-full w-full"
           :publication="context.pub.publication"
           :settings="context.pub.settings"
           :layout="context.pub.layout.value"
@@ -409,14 +410,14 @@ watch(
 
         <div
           v-if="!context.isReadOnly.value && unreachedPeopleList.length > 0"
-          class="absolute bottom-4 left-4 z-30 flex flex-col items-start gap-2"
+          class="absolute bottom-4 left-4 z-30 flex flex-col-reverse items-start gap-2"
         >
           <button
             type="button"
-            class="cursor-pointer rounded-full border border-border bg-card/95 px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-sm backdrop-blur-md transition-colors hover:bg-muted"
+            class="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-border bg-card/95 px-3 text-xs font-medium text-foreground shadow-xs backdrop-blur-md transition-colors hover:bg-accent"
             @click="unreachedPanelOpen = !unreachedPanelOpen"
           >
-            未接入主图 · {{ unreachedPeopleList.length }} 人
+            <span>未接入主图 · {{ unreachedPeopleList.length }} 人</span>
           </button>
           <div
             v-if="unreachedPanelOpen"

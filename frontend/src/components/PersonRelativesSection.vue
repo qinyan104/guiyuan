@@ -155,17 +155,17 @@ function avatarToneClass(g: Gender): string {
 
 <template>
   <!-- Spouses -->
-  <div class="flex items-start gap-3 py-1">
-    <span class="w-9 shrink-0 pt-1.5 text-xs font-semibold text-foreground">配偶</span>
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+  <div class="flex items-start gap-3 py-1.5">
+    <span class="w-9 shrink-0 pt-1.5 text-xs font-medium text-muted-foreground">配偶</span>
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
       <template v-if="spouse">
         <button
           type="button"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card pl-1.5 pr-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-accent"
           @click="$emit('select-person', spouse.id)"
         >
           <span
-            class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+            class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
             :class="avatarToneClass(spouse.gender)"
           >
             {{ spouse.name.charAt(0) }}
@@ -177,22 +177,22 @@ function avatarToneClass(g: Gender): string {
           v-for="extra in extraSpouses ?? []"
           :key="extra.id"
           type="button"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card pl-1.5 pr-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-accent"
           @click="$emit('select-person', extra.id)"
         >
           <span
-            class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+            class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
             :class="avatarToneClass(extra.gender)"
           >
             {{ extra.name.charAt(0) }}
           </span>
           <span class="max-w-20 truncate">{{ extra.name }}</span>
-          <span class="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">再婚</span>
+          <span class="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">再婚</span>
         </button>
 
         <button
           type="button"
-          class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+          class="inline-flex h-7 cursor-pointer items-center rounded-md border-0 bg-transparent px-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
           title="添加再婚/继室配偶"
           @click="$emit('add-remarriage-spouse')"
         >
@@ -201,14 +201,14 @@ function avatarToneClass(g: Gender): string {
         <button
           v-if="allPeople && allPeople.length > 1"
           type="button"
-          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           @click="toggleTool('link-spouse')"
         >
           关联已有
         </button>
         <button
           type="button"
-          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/10"
+          class="inline-flex h-7 cursor-pointer items-center rounded-md border border-transparent bg-transparent px-2 text-[11px] font-medium text-destructive transition-colors hover:bg-destructive/10"
           @click="$emit('remove-spouse')"
         >
           解除关联
@@ -218,7 +218,7 @@ function avatarToneClass(g: Gender): string {
       <template v-else-if="canAddSpouse">
         <button
           type="button"
-          class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+          class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
           @click="$emit('add-spouse')"
         >
           + 添加配偶
@@ -226,7 +226,7 @@ function avatarToneClass(g: Gender): string {
         <button
           v-if="allPeople && allPeople.length > 1"
           type="button"
-          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           @click="toggleTool('link-spouse')"
         >
           关联已有
@@ -236,13 +236,13 @@ function avatarToneClass(g: Gender): string {
 
       <div
         v-if="activeTool === 'link-spouse'"
-        class="mt-1 flex basis-full flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3"
+        class="mt-1.5 flex basis-full flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3"
       >
         <input
           v-model="candidateQuery"
           data-plain
           type="text"
-          class="h-8 w-full rounded-full border border-transparent bg-background px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+          class="h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/15"
           placeholder="搜索已有族人姓名..."
         />
         <AppSelect
@@ -263,20 +263,20 @@ function avatarToneClass(g: Gender): string {
   </div>
 
   <!-- Parents -->
-  <div class="flex items-start gap-3 border-t border-dashed border-border pt-3 pb-1">
-    <span class="w-9 shrink-0 pt-1.5 text-xs font-semibold text-foreground">父母</span>
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+  <div class="flex items-start gap-3 border-t border-border/70 py-2.5">
+    <span class="w-9 shrink-0 pt-1.5 text-xs font-medium text-muted-foreground">父母</span>
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
       <template v-if="parentFamilies && parentFamilies.length > 1">
         <div v-for="pf in parentFamilies" :key="pf.familyId" class="flex w-full flex-wrap items-center gap-1.5">
           <button
             v-for="p in pf.parents"
             :key="p.id"
             type="button"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+            class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card pl-1.5 pr-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-accent"
             @click="$emit('select-person', p.id)"
           >
             <span
-              class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+              class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
               :class="avatarToneClass(p.gender)"
             >
               {{ p.name.charAt(0) }}
@@ -285,17 +285,17 @@ function avatarToneClass(g: Gender): string {
           </button>
           <span
             v-if="pf.relationType !== 'biological'"
-            class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
+            class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-foreground"
           >
             {{ childRelationLabel(pf.relationType) }}
           </span>
           <button
             type="button"
-            class="cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:cursor-default"
+            class="inline-flex h-6 cursor-pointer items-center rounded-md border px-2 text-[11px] font-medium transition-colors disabled:cursor-default"
             :class="
               pf.isPrimary
                 ? 'border-primary bg-primary/10 text-primary'
-                : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
             "
             :disabled="pf.isPrimary"
             @click="$emit('set-primary-parent-family', pf.familyId)"
@@ -310,11 +310,11 @@ function avatarToneClass(g: Gender): string {
           v-for="p in parents"
           :key="p.id"
           type="button"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card pl-1.5 pr-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-accent"
           @click="$emit('select-person', p.id)"
         >
           <span
-            class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+            class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
             :class="avatarToneClass(p.gender)"
           >
             {{ p.name.charAt(0) }}
@@ -323,7 +323,7 @@ function avatarToneClass(g: Gender): string {
         </button>
         <button
           type="button"
-          class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive/10"
+          class="inline-flex h-7 cursor-pointer items-center rounded-md border border-transparent bg-transparent px-2 text-[11px] font-medium text-destructive transition-colors hover:bg-destructive/10"
           @click="$emit('remove-parents')"
         >
           解除关联
@@ -333,7 +333,7 @@ function avatarToneClass(g: Gender): string {
       <button
         v-else-if="!hasCompleteParents"
         type="button"
-        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
         @click="$emit('add-parents')"
       >
         {{ parentActionLabel || '+ 添加父母' }}
@@ -343,7 +343,7 @@ function avatarToneClass(g: Gender): string {
       <button
         v-if="allPeople && allPeople.length > 1"
         type="button"
-        class="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         title="将此人及其后代整体改挂到指定长辈名下"
         @click="toggleTool('reparent')"
       >
@@ -352,13 +352,13 @@ function avatarToneClass(g: Gender): string {
 
       <div
         v-if="activeTool === 'reparent'"
-        class="mt-1 flex basis-full flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3"
+        class="mt-1.5 flex basis-full flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3"
       >
         <input
           v-model="candidateQuery"
           data-plain
           type="text"
-          class="h-8 w-full rounded-full border border-transparent bg-background px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+          class="h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/15"
           placeholder="搜索新父母姓名..."
         />
         <AppSelect
@@ -379,14 +379,14 @@ function avatarToneClass(g: Gender): string {
   </div>
 
   <!-- Children -->
-  <div class="flex items-start gap-3 border-t border-dashed border-border pt-3 pb-1">
-    <span class="w-9 shrink-0 pt-1.5 text-xs font-semibold text-foreground">子女</span>
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+  <div class="flex items-start gap-3 border-t border-border/70 pt-2.5 pb-1">
+    <span class="w-9 shrink-0 pt-1.5 text-xs font-medium text-muted-foreground">子女</span>
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
       <template v-if="childItems.length">
         <div v-for="c in childItems" :key="c.person.id" class="inline-flex items-center gap-1">
           <button
             type="button"
-            class="inline-flex cursor-grab items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1.5 pr-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted active:cursor-grabbing"
+            class="inline-flex h-7 cursor-grab items-center gap-1.5 rounded-md border border-border bg-card pl-1.5 pr-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-accent active:cursor-grabbing"
             :class="[
               dragOverChildId === c.person.id ? 'border-primary ring-2 ring-primary/30' : '',
               draggingChildId === c.person.id ? 'opacity-50' : '',
@@ -401,11 +401,11 @@ function avatarToneClass(g: Gender): string {
             @click="$emit('select-person', c.person.id)"
           >
             <GripVertical class="size-3 shrink-0 text-muted-foreground" />
-            <span class="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
+            <span class="text-[10px] font-medium tabular-nums text-muted-foreground">
               {{ c.index + 1 }}
             </span>
             <span
-              class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+              class="flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
               :class="avatarToneClass(c.person.gender)"
             >
               {{ c.person.name.charAt(0) }}
@@ -414,11 +414,11 @@ function avatarToneClass(g: Gender): string {
           </button>
           <button
             type="button"
-            class="cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors"
+            class="inline-flex h-6 cursor-pointer items-center rounded-md border px-1.5 text-[10px] font-medium transition-colors"
             :class="
               c.relationType && c.relationType !== 'biological'
                 ? 'border-primary/40 bg-primary/10 font-semibold text-primary'
-                : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
             "
             title="点击切换子女关系（亲生/过继嗣子/收养/兼祧）"
             @click="cycleChildRelation(c.person.id, c.relationType)"
@@ -430,21 +430,21 @@ function avatarToneClass(g: Gender): string {
 
       <button
         type="button"
-        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
         @click="$emit('add-child', 'male')"
       >
         + 添子
       </button>
       <button
         type="button"
-        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
         @click="$emit('add-child', 'female')"
       >
         + 添女
       </button>
       <button
         type="button"
-        class="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-muted"
+        class="inline-flex h-7 cursor-pointer items-center rounded-md border-0 bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         title="一次录入多位子女"
         @click="toggleTool('batch-children')"
       >
@@ -453,13 +453,13 @@ function avatarToneClass(g: Gender): string {
 
       <div
         v-if="activeTool === 'batch-children'"
-        class="mt-1 flex basis-full flex-col gap-2 rounded-xl border border-border bg-muted/40 p-3"
+        class="mt-1.5 flex basis-full flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3"
       >
         <input
           v-model="batchChildrenInput"
           data-plain
           type="text"
-          class="h-8 w-full rounded-full border border-transparent bg-background px-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+          class="h-8 w-full rounded-md border border-input bg-card px-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/15"
           placeholder="例：周明德、周明远、周蕙兰(女)"
           @keydown.enter.prevent="submitBatchChildren"
         />

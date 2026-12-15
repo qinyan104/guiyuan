@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CheckCircle2, CornerUpLeft, History, LayoutPanelLeft, Maximize2, Redo2, Undo2, Users } from 'lucide-vue-next'
+import { CheckCircle2, CornerUpLeft, History, LayoutPanelLeft, Redo2, Undo2, Users } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 
 defineProps<{
@@ -14,7 +14,6 @@ defineProps<{
 defineEmits<{
   (event: 'undo'): void
   (event: 'redo'): void
-  (event: 'reset-canvas-view'): void
   (event: 'return-main-branch'): void
   (event: 'toggle-layout'): void
   (event: 'toggle-history'): void
@@ -28,12 +27,12 @@ const btnBase =
 
 <template>
   <div
-    class="floating-toolbar floating-toolbar--left absolute top-4 left-4 z-25 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-2"
+    class="floating-toolbar floating-toolbar--left absolute top-3 left-3 z-[25] flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2"
     role="toolbar"
     aria-label="画布工具"
   >
     <div
-      class="inline-flex items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-sm backdrop-blur-md"
+      class="inline-flex h-10 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-sm backdrop-blur-md"
       role="group"
       aria-label="画布操作"
     >
@@ -58,16 +57,6 @@ const btnBase =
         <Redo2 class="size-3.5" />
       </button>
       <button
-        :class="btnBase"
-        type="button"
-        title="全览 / 居中适应全谱"
-        aria-label="全览"
-        @click="$emit('reset-canvas-view')"
-      >
-        <Maximize2 class="size-3.5" />
-        全览
-      </button>
-      <button
         v-if="canReturnToMainBranch"
         :class="cn(btnBase, 'text-warning hover:text-warning')"
         type="button"
@@ -81,12 +70,12 @@ const btnBase =
     </div>
 
     <div
-      class="inline-flex items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-sm backdrop-blur-md"
+      class="inline-flex h-10 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-sm backdrop-blur-md"
       role="group"
       aria-label="设置与工具"
     >
       <button
-        :class="cn(btnBase, layoutPanelOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
+        :class="cn(btnBase, 'tool-btn--panel', layoutPanelOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
         type="button"
         title="版式设置"
         :aria-pressed="layoutPanelOpen"
@@ -96,7 +85,7 @@ const btnBase =
         版式
       </button>
       <button
-        :class="cn(btnBase, historyOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
+        :class="cn(btnBase, 'tool-btn--panel', historyOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
         type="button"
         title="历史记录"
         :aria-pressed="historyOpen"
@@ -106,7 +95,7 @@ const btnBase =
         历史
       </button>
       <button
-        :class="cn(btnBase, validationOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
+        :class="cn(btnBase, 'tool-btn--panel', validationOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
         type="button"
         title="谱图质量校验"
         :aria-pressed="validationOpen"

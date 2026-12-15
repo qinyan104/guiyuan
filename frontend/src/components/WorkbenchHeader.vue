@@ -9,7 +9,9 @@ import {
   FileDown,
   FileText,
   FileUp,
+  Settings,
   Upload,
+  Users,
 } from 'lucide-vue-next'
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -20,6 +22,7 @@ import type { PngExportQuality } from '../features/export/publicationExport'
 import GedcomImportDialog from '../features/gedcom/GedcomImportDialog.vue'
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../lib/syncStatusCopy'
 import { PUBLICATION_CONTEXT_KEY, type PublicationContext } from '../types/family'
+import AccountSettingsDialog from './AccountSettingsDialog.vue'
 import BaseButton from './BaseButton.vue'
 import BaseDialog from './BaseDialog.vue'
 import CollaboratorManager from './CollaboratorManager.vue'
@@ -32,6 +35,7 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 const showExportDialog = ref(false)
 const showGedcomImport = ref(false)
 const showCollabDialog = ref(false)
+const showSettingsDialog = ref(false)
 const headerRoot = ref<HTMLElement | null>(null)
 const activeMenu = ref<'research' | 'export' | null>(null)
 
@@ -176,6 +180,11 @@ function openCollaboratorDialog() {
   showCollabDialog.value = true
 }
 
+function openAccountSettings() {
+  closeTransientUi()
+  showSettingsDialog.value = true
+}
+
 function handleGedcomImported() {
   // Handled inside GedcomImportDialog
 }
@@ -208,7 +217,7 @@ onBeforeUnmount(() => {
 <template>
   <header
     ref="headerRoot"
-    class="topbar relative z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-2 text-foreground shadow-xs backdrop-blur-md sm:px-5"
+    class="topbar relative z-30 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-1.5 text-foreground sm:px-4"
   >
     <input
       ref="fileInputRef"
@@ -219,40 +228,47 @@ onBeforeUnmount(() => {
     />
 
     <!-- 左侧：返回 + 族谱标题 + 同步状态 -->
-    <div class="flex min-w-0 items-center gap-3">
+    <div class="flex min-w-0 items-center gap-2.5">
       <button
         type="button"
-        class="topbar-title inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        class="topbar-title inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        title="返回族谱列表"
+        aria-label="返回族谱列表"
         @click="emit('go-back')"
       >
         <ArrowLeft class="size-3.5" />
-        <span>返回族谱列表</span>
+        <span class="hidden sm:inline">返回</span>
       </button>
 
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="truncate font-serif text-base font-medium text-foreground">
-            《{{ publicationTitle }}》
-          </span>
-          <span class="hidden text-xs text-muted-foreground sm:inline">
-            {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }} &middot; {{ draftDescriptor }}
-          </span>
-          <span class="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background px-2.5 py-0.5 text-[11px] text-muted-foreground">
-            <span :class="cn('sync-dot size-1.5 rounded-full', `sync-dot--${syncStatus}`, syncDotClass)" :title="syncStatusLabel" />
-            <span class="topbar__status-text">{{ syncStatusLabel }}</span>
-          </span>
-        </div>
+      <span class="h-4 w-px bg-border" aria-hidden="true" />
+
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="truncate font-serif text-sm font-semibold text-foreground sm:text-[15px]">
+          {{ publicationTitle }}
+        </span>
+        <span
+          class="hidden text-xs text-muted-foreground lg:inline"
+          :title="`${roleLabel}${isReadOnly ? '（只读）' : ''} · ${draftDescriptor}`"
+        >
+          {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }}
+        </span>
+        <span
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
+        >
+          <span :class="cn('sync-dot size-1.5 rounded-full', `sync-dot--${syncStatus}`, syncDotClass)" :title="syncStatusLabel" />
+          <span class="topbar__status-text">{{ syncStatusLabel }}</span>
+        </span>
       </div>
     </div>
 
-    <!-- 右侧：工具组 + 协作者 + 主题 + 用户 -->
-    <div class="flex flex-wrap items-center gap-2" aria-label="工作台操作">
-      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="谱系工具">
-        <BaseButton size="sm" variant="secondary" title="家族统计" @click="emit('view-stats')">
+    <!-- 右侧：克制 ghost 工具组 + 协作者 + 主题 + 用户 -->
+    <div class="flex flex-wrap items-center gap-1" aria-label="工作台操作">
+      <div class="flex flex-wrap items-center gap-0.5" role="group" aria-label="谱系工具">
+        <BaseButton size="sm" variant="ghost" title="家族统计" @click="emit('view-stats')">
           <BarChart3 class="size-3.5" />
           统计
         </BaseButton>
-        <BaseButton size="sm" variant="secondary" title="家族时间线" @click="emit('view-timeline')">
+        <BaseButton size="sm" variant="ghost" title="家族时间线" @click="emit('view-timeline')">
           <Clock class="size-3.5" />
           时间线
         </BaseButton>
@@ -260,7 +276,7 @@ onBeforeUnmount(() => {
         <div v-if="!isReadOnly" class="relative">
           <BaseButton
             size="sm"
-            variant="secondary"
+            variant="ghost"
             class="dropdown-trigger"
             aria-haspopup="menu"
             :aria-expanded="activeMenu === 'research'"
@@ -271,7 +287,7 @@ onBeforeUnmount(() => {
           </BaseButton>
           <div
             v-if="activeMenu === 'research'"
-            class="dropdown-menu absolute top-[calc(100%+8px)] right-0 z-[2100] min-w-[168px] rounded-xl border border-border bg-popover/95 p-1.5 text-popover-foreground shadow-lg backdrop-blur-xl"
+            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[168px] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
             role="menu"
           >
             <button
@@ -297,7 +313,7 @@ onBeforeUnmount(() => {
         <div class="relative">
           <BaseButton
             size="sm"
-            variant="secondary"
+            variant="ghost"
             class="dropdown-trigger"
             aria-haspopup="menu"
             :aria-expanded="activeMenu === 'export'"
@@ -308,7 +324,7 @@ onBeforeUnmount(() => {
           </BaseButton>
           <div
             v-if="activeMenu === 'export'"
-            class="dropdown-menu absolute top-[calc(100%+8px)] right-0 z-[2100] min-w-[184px] rounded-xl border border-border bg-popover/95 p-1.5 text-popover-foreground shadow-lg backdrop-blur-xl"
+            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[184px] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
             role="menu"
           >
             <button
@@ -348,25 +364,25 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <BaseButton v-if="isOwner" size="sm" variant="secondary" @click="openCollaboratorDialog">
+      <BaseButton v-if="isOwner" size="sm" variant="ghost" @click="openCollaboratorDialog">
+        <Users class="size-3.5" />
         协作者
       </BaseButton>
 
-      <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
+      <span class="mx-1 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
       <DarkModeToggle />
-      <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
 
       <div class="relative">
         <button
           type="button"
           :class="cn(
-            'user-profile-pill flex cursor-pointer items-center gap-2 rounded-md border border-transparent bg-transparent py-1 pr-2.5 pl-1.5 text-sm text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30',
+            'user-profile-pill flex h-8 cursor-pointer items-center gap-2 rounded-md border border-transparent bg-transparent px-1.5 text-sm text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30',
             userDropdownOpen && 'is-open border-border bg-accent/60',
           )"
           @click="toggleUserDropdown"
         >
-          <UserAvatar :name="currentUsername || '成员'" :seed="currentUsername" />
-          <span class="hidden max-w-[100px] truncate text-xs font-medium sm:inline">{{ currentUsername || '成员' }}</span>
+          <UserAvatar :name="currentUsername || '成员'" :seed="currentUsername" size="xs" />
+          <span class="hidden max-w-[96px] truncate text-xs font-medium sm:inline">{{ currentUsername || '成员' }}</span>
           <ChevronDown
             :class="cn('size-3.5 text-muted-foreground transition-transform duration-150', userDropdownOpen && 'rotate-180')"
           />
@@ -375,17 +391,37 @@ onBeforeUnmount(() => {
         <Transition name="glass-pop">
           <div
             v-if="userDropdownOpen"
-            class="user-popover absolute top-[calc(100%+8px)] right-0 z-[2100] w-48 origin-top-right rounded-xl border border-border bg-popover/95 p-2 text-popover-foreground shadow-lg backdrop-blur-xl"
+            class="user-popover absolute top-[calc(100%+6px)] right-0 z-[2100] w-48 origin-top-right rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
           >
-            <div class="border-b border-border/70 px-2 pb-2">
+            <div class="border-b border-border px-2.5 py-2">
               <span class="block text-[11px] text-muted-foreground">当前账号</span>
               <div class="mt-0.5 truncate text-sm font-medium text-foreground">{{ currentUsername || '成员' }}</div>
             </div>
-            <div class="px-2 pt-2 text-xs text-muted-foreground">您正在编辑无限画布</div>
+            <div class="mt-1 flex flex-col gap-0.5">
+              <button
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent"
+                @click="openAccountSettings"
+              >
+                <Settings class="size-4 text-muted-foreground" />
+                账户设置
+              </button>
+              <button
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent"
+                @click="closeTransientUi(); emit('go-back')"
+              >
+                <ArrowLeft class="size-4 text-muted-foreground" />
+                返回族谱列表
+              </button>
+            </div>
           </div>
         </Transition>
       </div>
     </div>
+
+    <!-- 账户设置弹窗 -->
+    <AccountSettingsDialog v-model:visible="showSettingsDialog" />
 
     <!-- 导出对话框 -->
     <ExportDialog

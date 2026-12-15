@@ -107,7 +107,7 @@ watch(
         <button
           v-if="birthDateHint.showToggle"
           type="button"
-          class="shrink-0 cursor-pointer whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-muted"
+          class="shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-accent"
           title="点击切换输入按公历或农历解读"
           @click="toggleDateCalendar('birthCalendar', birthDateHint.calendar)"
         >
@@ -131,7 +131,7 @@ watch(
         <button
           v-if="deathDateHint.showToggle"
           type="button"
-          class="shrink-0 cursor-pointer whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-muted"
+          class="shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-accent"
           title="点击切换输入按公历或农历解读"
           @click="toggleDateCalendar('deathCalendar', deathDateHint.calendar)"
         >
