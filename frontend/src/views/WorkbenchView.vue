@@ -232,7 +232,7 @@ function goBackToList() {
   router.push({ name: 'publications' })
 }
 
-function goPublicationRoute(name: 'publication-stats' | 'publication-timeline') {
+function goPublicationRoute(name: 'publication-stats' | 'publication-timeline' | 'publication-activity') {
   router.push({ name, params: { id: props.publicationId } })
 }
 
@@ -294,9 +294,12 @@ watch(
       @go-back="goBackToList"
       @view-stats="goPublicationRoute('publication-stats')"
       @view-timeline="goPublicationRoute('publication-timeline')"
+      @view-activity="goPublicationRoute('publication-activity')"
     />
 
     <FeedbackStrip
+      floating
+      :autoDismissMs="3500"
       :errorMessage="feedback.errorMessage.value"
       :statusMessage="feedback.statusMessage.value"
       @dismiss="feedback.dismiss"

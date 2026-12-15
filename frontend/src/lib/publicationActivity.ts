@@ -30,6 +30,7 @@ const DEFAULT_ACTIVITY_META: ActivityMeta = {
 const PUBLICATION_ACTIVITY_META: Record<string, ActivityMeta> = {
   CREATE_PUB: { label: '创建族谱', category: 'publication', tone: 'success' },
   UPDATE_PUB: { label: '保存族谱', category: 'person', tone: 'info' },
+  UPDATE_PUB_PATCH: { label: '保存族谱变更', category: 'person', tone: 'info' },
   UPDATE_PUB_META: { label: '修改族谱信息', category: 'publication', tone: 'info' },
   UPDATE_PERSON: { label: '编辑人物', category: 'person', tone: 'info' },
   DELETE_PUB: { label: '删除族谱', category: 'danger', tone: 'danger' },
@@ -57,6 +58,7 @@ export function getPublicationActivityCardSummary(username?: string | null, acti
   const summaries: Record<string, string> = {
     CREATE_PUB: `${actor} 创建了这份族谱`,
     UPDATE_PUB: `${actor} 最近保存了这份族谱`,
+    UPDATE_PUB_PATCH: `${actor} 最近保存了这份族谱`,
     UPDATE_PERSON: `${actor} 最近保存了这份族谱`,
     UPDATE_PUB_META: `${actor} 更新了族谱信息`,
     CREATE_SHARE_LINK: `${actor} 创建了分享链接`,
@@ -74,10 +76,21 @@ export function filterPublicationActivity<T extends ActivityLike>(entries: T[], 
   return entries.filter(entry => getPublicationActivityMeta(entry.action).category === filter)
 }
 
+function isSameLocalDay(dateStr: string, now: Date): boolean {
+  const parsed = new Date(dateStr)
+  if (Number.isNaN(parsed.getTime())) {
+    return dateStr.slice(0, 10) === now.toISOString().slice(0, 10)
+  }
+  return (
+    parsed.getFullYear() === now.getFullYear() &&
+    parsed.getMonth() === now.getMonth() &&
+    parsed.getDate() === now.getDate()
+  )
+}
+
 export function summarizePublicationActivity(entries: ActivityLike[], now = new Date()): ActivitySummary {
   const latest = entries[0]
-  const todayKey = now.toISOString().slice(0, 10)
-  const todayCount = entries.filter(entry => entry.createdAt.slice(0, 10) === todayKey).length
+  const todayCount = entries.filter(entry => isSameLocalDay(entry.createdAt, now)).length
 
   return {
     totalCount: entries.length,

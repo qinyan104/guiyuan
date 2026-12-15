@@ -43,10 +43,26 @@ describe('WorkbenchHeader', () => {
     push.mockReset()
   })
 
-  it('opens and closes the research menu on click and outside click', async () => {
+  it('opens and closes the views menu and emits derived view events', async () => {
     const wrapper = mountHeader()
 
     await wrapper.findAll('.dropdown-trigger')[0].trigger('click')
+    expect(wrapper.text()).toContain('大事年表')
+    expect(wrapper.text()).toContain('族谱统计')
+    expect(wrapper.text()).toContain('协作动态')
+
+    await wrapper
+      .findAll('.dropdown-menu button')
+      .find(button => button.text().includes('协作动态'))
+      ?.trigger('click')
+    expect(wrapper.emitted('view-activity')).toHaveLength(1)
+    expect(wrapper.find('.dropdown-menu').exists()).toBe(false)
+  })
+
+  it('opens and closes the research menu on click and outside click', async () => {
+    const wrapper = mountHeader()
+
+    await wrapper.findAll('.dropdown-trigger')[1].trigger('click')
     expect(wrapper.text()).toContain('导入 JSON')
 
     document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -58,7 +74,7 @@ describe('WorkbenchHeader', () => {
   it('closes open menus when Escape is pressed', async () => {
     const wrapper = mountHeader()
 
-    await wrapper.findAll('.dropdown-trigger')[1].trigger('click')
+    await wrapper.findAll('.dropdown-trigger')[2].trigger('click')
     expect(wrapper.text()).toContain('出版数据')
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -87,12 +103,11 @@ describe('WorkbenchHeader', () => {
     }
   })
 
-  it('groups the four primary genealogy tools', () => {
+  it('groups the primary genealogy tool menus symmetrically', () => {
     const wrapper = mountHeader()
     const group = wrapper.get('[role="group"][aria-label="谱系工具"]')
 
-    expect(group.text()).toContain('统计')
-    expect(group.text()).toContain('时间线')
+    expect(group.text()).toContain('视图')
     expect(group.text()).toContain('导入')
     expect(group.text()).toContain('导出')
   })

@@ -9,6 +9,7 @@ import {
   FileDown,
   FileText,
   FileUp,
+  History,
   Settings,
   Upload,
   Users,
@@ -37,7 +38,7 @@ const showGedcomImport = ref(false)
 const showCollabDialog = ref(false)
 const showSettingsDialog = ref(false)
 const headerRoot = ref<HTMLElement | null>(null)
-const activeMenu = ref<'research' | 'export' | null>(null)
+const activeMenu = ref<'views' | 'research' | 'export' | null>(null)
 
 const route = useRoute()
 const router = useRouter()
@@ -141,6 +142,7 @@ const emit = defineEmits<{
   (event: 'go-back'): void
   (event: 'view-stats'): void
   (event: 'view-timeline'): void
+  (event: 'view-activity'): void
 }>()
 
 const userDropdownOpen = ref(false)
@@ -150,7 +152,7 @@ function closeTransientUi() {
   userDropdownOpen.value = false
 }
 
-function toggleMenu(menu: 'research' | 'export') {
+function toggleMenu(menu: 'views' | 'research' | 'export') {
   userDropdownOpen.value = false
   activeMenu.value = activeMenu.value === menu ? null : menu
 }
@@ -264,14 +266,50 @@ onBeforeUnmount(() => {
     <!-- 右侧：克制 ghost 工具组 + 协作者 + 主题 + 用户 -->
     <div class="flex flex-wrap items-center gap-1" aria-label="工作台操作">
       <div class="flex flex-wrap items-center gap-0.5" role="group" aria-label="谱系工具">
-        <BaseButton size="sm" variant="ghost" title="家族统计" @click="emit('view-stats')">
-          <BarChart3 class="size-3.5" />
-          统计
-        </BaseButton>
-        <BaseButton size="sm" variant="ghost" title="家族时间线" @click="emit('view-timeline')">
-          <Clock class="size-3.5" />
-          时间线
-        </BaseButton>
+        <div class="relative">
+          <BaseButton
+            size="sm"
+            variant="ghost"
+            class="dropdown-trigger"
+            aria-haspopup="menu"
+            :aria-expanded="activeMenu === 'views'"
+            @click="toggleMenu('views')"
+          >
+            视图
+            <ChevronDown class="size-3.5 opacity-65" />
+          </BaseButton>
+          <div
+            v-if="activeMenu === 'views'"
+            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[156px] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            role="menu"
+          >
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('view-timeline')"
+            >
+              <Clock class="size-4 text-muted-foreground" />
+              大事年表
+            </button>
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('view-stats')"
+            >
+              <BarChart3 class="size-4 text-muted-foreground" />
+              族谱统计
+            </button>
+            <div class="my-1 h-px bg-border/70" />
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('view-activity')"
+            >
+              <History class="size-4 text-muted-foreground" />
+              协作动态
+            </button>
+          </div>
+        </div>
 
         <div v-if="!isReadOnly" class="relative">
           <BaseButton

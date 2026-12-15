@@ -25,6 +25,11 @@ describe('publicationActivity helpers', () => {
       label: '创建分享链接',
       category: 'sharing',
     })
+    expect(getPublicationActivityMeta('UPDATE_PUB_PATCH')).toMatchObject({
+      label: '保存族谱变更',
+      category: 'person',
+      tone: 'info',
+    })
     expect(getPublicationActivityMeta('DELETE_PUB')).toMatchObject({
       label: '删除族谱',
       category: 'danger',

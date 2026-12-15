@@ -101,4 +101,18 @@ describe('PublicationActivityView', () => {
 
     expect(back).toHaveBeenCalled()
   })
+
+  it('routes to workbench person focus when clicking person locate button', async () => {
+    const wrapper = mountView()
+
+    await flushPromises()
+    const locateBtn = wrapper.findAll('button').find(btn => btn.text().includes('画布定位'))
+    await locateBtn?.trigger('click')
+
+    expect(push).toHaveBeenCalledWith({
+      name: 'workbench',
+      params: { id: 7 },
+      query: { personId: 'p1' },
+    })
+  })
 })
