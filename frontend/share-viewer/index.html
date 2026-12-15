@@ -4,9 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__GUIYUAN_TITLE__ - 族谱分享</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style id="share-theme-css">/*__GUIYUAN_THEME_CSS__*/</style>
 <link rel="stylesheet" href="./style.css">
 </head>
@@ -45,44 +42,97 @@
         <button id="lp-close-btn" class="lp-mini-btn" type="button">关闭</button>
       </div>
     </div>
-    <div class="lp-group">
+
+    <!-- Card Mode Appearance -->
+    <div class="lp-group" data-lp-section="card-appearance">
       <div class="lp-group-title">卡片外观与字号</div>
-      <label class="lp-row">
-        <span>字体倍率</span>
+      <label class="lp-slider-row">
+        <div class="lp-slider-head">
+          <span>字体倍率</span>
+          <span id="lp-font-scale-val" class="lp-val">1.00x</span>
+        </div>
         <input id="lp-font-scale" type="range" min="0.72" max="1.40" step="0.02" value="1">
-        <span id="lp-font-scale-val">1.00x</span>
       </label>
-      <label class="lp-row">
-        <span>卡片圆角</span>
+      <label class="lp-slider-row">
+        <div class="lp-slider-head">
+          <span>卡片圆角</span>
+          <span id="lp-radius-val" class="lp-val">24px</span>
+        </div>
         <input id="lp-radius" type="range" min="0" max="32" step="2" value="24">
-        <span id="lp-radius-val">24px</span>
       </label>
-      <label class="lp-row">
-        <span>卡片阴影</span>
+      <label class="lp-slider-row">
+        <div class="lp-slider-head">
+          <span>卡片阴影</span>
+          <span id="lp-shadow-val" class="lp-val">18%</span>
+        </div>
         <input id="lp-shadow" type="range" min="0" max="40" step="2" value="18">
-        <span id="lp-shadow-val">18%</span>
       </label>
-      <label class="lp-row">
-        <span>卡片底色</span>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input id="lp-bg-color" type="color" value="#F3F1EB">
+      <div class="lp-color-block">
+        <div class="lp-slider-head">
+          <span>卡片底色</span>
           <button id="lp-bg-clear" class="lp-mini-btn" type="button">随主题</button>
         </div>
-      </label>
+        <div class="lp-swatch-row">
+          <button type="button" class="lp-swatch" data-lp-bg-swatch="#F3F1EB" title="宣纸默认" style="background:#F3F1EB"></button>
+          <button type="button" class="lp-swatch" data-lp-bg-swatch="#FFFFFF" title="纯白" style="background:#FFFFFF"></button>
+          <button type="button" class="lp-swatch" data-lp-bg-swatch="#FAF7F0" title="素宣" style="background:#FAF7F0"></button>
+          <button type="button" class="lp-swatch" data-lp-bg-swatch="#F4F6F8" title="冷灰" style="background:#F4F6F8"></button>
+          <button type="button" class="lp-swatch" data-lp-bg-swatch="#F2F6F3" title="松雾" style="background:#F2F6F3"></button>
+          <button type="button" class="lp-swatch" data-lp-bg-swatch="#FDF4F2" title="淡绯" style="background:#FDF4F2"></button>
+          <input id="lp-bg-color" type="color" value="#F3F1EB" title="自定义底色">
+        </div>
+      </div>
     </div>
+
+    <!-- Compact Mode Typography -->
+    <div class="lp-group" data-lp-section="compact-appearance" style="display:none;">
+      <div class="lp-group-title">竖排文字与吊线</div>
+      <label class="lp-slider-row">
+        <div class="lp-slider-head">
+          <span>竖排字号</span>
+          <span id="lp-compact-size-val" class="lp-val">22px</span>
+        </div>
+        <input id="lp-compact-size" type="range" min="14" max="32" step="1" value="22">
+      </label>
+      <div class="lp-color-block">
+        <div class="lp-slider-head">
+          <span>文字颜色</span>
+          <button id="lp-compact-name-clear" class="lp-mini-btn" type="button">随主题</button>
+        </div>
+        <div class="lp-swatch-row">
+          <button type="button" class="lp-swatch" data-lp-compact-name-swatch="#1D1D1F" title="墨黑" style="background:#1D1D1F"></button>
+          <button type="button" class="lp-swatch" data-lp-compact-name-swatch="#B83B2A" title="朱砂" style="background:#B83B2A"></button>
+          <button type="button" class="lp-swatch" data-lp-compact-name-swatch="#14532D" title="松绿" style="background:#14532D"></button>
+          <button type="button" class="lp-swatch" data-lp-compact-name-swatch="#2E5C8A" title="黛蓝" style="background:#2E5C8A"></button>
+          <input id="lp-compact-name-color" type="color" value="#1D1D1F" title="自定义文字颜色">
+        </div>
+      </div>
+      <div class="lp-color-block">
+        <div class="lp-slider-head">
+          <span>吊线颜色</span>
+        </div>
+        <div class="lp-swatch-row">
+          <button type="button" class="lp-swatch" data-lp-compact-line-swatch="#B5A99A" title="暖灰" style="background:#B5A99A"></button>
+          <button type="button" class="lp-swatch" data-lp-compact-line-swatch="#71717A" title="墨灰" style="background:#71717A"></button>
+          <button type="button" class="lp-swatch" data-lp-compact-line-swatch="#B83B2A" title="朱砂" style="background:#B83B2A"></button>
+          <button type="button" class="lp-swatch" data-lp-compact-line-swatch="#405E85" title="黛蓝" style="background:#405E85"></button>
+          <input id="lp-compact-line-color" type="color" value="#B5A99A" title="自定义吊线颜色">
+        </div>
+      </div>
+    </div>
+
     <div class="lp-group">
       <div class="lp-group-title">内容显示</div>
-      <label class="lp-check" style="margin-bottom:6px;"><input type="checkbox" data-lp-toggle="showCard" checked><span>显示卡片框体</span></label>
       <div class="lp-toggle-grid">
-        <label class="lp-check"><input type="checkbox" data-lp-toggle="showBirth" checked><span>生年</span></label>
-        <label class="lp-check"><input type="checkbox" data-lp-toggle="showDeath" checked><span>卒年</span></label>
-        <label class="lp-check"><input type="checkbox" data-lp-toggle="showAge" checked><span>年龄</span></label>
-        <label class="lp-check"><input type="checkbox" data-lp-toggle="showNote" checked><span>注记</span></label>
-        <label class="lp-check"><input type="checkbox" data-lp-toggle="showStatus" checked><span>在世状态</span></label>
-        <label class="lp-check"><input type="checkbox" data-lp-toggle="showPhoto" checked><span>照片</span></label>
+        <label class="lp-check" data-lp-card-only><input type="checkbox" data-lp-toggle="showBirth" checked><span>生年</span></label>
+        <label class="lp-check" data-lp-card-only><input type="checkbox" data-lp-toggle="showDeath" checked><span>卒年</span></label>
+        <label class="lp-check" data-lp-card-only><input type="checkbox" data-lp-toggle="showAge" checked><span>年龄</span></label>
+        <label class="lp-check" data-lp-card-only><input type="checkbox" data-lp-toggle="showNote" checked><span>注记</span></label>
+        <label class="lp-check" data-lp-card-only><input type="checkbox" data-lp-toggle="showStatus" checked><span>在世状态</span></label>
+        <label class="lp-check" data-lp-card-only><input type="checkbox" data-lp-toggle="showPhoto" checked><span>照片</span></label>
         <label class="lp-check"><input type="checkbox" data-lp-toggle="showLineage" checked><span>世系标记</span></label>
       </div>
-      <p style="margin-top:8px;font-size:11px;color:var(--text-soft,#8a8078);line-height:1.4;">注：卡片宽度与代际/兄弟间距请在导出前于工作台调整。</p>
+      <p class="lp-hint">注：卡片/竖排模式切换与代际间距请在导出前于工作台调整。</p>
     </div>
   </aside>
 

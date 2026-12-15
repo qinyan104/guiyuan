@@ -26,7 +26,10 @@ export interface ExportThemeVariables {
   '--card-male-header': string
   '--card-female-header': string
   '--accent-signal': string
+  '--accent-amber': string
   '--color-accent': string
+  '--color-accent-deep': string
+  '--color-warning': string
   '--color-neutral-1': string
   '--color-neutral-2': string
   '--color-neutral-3': string
@@ -46,51 +49,61 @@ export interface ExportThemeVariables {
   '--border-color': string
   '--line-soft': string
   '--color-card-stroke': string
+  '--font-serif': string
+  '--font-sans': string
 }
+
+const EXPORT_FONT_SERIF = "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif"
+const EXPORT_FONT_SANS = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, -apple-system, sans-serif"
 
 export const EXPORT_THEME_VARIABLES: Record<ThemeMode, ExportThemeVariables> = {
   paper: {
-    '--canvas-bg': '#FAF9F6',
-    '--bg-paper': '#FAF9F6',
-    '--bg-shell': '#FAF9F6',
-    '--bg-panel': '#F3F1EB',
-    '--text-main': '#1C1A17',
-    '--text-sub': '#6B6252',
-    '--text-soft': '#8C8473',
+    '--canvas-bg': '#F9F8F4',
+    '--bg-paper': '#F9F8F4',
+    '--bg-shell': '#F9F8F4',
+    '--bg-panel': '#FFFFFF',
+    '--text-main': '#363433',
+    '--text-sub': '#6B6A64',
+    '--text-soft': '#8B8982',
     '--tree-line-color': '#000000',
-    '--card-panel-fill': '#F3F1EB',
-    '--card-panel-stroke': 'rgba(28, 27, 24, 0.08)',
-    '--card-name-fill': '#0E0D0B',
-    '--card-status-fill': '#6B6252',
-    '--card-detail-fill': '#463E32',
-    '--card-inner-stroke': '#E6E2D8',
-    '--card-header-fill': '#E6E2D8',
-    '--card-hover-fill': '#FAF9F6',
-    '--card-hover-stroke': '#B0A99A',
-    '--card-selected-stroke': '#C63C2E',
+    '--card-panel-fill': '#FFFFFF',
+    '--card-panel-stroke': '#E4E1D6',
+    '--card-name-fill': '#22201E',
+    '--card-status-fill': '#6B6A64',
+    '--card-detail-fill': '#4F4D49',
+    '--card-inner-stroke': '#E4E1D6',
+    '--card-header-fill': '#F3F1EA',
+    '--card-hover-fill': '#FBFAF6',
+    '--card-hover-stroke': '#D2CDC0',
+    '--card-selected-stroke': '#B83B2A',
     '--card-male-header': 'rgba(46, 92, 138, 0.08)',
     '--card-female-header': 'rgba(181, 61, 88, 0.08)',
-    '--accent-signal': '#C63C2E',
-    '--color-accent': '#C63C2E',
-    '--color-neutral-1': '#FAF9F6',
-    '--color-neutral-2': '#F3F1EB',
-    '--color-neutral-3': '#E6E2D8',
-    '--color-neutral-4': '#D5CFC2',
-    '--color-neutral-5': '#B0A99A',
-    '--color-neutral-6': '#8C8473',
-    '--color-neutral-7': '#6B6252',
-    '--color-neutral-8': '#463E32',
-    '--color-neutral-9': '#1C1A17',
-    '--color-neutral-10': '#0E0D0B',
+    '--accent-signal': '#B83B2A',
+    '--accent-amber': '#B48A44',
+    '--color-accent': '#B83B2A',
+    '--color-accent-deep': '#962D1F',
+    '--color-warning': '#B48A44',
+    '--color-neutral-1': '#F9F8F4',
+    '--color-neutral-2': '#FFFFFF',
+    '--color-neutral-3': '#F3F1EA',
+    '--color-neutral-4': '#E4E1D6',
+    '--color-neutral-5': '#D2CDC0',
+    '--color-neutral-6': '#8B8982',
+    '--color-neutral-7': '#6B6A64',
+    '--color-neutral-8': '#4F4D49',
+    '--color-neutral-9': '#363433',
+    '--color-neutral-10': '#22201E',
     '--color-male': '#2E5C8A',
     '--color-male-muted': 'rgba(46, 92, 138, 0.08)',
     '--color-female': '#B53D58',
     '--color-female-muted': 'rgba(181, 61, 88, 0.08)',
     '--color-alive': '#3D7F5E',
-    '--color-deceased': '#8C8473',
-    '--border-color': '#D5CFC2',
-    '--line-soft': '#D5CFC2',
-    '--color-card-stroke': 'rgba(28, 27, 24, 0.08)',
+    '--color-deceased': '#8B8982',
+    '--border-color': '#E4E1D6',
+    '--line-soft': '#D2CDC0',
+    '--color-card-stroke': '#E4E1D6',
+    '--font-serif': EXPORT_FONT_SERIF,
+    '--font-sans': EXPORT_FONT_SANS,
   },
   slate: {
     '--canvas-bg': '#F5F7FA',
@@ -114,7 +127,10 @@ export const EXPORT_THEME_VARIABLES: Record<ThemeMode, ExportThemeVariables> = {
     '--card-male-header': 'rgba(46, 92, 138, 0.08)',
     '--card-female-header': 'rgba(181, 61, 88, 0.08)',
     '--accent-signal': '#405E85',
+    '--accent-amber': '#B48A44',
     '--color-accent': '#405E85',
+    '--color-accent-deep': '#293F5C',
+    '--color-warning': '#B48A44',
     '--color-neutral-1': '#F5F7FA',
     '--color-neutral-2': '#FFFFFF',
     '--color-neutral-3': '#EDF1F6',
@@ -134,92 +150,104 @@ export const EXPORT_THEME_VARIABLES: Record<ThemeMode, ExportThemeVariables> = {
     '--border-color': '#DDE3EB',
     '--line-soft': '#DDE3EB',
     '--color-card-stroke': '#DDE3EB',
+    '--font-serif': EXPORT_FONT_SERIF,
+    '--font-sans': EXPORT_FONT_SANS,
   },
   pure: {
-    '--canvas-bg': '#F8F9FA',
-    '--bg-paper': '#F8F9FA',
-    '--bg-shell': '#F8F9FA',
+    '--canvas-bg': '#FAFAFA',
+    '--bg-paper': '#FAFAFA',
+    '--bg-shell': '#FAFAFA',
     '--bg-panel': '#FFFFFF',
-    '--text-main': '#1F2327',
-    '--text-sub': '#4C535A',
-    '--text-soft': '#646B73',
+    '--text-main': '#09090B',
+    '--text-sub': '#71717A',
+    '--text-soft': '#A1A1AA',
     '--tree-line-color': '#000000',
     '--card-panel-fill': '#FFFFFF',
-    '--card-panel-stroke': '#E2E5E8',
-    '--card-name-fill': '#121518',
-    '--card-status-fill': '#4C535A',
-    '--card-detail-fill': '#32383E',
-    '--card-inner-stroke': '#E2E5E8',
-    '--card-header-fill': '#EFF1F3',
-    '--card-hover-fill': '#EFF1F3',
-    '--card-hover-stroke': '#B6BCC2',
-    '--card-selected-stroke': '#2C3238',
+    '--card-panel-stroke': '#E4E4E7',
+    '--card-name-fill': '#09090B',
+    '--card-status-fill': '#71717A',
+    '--card-detail-fill': '#3F3F46',
+    '--card-inner-stroke': '#E4E4E7',
+    '--card-header-fill': '#F4F4F5',
+    '--card-hover-fill': '#F4F4F5',
+    '--card-hover-stroke': '#D4D4D8',
+    '--card-selected-stroke': '#09090B',
     '--card-male-header': 'rgba(46, 92, 138, 0.08)',
     '--card-female-header': 'rgba(181, 61, 88, 0.08)',
-    '--accent-signal': '#2C3238',
-    '--color-accent': '#2C3238',
-    '--color-neutral-1': '#F8F9FA',
+    '--accent-signal': '#09090B',
+    '--accent-amber': '#B48A44',
+    '--color-accent': '#09090B',
+    '--color-accent-deep': '#09090B',
+    '--color-warning': '#B48A44',
+    '--color-neutral-1': '#FAFAFA',
     '--color-neutral-2': '#FFFFFF',
-    '--color-neutral-3': '#EFF1F3',
-    '--color-neutral-4': '#E2E5E8',
-    '--color-neutral-5': '#B6BCC2',
-    '--color-neutral-6': '#646B73',
-    '--color-neutral-7': '#4C535A',
-    '--color-neutral-8': '#32383E',
-    '--color-neutral-9': '#1F2327',
-    '--color-neutral-10': '#121518',
+    '--color-neutral-3': '#F4F4F5',
+    '--color-neutral-4': '#E4E4E7',
+    '--color-neutral-5': '#D4D4D8',
+    '--color-neutral-6': '#A1A1AA',
+    '--color-neutral-7': '#71717A',
+    '--color-neutral-8': '#3F3F46',
+    '--color-neutral-9': '#09090B',
+    '--color-neutral-10': '#09090B',
     '--color-male': '#2E5C8A',
     '--color-male-muted': 'rgba(46, 92, 138, 0.08)',
     '--color-female': '#B53D58',
     '--color-female-muted': 'rgba(181, 61, 88, 0.08)',
     '--color-alive': '#3D7F5E',
-    '--color-deceased': '#646B73',
-    '--border-color': '#E2E5E8',
-    '--line-soft': '#E2E5E8',
-    '--color-card-stroke': '#E2E5E8',
+    '--color-deceased': '#A1A1AA',
+    '--border-color': '#E4E4E7',
+    '--line-soft': '#E4E4E7',
+    '--color-card-stroke': '#E4E4E7',
+    '--font-serif': EXPORT_FONT_SERIF,
+    '--font-sans': EXPORT_FONT_SANS,
   },
   pine: {
-    '--canvas-bg': '#F6F7F3',
-    '--bg-paper': '#F6F7F3',
-    '--bg-shell': '#F6F7F3',
+    '--canvas-bg': '#F7F8F6',
+    '--bg-paper': '#F7F8F6',
+    '--bg-shell': '#F7F8F6',
     '--bg-panel': '#FFFFFF',
-    '--text-main': '#26332D',
-    '--text-sub': '#536254',
-    '--text-soft': '#616E62',
+    '--text-main': '#161D17',
+    '--text-sub': '#5F685E',
+    '--text-soft': '#8E968C',
     '--tree-line-color': '#000000',
     '--card-panel-fill': '#FFFFFF',
-    '--card-panel-stroke': '#DEE5DC',
-    '--card-name-fill': '#1B2821',
-    '--card-status-fill': '#536254',
-    '--card-detail-fill': '#3E5144',
-    '--card-inner-stroke': '#DEE5DC',
-    '--card-header-fill': '#EDF1EB',
-    '--card-hover-fill': '#EDF1EB',
-    '--card-hover-stroke': '#B8C4B7',
-    '--card-selected-stroke': '#356451',
+    '--card-panel-stroke': '#E2E5E0',
+    '--card-name-fill': '#0D130E',
+    '--card-status-fill': '#5F685E',
+    '--card-detail-fill': '#353D34',
+    '--card-inner-stroke': '#E2E5E0',
+    '--card-header-fill': '#EFF1EE',
+    '--card-hover-fill': '#EFF1EE',
+    '--card-hover-stroke': '#CDD3CA',
+    '--card-selected-stroke': '#14532D',
     '--card-male-header': 'rgba(46, 92, 138, 0.08)',
     '--card-female-header': 'rgba(181, 61, 88, 0.08)',
-    '--accent-signal': '#356451',
-    '--color-accent': '#356451',
-    '--color-neutral-1': '#F6F7F3',
+    '--accent-signal': '#14532D',
+    '--accent-amber': '#B48A44',
+    '--color-accent': '#14532D',
+    '--color-accent-deep': '#052E16',
+    '--color-warning': '#B48A44',
+    '--color-neutral-1': '#F7F8F6',
     '--color-neutral-2': '#FFFFFF',
-    '--color-neutral-3': '#EDF1EB',
-    '--color-neutral-4': '#DEE5DC',
-    '--color-neutral-5': '#B8C4B7',
-    '--color-neutral-6': '#616E62',
-    '--color-neutral-7': '#536254',
-    '--color-neutral-8': '#3E5144',
-    '--color-neutral-9': '#26332D',
-    '--color-neutral-10': '#1B2821',
+    '--color-neutral-3': '#EFF1EE',
+    '--color-neutral-4': '#E2E5E0',
+    '--color-neutral-5': '#CDD3CA',
+    '--color-neutral-6': '#8E968C',
+    '--color-neutral-7': '#5F685E',
+    '--color-neutral-8': '#353D34',
+    '--color-neutral-9': '#161D17',
+    '--color-neutral-10': '#0D130E',
     '--color-male': '#2E5C8A',
     '--color-male-muted': 'rgba(46, 92, 138, 0.08)',
     '--color-female': '#B53D58',
     '--color-female-muted': 'rgba(181, 61, 88, 0.08)',
     '--color-alive': '#3D7F5E',
-    '--color-deceased': '#616E62',
-    '--border-color': '#DEE5DC',
-    '--line-soft': '#DEE5DC',
-    '--color-card-stroke': '#DEE5DC',
+    '--color-deceased': '#8E968C',
+    '--border-color': '#E2E5E0',
+    '--line-soft': '#E2E5E0',
+    '--color-card-stroke': '#E2E5E0',
+    '--font-serif': EXPORT_FONT_SERIF,
+    '--font-sans': EXPORT_FONT_SANS,
   },
   dark: {
     '--canvas-bg': '#0C0C0B',
@@ -243,7 +271,10 @@ export const EXPORT_THEME_VARIABLES: Record<ThemeMode, ExportThemeVariables> = {
     '--card-male-header': 'rgba(87, 139, 191, 0.15)',
     '--card-female-header': 'rgba(220, 108, 133, 0.12)',
     '--accent-signal': '#437EEB',
+    '--accent-amber': '#DFB15B',
     '--color-accent': '#437EEB',
+    '--color-accent-deep': '#254F9E',
+    '--color-warning': '#DFB15B',
     '--color-neutral-1': '#0C0C0B',
     '--color-neutral-2': '#161513',
     '--color-neutral-3': '#242220',
@@ -263,10 +294,33 @@ export const EXPORT_THEME_VARIABLES: Record<ThemeMode, ExportThemeVariables> = {
     '--border-color': 'rgba(255, 255, 255, 0.07)',
     '--line-soft': 'rgba(255, 255, 255, 0.07)',
     '--color-card-stroke': 'rgba(255, 255, 255, 0.07)',
+    '--font-serif': EXPORT_FONT_SERIF,
+    '--font-sans': EXPORT_FONT_SANS,
   },
 }
 
-export function getThemeCssVariables(theme: ThemeMode = 'paper'): Record<string, string> {
+const DARK_THEME_OVERRIDE_CSS = `
+[data-theme="dark"] .person-card {
+  --card-panel-fill: #161513 !important;
+  --card-hover-fill: #242220 !important;
+}
+[data-theme="dark"] .person-card .person-card__name,
+[data-theme="dark"] .person-card .person-card__name--compact,
+[data-theme="dark"] .person-card--hovered .person-card__name,
+[data-theme="dark"] .person-card--hovered .person-card__name--compact,
+[data-theme="dark"] .person-card:hover .person-card__name--compact,
+[data-theme="dark"] .person-card--selected .person-card__name--compact {
+  fill: #FFFFFF !important;
+}
+[data-theme="dark"] .tree-lines path {
+  stroke: rgba(128, 126, 122, 0.55);
+}
+[data-theme="dark"] .person-card__drop-line {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+`
+
+export function getThemeCssVariables(theme: ThemeMode = 'pure'): Record<string, string> {
   const base = { ...EXPORT_THEME_VARIABLES[theme] }
   if (typeof window !== 'undefined' && document.documentElement.getAttribute('data-theme') === theme) {
     const computed = getComputedStyle(document.documentElement)
@@ -280,7 +334,7 @@ export function getThemeCssVariables(theme: ThemeMode = 'paper'): Record<string,
   return base
 }
 
-export function buildExportThemeCss(targetTheme: ThemeMode = 'paper'): string {
+export function buildExportThemeCss(targetTheme: ThemeMode = 'pure'): string {
   const vars = getThemeCssVariables(targetTheme)
   let css = `:root, svg, [data-theme="${targetTheme}"] {\n`
   for (const [key, val] of Object.entries(vars)) {
@@ -289,22 +343,7 @@ export function buildExportThemeCss(targetTheme: ThemeMode = 'paper'): string {
   css += '}\n'
 
   if (targetTheme === 'dark') {
-    css += `
-[data-theme="dark"] .person-card .person-card__name,
-[data-theme="dark"] .person-card .person-card__name--compact,
-[data-theme="dark"] .person-card--hovered .person-card__name,
-[data-theme="dark"] .person-card--hovered .person-card__name--compact,
-[data-theme="dark"] .person-card:hover .person-card__name--compact,
-[data-theme="dark"] .person-card--selected .person-card__name--compact {
-  fill: #FFFFFF !important;
-}
-[data-theme="dark"] .tree-lines path {
-  stroke: rgba(128, 126, 122, 0.55);
-}
-[data-theme="dark"] .person-card__drop-line {
-  stroke: rgba(255, 255, 255, 0.12);
-}
-`
+    css += DARK_THEME_OVERRIDE_CSS
   }
 
   return css
@@ -314,7 +353,7 @@ export function buildAllExportThemesCss(): string {
   let css = ''
   for (const preset of THEME_PRESETS) {
     const vars = EXPORT_THEME_VARIABLES[preset.id]
-    const selector = preset.id === 'paper' ? `:root, [data-theme="paper"]` : `[data-theme="${preset.id}"]`
+    const selector = preset.id === 'pure' ? ':root, [data-theme="pure"]' : `[data-theme="${preset.id}"]`
     css += `${selector} {\n`
     for (const [key, val] of Object.entries(vars)) {
       css += `  ${key}: ${val};\n`
@@ -322,21 +361,6 @@ export function buildAllExportThemesCss(): string {
     css += '}\n'
   }
 
-  css += `
-[data-theme="dark"] .person-card .person-card__name,
-[data-theme="dark"] .person-card .person-card__name--compact,
-[data-theme="dark"] .person-card--hovered .person-card__name,
-[data-theme="dark"] .person-card--hovered .person-card__name--compact,
-[data-theme="dark"] .person-card:hover .person-card__name--compact,
-[data-theme="dark"] .person-card--selected .person-card__name--compact {
-  fill: #FFFFFF !important;
-}
-[data-theme="dark"] .tree-lines path {
-  stroke: rgba(128, 126, 122, 0.55);
-}
-[data-theme="dark"] .person-card__drop-line {
-  stroke: rgba(255, 255, 255, 0.12);
-}
-`
+  css += DARK_THEME_OVERRIDE_CSS
   return css
 }

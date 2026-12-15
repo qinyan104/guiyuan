@@ -18,7 +18,7 @@ function serializeInlineScriptValue(value: unknown): string {
 }
 
 // Keep the existing helper contract while using the compiled TypeScript runtime.
-export function buildEmbeddedScript(dataJson: string, isEncrypted: boolean, defaultTheme: ThemeMode = 'paper'): string {
+export function buildEmbeddedScript(dataJson: string, isEncrypted: boolean, defaultTheme: ThemeMode = 'pure'): string {
   const plainData = isEncrypted ? 'null' : serializeInlineScriptValue(dataJson)
   const encryptedBlob = isEncrypted ? serializeInlineScriptValue(JSON.parse(dataJson)) : 'null'
   return `(function() {
@@ -40,7 +40,7 @@ export function buildHtmlTemplate(options: {
   generatedAt: string
   defaultTheme?: ThemeMode
 }): string {
-  const defaultTheme = THEME_PRESETS.find(theme => theme.id === options.defaultTheme)?.id || 'paper'
+  const defaultTheme = THEME_PRESETS.find(theme => theme.id === options.defaultTheme)?.id || 'pure'
   const replacements: Record<string, string> = {
     TITLE: escapeHtml(options.isEncrypted ? '加密族谱' : options.title),
     DEFAULT_THEME: defaultTheme,

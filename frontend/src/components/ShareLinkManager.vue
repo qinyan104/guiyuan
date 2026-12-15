@@ -135,12 +135,12 @@ onMounted(load)
     <!-- New token display -->
     <div
       v-if="newToken"
-      class="rounded-xl border border-amber-500/30 bg-amber-500/8 p-4"
+      class="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3.5"
     >
-      <div class="mb-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
-        此令牌仅显示一次，请立即复制保存。
+      <div class="mb-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+        此链接仅完整显示一次，请立即复制保存。
       </div>
-      <div class="mb-3 break-all rounded-xl border border-border bg-background px-3 py-2">
+      <div class="mb-3 break-all rounded-md border border-border bg-background px-3 py-2">
         <code class="font-mono text-xs text-foreground">{{ newShareUrl }}</code>
       </div>
       <div class="flex items-center gap-2">
@@ -168,23 +168,25 @@ onMounted(load)
     <!-- Create form -->
     <div
       v-if="showCreateForm"
-      class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-muted/40 p-3.5"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3"
     >
-      <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
-        <input v-model="allowExport" type="checkbox" class="accent-primary" />
-        <span>允许导出</span>
-      </label>
-      <label class="flex items-center gap-2 text-xs font-medium text-foreground">
-        <span>有效期（天）</span>
-        <input
-          v-model.number="expiresInDays"
-          data-plain
-          type="number"
-          min="1"
-          max="365"
-          class="h-8 w-16 rounded-full border border-border bg-background px-2.5 text-center text-xs tabular-nums text-foreground outline-none focus:border-ring"
-        />
-      </label>
+      <div class="flex flex-wrap items-center gap-4">
+        <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+          <input v-model="allowExport" type="checkbox" class="accent-primary" />
+          <span>允许访客导出</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs font-medium text-foreground">
+          <span>有效期（天）</span>
+          <input
+            v-model.number="expiresInDays"
+            data-plain
+            type="number"
+            min="1"
+            max="365"
+            class="h-8 w-16 rounded-md border border-border bg-background px-2 text-center text-xs tabular-nums text-foreground outline-none focus:border-ring"
+          />
+        </label>
+      </div>
       <BaseButton variant="primary" size="sm" :disabled="creating" @click="handleCreate">
         {{ creating ? '创建中...' : '确认创建' }}
       </BaseButton>
@@ -196,11 +198,11 @@ onMounted(load)
       <span>加载中...</span>
     </div>
     <BaseEmptyState v-else-if="links.length === 0" size="sm" icon="link" title="暂无分享链接" />
-    <div v-else class="flex flex-col gap-2">
+    <div v-else class="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
       <div
         v-for="link in links"
         :key="link.id"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5"
+        class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5"
       >
         <div class="flex flex-wrap items-center gap-2">
           <BaseTag size="sm" :variant="statusVariant(link)">{{ statusLabel(link) }}</BaseTag>

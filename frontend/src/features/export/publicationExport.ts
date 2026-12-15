@@ -49,11 +49,9 @@ const PAPER_MM: Record<PublicationPaper, { width: number; height: number }> = {
 const PX_PER_MM = 96 / 25.4
 
 const EXPORT_SVG_STYLE = `
-  @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap');
-
   .publication-svg {
-    background: var(--canvas-bg, var(--bg-paper, #fff9ef));
-    color: var(--text-main, #241a10);
+    background: var(--canvas-bg, var(--bg-paper, #FAFAFA));
+    color: var(--text-main, #09090B);
     font-family: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
     overflow: visible;
     text-rendering: geometricPrecision;
@@ -202,29 +200,62 @@ function getSvgThemeVariables(): string {
 function resolveCssValue(value: string, themeValues: Record<string, string>): string {
   let resolved = value
 
-  while (resolved.includes('var(')) {
-    const next = resolved.replace(
-      /var\(\s*(--[a-zA-Z0-9-]+)\s*(?:,\s*([^)]+))?\)/g,
-      (_, variableName: string, fallback?: string) => {
-        const themeValue = themeValues[variableName]
-        if (themeValue) {
-          return themeValue
-        }
+  for (let depth = 0; depth < 8 && resolved.includes('var('); depth += 1) {
+    let out = ''
+    let index = 0
+    let changed = false
 
-        return fallback ? resolveCssValue(fallback.trim(), themeValues) : ''
-      },
-    )
+    while (index < resolved.length) {
+      const start = resolved.indexOf('var(', index)
+      if (start === -1) {
+        out += resolved.slice(index)
+        break
+      }
+      out += resolved.slice(index, start)
 
-    if (next === resolved) {
+      let cursor = start + 4
+      let parenDepth = 1
+      let firstComma = -1
+      while (cursor < resolved.length && parenDepth > 0) {
+        const ch = resolved[cursor]
+        if (ch === '(') parenDepth += 1
+        else if (ch === ')') parenDepth -= 1
+        else if (ch === ',' && parenDepth === 1 && firstComma === -1) firstComma = cursor
+        cursor += 1
+      }
+
+      if (parenDepth !== 0) {
+        out += resolved.slice(start)
+        break
+      }
+
+      const end = cursor - 1
+      const varName = (
+        firstComma === -1 ? resolved.slice(start + 4, end) : resolved.slice(start + 4, firstComma)
+      ).trim()
+      const fallback = firstComma === -1 ? '' : resolved.slice(firstComma + 1, end).trim()
+      const themeValue = themeValues[varName]
+
+      if (themeValue) {
+        out += themeValue
+      } else if (fallback) {
+        out += resolveCssValue(fallback, themeValues)
+      }
+
+      changed = true
+      index = cursor
+    }
+
+    if (!changed || out === resolved) {
       break
     }
-    resolved = next
+    resolved = out
   }
 
   return resolved
 }
 
-function buildExportStyle(pdfFriendly = false, theme: ThemeMode = 'paper'): string {
+function buildExportStyle(pdfFriendly = false, theme: ThemeMode = 'pure'): string {
   const themeCss = buildExportThemeCss(theme)
   if (!pdfFriendly) {
     return `${themeCss}\n${EXPORT_SVG_STYLE}`
@@ -240,7 +271,7 @@ function buildExportStyle(pdfFriendly = false, theme: ThemeMode = 'paper'): stri
   )
 }
 
-function insertExportStyles(svg: SVGSVGElement, pdfFriendly = false, theme: ThemeMode = 'paper') {
+function insertExportStyles(svg: SVGSVGElement, pdfFriendly = false, theme: ThemeMode = 'pure') {
   const defs = getOrCreateDefs(svg)
   defs.querySelector('[data-export-style="publication"]')?.remove()
 
@@ -250,7 +281,7 @@ function insertExportStyles(svg: SVGSVGElement, pdfFriendly = false, theme: Them
   defs.insertBefore(style, defs.firstChild)
 }
 
-function insertExportHeader(svg: SVGSVGElement, header?: PdfExportHeader, theme: ThemeMode = 'paper') {
+function insertExportHeader(svg: SVGSVGElement, header?: PdfExportHeader, theme: ThemeMode = 'pure') {
   svg.querySelector('[data-export-header="publication"]')?.remove()
 
   if (!header) {
@@ -305,12 +336,12 @@ function insertExportHeader(svg: SVGSVGElement, header?: PdfExportHeader, theme:
   svg.insertBefore(headerGroup, svg.firstChild)
 }
 
-function insertBackground(svg: SVGSVGElement, layout: PublicationLayout, theme: ThemeMode = 'paper') {
+function insertBackground(svg: SVGSVGElement, layout: PublicationLayout, theme: ThemeMode = 'pure') {
   svg.querySelector('[data-export-background="publication"]')?.remove()
   svg.querySelector('#canvas-bg-gradient')?.remove()
 
   const themeVars = getThemeCssVariables(theme)
-  const canvasBg = themeVars['--canvas-bg'] || themeVars['--bg-paper'] || '#FAF9F6'
+  const canvasBg = themeVars['--canvas-bg'] || themeVars['--bg-paper'] || '#FAFAFA'
 
   let fillValue = canvasBg
   if (canvasBg.includes('linear-gradient') || canvasBg.includes('radial-gradient')) {
@@ -382,8 +413,52 @@ function insertCardTitles(svg: SVGSVGElement) {
   })
 }
 
-function resolveCssVariablesInAttributes(svg: SVGSVGElement) {
-  const themeValues = getSvgThemeMap()
+function isLightCssColor(color: string): boolean {
+  const trimmed = color.trim().toLowerCase()
+  if (!trimmed) return false
+  if (trimmed === 'white') return true
+
+  const hexMatch = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (hexMatch) {
+    const hex = hexMatch[1]
+    const r = hex.length === 3 ? Number.parseInt(hex[0] + hex[0], 16) : Number.parseInt(hex.slice(0, 2), 16)
+    const g = hex.length === 3 ? Number.parseInt(hex[1] + hex[1], 16) : Number.parseInt(hex.slice(2, 4), 16)
+    const b = hex.length === 3 ? Number.parseInt(hex[2] + hex[2], 16) : Number.parseInt(hex.slice(4, 6), 16)
+    return 0.299 * r + 0.587 * g + 0.114 * b > 140
+  }
+
+  const rgbMatch = trimmed.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/)
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1])
+    const g = Number(rgbMatch[2])
+    const b = Number(rgbMatch[3])
+    return 0.299 * r + 0.587 * g + 0.114 * b > 140
+  }
+
+  return false
+}
+
+function normalizeDarkThemeCustomStyles(svg: SVGSVGElement, pdfFriendly = false) {
+  svg.querySelectorAll<SVGGElement>('.person-card').forEach(card => {
+    const customPanelFill = card.style.getPropertyValue('--card-panel-fill').trim()
+    if (customPanelFill && isLightCssColor(customPanelFill)) {
+      card.style.removeProperty('--card-panel-fill')
+      card.style.removeProperty('--card-hover-fill')
+      if (!card.getAttribute('style')?.trim()) {
+        card.removeAttribute('style')
+      }
+    }
+  })
+
+  if (pdfFriendly) {
+    svg.querySelectorAll<SVGTextElement>('.person-card__name--compact').forEach(text => {
+      text.style.fill = '#FFFFFF'
+    })
+  }
+}
+
+function resolveCssVariablesInAttributes(svg: SVGSVGElement, theme: ThemeMode = 'pure') {
+  const themeValues = getThemeCssVariables(theme)
   const elements = [svg, ...Array.from(svg.querySelectorAll<SVGElement>('*'))]
 
   elements.forEach(element => {
@@ -491,7 +566,7 @@ export async function createStandalonePublicationSvg(options: CreateStandaloneSv
     (typeof document !== 'undefined'
       ? (document.documentElement.getAttribute('data-theme') as ThemeMode)
       : undefined) ||
-    'paper'
+    'pure'
   const svg = options.svgElement.cloneNode(true) as SVGSVGElement
   const headerHeight = options.exportHeader ? 120 : 0
   const totalHeight = options.layout.height + headerHeight
@@ -509,6 +584,9 @@ export async function createStandalonePublicationSvg(options: CreateStandaloneSv
   svg.removeAttribute('style')
 
   removeTransientState(svg, options.includeSelection)
+  if (targetTheme === 'dark') {
+    normalizeDarkThemeCustomStyles(svg, options.pdfFriendly)
+  }
   insertCardTitles(svg)
 
   if (headerHeight > 0) {
@@ -603,7 +681,7 @@ export async function createStandalonePublicationSvg(options: CreateStandaloneSv
 
   if (options.pdfFriendly) {
     stripPdfUnsupportedFilters(svg)
-    resolveCssVariablesInAttributes(svg)
+    resolveCssVariablesInAttributes(svg, targetTheme)
   }
 
   return svg
@@ -914,7 +992,6 @@ export function createPrintDocument(options: CreatePrintDocumentOptions): string
     <title>${escapedTitle} - 打印排版</title>
     <style>
       ${getSvgThemeVariables()}
-      @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap');
 
       @page {
         size: ${options.paper} ${orientation};

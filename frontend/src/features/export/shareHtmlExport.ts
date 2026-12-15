@@ -107,7 +107,7 @@ function isThemeMode(value: unknown): value is ThemeMode {
 export async function generateShareHtml(options: ShareHtmlOptions): Promise<string> {
   const { publication, settings, standaloneSvg, password, theme, onProgress } = options
   const publicationTheme = (publication as PublicationData & { theme?: unknown }).theme
-  const activeTheme: ThemeMode = theme ?? (isThemeMode(publicationTheme) ? publicationTheme : 'paper')
+  const activeTheme: ThemeMode = theme ?? (isThemeMode(publicationTheme) ? publicationTheme : 'pure')
 
   onProgress?.('capturing', 25)
 
@@ -125,7 +125,8 @@ export async function generateShareHtml(options: ShareHtmlOptions): Promise<stri
   if (bgRect) {
     const currentFill = bgRect.getAttribute('fill') || ''
     if (!currentFill.startsWith('url(')) {
-      bgRect.setAttribute('fill', 'var(--canvas-bg, var(--bg-paper, #FAF9F6))')
+      bgRect.setAttribute('fill', 'var(--canvas-bg, var(--bg-paper, #FAFAFA))')
+      bgRect.removeAttribute('style')
     }
   }
   const svgMarkup = serializeSvg(safeSvg, false)
