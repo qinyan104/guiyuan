@@ -94,7 +94,7 @@ const staticCommands = computed<CommandItem[]>(() => {
     commands.push({
       id: 'cmd-new-pub',
       title: '新建宗谱存档',
-      subtitle: '开宗立派，创建全新的家族基因档案库',
+      subtitle: '创建一部新的家族世系档案',
       category: 'action',
       icon: 'plus-square',
       action: () => {
@@ -275,16 +275,16 @@ onUnmounted(() => {
     <transition name="palette-fade">
       <div
         v-if="isOpen"
-        class="command-modal-overlay fixed inset-0 z-[1200] flex items-start justify-center bg-black/45 px-4 pt-[12vh] backdrop-blur-xs"
+        class="command-modal-overlay fixed inset-0 z-[1200] flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-[2px]"
         role="dialog"
         aria-modal="true"
         aria-label="全局指令面板"
         @click.self="isOpen = false"
         @keydown.escape="isOpen = false"
       >
-        <div class="flex w-full max-w-[600px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+        <div class="flex w-full max-w-[580px] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg">
           <!-- Search Header -->
-          <div class="flex items-center gap-3 border-b border-border px-5 py-4">
+          <div class="flex items-center gap-3 border-b border-border px-4 py-3">
             <Search class="size-4 shrink-0 text-muted-foreground" />
             <input
               ref="inputRef"
@@ -304,7 +304,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Results List -->
-          <div class="max-h-[360px] overflow-y-auto p-2">
+          <div class="max-h-[360px] overflow-y-auto p-1.5">
             <div v-if="showLoadingState" class="py-6 text-center text-sm text-muted-foreground">
               正在加载族谱...
             </div>
@@ -319,19 +319,19 @@ onUnmounted(() => {
               暂无族谱，先创建一部吧
             </div>
             <div v-else-if="showNoMatchState" class="py-8 text-center text-sm text-muted-foreground">
-              未找到与「{{ searchQuery }}」匹配的指令或宗谱
+              未找到与「{{ searchQuery }}」匹配的指令或族谱
             </div>
 
             <div
               v-for="(item, index) in filteredCommands"
               :key="item.id"
-              class="command-item flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 transition-colors"
-              :class="index === selectedIndex ? 'selected bg-muted text-foreground' : 'text-foreground hover:bg-muted/60'"
+              class="command-item flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 transition-colors"
+              :class="index === selectedIndex ? 'selected bg-accent text-foreground' : 'text-foreground hover:bg-accent/60'"
               @mouseenter="selectedIndex = index"
               @click="item.action()"
             >
               <div
-                class="flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+                class="flex size-8 shrink-0 items-center justify-center rounded-md transition-colors"
                 :class="
                   index === selectedIndex
                     ? 'bg-primary text-primary-foreground'

@@ -76,11 +76,11 @@ const content = computed(() => {
 
 <template>
   <div class="min-h-dvh bg-background px-4 py-8 text-foreground sm:px-6 sm:py-12">
-    <main class="mx-auto w-full max-w-[760px] rounded-xl border border-border bg-card p-6 sm:p-10">
+    <main class="mx-auto w-full max-w-[740px] rounded-xl border border-border bg-card p-6 sm:p-8">
       <div class="mb-6 flex items-center justify-between gap-4">
         <router-link
           to="/"
-          class="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground"
         >
           <ArrowLeft class="size-3.5" />
           <span>返回首页</span>
@@ -88,10 +88,10 @@ const content = computed(() => {
         <DarkModeToggle />
       </div>
 
-      <p class="m-0 mb-2 text-xs font-semibold tracking-widest uppercase text-muted-foreground">
+      <p class="m-0 mb-1.5 text-xs font-medium tracking-widest uppercase text-muted-foreground">
         {{ content.eyebrow }}
       </p>
-      <h1 class="m-0 mb-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+      <h1 class="m-0 mb-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
         {{ content.title }}
       </h1>
       <p class="m-0 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
@@ -101,28 +101,28 @@ const content = computed(() => {
       <section
         v-for="section in content.sections"
         :key="section.title"
-        class="mt-7 border-t border-border pt-6"
+        class="mt-6 border-t border-border pt-6"
       >
-        <h2 class="m-0 mb-3 text-lg font-semibold text-foreground">{{ section.title }}</h2>
+        <h2 class="m-0 mb-2.5 text-base font-semibold tracking-tight text-foreground">{{ section.title }}</h2>
         <p
           v-for="item in section.body"
           :key="item"
-          class="m-0 mb-2.5 max-w-[60ch] text-sm leading-relaxed text-muted-foreground last:mb-0"
+          class="m-0 mb-2 max-w-[60ch] text-sm leading-relaxed text-muted-foreground last:mb-0"
         >
           {{ item }}
         </p>
       </section>
 
-      <div class="mt-8 flex flex-wrap gap-3">
+      <div class="mt-8 flex flex-wrap gap-2.5 border-t border-border pt-6">
         <router-link
           to="/dashboard"
-          class="inline-flex h-10 items-center justify-center rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90"
+          class="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground no-underline transition-colors hover:bg-primary/90"
         >
           进入系统
         </router-link>
         <router-link
           to="/"
-          class="inline-flex h-10 items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-medium text-foreground no-underline transition-colors hover:bg-muted"
+          class="inline-flex h-9 items-center justify-center rounded-md border border-input bg-card px-4 text-sm font-medium text-foreground no-underline transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           查看首页
         </router-link>

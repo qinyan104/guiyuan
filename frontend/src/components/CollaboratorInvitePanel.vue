@@ -56,7 +56,7 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
       </div>
       <button
         type="button"
-        class="role-guide-toggle inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+        class="role-guide-toggle inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         @click="showRoleGuide = !showRoleGuide"
       >
         <Info class="size-3.5" />
@@ -69,23 +69,23 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
     <div ref="searchContainer" class="relative">
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
         <div
-          class="flex min-h-10 items-center gap-2.5 rounded-full border px-3.5 transition-colors"
+          class="flex min-h-9 items-center gap-2 rounded-md border px-3 transition-colors"
           :class="
             selectedUser
-              ? 'border-primary/40 bg-muted'
-              : 'border-transparent bg-muted focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/20'
+              ? 'border-border bg-muted/50'
+              : 'border-input bg-card hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15'
           "
         >
           <template v-if="selectedUser">
             <div class="flex flex-1 items-center gap-2 py-1">
-              <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
                 {{ avatarLetter(selectedUser.nickname) }}
               </span>
               <span class="text-sm font-medium text-foreground">{{ selectedUser.nickname }}</span>
               <span class="text-xs text-muted-foreground">@{{ selectedUser.username }}</span>
               <button
                 type="button"
-                class="chip-remove ml-auto inline-flex size-5 cursor-pointer items-center justify-center rounded-full border-0 bg-background text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                class="chip-remove ml-auto inline-flex size-5 cursor-pointer items-center justify-center rounded-md border-0 bg-background text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
                 title="取消选择"
                 aria-label="取消选择"
                 @click="$emit('clear-selected-user')"
@@ -128,12 +128,12 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
 
         <div
           v-if="searchResults.length > 0 && !selectedUser"
-          class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-md"
+          class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md"
         >
           <div
             v-for="u in searchResults"
             :key="u.id"
-            class="search-item flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-muted"
+            class="search-item flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors hover:bg-accent"
             @click="$emit('select-user', u)"
           >
             <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">

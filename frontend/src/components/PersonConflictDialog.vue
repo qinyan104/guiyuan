@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { PersonConflictState } from '../composables/usePublicationPersistence'
 import { buildPersonConflictDiffRows } from '../features/conflict/personConflictDiff'
@@ -81,9 +82,9 @@ const rows = computed(() =>
     </template>
     <template #footer>
       <div class="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
-        <BaseButton variant="ghost" @click="emit('update:visible', false)">
+        <Button type="button" variant="outline" @click="emit('update:visible', false)">
           稍后处理
-        </BaseButton>
+        </Button>
         <BaseButton data-testid="accept-server-person" :disabled="isReadOnly" @click="emit('acceptServer')">
           采用服务端最新
         </BaseButton>

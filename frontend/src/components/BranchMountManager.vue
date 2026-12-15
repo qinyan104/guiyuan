@@ -357,7 +357,7 @@ onUnmounted(() => {
         <span class="text-[11px] font-medium text-muted-foreground">目标族谱</span>
         <div class="custom-select relative w-full">
           <button
-            class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45"
+            class="flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-left text-xs font-medium text-foreground transition-colors hover:border-ring/50 disabled:cursor-not-allowed disabled:opacity-45"
             type="button"
             :disabled="loading || !availablePublications.length"
             @click="isDropdownOpen = !isDropdownOpen"
@@ -416,11 +416,11 @@ onUnmounted(() => {
               <button
                 v-if="rootPersonName"
                 type="button"
-                class="inline-flex size-4 cursor-pointer items-center justify-center rounded-full border-0 bg-muted text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                class="inline-flex size-5 cursor-pointer items-center justify-center rounded-md border-0 bg-muted text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                 title="清除起点"
                 @click="clearRootSelection"
               >
-                <X class="size-2.5" />
+                <X class="size-3" />
               </button>
             </div>
           </div>
@@ -500,22 +500,22 @@ onUnmounted(() => {
   <Teleport to="body">
     <div
       v-if="showMergePreview"
-      class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="合并效果预览"
       @click.self="showMergePreview = false"
       @keydown.escape="showMergePreview = false"
     >
-      <article class="flex h-[90vh] w-[90vw] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+      <article class="flex h-[90vh] w-[90vw] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg">
         <header class="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div>
-            <h3 class="m-0 text-base font-semibold text-foreground">合并效果预览</h3>
+            <h3 class="m-0 text-base font-semibold tracking-tight text-foreground">合并效果预览</h3>
             <p class="m-0 mt-0.5 text-xs text-muted-foreground">仅供预览，确认前不会修改任何族谱数据。</p>
           </div>
           <button
             type="button"
-            class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             aria-label="关闭预览"
             @click="showMergePreview = false"
           >
@@ -541,7 +541,7 @@ onUnmounted(() => {
             <ul v-if="mergePreview.blockers.length" class="m-0 list-disc space-y-1 pl-4 text-destructive">
               <li v-for="issue in mergePreview.blockers" :key="issue">{{ issue }}</li>
             </ul>
-            <ul v-if="mergePreview.warnings.length" class="m-0 list-disc space-y-1 pl-4 text-amber-700 dark:text-amber-300">
+            <ul v-if="mergePreview.warnings.length" class="m-0 list-disc space-y-1 pl-4 text-warning">
               <li v-for="issue in mergePreview.warnings" :key="issue">{{ issue }}</li>
             </ul>
           </section>

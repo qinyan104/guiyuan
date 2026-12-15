@@ -6,6 +6,7 @@ import { PUBLICATION_CONTEXT_KEY } from '../../types/family'
 import BaseDialog from '../../components/BaseDialog.vue'
 import BaseButton from '../../components/BaseButton.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { importGedcom, mergeGedcom, type GedcomImportResult, type GedcomMergeResult } from './gedcom'
 
 const props = defineProps<{
@@ -156,7 +157,7 @@ function handleVisibilityChange(val: boolean) {
         class="hidden"
         @change="onFileSelect"
       />
-      <div class="mb-3 flex size-12 items-center justify-center rounded-full bg-muted text-foreground">
+      <div class="mb-3 flex size-11 items-center justify-center rounded-lg border border-border bg-card text-foreground">
         <FileUp class="size-5" />
       </div>
       <p class="m-0 mb-1.5 text-sm font-semibold text-foreground">
@@ -169,31 +170,31 @@ function handleVisibilityChange(val: boolean) {
 
     <!-- 已选择文件：显示文件信息和导入选项 -->
     <div v-if="selectedFile && !result" class="flex flex-col gap-4">
-      <div class="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
+      <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/35 px-3.5 py-2.5">
         <div class="flex min-w-0 items-center gap-3">
-          <div class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-background text-foreground border border-border">
+          <div class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground">
             <FileText class="size-4" />
           </div>
           <div class="min-w-0">
-            <p class="m-0 truncate text-sm font-semibold text-foreground">{{ selectedFile.name }}</p>
+            <p class="m-0 truncate text-sm font-medium text-foreground">{{ selectedFile.name }}</p>
             <p class="m-0 mt-0.5 text-xs text-muted-foreground">
               {{ (selectedFile.size / 1024).toFixed(1) }} KB
             </p>
           </div>
         </div>
-        <BaseButton size="sm" variant="secondary" @click="selectedFile = null">
+        <Button type="button" size="sm" variant="outline" @click="selectedFile = null">
           更换文件
-        </BaseButton>
+        </Button>
       </div>
 
       <!-- 导入模式选择 -->
-      <div class="flex flex-col gap-2.5">
+      <div class="flex flex-col gap-2">
         <label
-          class="flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors"
+          class="flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors"
           :class="
             importMode === 'new'
-              ? 'border-primary bg-card ring-2 ring-primary/15'
-              : 'border-border bg-card hover:border-foreground/25'
+              ? 'border-foreground bg-card ring-1 ring-foreground/15'
+              : 'border-border bg-card hover:border-foreground/30'
           "
         >
           <input
@@ -203,19 +204,19 @@ function handleVisibilityChange(val: boolean) {
             class="mt-1 accent-primary"
           />
           <span class="flex flex-col gap-0.5">
-            <strong class="text-sm font-semibold text-foreground">创建新族谱</strong>
+            <strong class="text-sm font-medium text-foreground">创建新族谱</strong>
             <small class="text-xs text-muted-foreground">从 GEDCOM 文件创建一个全新的族谱</small>
           </span>
         </label>
 
         <label
-          class="flex items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors"
+          class="flex items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors"
           :class="[
             !currentPubId
               ? 'cursor-not-allowed border-border bg-muted/40 opacity-55'
               : importMode === 'merge'
-                ? 'cursor-pointer border-primary bg-card ring-2 ring-primary/15'
-                : 'cursor-pointer border-border bg-card hover:border-foreground/25',
+                ? 'cursor-pointer border-foreground bg-card ring-1 ring-foreground/15'
+                : 'cursor-pointer border-border bg-card hover:border-foreground/30',
           ]"
         >
           <input
@@ -249,8 +250,8 @@ function handleVisibilityChange(val: boolean) {
     <!-- 导入成功：显示结果 -->
     <div v-if="result" class="flex flex-col gap-4">
       <div class="flex items-center gap-2.5">
-        <div class="flex size-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-          <CheckCircle2 class="size-5" />
+        <div class="flex size-9 items-center justify-center rounded-lg border border-success/25 bg-success/10 text-success">
+          <CheckCircle2 class="size-4" />
         </div>
         <div>
           <h3 class="m-0 text-base font-semibold text-foreground">导入成功</h3>
@@ -259,14 +260,14 @@ function handleVisibilityChange(val: boolean) {
       </div>
 
       <div class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col items-center rounded-xl border border-border bg-muted/40 px-4 py-4">
-          <span class="text-2xl font-bold tabular-nums text-foreground">
+        <div class="flex flex-col items-center rounded-lg border border-border bg-muted/35 px-4 py-3.5">
+          <span class="text-2xl font-semibold tabular-nums text-foreground">
             {{ 'personCount' in result ? result.personCount : result.newPersons }}
           </span>
           <span class="mt-0.5 text-xs text-muted-foreground">个人物</span>
         </div>
-        <div class="flex flex-col items-center rounded-xl border border-border bg-muted/40 px-4 py-4">
-          <span class="text-2xl font-bold tabular-nums text-foreground">
+        <div class="flex flex-col items-center rounded-lg border border-border bg-muted/35 px-4 py-3.5">
+          <span class="text-2xl font-semibold tabular-nums text-foreground">
             {{ 'familyCount' in result ? result.familyCount : result.newFamilies }}
           </span>
           <span class="mt-0.5 text-xs text-muted-foreground">个家庭</span>
@@ -276,30 +277,29 @@ function handleVisibilityChange(val: boolean) {
       <!-- 警告信息 -->
       <div
         v-if="result.warnings.length > 0"
-        class="rounded-xl border border-amber-500/25 bg-amber-500/8 px-4 py-3 text-amber-800 dark:text-amber-300"
+        class="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-foreground"
       >
-        <p class="m-0 mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
+        <p class="m-0 mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-warning">
           <AlertTriangle class="size-3.5 shrink-0" />
           <span>{{ result.warnings.length }} 条提醒：</span>
         </p>
-        <ul class="m-0 list-disc space-y-1 pl-4 text-xs leading-relaxed">
+        <ul class="m-0 list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground">
           <li v-for="(w, i) in result.warnings" :key="i">{{ w }}</li>
         </ul>
       </div>
 
-      <div class="flex items-center gap-2.5 pt-1">
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <Button type="button" variant="outline" @click="reset">
+          <RotateCcw class="size-3.5" />
+          <span>继续导入</span>
+        </Button>
         <BaseButton
           v-if="'pubId' in result"
           variant="primary"
-          class="flex-1"
           @click="goToPublication"
         >
           <span>查看族谱</span>
           <ArrowRight class="size-4" />
-        </BaseButton>
-        <BaseButton variant="secondary" @click="reset">
-          <RotateCcw class="size-3.5" />
-          <span>继续导入</span>
         </BaseButton>
       </div>
     </div>

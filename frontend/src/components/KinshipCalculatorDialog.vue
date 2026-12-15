@@ -240,26 +240,26 @@ function avatarToneClass(gender?: string): string {
 <template>
   <Teleport to="body">
     <div
-      class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs sm:p-6"
+      class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px] sm:p-6"
       @click.self="emit('close')"
     >
       <div
-        class="max-h-[min(760px,calc(100dvh-48px))] w-full max-w-[760px] overflow-y-auto rounded-xl border border-border bg-card shadow-lg"
+        class="max-h-[min(760px,calc(100dvh-48px))] w-full max-w-[740px] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
         role="dialog"
         aria-modal="true"
         aria-label="亲属关系计算器"
         @keydown.escape="emit('close')"
       >
         <!-- Header -->
-        <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-border bg-card/95 px-6 py-5 backdrop-blur-sm">
+        <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-border bg-popover/95 px-6 py-4 backdrop-blur-sm">
           <div class="flex flex-col gap-0.5">
-            <h2 class="m-0 text-base font-semibold text-foreground">亲属称谓推算</h2>
+            <h2 class="m-0 text-base font-semibold tracking-tight text-foreground">亲属称谓推算</h2>
             <p class="m-0 text-xs text-muted-foreground">
-              指定两位族人，推算宗法世系亲疏、辈分代差与准确称谓
+              选择两位族人，推算血缘路径、辈分代差与准确称谓
             </p>
           </div>
           <button
-            class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             type="button"
             aria-label="关闭"
             @click="emit('close')"
@@ -270,31 +270,31 @@ function avatarToneClass(gender?: string): string {
 
         <div class="flex flex-col gap-5 p-6">
           <!-- Person Selectors -->
-          <div class="flex flex-col items-stretch gap-3 rounded-xl border border-border bg-muted/40 p-4 sm:flex-row sm:items-start">
+          <div class="flex flex-col items-stretch gap-3 rounded-xl border border-border bg-muted/35 p-4 sm:flex-row sm:items-start">
             <!-- Person A -->
             <div class="relative flex-1">
               <span class="mb-2 block text-xs font-medium text-muted-foreground">称呼者</span>
               <template v-if="!selectedA">
                 <div class="relative flex items-center">
-                  <Search class="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
+                  <Search class="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
                   <input
                     v-model="searchA"
                     data-plain
                     placeholder="搜索姓名..."
-                    class="kinship-selector__input h-10 w-full rounded-full border border-transparent bg-background pl-10 pr-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
+                    class="kinship-selector__input h-9 w-full rounded-md border border-input bg-card pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
                     @focus="showDropdownA = true"
                     @blur="showDropdownA = false"
                   />
                 </div>
                 <div
                   v-if="searchA.trim() && showDropdownA"
-                  class="absolute left-0 right-0 top-[calc(100%+6px)] z-20 max-h-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-md"
+                  class="absolute left-0 right-0 top-[calc(100%+6px)] z-20 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md"
                 >
                   <button
                     v-for="p in filteredA"
                     :key="p.id"
                     type="button"
-                    class="kinship-dropdown__item flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
+                    class="kinship-dropdown__item flex w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
                     @mousedown.prevent="selectPersonA(p.id)"
                   >
                     <span
@@ -317,24 +317,24 @@ function avatarToneClass(gender?: string): string {
               </template>
               <template v-else>
                 <div
-                  class="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-background px-3.5 py-2.5 transition-colors hover:border-foreground/30"
+                  class="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 transition-colors hover:border-foreground/30"
                   title="点击更换人物"
                   @click="selectedA = ''; searchA = ''"
                 >
                   <span
-                    class="flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+                    class="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
                     :class="avatarToneClass(personById(selectedA)?.gender)"
                   >
                     {{ avatarLetter(personById(selectedA)?.name ?? '?') }}
                   </span>
                   <div class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate text-sm font-semibold text-foreground">{{ personById(selectedA)?.name }}</span>
+                    <span class="truncate text-sm font-medium text-foreground">{{ personById(selectedA)?.name }}</span>
                     <span class="truncate text-xs text-muted-foreground">
                       {{ genderLabel(personById(selectedA)?.gender ?? 'unknown') }}
                       <template v-if="personById(selectedA)?.birth"> · {{ personById(selectedA)?.birth }}</template>
                     </span>
                   </div>
-                  <span class="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                  <span class="shrink-0 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                     更换
                   </span>
                 </div>
@@ -343,7 +343,7 @@ function avatarToneClass(gender?: string): string {
 
             <!-- Swap Button -->
             <button
-              class="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center self-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground sm:mt-6"
+              class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center self-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:mt-6"
               type="button"
               title="交换 A/B"
               aria-label="交换 A/B"
@@ -357,25 +357,25 @@ function avatarToneClass(gender?: string): string {
               <span class="mb-2 block text-xs font-medium text-muted-foreground">被称呼者</span>
               <template v-if="!selectedB">
                 <div class="relative flex items-center">
-                  <Search class="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" />
+                  <Search class="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
                   <input
                     v-model="searchB"
                     data-plain
                     placeholder="搜索姓名..."
-                    class="kinship-selector__input h-10 w-full rounded-full border border-transparent bg-background pl-10 pr-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
+                    class="kinship-selector__input h-9 w-full rounded-md border border-input bg-card pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
                     @focus="showDropdownB = true"
                     @blur="showDropdownB = false"
                   />
                 </div>
                 <div
                   v-if="searchB.trim() && showDropdownB"
-                  class="absolute left-0 right-0 top-[calc(100%+6px)] z-20 max-h-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-md"
+                  class="absolute left-0 right-0 top-[calc(100%+6px)] z-20 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md"
                 >
                   <button
                     v-for="p in filteredB"
                     :key="p.id"
                     type="button"
-                    class="kinship-dropdown__item flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
+                    class="kinship-dropdown__item flex w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent"
                     @mousedown.prevent="selectPersonB(p.id)"
                   >
                     <span
@@ -398,24 +398,24 @@ function avatarToneClass(gender?: string): string {
               </template>
               <template v-else>
                 <div
-                  class="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-background px-3.5 py-2.5 transition-colors hover:border-foreground/30"
+                  class="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 transition-colors hover:border-foreground/30"
                   title="点击更换人物"
                   @click="selectedB = ''; searchB = ''"
                 >
                   <span
-                    class="flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+                    class="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
                     :class="avatarToneClass(personById(selectedB)?.gender)"
                   >
                     {{ avatarLetter(personById(selectedB)?.name ?? '?') }}
                   </span>
                   <div class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate text-sm font-semibold text-foreground">{{ personById(selectedB)?.name }}</span>
+                    <span class="truncate text-sm font-medium text-foreground">{{ personById(selectedB)?.name }}</span>
                     <span class="truncate text-xs text-muted-foreground">
                       {{ genderLabel(personById(selectedB)?.gender ?? 'unknown') }}
                       <template v-if="personById(selectedB)?.birth"> · {{ personById(selectedB)?.birth }}</template>
                     </span>
                   </div>
-                  <span class="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                  <span class="shrink-0 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                     更换
                   </span>
                 </div>
@@ -488,13 +488,13 @@ function avatarToneClass(gender?: string): string {
                   </span>
                   <span
                     v-else-if="node.isAncestor"
-                    class="absolute top-0 whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300"
+                    class="absolute top-0 whitespace-nowrap rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-warning"
                   >
                     共同祖先
                   </span>
                   <span
                     v-else-if="node.isSpouse"
-                    class="absolute top-0 whitespace-nowrap rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-rose-700 dark:text-rose-300"
+                    class="absolute top-0 whitespace-nowrap rounded-full bg-destructive/12 px-1.5 py-0.5 text-[10px] font-medium leading-none text-destructive"
                   >
                     配偶
                   </span>
@@ -504,7 +504,7 @@ function avatarToneClass(gender?: string): string {
                     :class="[
                       avatarToneClass(node.person?.gender),
                       node.isEndpoint ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : '',
-                      node.isSpouse ? 'border-2 border-dashed border-rose-500' : '',
+                      node.isSpouse ? 'border-2 border-dashed border-destructive/60' : '',
                     ]"
                   >
                     {{ avatarLetter(node.person?.name ?? '?') }}

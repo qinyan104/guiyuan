@@ -51,14 +51,14 @@ onUnmounted(() => {
 <template>
   <div class="flex flex-col gap-6">
     <!-- Error strip -->
-    <Alert v-if="error" variant="destructive" class="flex items-center justify-between gap-2 rounded-xl">
+    <Alert v-if="error" variant="destructive" class="flex items-center justify-between gap-2 rounded-lg">
       <div class="flex items-center gap-2">
         <AlertCircle class="size-4 shrink-0" />
         <AlertDescription>{{ error }}</AlertDescription>
       </div>
       <button
         type="button"
-        class="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-current transition-colors hover:bg-black/10"
+        class="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-current transition-colors hover:bg-destructive/10"
         aria-label="关闭错误提示"
         @click="error = null"
       >

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { CheckCircle2, Clock, Loader2 } from 'lucide-vue-next'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,15 +10,19 @@ import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { getMyProfile, submitProfileChange, type MyProfile, type MyProfilePerson } from '../api/profile'
 import AppSelect from '../components/AppSelect.vue'
-import BaseButton from '../components/BaseButton.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseTag from '../components/BaseTag.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import FeedbackStrip from '../components/FeedbackStrip.vue'
 import PoeticHeader from '../components/PoeticHeader.vue'
+import UserAvatar from '../components/UserAvatar.vue'
+import { useToast } from '../composables/useToast'
 
+const { showToast } = useToast()
 const loading = ref(true)
 const profile = ref<MyProfile | null>(null)
 const error = ref<string | null>(null)
+const actionError = ref('')
 
 const form = ref<MyProfilePerson>({
   name: '',
@@ -30,6 +35,16 @@ const form = ref<MyProfilePerson>({
 })
 const avatarPreview = ref<string | null>(null)
 const avatarFile = ref<File | null>(null)
+let previewObjectUrl: string | null = null
+
+function revokePreviewUrl() {
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl)
+    previewObjectUrl = null
+  }
+}
+
+onBeforeUnmount(revokePreviewUrl)
 
 const submitting = ref(false)
 const showConfirm = ref(false)
@@ -52,9 +67,11 @@ onMounted(loadProfile)
 
 function resetForm() {
   if (!profile.value) return
+  revokePreviewUrl()
   form.value = { ...profile.value.person }
   avatarPreview.value = profile.value.person.avatarUrl || null
   avatarFile.value = null
+  actionError.value = ''
 }
 
 const hasChanges = computed(() => {
@@ -89,17 +106,20 @@ function handleAvatarChange(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  actionError.value = ''
   if (file.size > 5 * 1024 * 1024) {
-    alert('图片大小不能超过 5MB')
+    actionError.value = '图片大小不能超过 5MB'
     return
   }
   compressImage(file)
     .then(blob => {
+      revokePreviewUrl()
       avatarFile.value = new File([blob], file.name, { type: 'image/jpeg' })
-      avatarPreview.value = URL.createObjectURL(blob)
+      previewObjectUrl = URL.createObjectURL(blob)
+      avatarPreview.value = previewObjectUrl
     })
     .catch(err => {
-      alert(err.message || '图片处理失败')
+      actionError.value = err instanceof Error ? err.message : '图片处理失败'
     })
 }
 
@@ -190,9 +210,11 @@ async function confirmSubmit() {
     }
     await submitProfileChange(changes)
     submitSuccess.value = true
+    actionError.value = ''
+    showToast('资料修改已提交审核', 'success')
     await loadProfile()
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : '提交失败')
+    actionError.value = e instanceof Error ? e.message : '提交失败，请稍后重试'
   } finally {
     submitting.value = false
   }
@@ -222,28 +244,39 @@ function genderLabel(g: string) {
         description="您的账号尚未关联到族谱中的人物。请联系管理员进行账号派生。"
       />
 
-      <!-- Pending approval banner -->
-      <Alert v-else-if="profile?.hasPendingChanges && !submitSuccess" variant="warning" class="mb-5">
-        <Clock class="size-4 shrink-0" />
-        <AlertDescription>您的修改已提交，等待管理员审核。审核期间无法再次提交。</AlertDescription>
-      </Alert>
-
-      <!-- Submit success banner -->
-      <Alert v-else-if="submitSuccess" variant="success" class="mb-5">
-        <CheckCircle2 class="size-4 shrink-0" />
-        <AlertDescription>修改已提交，等待管理员审核。</AlertDescription>
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          @click="submitSuccess = false; loadProfile()"
-        >
-          刷新状态
-        </BaseButton>
-      </Alert>
-
       <!-- Main content -->
       <template v-else-if="profile">
-        <PoeticHeader :eyebrow="profile.publication.title" title="个人信息" />
+        <PoeticHeader :eyebrow="profile.publication.title" title="个人信息" subtitle="修改关联的族谱人物资料，提交后经管理员审核生效。" />
+
+        <FeedbackStrip
+          v-if="actionError"
+          :errorMessage="actionError"
+          class="mb-4"
+          @dismiss="actionError = ''"
+        />
+
+        <!-- Pending approval banner -->
+        <Alert v-if="profile.hasPendingChanges && !submitSuccess" variant="warning" class="mb-5 rounded-lg">
+          <Clock class="size-4 shrink-0" />
+          <AlertDescription>您的修改已提交，等待管理员审核。审核期间无法再次提交。</AlertDescription>
+        </Alert>
+
+        <!-- Submit success banner -->
+        <Alert v-else-if="submitSuccess" variant="success" class="mb-5 flex items-center justify-between gap-3 rounded-lg">
+          <div class="flex items-center gap-2">
+            <CheckCircle2 class="size-4 shrink-0" />
+            <AlertDescription>修改已提交，等待管理员审核。</AlertDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="h-7 shrink-0 text-xs"
+            @click="submitSuccess = false; loadProfile()"
+          >
+            刷新状态
+          </Button>
+        </Alert>
 
         <div class="grid grid-cols-1 gap-6 md:grid-cols-[1fr_320px]">
           <!-- Form -->
@@ -321,21 +354,22 @@ function genderLabel(g: string) {
               </CardContent>
             </Card>
 
-            <div class="flex justify-end gap-2.5">
-              <BaseButton
-                variant="ghost"
+            <div class="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
                 :disabled="!hasChanges || profile.hasPendingChanges"
                 @click="resetForm"
               >
                 重置
-              </BaseButton>
-              <BaseButton
-                variant="primary"
+              </Button>
+              <Button
+                type="button"
                 :disabled="!hasChanges || submitting || profile.hasPendingChanges"
                 @click="handleSubmit"
               >
                 {{ submitting ? '提交中...' : '提交审核' }}
-              </BaseButton>
+              </Button>
             </div>
           </div>
 
@@ -343,22 +377,19 @@ function genderLabel(g: string) {
           <div class="md:sticky md:top-7 md:self-start">
             <Card>
               <CardContent class="flex flex-col gap-3.5">
-                <span class="text-[11px] font-medium tracking-widest text-muted-foreground uppercase">预览卡片</span>
+                <span class="text-xs font-medium text-muted-foreground">资料预览</span>
                 <div
-                  class="rounded-xl border border-border/80 bg-background p-4 transition-opacity"
+                  class="rounded-lg border border-border bg-background p-4 transition-opacity"
                   :class="{ 'opacity-60': form.deceased }"
                 >
-                  <div class="mb-3 size-14 overflow-hidden rounded-full">
-                    <img v-if="avatarPreview" :src="avatarPreview" alt="" class="size-full object-cover" />
-                    <div
-                      v-else
-                      class="flex size-full items-center justify-center bg-primary font-serif text-lg font-medium text-primary-foreground"
-                    >
-                      {{ form.name?.charAt(0) || '?' }}
+                  <div class="mb-3">
+                    <div v-if="avatarPreview" class="size-12 overflow-hidden rounded-full border border-border">
+                      <img :src="avatarPreview" alt="" class="size-full object-cover" />
                     </div>
+                    <UserAvatar v-else :name="form.name || '?'" size="lg" />
                   </div>
                   <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <h3 class="m-0 font-serif text-base font-medium text-foreground">{{ form.name || '未填写' }}</h3>
+                    <h3 class="m-0 text-base font-semibold tracking-tight text-foreground">{{ form.name || '未填写' }}</h3>
                     <span class="text-xs text-muted-foreground">{{ genderLabel(form.gender) }}</span>
                     <BaseTag v-if="form.deceased" size="sm" pill>已故</BaseTag>
                     <BaseTag v-else size="sm" pill variant="success">在世</BaseTag>
@@ -390,7 +421,7 @@ function genderLabel(g: string) {
     <ConfirmDialog
       :modelValue="showConfirm"
       title="确认提交修改"
-      :message="`将提交以下字段的修改：${changedFields.join('、')}。\n\n提交后需等待管理员审核通过后才会生效。`"
+      :message="`将提交「${changedFields.join('、')}」的修改，提交后需等待管理员审核通过才会生效。`"
       confirmLabel="确认提交"
       tone="warning"
       @confirm="confirmSubmit"

@@ -6,6 +6,7 @@ import BaseEmptyState from '../../components/BaseEmptyState.vue'
 import BaseTag from '../../components/BaseTag.vue'
 import BaseButton from '../../components/BaseButton.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 
 const props = defineProps<{
   pubId: number | null
@@ -47,14 +48,14 @@ function severityVariant(severity: Severity): 'error' | 'warning' | 'info' {
 
 function severityDotClass(severity: Severity): string {
   if (severity === 'ERROR') return 'bg-destructive'
-  if (severity === 'WARNING') return 'bg-amber-500'
-  return 'bg-sky-500'
+  if (severity === 'WARNING') return 'bg-warning'
+  return 'bg-info'
 }
 
 function severityAccentBorder(severity: Severity): string {
   if (severity === 'ERROR') return 'border-l-[3px] border-l-destructive'
-  if (severity === 'WARNING') return 'border-l-[3px] border-l-amber-500'
-  return 'border-l-[3px] border-l-sky-500'
+  if (severity === 'WARNING') return 'border-l-[3px] border-l-warning'
+  return 'border-l-[3px] border-l-info'
 }
 
 async function runValidation() {
@@ -83,56 +84,55 @@ watch(() => props.pubId, runValidation)
   <div class="validation-panel flex flex-col gap-4">
     <!-- 顶部工具条：分类筛选与刷新 -->
     <div class="flex flex-wrap items-center justify-between gap-2.5">
-      <div class="flex flex-wrap items-center gap-1.5">
+      <div class="inline-flex flex-wrap items-center rounded-lg bg-muted p-0.5">
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
           :class="
             activeSeverity === 'ALL'
-              ? 'border-primary bg-primary text-primary-foreground font-semibold'
-              : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+              ? 'bg-card font-medium text-foreground shadow-2xs'
+              : 'bg-transparent text-muted-foreground hover:text-foreground'
           "
           type="button"
           @click="activeSeverity = 'ALL'"
         >
           <span>全部</span>
-          <span class="tabular-nums opacity-85">{{ counts.total }}</span>
+          <span class="tabular-nums text-muted-foreground">{{ counts.total }}</span>
         </button>
 
         <button
           v-for="sev in (['ERROR', 'WARNING', 'INFO'] as Severity[])"
           :key="sev"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
           :class="
             activeSeverity === sev
-              ? 'border-primary bg-primary text-primary-foreground font-semibold'
-              : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+              ? 'bg-card font-medium text-foreground shadow-2xs'
+              : 'bg-transparent text-muted-foreground hover:text-foreground'
           "
           type="button"
           @click="activeSeverity = activeSeverity === sev ? 'ALL' : sev"
         >
-          <span
-            class="size-1.5 rounded-full"
-            :class="activeSeverity === sev ? 'bg-primary-foreground' : severityDotClass(sev)"
-          />
+          <span class="size-1.5 rounded-full" :class="severityDotClass(sev)" />
           <span>{{ severityLabel[sev] }}</span>
-          <span class="tabular-nums opacity-85">{{ counts[sev] }}</span>
+          <span class="tabular-nums text-muted-foreground">{{ counts[sev] }}</span>
         </button>
       </div>
 
-      <BaseButton
+      <Button
+        type="button"
         size="sm"
-        variant="secondary"
+        variant="outline"
+        class="h-8 text-xs"
         :disabled="loading"
         title="重新校验数据"
         @click="runValidation"
       >
         <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
         <span>{{ loading ? '校验中' : '重新校验' }}</span>
-      </BaseButton>
+      </Button>
     </div>
 
     <!-- 错误提示 -->
-    <Alert v-if="error" variant="destructive" class="rounded-xl">
+    <Alert v-if="error" variant="destructive" class="rounded-lg">
       <AlertDescription>{{ error }}</AlertDescription>
     </Alert>
 
@@ -141,11 +141,11 @@ watch(() => props.pubId, runValidation)
       v-if="!loading && !error && counts.total === 0"
       class="flex flex-col items-center justify-center rounded-xl border border-border bg-muted/30 px-4 py-10 text-center"
     >
-      <div class="mb-3 flex size-12 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-        <CheckCircle2 class="size-6" />
+      <div class="mb-3 flex size-10 items-center justify-center rounded-lg border border-success/25 bg-success/10 text-success">
+        <CheckCircle2 class="size-5" />
       </div>
-      <p class="m-0 mb-1 text-sm font-semibold text-foreground">谱牒数据完整合规</p>
-      <span class="text-xs text-muted-foreground">未发现世系断层、生卒逆差或重名冲突等逻辑瑕疵</span>
+      <p class="m-0 mb-1 text-sm font-semibold text-foreground">数据校验通过</p>
+      <span class="text-xs text-muted-foreground">未发现世系断层、生卒冲突或重名问题</span>
     </div>
 
     <!-- 发现列表 -->
