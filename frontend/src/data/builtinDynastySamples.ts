@@ -67,6 +67,7 @@ type HistoricalRulerProfile = Pick<
 
 const dynastyClanProfiles: Record<string, string> = {
   tang: '陇西李氏 · 唐王室',
+  qing: '爱新觉罗氏 · 清皇室',
 }
 
 const personClanOverrides: Record<string, Record<string, string>> = {}
@@ -438,23 +439,266 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
       },
     ],
   },
+  {
+    id: 'qing',
+    label: '清朝',
+    group: '宋辽夏金元明清',
+    title: '清朝帝王世系图',
+    subtitle: '按真实父子关系与醇亲王一系入继挂接太祖至宣统十二位皇帝，标注晚清帝系承继，并兼收关键后妃。',
+    info: {
+      description:
+        '清朝（1636—1912）帝王世系谱系图，涵盖太祖努尔哈赤至宣统帝溥仪十二位皇帝，含天命年间后金大汗时期；光绪帝由醇亲王奕譞之子入继，宣统帝为奕譞之孙，以支系挂接呈现晚清帝系承继。',
+      ancestralOrigin: '辽东赫图阿拉',
+      hallName: '爱新觉罗氏 · 清皇室',
+      revisionNotes:
+        '按《清史稿》本纪与「清朝君主列表」交叉核对，生卒年取通行公历纪年；太祖以天命年间后金大汗身份计入十二帝，宣统三年（1912）退位诏书颁布后清朝终结。后妃仅选关键人物，载湉、溥仪以醇亲王世系挂接入继关系。',
+    },
+    rulers: [
+      {
+        name: '清太祖',
+        note: '太祖·努尔哈赤',
+        birth: '1559年',
+        death: '1626年',
+        consort: {
+          name: '孝慈高皇后',
+          displayName: '孟古哲哲',
+          titleName: '孝慈高皇后',
+          gender: 'female',
+          birth: '1575年',
+          death: '1603年',
+          note: '叶赫那拉氏，皇太极生母，追尊皇后',
+          clan: '叶赫那拉氏',
+        },
+      },
+      {
+        name: '清太宗',
+        note: '太宗·皇太极',
+        parent: '清太祖',
+        birth: '1592年',
+        death: '1643年',
+        consort: {
+          name: '孝端文皇后',
+          displayName: '哲哲',
+          titleName: '孝端文皇后',
+          gender: 'female',
+          birth: '1600年',
+          death: '1649年',
+          note: '博尔济吉特氏，皇太极中宫皇后',
+          clan: '博尔济吉特氏',
+        },
+      },
+      {
+        name: '清世祖',
+        note: '世祖·福临',
+        parent: '清太宗',
+        birth: '1638年',
+        death: '1661年',
+        consort: {
+          name: '孝康章皇后',
+          displayName: '佟佳氏',
+          titleName: '孝康章皇后',
+          gender: 'female',
+          birth: '1640年',
+          death: '1663年',
+          note: '顺治妃，康熙生母，追尊皇后',
+          clan: '佟佳氏',
+        },
+      },
+      {
+        name: '清圣祖',
+        note: '圣祖·玄烨',
+        parent: '清世祖',
+        birth: '1654年',
+        death: '1722年',
+        consort: {
+          name: '孝诚仁皇后',
+          displayName: '赫舍里氏',
+          titleName: '孝诚仁皇后',
+          gender: 'female',
+          birth: '1654年',
+          death: '1674年',
+          note: '康熙元后，胤礽生母',
+          clan: '赫舍里氏',
+        },
+      },
+      {
+        name: '清世宗',
+        note: '世宗·胤禛',
+        parent: '清圣祖',
+        birth: '1678年',
+        death: '1735年',
+        consort: {
+          name: '孝敬宪皇后',
+          displayName: '乌拉那拉氏',
+          titleName: '孝敬宪皇后',
+          gender: 'female',
+          birth: '1681年',
+          death: '1731年',
+          note: '雍正元后',
+          clan: '乌拉那拉氏',
+        },
+      },
+      {
+        name: '清高宗',
+        note: '高宗·弘历',
+        parent: '清世宗',
+        birth: '1711年',
+        death: '1799年',
+        consort: {
+          name: '孝贤纯皇后',
+          displayName: '富察氏',
+          titleName: '孝贤纯皇后',
+          gender: 'female',
+          birth: '1712年',
+          death: '1748年',
+          note: '乾隆元后',
+          clan: '富察氏',
+        },
+      },
+      {
+        name: '清仁宗',
+        note: '仁宗·颙琰',
+        parent: '清高宗',
+        birth: '1760年',
+        death: '1820年',
+        consort: {
+          name: '孝淑睿皇后',
+          displayName: '喜塔腊氏',
+          titleName: '孝淑睿皇后',
+          gender: 'female',
+          birth: '1760年',
+          death: '1797年',
+          note: '嘉庆元后，道光生母',
+          clan: '喜塔腊氏',
+        },
+      },
+      {
+        name: '清宣宗',
+        note: '宣宗·旻宁',
+        parent: '清仁宗',
+        birth: '1782年',
+        death: '1850年',
+        consort: {
+          name: '孝全成皇后',
+          displayName: '钮祜禄氏',
+          titleName: '孝全成皇后',
+          gender: 'female',
+          birth: '1808年',
+          death: '1840年',
+          note: '道光皇后，咸丰生母',
+          clan: '钮祜禄氏',
+        },
+      },
+      {
+        name: '清文宗',
+        note: '文宗·奕詝',
+        parent: '清宣宗',
+        birth: '1831年',
+        death: '1861年',
+        consort: {
+          name: '孝钦显皇后',
+          displayName: '慈禧',
+          titleName: '孝钦显皇后',
+          gender: 'female',
+          birth: '1835年',
+          death: '1908年',
+          note: '叶赫那拉氏，咸丰懿贵妃，同治生母',
+          clan: '叶赫那拉氏',
+        },
+      },
+      {
+        name: '清穆宗',
+        note: '穆宗·载淳',
+        parent: '清文宗',
+        birth: '1856年',
+        death: '1875年',
+        consort: {
+          name: '孝哲毅皇后',
+          displayName: '阿鲁特氏',
+          titleName: '孝哲毅皇后',
+          gender: 'female',
+          birth: '1854年',
+          death: '1875年',
+          note: '同治皇后',
+          clan: '阿鲁特氏',
+        },
+      },
+      {
+        name: '清德宗',
+        note: '德宗·载湉',
+        parent: '奕譞',
+        birth: '1871年',
+        death: '1908年',
+        consort: {
+          name: '孝定景皇后',
+          displayName: '叶赫那拉氏',
+          titleName: '孝定景皇后',
+          gender: 'female',
+          birth: '1868年',
+          death: '1913年',
+          note: '光绪皇后，隆裕太后',
+          clan: '叶赫那拉氏',
+        },
+      },
+      {
+        name: '宣统帝',
+        note: '宣统帝·溥仪',
+        parent: '载沣',
+        birth: '1906年',
+        death: '1967年',
+        consort: {
+          name: '婉容',
+          displayName: '婉容',
+          titleName: '逊清皇后',
+          gender: 'female',
+          birth: '1906年',
+          death: '1946年',
+          note: '郭布罗氏，逊清皇后',
+          clan: '郭布罗氏',
+        },
+      },
+    ],
+    branches: [
+      {
+        parent: '清宣宗',
+        children: [{ name: '奕譞', birth: '1840年', death: '1891年', note: '醇贤亲王·奕譞' }],
+      },
+      {
+        parent: '奕譞',
+        children: [{ name: '载沣', birth: '1883年', death: '1951年', note: '醇亲王·载沣·监国摄政王' }],
+      },
+    ],
+  },
 ]
 
 export const defaultSampleId = 'ming'
 
-export const builtinSamples: BuiltinSampleRecord[] = [
-  ...successionSampleDefinitions.map(definition => ({
+const successionSampleDefinitionsById = new Map(
+  successionSampleDefinitions.map(definition => [definition.id, definition]),
+)
+
+function createSuccessionSampleById(id: string): BuiltinSampleRecord {
+  const definition = successionSampleDefinitionsById.get(id)
+  if (!definition) {
+    throw new Error(`未找到王朝范本定义：${id}`)
+  }
+  return {
     id: definition.id,
     label: definition.label,
     group: definition.group,
     publication: createSuccessionSample(definition),
-  })),
+  }
+}
+
+export const builtinSamples: BuiltinSampleRecord[] = [
+  createSuccessionSampleById('tang'),
   {
     id: 'ming',
     label: '明朝',
     group: '宋辽夏金元明清',
     publication: samplePublication,
   },
+  createSuccessionSampleById('qing'),
 ]
 
 const builtinSampleIndex = new Map(builtinSamples.map(sample => [sample.id, sample]))

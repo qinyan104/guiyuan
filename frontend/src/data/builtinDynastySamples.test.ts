@@ -109,4 +109,71 @@ describe('内置王朝范本', () => {
     expect(findPerson('朱常浩')).toMatchObject({ birth: '1590年', death: '1644年' })
     expect(findPerson('朱常瀛')).toMatchObject({ birth: '1597年', death: '1645年' })
   })
+
+  it('清朝按真实父子与醇亲王入继关系挂接十二帝', () => {
+    const { publication, parentsOf } = indexSample('qing')
+
+    const imperialLine: Array<[string, string]> = [
+      ['清太宗', '清太祖'],
+      ['清世祖', '清太宗'],
+      ['清圣祖', '清世祖'],
+      ['清世宗', '清圣祖'],
+      ['清高宗', '清世宗'],
+      ['清仁宗', '清高宗'],
+      ['清宣宗', '清仁宗'],
+      ['清文宗', '清宣宗'],
+      ['清穆宗', '清文宗'],
+      ['清德宗', '醇贤亲王'],
+      ['宣统帝', '醇亲王'],
+    ]
+
+    for (const [child, father] of imperialLine) {
+      expect(parentsOf(child)[0], `${child} 的父系应为 ${father}`).toBe(father)
+    }
+
+    expect(parentsOf('奕譞')[0]).toBe('清宣宗')
+    expect(parentsOf('载沣')[0]).toBe('醇贤亲王')
+
+    const emperors = Object.values(publication.people)
+      .filter(person => person.highlightRole === 'emperor')
+      .map(person => person.titleName ?? person.name)
+    expect(emperors).toEqual([
+      '清太祖',
+      '清太宗',
+      '清世祖',
+      '清圣祖',
+      '清世宗',
+      '清高宗',
+      '清仁宗',
+      '清宣宗',
+      '清文宗',
+      '清穆宗',
+      '清德宗',
+      '宣统帝',
+    ])
+  })
+
+  it('清朝后妃不套用皇族郡望，关键人物生卒与人物引用完整', () => {
+    const { publication } = indexSample('qing')
+    const people = Object.values(publication.people)
+    const findPerson = (name: string) => people.find(person => person.name === name)
+
+    expect(findPerson('努尔哈赤')?.clan).toBe('爱新觉罗氏 · 清皇室')
+    expect(findPerson('慈禧')?.clan).toBe('叶赫那拉氏')
+    expect(findPerson('慈禧')?.titleName).toBe('孝钦显皇后')
+
+    expect(findPerson('溥仪')).toMatchObject({ birth: '1906年', death: '1967年', titleName: '宣统帝' })
+    expect(findPerson('载湉')).toMatchObject({ birth: '1871年', death: '1908年', titleName: '清德宗' })
+    expect(findPerson('奕譞')).toMatchObject({
+      birth: '1840年',
+      death: '1891年',
+      titleName: '醇贤亲王',
+    })
+
+    for (const family of Object.values(publication.families)) {
+      for (const personId of [...family.adults, ...family.children]) {
+        expect(publication.people[personId], `家庭 ${family.id} 引用了不存在的人物 ${personId}`).toBeTruthy()
+      }
+    }
+  })
 })
