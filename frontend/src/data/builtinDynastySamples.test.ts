@@ -114,46 +114,46 @@ describe('内置王朝范本', () => {
     const { publication, parentsOf } = indexSample('qing')
 
     const imperialLine: Array<[string, string]> = [
-      ['清太宗', '清太祖'],
-      ['清世祖', '清太宗'],
-      ['清圣祖', '清世祖'],
-      ['清世宗', '清圣祖'],
-      ['清高宗', '清世宗'],
-      ['清仁宗', '清高宗'],
-      ['清宣宗', '清仁宗'],
-      ['清文宗', '清宣宗'],
-      ['清穆宗', '清文宗'],
-      ['清德宗', '醇贤亲王'],
-      ['宣统帝', '醇亲王'],
+      ['皇太极', '清太祖'],
+      ['顺治', '清太宗'],
+      ['康熙', '清世祖福临'],
+      ['雍正', '清圣祖玄烨'],
+      ['乾隆', '清世宗胤禛'],
+      ['嘉庆', '清高宗弘历'],
+      ['道光', '清仁宗颙琰'],
+      ['咸丰', '清宣宗旻宁'],
+      ['同治', '清文宗奕詝'],
+      ['光绪', '醇贤亲王'],
+      ['宣统', '醇亲王'],
     ]
 
     for (const [child, father] of imperialLine) {
       expect(parentsOf(child)[0], `${child} 的父系应为 ${father}`).toBe(father)
     }
 
-    expect(parentsOf('奕譞')[0]).toBe('清宣宗')
+    expect(parentsOf('奕譞')[0]).toBe('清宣宗旻宁')
     expect(parentsOf('载沣')[0]).toBe('醇贤亲王')
 
     const emperors = Object.values(publication.people)
       .filter(person => person.highlightRole === 'emperor')
-      .map(person => person.titleName ?? person.name)
+      .map(person => person.name)
     expect(emperors).toEqual([
-      '清太祖',
-      '清太宗',
-      '清世祖',
-      '清圣祖',
-      '清世宗',
-      '清高宗',
-      '清仁宗',
-      '清宣宗',
-      '清文宗',
-      '清穆宗',
-      '清德宗',
-      '宣统帝',
+      '努尔哈赤',
+      '皇太极',
+      '顺治',
+      '康熙',
+      '雍正',
+      '乾隆',
+      '嘉庆',
+      '道光',
+      '咸丰',
+      '同治',
+      '光绪',
+      '宣统',
     ])
   })
 
-  it('清朝后妃不套用皇族郡望，关键人物生卒与人物引用完整', () => {
+  it('清朝后妃不套用皇族郡望，关键人物称谓、生卒与人物引用完整', () => {
     const { publication } = indexSample('qing')
     const people = Object.values(publication.people)
     const findPerson = (name: string) => people.find(person => person.name === name)
@@ -161,9 +161,15 @@ describe('内置王朝范本', () => {
     expect(findPerson('努尔哈赤')?.clan).toBe('爱新觉罗氏 · 清皇室')
     expect(findPerson('慈禧')?.clan).toBe('叶赫那拉氏')
     expect(findPerson('慈禧')?.titleName).toBe('孝钦显皇后')
+    expect(findPerson('康熙')).toMatchObject({ titleName: '清圣祖玄烨', birth: '1654年', death: '1722年' })
+    expect(findPerson('乾隆')).toMatchObject({ titleName: '清高宗弘历', birth: '1711年', death: '1799年' })
 
-    expect(findPerson('溥仪')).toMatchObject({ birth: '1906年', death: '1967年', titleName: '宣统帝' })
-    expect(findPerson('载湉')).toMatchObject({ birth: '1871年', death: '1908年', titleName: '清德宗' })
+    expect(findPerson('宣统')).toMatchObject({
+      titleName: '宣统帝溥仪',
+      birth: '1906年',
+      death: '1967年',
+    })
+    expect(findPerson('光绪')).toMatchObject({ titleName: '清德宗载湉', birth: '1871年', death: '1908年' })
     expect(findPerson('奕譞')).toMatchObject({
       birth: '1840年',
       death: '1891年',

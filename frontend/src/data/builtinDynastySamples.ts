@@ -444,14 +444,14 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
     label: '清朝',
     group: '宋辽夏金元明清',
     title: '清朝帝王世系图',
-    subtitle: '按真实父子关系与醇亲王一系入继挂接太祖至宣统十二位皇帝，标注晚清帝系承继，并兼收关键后妃。',
+    subtitle: '按真实父子关系与醇亲王一系入继挂接太祖至宣统十二位皇帝；顺治至宣统以通行年号立卡，并附庙号与本名。',
     info: {
       description:
         '清朝（1636—1912）帝王世系谱系图，涵盖太祖努尔哈赤至宣统帝溥仪十二位皇帝，含天命年间后金大汗时期；光绪帝由醇亲王奕譞之子入继，宣统帝为奕譞之孙，以支系挂接呈现晚清帝系承继。',
       ancestralOrigin: '辽东赫图阿拉',
       hallName: '爱新觉罗氏 · 清皇室',
       revisionNotes:
-        '按《清史稿》本纪与「清朝君主列表」交叉核对，生卒年取通行公历纪年；太祖以天命年间后金大汗身份计入十二帝，宣统三年（1912）退位诏书颁布后清朝终结。后妃仅选关键人物，载湉、溥仪以醇亲王世系挂接入继关系。',
+        '按《清史稿》本纪与「清朝君主列表」交叉核对，生卒年取通行公历纪年；太祖以天命年间后金大汗身份计入十二帝，1912年退位诏书颁布后清朝终结。太祖、太宗以本名立卡，顺治至宣统以通行年号立卡并在称谓中附庙号与本名；后妃仅选关键人物，载湉、溥仪以醇亲王世系挂接入继关系。',
     },
     rulers: [
       {
@@ -491,6 +491,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清世祖',
         note: '世祖·福临',
         parent: '清太宗',
+        displayName: '顺治',
+        titleName: '清世祖福临',
         birth: '1638年',
         death: '1661年',
         consort: {
@@ -508,6 +510,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清圣祖',
         note: '圣祖·玄烨',
         parent: '清世祖',
+        displayName: '康熙',
+        titleName: '清圣祖玄烨',
         birth: '1654年',
         death: '1722年',
         consort: {
@@ -525,6 +529,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清世宗',
         note: '世宗·胤禛',
         parent: '清圣祖',
+        displayName: '雍正',
+        titleName: '清世宗胤禛',
         birth: '1678年',
         death: '1735年',
         consort: {
@@ -542,6 +548,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清高宗',
         note: '高宗·弘历',
         parent: '清世宗',
+        displayName: '乾隆',
+        titleName: '清高宗弘历',
         birth: '1711年',
         death: '1799年',
         consort: {
@@ -559,6 +567,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清仁宗',
         note: '仁宗·颙琰',
         parent: '清高宗',
+        displayName: '嘉庆',
+        titleName: '清仁宗颙琰',
         birth: '1760年',
         death: '1820年',
         consort: {
@@ -576,6 +586,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清宣宗',
         note: '宣宗·旻宁',
         parent: '清仁宗',
+        displayName: '道光',
+        titleName: '清宣宗旻宁',
         birth: '1782年',
         death: '1850年',
         consort: {
@@ -593,6 +605,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清文宗',
         note: '文宗·奕詝',
         parent: '清宣宗',
+        displayName: '咸丰',
+        titleName: '清文宗奕詝',
         birth: '1831年',
         death: '1861年',
         consort: {
@@ -610,6 +624,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清穆宗',
         note: '穆宗·载淳',
         parent: '清文宗',
+        displayName: '同治',
+        titleName: '清穆宗载淳',
         birth: '1856年',
         death: '1875年',
         consort: {
@@ -627,6 +643,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '清德宗',
         note: '德宗·载湉',
         parent: '奕譞',
+        displayName: '光绪',
+        titleName: '清德宗载湉',
         birth: '1871年',
         death: '1908年',
         consort: {
@@ -644,6 +662,8 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '宣统帝',
         note: '宣统帝·溥仪',
         parent: '载沣',
+        displayName: '宣统',
+        titleName: '宣统帝溥仪',
         birth: '1906年',
         death: '1967年',
         consort: {
