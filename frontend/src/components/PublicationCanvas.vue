@@ -411,11 +411,13 @@ const viewportStyle = computed(() => ({
   '--grid-offset-y': `${props.panY}px`,
 }))
 
+// 不能在这里设置 will-change: transform。画布相机层尺寸很大，提前提升为合成层后
+// 浏览器会按 1x 预栅格化，再随缩放/DPR 由合成器拉伸，文字在不同缩放比例下发虚。
+// 保持普通绘制（大族谱仍走 2D translate）才能让 SVG 文字始终按当前缩放比矢量栅格化。
 const cameraStyle = computed(() => ({
   left: '50%',
   top: '50%',
   transform: cameraTransform(props.panX, props.panY),
-  willChange: isLargeTree.value ? 'auto' : 'transform',
 }))
 
 watch(
@@ -895,7 +897,6 @@ function resetView() {
 .canvas-camera {
   position: absolute;
   transform: translate(-50%, -50%);
-  will-change: transform;
 }
 
 .publication-stage {

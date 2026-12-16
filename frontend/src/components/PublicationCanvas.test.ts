@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import { defaultSettings } from '../data/sampleFamily'
 import type { PublicationData, PublicationLayout, PublicationSettings } from '../types/family'
@@ -106,6 +106,15 @@ describe('PublicationCanvas', () => {
     expect(wrapper.get('.canvas-camera').attributes('style')).toContain('top: 50%')
   })
 
+  it('does not promote the camera into a pre-rasterized compositor layer on normal trees', () => {
+    const wrapper = mountCanvas({ zoom: 0.8 })
+    const cameraStyle = wrapper.get('.canvas-camera').attributes('style') ?? ''
+
+    // A promoted camera layer is rasterized at CSS scale and stretched with zoom/DPR,
+    // which blurs card text at many zoom levels.
+    expect(cameraStyle).not.toContain('will-change')
+  })
+
   it('centers reset view on the focus family root person across zoom levels', () => {
     const wrapper = mountCanvas({ zoom: 0.5 })
 
@@ -125,7 +134,7 @@ describe('PublicationCanvas', () => {
     expect(svg.attributes('style')).toContain('overflow: hidden')
 
     const cameraStyle = wrapper.get('.canvas-camera').attributes('style')
-    expect(cameraStyle).toContain('will-change: auto')
+    expect(cameraStyle).not.toContain('will-change')
     expect(cameraStyle).not.toContain('translate3d')
 
     await (wrapper.vm as unknown as { prepareForExport: () => Promise<void> }).prepareForExport()
