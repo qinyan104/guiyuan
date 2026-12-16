@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { CardTextureCache, rasterizeCardTextures, type CardTexture } from '../features/canvas/cardTextureCache'
 import { calculateRevealPan, type RevealPersonOptions } from '../lib/canvasViewport'
 import type { KinshipTerm } from '../lib/kinship'
-import type { Person, PublicationData, PublicationLayout, PublicationSettings } from '../types/family'
+import type { Person, PositionedCard, PublicationData, PublicationLayout, PublicationSettings } from '../types/family'
 import PersonCardSvg from './PersonCardSvg.vue'
 
 const props = defineProps<{
@@ -30,14 +31,54 @@ const viewportRef = ref<HTMLDivElement | null>(null)
 const cameraRef = ref<HTMLDivElement | null>(null)
 const stageRef = ref<HTMLDivElement | null>(null)
 const gridRef = ref<HTMLDivElement | null>(null)
+const canvasRef = ref<HTMLCanvasElement | null>(null)
+const canvasOverlayRef = ref<HTMLDivElement | null>(null)
+const sourceSvgRef = ref<SVGSVGElement | null>(null)
 const isDragging = ref(false)
 const isInertiaActive = ref(false)
 const isZooming = ref(false)
 const renderedZoom = ref(props.settings.zoom)
 const viewportWidth = ref(typeof window === 'undefined' ? 1280 : window.innerWidth)
 const viewportHeight = ref(typeof window === 'undefined' ? 720 : window.innerHeight)
-
 const LARGE_TREE_THRESHOLD = 40
+const CARD_CANVAS_MAX_CARDS = 300
+const TEXTURE_CACHE_MAX_ENTRIES = 320
+
+function detectCanvas2dSupport(): boolean {
+  if (typeof document === 'undefined') return false
+  try {
+    return Boolean(document.createElement('canvas').getContext('2d'))
+  } catch {
+    return false
+  }
+}
+
+const canvasSupported = ref(detectCanvas2dSupport())
+const canvasReady = ref(false)
+const shouldUseCanvas = computed(
+  () => canvasSupported.value && props.layout.cards.length > 0 && props.layout.cards.length <= CARD_CANVAS_MAX_CARDS,
+)
+const canvasActive = computed(() => shouldUseCanvas.value && canvasReady.value && !renderAllForExport.value)
+const textureCache = new CardTextureCache(TEXTURE_CACHE_MAX_ENTRIES)
+const textureSettingsKey = computed(() => {
+  const settings: Record<string, unknown> = { ...props.settings }
+  delete settings.zoom
+  return JSON.stringify(settings)
+})
+const textureSettings = shallowRef(props.settings)
+watch(
+  textureSettingsKey,
+  () => {
+    textureSettings.value = props.settings
+  },
+  { immediate: true },
+)
+let textures = new Map<string, CardTexture>()
+let textureGeneration = 0
+let textureEpoch = 0
+let textureRebuildTimer: ReturnType<typeof setTimeout> | null = null
+let canvasRafId: number | null = null
+let canvasLineColor = '#000000'
 const CARD_RENDER_BATCH_SIZE = 160
 const CARD_SETTLE_BATCH_SIZE = 8
 const SHADOW_RESTORE_BATCH_SIZE = 8
@@ -49,7 +90,7 @@ const renderPanX = ref(props.panX)
 const renderPanY = ref(props.panY)
 const renderZoom = ref(props.settings.zoom)
 const isLargeTree = computed(() => props.layout.cards.length >= LARGE_TREE_THRESHOLD)
-const shouldCull = computed(() => isLargeTree.value && !renderAllForExport.value)
+const shouldCull = computed(() => isLargeTree.value && !shouldUseCanvas.value && !renderAllForExport.value)
 const SPATIAL_CELL_SIZE = 512
 
 type SpatialBuckets = Map<string, number[]>
@@ -297,6 +338,7 @@ let localPanY = props.panY
 let localZoom = props.settings.zoom
 
 function refreshRenderWindow(force = false) {
+  if (canvasActive.value) return false
   const panThresholdX = Math.max(240, viewportWidth.value * 0.5)
   const panThresholdY = Math.max(180, viewportHeight.value * 0.5)
   const zoomRatio = localZoom / renderZoom.value
@@ -316,6 +358,14 @@ function refreshRenderWindow(force = false) {
 }
 
 function applyLocalViewport() {
+  if (canvasActive.value) {
+    updateCanvasOverlayViewBox()
+    if (gridRef.value) {
+      gridRef.value.style.backgroundPosition = `calc(50% + ${localPanX}px) calc(50% + ${localPanY}px)`
+    }
+    scheduleCanvasDraw()
+    return
+  }
   cameraRef.value?.style.setProperty('transform', cameraTransform(localPanX, localPanY))
   stageRef.value?.style.setProperty('transform', `scale(${localZoom / renderedZoom.value})`)
   if (gridRef.value) {
@@ -366,6 +416,260 @@ let viewportTop = 0
 let zoomIdleTimer: ReturnType<typeof setTimeout> | null = null
 let pinchMidX = 0
 let pinchMidY = 0
+let hoveredCanvasPersonId: string | null = null
+let themeObserver: MutationObserver | null = null
+let sourceObserver: MutationObserver | null = null
+
+function getTextureScale(): number {
+  return Math.min(2.5, Math.max(2, (window.devicePixelRatio || 1) * 1.5))
+}
+
+function updateCanvasOverlayViewBox() {
+  const container = canvasOverlayRef.value
+  if (!container) return
+  const width = Math.max(1, viewportWidth.value)
+  const height = Math.max(1, viewportHeight.value)
+  const offsetX = width / 2 + localPanX - (props.layout.width / 2) * localZoom
+  const offsetY = height / 2 + localPanY - (props.layout.height / 2) * localZoom
+  for (const child of Array.from(container.children)) {
+    if (!(child instanceof HTMLElement)) continue
+    const personId = child.dataset.overlayPersonId
+    const card = personId ? cardByPersonId.value.get(personId) : undefined
+    if (!card) continue
+    const x = offsetX + card.x * localZoom
+    const y = offsetY + card.y * localZoom
+    child.style.transform = `translate(${x}px, ${y}px) scale(${localZoom})`
+  }
+}
+
+function scheduleCanvasDraw() {
+  if (!canvasActive.value || canvasRafId !== null) return
+  canvasRafId = requestAnimationFrame(drawCanvas)
+}
+
+function resizeCanvasBacking() {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  const width = Math.max(1, viewportWidth.value)
+  const height = Math.max(1, viewportHeight.value)
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const pixelWidth = Math.max(1, Math.round(width * dpr))
+  const pixelHeight = Math.max(1, Math.round(height * dpr))
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth
+    canvas.height = pixelHeight
+  }
+  canvas.style.width = `${width}px`
+  canvas.style.height = `${height}px`
+  const viewport = viewportRef.value
+  if (viewport) {
+    const styles = getComputedStyle(viewport)
+    canvasLineColor =
+      styles.getPropertyValue('--tree-line-color').trim() ||
+      styles.getPropertyValue('--color-tree-line').trim() ||
+      '#000000'
+  }
+  updateCanvasOverlayViewBox()
+  scheduleCanvasDraw()
+}
+
+function drawCanvasLines(ctx: CanvasRenderingContext2D) {
+  const regular: Array<(typeof props.layout.lines)[number]> = []
+  const spousal: Array<(typeof props.layout.lines)[number]> = []
+  for (const line of props.layout.lines) {
+    if (line.type === 'spousal') spousal.push(line)
+    else regular.push(line)
+  }
+  ctx.strokeStyle = canvasLineColor
+  ctx.lineJoin = 'miter'
+  if (regular.length > 0) {
+    ctx.beginPath()
+    ctx.lineWidth = 2.6
+    ctx.lineCap = 'round'
+    for (const line of regular) {
+      ctx.moveTo(line.x1, line.y1)
+      ctx.lineTo(line.x2, line.y2)
+    }
+    ctx.stroke()
+  }
+  if (spousal.length > 0) {
+    ctx.beginPath()
+    ctx.lineWidth = 2.2
+    ctx.lineCap = 'butt'
+    for (const line of spousal) {
+      ctx.moveTo(line.x1, line.y1)
+      ctx.lineTo(line.x2, line.y2)
+    }
+    ctx.stroke()
+  }
+}
+
+function drawCanvas() {
+  canvasRafId = null
+  if (!canvasActive.value || !canvasRef.value) return
+  const ctx = canvasRef.value.getContext('2d')
+  if (!ctx) return
+  const width = Math.max(1, viewportWidth.value)
+  const height = Math.max(1, viewportHeight.value)
+  const dpr = canvasRef.value.width / width
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+  ctx.imageSmoothingEnabled = true
+  ctx.save()
+  ctx.translate(width / 2 + localPanX, height / 2 + localPanY)
+  ctx.scale(localZoom, localZoom)
+  ctx.translate(-props.layout.width / 2, -props.layout.height / 2)
+  drawCanvasLines(ctx)
+  const overlayIds = activeOverlayPersonIds.value
+  const dimOthers = Boolean(props.hoveredPersonId)
+  const viewLeft = props.layout.width / 2 - (width / 2 + localPanX) / localZoom
+  const viewTop = props.layout.height / 2 - (height / 2 + localPanY) / localZoom
+  const viewRight = viewLeft + width / localZoom
+  const viewBottom = viewTop + height / localZoom
+  for (const card of props.layout.cards) {
+    if (overlayIds.has(card.personId)) continue
+    const texture = textures.get(card.personId)
+    if (!texture) continue
+    if (
+      texture.x + texture.width < viewLeft ||
+      texture.x > viewRight ||
+      texture.y + texture.height < viewTop ||
+      texture.y > viewBottom
+    ) {
+      continue
+    }
+    ctx.globalAlpha = dimOthers ? 0.7 : 1
+    ctx.drawImage(texture.image, texture.x, texture.y, texture.width, texture.height)
+  }
+  ctx.globalAlpha = 1
+  ctx.restore()
+}
+
+function findCardAtClientPoint(clientX: number, clientY: number): string | null {
+  if (!props.layout.cards.length) return null
+  const x = clientX - viewportLeft
+  const y = clientY - viewportTop
+  const worldX = props.layout.width / 2 + (x - viewportWidth.value / 2 - localPanX) / localZoom
+  const worldY = props.layout.height / 2 + (y - viewportHeight.value / 2 - localPanY) / localZoom
+  for (let index = props.layout.cards.length - 1; index >= 0; index -= 1) {
+    const card = props.layout.cards[index]
+    if (worldX >= card.x && worldX <= card.x + card.width && worldY >= card.y && worldY <= card.y + card.height) {
+      return card.personId
+    }
+  }
+  return null
+}
+
+function updateCanvasHover(event: PointerEvent) {
+  if (!canvasActive.value) return
+  const personId = findCardAtClientPoint(event.clientX, event.clientY)
+  if (personId === hoveredCanvasPersonId) return
+  hoveredCanvasPersonId = personId
+  emit('hover-person', personId)
+}
+
+function handlePointerLeave() {
+  if (!canvasActive.value) return
+  hoveredCanvasPersonId = null
+  emit('hover-person', null)
+}
+
+function cardTextureSignature(card: PositionedCard): string {
+  return JSON.stringify({
+    card,
+    person: props.publication.people[card.personId] ?? null,
+    settingsKey: textureSettingsKey.value,
+    note: props.kinshipNotes?.[card.personId] ?? null,
+    theme: document.documentElement.getAttribute('data-theme') || 'pure',
+    scale: getTextureScale(),
+    epoch: textureEpoch,
+  })
+}
+
+function bumpTextureEpochAndSchedule() {
+  textureEpoch += 1
+  scheduleTextureRebuild()
+}
+
+function scheduleTextureRebuild() {
+  if (!shouldUseCanvas.value) {
+    textureGeneration += 1
+    canvasReady.value = false
+    return
+  }
+  textureGeneration += 1
+  canvasReady.value = false
+  if (textureRebuildTimer !== null) clearTimeout(textureRebuildTimer)
+  textureRebuildTimer = setTimeout(() => {
+    textureRebuildTimer = null
+    void rebuildCanvasTextures()
+  }, 0)
+}
+
+async function rebuildCanvasTextures() {
+  const generation = textureGeneration
+  if (!shouldUseCanvas.value) return
+  await nextTick()
+  if (generation !== textureGeneration) return
+  const source = sourceSvgRef.value
+  if (!source || !source.isConnected) {
+    scheduleTextureRebuild()
+    return
+  }
+  if (document.fonts?.ready) {
+    await Promise.race([document.fonts.ready, new Promise<void>(resolve => setTimeout(resolve, 250))])
+  }
+  if (generation !== textureGeneration || !source.isConnected) return
+  try {
+    const next = await rasterizeCardTextures({
+      sourceSvg: source,
+      cards: props.layout.cards,
+      settings: props.settings,
+      textureScale: getTextureScale(),
+      cache: textureCache,
+      signatureFor: cardTextureSignature,
+      isCancelled: () => generation !== textureGeneration || !shouldUseCanvas.value,
+    })
+    if (!next || generation !== textureGeneration) return
+    textures = next
+    resizeCanvasBacking()
+    canvasReady.value = true
+    await nextTick()
+    updateCanvasOverlayViewBox()
+    scheduleCanvasDraw()
+  } catch (error) {
+    if (generation === textureGeneration) {
+      console.error('Canvas 纹理生成失败，继续使用 SVG 渲染。', error)
+      canvasReady.value = false
+    }
+  }
+}
+
+function setupSourceObserver() {
+  sourceObserver?.disconnect()
+  sourceObserver = null
+  const source = sourceSvgRef.value
+  if (!source) return
+  sourceObserver = new MutationObserver(() => {
+    bumpTextureEpochAndSchedule()
+  })
+  sourceObserver.observe(source, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['href', 'src'],
+  })
+}
+
+function setupThemeObserver() {
+  themeObserver?.disconnect()
+  themeObserver = new MutationObserver(() => {
+    bumpTextureEpochAndSchedule()
+  })
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'class'],
+  })
+}
 
 onBeforeUnmount(() => {
   if (inertiaRafId !== null) {
@@ -377,11 +681,26 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(wheelRafId)
     wheelRafId = null
   }
+  if (canvasRafId !== null) {
+    cancelAnimationFrame(canvasRafId)
+    canvasRafId = null
+  }
+  if (textureRebuildTimer !== null) {
+    clearTimeout(textureRebuildTimer)
+    textureRebuildTimer = null
+  }
   pendingWheelDeltaY = 0
   if (zoomIdleTimer !== null) clearTimeout(zoomIdleTimer)
   if (renderBatchRafId !== null) cancelAnimationFrame(renderBatchRafId)
   if (shadowRafId !== null) cancelAnimationFrame(shadowRafId)
   resizeObserver?.disconnect()
+  sourceObserver?.disconnect()
+  sourceObserver = null
+  themeObserver?.disconnect()
+  themeObserver = null
+  textureCache.clear()
+  textures.clear()
+  textureGeneration += 1
 })
 
 function startProgressiveCardMount(
@@ -421,6 +740,9 @@ onMounted(() => {
   if (props.panX === 0 && props.panY === 0 && props.layout.cards.length > 0) {
     resetView()
   }
+  setupThemeObserver()
+  setupSourceObserver()
+  if (shouldUseCanvas.value) scheduleTextureRebuild()
 })
 
 const DRAG_SELECT_THRESHOLD = 5
@@ -492,6 +814,33 @@ watch(
   },
 )
 
+watch(
+  () => [props.layout, props.publication, textureSettingsKey.value, props.kinshipNotes],
+  () => {
+    if (shouldUseCanvas.value) bumpTextureEpochAndSchedule()
+  },
+)
+
+watch(
+  sourceSvgRef,
+  () => {
+    setupSourceObserver()
+  },
+  { flush: 'post' },
+)
+
+watch(canvasActive, async active => {
+  if (!active) {
+    sourceObserver?.disconnect()
+    sourceObserver = null
+    return
+  }
+  await nextTick()
+  setupSourceObserver()
+  resizeCanvasBacking()
+  scheduleCanvasDraw()
+})
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
@@ -519,6 +868,34 @@ const cardByPersonId = computed(() => {
   }
   return map
 })
+
+const activeOverlayPersonIds = computed(() => {
+  const ids = new Set<string>()
+  if (props.selectedPersonId) ids.add(props.selectedPersonId)
+  if (props.hoveredPersonId) ids.add(props.hoveredPersonId)
+  return ids
+})
+
+const overlayCards = computed(() => {
+  const ids = activeOverlayPersonIds.value
+  if (ids.size === 0) return []
+  return props.layout.cards.filter(card => ids.has(card.personId))
+})
+
+watch(activeOverlayPersonIds, () => {
+  if (canvasActive.value) scheduleCanvasDraw()
+})
+
+watch(
+  overlayCards,
+  async () => {
+    if (!canvasActive.value) return
+    await nextTick()
+    updateCanvasOverlayViewBox()
+    scheduleCanvasDraw()
+  },
+  { flush: 'post' },
+)
 
 function getCardScreenPosition(personId: string) {
   const card = cardByPersonId.value.get(personId)
@@ -557,6 +934,12 @@ async function prepareForExport() {
 function releaseExportLock() {
   renderAllForExport.value = false
   refreshRenderWindow(true)
+  void nextTick(() => {
+    if (!canvasActive.value) return
+    resizeCanvasBacking()
+    setupSourceObserver()
+    scheduleCanvasDraw()
+  })
 }
 
 defineExpose({
@@ -582,7 +965,8 @@ function updateViewportSize() {
 
   viewportWidth.value = nextWidth
   viewportHeight.value = nextHeight
-  refreshRenderWindow(true)
+  if (canvasActive.value) resizeCanvasBacking()
+  else refreshRenderWindow(true)
 }
 
 function handlePointerDown(event: PointerEvent) {
@@ -592,7 +976,9 @@ function handlePointerDown(event: PointerEvent) {
     panRafId = null
   }
   const target = event.target as Element | null
-  pendingSelectPersonId = target?.closest<SVGGElement>('.person-card')?.dataset.personId ?? ''
+  pendingSelectPersonId = canvasActive.value
+    ? (findCardAtClientPoint(event.clientX, event.clientY) ?? '')
+    : (target?.closest<SVGGElement>('.person-card')?.dataset.personId ?? '')
   isDragging.value = true
   dragStartX = event.clientX
   dragStartY = event.clientY
@@ -640,7 +1026,10 @@ function flushPointerMove(clientX: number, clientY: number) {
 }
 
 function handlePointerMove(event: PointerEvent) {
-  if (!isDragging.value) return
+  if (!isDragging.value) {
+    if (canvasActive.value) updateCanvasHover(event)
+    return
+  }
 
   if (Math.hypot(event.clientX - dragStartX, event.clientY - dragStartY) > DRAG_SELECT_THRESHOLD) {
     pendingSelectPersonId = ''
@@ -707,6 +1096,7 @@ function finishDrag(event: PointerEvent) {
   } else {
     commitViewport()
   }
+  if (canvasActive.value) updateCanvasHover(event)
 }
 
 function finishZoomInteraction() {
@@ -721,6 +1111,15 @@ function finishZoomInteraction() {
   pendingWheelDeltaY = 0
   if (remainingDeltaY !== 0) {
     applyWheelDelta(remainingDeltaY, remainingClientX, remainingClientY)
+  }
+
+  if (canvasActive.value) {
+    renderedZoom.value = localZoom
+    shadowCardLimit.value = Number.POSITIVE_INFINITY
+    isZooming.value = false
+    emit('update-zoom', localZoom)
+    commitViewport()
+    return
   }
 
   renderedZoom.value = localZoom
@@ -902,6 +1301,7 @@ function resetView() {
     }"
     @pointerdown="handlePointerDown"
     @pointermove="handlePointerMove"
+    @pointerleave="handlePointerLeave"
     @pointerup="finishDrag"
     @pointercancel="finishDrag"
     @wheel="handleWheel"
@@ -909,7 +1309,68 @@ function resetView() {
     @touchmove.prevent="handleTouchMove"
   >
     <div ref="gridRef" class="canvas-grid" aria-hidden="true" />
-    <div ref="cameraRef" class="canvas-camera" :style="cameraStyle">
+    <svg
+      v-if="shouldUseCanvas"
+      ref="sourceSvgRef"
+      class="publication-source-svg"
+      xmlns="http://www.w3.org/2000/svg"
+      :viewBox="`0 0 ${layout.width} ${layout.height}`"
+      :width="layout.width"
+      :height="layout.height"
+      aria-hidden="true"
+    >
+      <g class="person-cards-source">
+        <PersonCardSvg
+          v-for="card in layout.cards"
+          :key="`source-${card.personId}`"
+          :data-person-id="card.personId"
+          :person="resolvePerson(card.personId)"
+          :card="card"
+          :settings="textureSettings"
+          :selected="false"
+          :hovered="false"
+          :subdued="false"
+          :kinshipNote="kinshipNotes?.[card.personId] ?? null"
+          :hasShadow="settings.cardShadowOpacity > 0"
+        />
+      </g>
+    </svg>
+    <template v-if="canvasActive">
+      <canvas ref="canvasRef" class="publication-canvas" aria-hidden="true" />
+      <div ref="canvasOverlayRef" class="publication-canvas-overlay" aria-hidden="true">
+        <div
+          v-for="card in overlayCards"
+          :key="`overlay-${card.personId}`"
+          class="publication-canvas-overlay-card"
+          :data-overlay-person-id="card.personId"
+          :data-person-id="card.personId"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            :viewBox="`${card.x} ${card.y} ${card.width} ${card.height}`"
+            :width="card.width"
+            :height="card.height"
+          >
+            <defs>
+              <filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%">
+                <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--color-neutral-8, #6d4f31)" :flood-opacity="settings.cardShadowOpacity / 100" />
+              </filter>
+            </defs>
+            <PersonCardSvg
+              :person="resolvePerson(card.personId)"
+              :card="card"
+              :settings="settings"
+              :selected="card.personId === selectedPersonId"
+              :hovered="card.personId === hoveredPersonId"
+              :subdued="false"
+              :kinshipNote="card.personId === hoveredPersonId && relationshipToSelected ? relationshipToSelected.term + (relationshipToSelected.description ? ' · ' + relationshipToSelected.description : '') : kinshipNotes?.[card.personId] ?? null"
+              :hasShadow="renderedZoom >= SHADOW_MIN_ZOOM && settings.cardShadowOpacity > 0"
+            />
+          </svg>
+        </div>
+      </div>
+    </template>
+    <div v-if="!canvasActive" ref="cameraRef" class="canvas-camera" :style="cameraStyle">
       <div id="publication-canvas-root" ref="stageRef" class="publication-stage" :style="stageStyle">
         <svg
           ref="svgRef"
@@ -1036,6 +1497,48 @@ function resetView() {
   display: block;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.publication-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.publication-canvas-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.publication-canvas-overlay-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.publication-canvas-overlay-card > svg {
+  display: block;
+  overflow: visible;
+}
+
+.publication-source-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tree-lines path {

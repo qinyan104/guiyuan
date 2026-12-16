@@ -1,3 +1,4 @@
+import { toRaw } from 'vue'
 import type {
   FamilyBranchMode,
   FamilyUnit,
@@ -452,8 +453,13 @@ function finiteOr(value: number, fallback: number, min = 0): number {
 }
 
 function sanitizeLayoutSettings(raw: PublicationSettings): PublicationSettings {
+  const base = toRaw(raw)
+  // 只订阅影响几何布局的字段；缩放、阴影等视觉设置不应使整张族谱重新布局。
   return {
-    ...raw,
+    ...base,
+    paper: raw.paper,
+    layoutMode: raw.layoutMode,
+    showCard: raw.showCard,
     cardWidth: finiteOr(raw.cardWidth, 130, 40),
     generationGap: finiteOr(raw.generationGap, 56, 8),
     siblingGap: finiteOr(raw.siblingGap, 28, 4),

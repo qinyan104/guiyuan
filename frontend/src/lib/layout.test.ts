@@ -1,3 +1,4 @@
+import { computed, reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 
 // Vitest collects src/**/*.test.ts; include the standalone performance gate here.
@@ -17,6 +18,20 @@ function singleChildPublication() {
 }
 
 describe('layoutPublication', () => {
+  it('does not rebuild geometry when only zoom or shadow settings change', () => {
+    const settings = reactive({ ...defaultSettings })
+    const computedLayout = computed(() => layoutPublication(samplePublication, settings))
+    const first = computedLayout.value
+
+    settings.zoom = 0.4
+    settings.cardShadowOpacity = 30
+    expect(computedLayout.value).toBe(first)
+
+    settings.cardWidth += 10
+    expect(computedLayout.value).not.toBe(first)
+    expect(computedLayout.value.cards[0].width).toBe(first.cards[0].width + 10)
+  })
+
   it('keeps the parent connector anchored on the bloodline child card after adding a spouse', () => {
     const result = applyRelationshipAction(clonePublication(), { type: 'add-spouse', personId: 'p5' })
     expect(result.ok).toBe(true)
