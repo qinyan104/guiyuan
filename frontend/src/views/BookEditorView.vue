@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPublication } from '../api/publication'
 import AppIcon from '../components/AppIcon.vue'
@@ -27,7 +27,7 @@ import {
   type TypstPaperSize,
 } from '../features/book-editor/bookTypstExport'
 import type { IconName } from '../lib/icons'
-import type { PublicationData } from '../types/family'
+import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 
 type ExportMode = 'markdown' | 'typst' | 'guji'
 type TypstViewMode = 'preview' | 'source'
@@ -85,7 +85,9 @@ const marriedOutDescriptions: Record<MarriedOutMode, string> = {
 
 const route = useRoute()
 const router = useRouter()
+const context = inject(PUBLICATION_CONTEXT_KEY, null)
 const publicationId = computed(() => Number(route.params.publicationId))
+const sampleId = computed(() => context?.sampleId?.value ?? null)
 const loading = ref(true)
 const loadError = ref('')
 const actionError = ref('')
@@ -198,6 +200,13 @@ watch(
 )
 
 onMounted(async () => {
+  if (sampleId.value && context) {
+    // 上下文里的 publication 是 reactive 代理，structuredClone 会抛 DataCloneError。
+    publication.value = JSON.parse(JSON.stringify(context.pub.publication)) as PublicationData
+    loading.value = false
+    return
+  }
+
   try {
     publication.value = (await getPublication(publicationId.value)).publication
   } catch (e) {
@@ -356,6 +365,10 @@ onBeforeUnmount(() => {
 })
 
 function back() {
+  if (sampleId.value) {
+    router.push({ name: 'sample-preview', params: { sampleId: sampleId.value } })
+    return
+  }
   router.push(`/publication/${publicationId.value}`)
 }
 
@@ -472,7 +485,7 @@ function printGuji() {
         <button
           class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           type="button"
-          title="返回族谱"
+          :title="sampleId ? '返回范本画布' : '返回族谱'"
           data-testid="back-publication"
           @click="back"
         >
@@ -484,6 +497,7 @@ function printGuji() {
           {{ publication?.title || '族谱出版工作台' }}
         </h1>
         <BaseTag v-if="publication && !loading && !loadError" size="sm" outlined>{{ revisionLabel }}</BaseTag>
+        <BaseTag v-if="sampleId" size="sm" variant="accent" pill>范本预览</BaseTag>
       </div>
 
       <div

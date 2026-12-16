@@ -153,7 +153,7 @@ describe('publication operations', () => {
 
     expect(result.value.publication.people.p3).toBeUndefined()
     expect(result.value.focusFamilyId).toBe('f1')
-    expect(result.value.publication.families.f1.children).toEqual(['p4', 'p5', 'p33', 'p34'])
+    expect(result.value.publication.families.f1.children).toEqual(['p4', 'p5', 'p33', 'p34', 'p54'])
     expect(result.value.publication.families.f2).toEqual({
       id: 'f2',
       adults: ['p6'],

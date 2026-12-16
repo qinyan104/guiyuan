@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue'
-import { CheckCircle2, Crosshair, RefreshCw } from 'lucide-vue-next'
-import { validatePublication, type ValidationFinding, type Severity } from './validationApi'
-import BaseEmptyState from '../../components/BaseEmptyState.vue'
-import BaseTag from '../../components/BaseTag.vue'
-import BaseButton from '../../components/BaseButton.vue'
+import { CheckCircle2, Crosshair, Info, RefreshCw } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import BaseButton from '../../components/BaseButton.vue'
+import BaseEmptyState from '../../components/BaseEmptyState.vue'
+import BaseTag from '../../components/BaseTag.vue'
+import { type Severity, type ValidationFinding, validatePublication } from './validationApi'
 
 const props = defineProps<{
   pubId: number | null
@@ -33,6 +33,8 @@ const counts = computed(() => ({
   INFO: findings.value.filter(f => f.severity === 'INFO').length,
   total: findings.value.length,
 }))
+
+const isServerBacked = computed(() => Boolean(props.pubId))
 
 const severityLabel: Record<Severity, string> = {
   ERROR: '错误',
@@ -118,6 +120,7 @@ watch(() => props.pubId, runValidation)
       </div>
 
       <Button
+        v-if="isServerBacked"
         type="button"
         size="sm"
         variant="outline"
@@ -141,11 +144,19 @@ watch(() => props.pubId, runValidation)
       v-if="!loading && !error && counts.total === 0"
       class="flex flex-col items-center justify-center rounded-xl border border-border bg-muted/30 px-4 py-10 text-center"
     >
-      <div class="mb-3 flex size-10 items-center justify-center rounded-lg border border-success/25 bg-success/10 text-success">
-        <CheckCircle2 class="size-5" />
+      <div
+        class="mb-3 flex size-10 items-center justify-center rounded-lg border"
+        :class="isServerBacked ? 'border-success/25 bg-success/10 text-success' : 'border-border bg-muted text-muted-foreground'"
+      >
+        <Info v-if="!isServerBacked" class="size-5" />
+        <CheckCircle2 v-else class="size-5" />
       </div>
-      <p class="m-0 mb-1 text-sm font-semibold text-foreground">数据校验通过</p>
-      <span class="text-xs text-muted-foreground">未发现世系断层、生卒冲突或重名问题</span>
+      <p class="m-0 mb-1 text-sm font-semibold text-foreground">
+        {{ isServerBacked ? '数据校验通过' : '范本本地预览' }}
+      </p>
+      <span class="text-xs text-muted-foreground">
+        {{ isServerBacked ? '未发现世系断层、生卒冲突或重名问题' : '范本为内置只读数据，暂不提供服务器端谱图校验' }}
+      </span>
     </div>
 
     <!-- 发现列表 -->

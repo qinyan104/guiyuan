@@ -1,14 +1,24 @@
 <script setup lang="ts">
+import { computed, type Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, BarChart3, Clock, History } from 'lucide-vue-next'
+import { ArrowLeft, BarChart3, BookOpen, Clock, History, LayoutDashboard } from 'lucide-vue-next'
+import { Badge } from '@/components/ui/badge'
 import BaseButton from './BaseButton.vue'
 import DarkModeToggle from './DarkModeToggle.vue'
 
-export type PublicationSubTab = 'timeline' | 'stats' | 'activity'
+export type PublicationSubTab = 'canvas' | 'timeline' | 'stats' | 'activity' | 'book'
+
+interface SubTabItem {
+  id: PublicationSubTab
+  label: string
+  routeName: string
+  icon: Component
+}
 
 const props = withDefaults(
   defineProps<{
-    publicationId: number
+    publicationId?: number
+    sampleId?: string
     title?: string
     subtitle?: string
     activeTab: PublicationSubTab
@@ -16,6 +26,8 @@ const props = withDefaults(
     backTestId?: string
   }>(),
   {
+    publicationId: 0,
+    sampleId: undefined,
     title: '',
     subtitle: '',
     backLabel: '返回画布',
@@ -29,15 +41,26 @@ const emit = defineEmits<{
 
 const router = useRouter()
 
-const SUB_TABS = [
-  { id: 'timeline' as const, label: '大事年表', routeName: 'publication-timeline', icon: Clock },
-  { id: 'stats' as const, label: '族谱统计', routeName: 'publication-stats', icon: BarChart3 },
-  { id: 'activity' as const, label: '协作动态', routeName: 'publication-activity', icon: History },
-] as const
+const PUBLICATION_TABS: SubTabItem[] = [
+  { id: 'timeline', label: '大事年表', routeName: 'publication-timeline', icon: Clock },
+  { id: 'stats', label: '族谱统计', routeName: 'publication-stats', icon: BarChart3 },
+  { id: 'activity', label: '协作动态', routeName: 'publication-activity', icon: History },
+]
 
-function switchTab(routeName: string, tabId: PublicationSubTab) {
-  if (tabId === props.activeTab) return
-  router.push({ name: routeName, params: { id: props.publicationId } })
+// 范本没有服务端协作记录，用「画布 / 年表 / 统计 / 谱书」四个只读页面替代。
+const SAMPLE_TABS: SubTabItem[] = [
+  { id: 'canvas', label: '画布', routeName: 'sample-preview', icon: LayoutDashboard },
+  { id: 'timeline', label: '大事年表', routeName: 'sample-timeline', icon: Clock },
+  { id: 'stats', label: '族谱统计', routeName: 'sample-stats', icon: BarChart3 },
+  { id: 'book', label: '谱书排版', routeName: 'sample-book-editor', icon: BookOpen },
+]
+
+const tabs = computed(() => (props.sampleId ? SAMPLE_TABS : PUBLICATION_TABS))
+
+function switchTab(tab: SubTabItem) {
+  if (tab.id === props.activeTab) return
+  const params = props.sampleId ? { sampleId: props.sampleId } : { id: props.publicationId }
+  router.push({ name: tab.routeName, params })
 }
 </script>
 
@@ -57,6 +80,7 @@ function switchTab(routeName: string, tabId: PublicationSubTab) {
         <span>{{ backLabel }}</span>
       </BaseButton>
       <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <Badge v-if="sampleId" variant="secondary" size="sm" class="hidden lg:inline-flex">范本预览</Badge>
       <div class="flex min-w-0 items-baseline gap-2">
         <span class="max-w-[160px] truncate text-sm font-semibold text-foreground sm:max-w-[240px]">
           {{ title || '未命名族谱' }}
@@ -72,7 +96,7 @@ function switchTab(routeName: string, tabId: PublicationSubTab) {
       aria-label="族谱视图切换"
     >
       <button
-        v-for="tab in SUB_TABS"
+        v-for="tab in tabs"
         :key="tab.id"
         type="button"
         class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-xs whitespace-nowrap transition-colors"
@@ -82,7 +106,7 @@ function switchTab(routeName: string, tabId: PublicationSubTab) {
             : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
         "
         :aria-current="activeTab === tab.id ? 'page' : undefined"
-        @click="switchTab(tab.routeName, tab.id)"
+        @click="switchTab(tab)"
       >
         <component :is="tab.icon" class="size-3.5 shrink-0" />
         <span>{{ tab.label }}</span>

@@ -34,8 +34,31 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/sample/:sampleId',
-    name: 'sample-preview',
-    component: SamplePreviewView,
+    component: () => import('../views/SampleLayout.vue'),
+    children: [
+      {
+        path: '',
+        name: 'sample-preview',
+        component: SamplePreviewView,
+      },
+      {
+        path: 'stats',
+        name: 'sample-stats',
+        component: () => import('../views/PublicationStatsView.vue'),
+        props: { publicationId: 0 },
+      },
+      {
+        path: 'timeline',
+        name: 'sample-timeline',
+        component: () => import('../views/TimelineView.vue'),
+        props: { publicationId: 0 },
+      },
+      {
+        path: 'book-editor',
+        name: 'sample-book-editor',
+        component: () => import('../views/BookEditorView.vue'),
+      },
+    ],
   },
   {
     path: '/',

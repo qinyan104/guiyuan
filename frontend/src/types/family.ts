@@ -218,6 +218,9 @@ export interface PublicationContext {
 
   serverPublicationId: Ref<number | null>
 
+  /** 内置范本预览模式：非空表示当前数据来自内置范本，而非服务器族谱。 */
+  sampleId?: Ref<string | null>
+
   viewportPan: Ref<{ x: number; y: number }>
 }
 

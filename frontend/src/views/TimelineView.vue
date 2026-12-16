@@ -15,6 +15,7 @@ const props = defineProps<{ publicationId: number }>()
 const router = useRouter()
 const context = inject(PUBLICATION_CONTEXT_KEY)!
 const pubData = computed<PublicationData>(() => context.pub.publication)
+const sampleId = computed(() => context.sampleId?.value ?? null)
 
 const timeline = useTimelineData(pubData)
 const {
@@ -54,10 +55,22 @@ const generationOptions = computed(() => [
 ])
 
 function goBack() {
+  if (sampleId.value) {
+    router.push({ name: 'sample-preview', params: { sampleId: sampleId.value } })
+    return
+  }
   router.push({ name: 'workbench', params: { id: props.publicationId } })
 }
 
 function goPerson(personId: string) {
+  if (sampleId.value) {
+    router.push({
+      name: 'sample-preview',
+      params: { sampleId: sampleId.value },
+      query: { personId },
+    })
+    return
+  }
   router.push({
     name: 'workbench',
     params: { id: props.publicationId },
@@ -72,6 +85,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
   <div class="timeline-root min-h-screen w-full bg-background text-foreground" data-testid="timeline-view">
     <PublicationSubHeader
       :publicationId="publicationId"
+      :sampleId="sampleId ?? undefined"
       :title="pubData.title"
       :subtitle="pubData.subtitle"
       activeTab="timeline"

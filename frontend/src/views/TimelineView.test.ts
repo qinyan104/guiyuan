@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 import TimelineView from './TimelineView.vue'
@@ -17,7 +18,7 @@ vi.mock('vue-router', () => ({
   }),
 }))
 
-function mountView(people: Record<string, unknown>, families: Record<string, unknown> = {}) {
+function mountView(people: Record<string, unknown>, families: Record<string, unknown> = {}, sampleId?: string) {
   return mount(TimelineView, {
     props: { publicationId: 15 },
     global: {
@@ -32,6 +33,7 @@ function mountView(people: Record<string, unknown>, families: Record<string, unk
               focusFamilyId: 'f1',
             },
           },
+          ...(sampleId ? { sampleId: ref(sampleId) } : {}),
         },
       },
       stubs: { Teleport: true },
@@ -86,6 +88,24 @@ describe('TimelineView', () => {
     expect(routerPush).toHaveBeenCalledWith({
       name: 'workbench',
       params: { id: 15 },
+      query: { personId: 'p1' },
+    })
+  })
+
+  it('routes sample event clicks back to the sample canvas instead of the workbench', async () => {
+    const wrapper = mountView(
+      {
+        p1: { id: 'p1', name: '李世民', gender: 'male', birth: '0598年', death: '0649年', deceased: true },
+      },
+      {},
+      'tang',
+    )
+
+    await wrapper.get('.event').trigger('click')
+
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'sample-preview',
+      params: { sampleId: 'tang' },
       query: { personId: 'p1' },
     })
   })

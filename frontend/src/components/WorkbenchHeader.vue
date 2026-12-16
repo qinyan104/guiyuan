@@ -46,11 +46,13 @@ const context = inject<WorkbenchHeaderContext | null>(PUBLICATION_CONTEXT_KEY, n
 
 const isOwner = computed(() => context?.currentAccessRole?.value === 'OWNER')
 const isReadOnly = computed(() => props.readOnly ?? context?.isReadOnly?.value === true)
+const isSamplePreview = computed(() => Boolean(context?.sampleId?.value))
 const publicationTitle = computed(() => {
   const title = context?.pub?.publication?.title
   return typeof title === 'string' && title.trim() ? title.trim() : '未命名族谱'
 })
 const roleLabel = computed(() => {
+  if (isSamplePreview.value) return '范本预览'
   switch (context?.currentAccessRole?.value) {
     case 'OWNER':
       return '所有者'
@@ -62,8 +64,12 @@ const roleLabel = computed(() => {
       return '协作者'
   }
 })
-const syncStatusLabel = computed(() => SYNC_STATUS_LABELS[props.syncStatus])
+const roleDetail = computed(() =>
+  isSamplePreview.value ? '范本预览' : `${roleLabel.value}${isReadOnly.value ? '（只读）' : ''}`,
+)
+const syncStatusLabel = computed(() => (isSamplePreview.value ? '内置范本' : SYNC_STATUS_LABELS[props.syncStatus]))
 const draftDescriptor = computed(() => {
+  if (isSamplePreview.value) return '内置只读范本'
   const name = props.fileName.trim()
   if (name) return name
   return props.nativeFileAccess ? '未命名本地草稿' : '云端草稿'
@@ -169,6 +175,11 @@ function handleImportClick() {
 
 function openPublicationData() {
   closeTransientUi()
+  const sampleId = context?.sampleId?.value
+  if (sampleId) {
+    router.push({ name: 'sample-book-editor', params: { sampleId } })
+    return
+  }
   router.push(`/book-editor/publication/${context?.serverPublicationId?.value ?? ''}`)
 }
 
@@ -250,9 +261,9 @@ onBeforeUnmount(() => {
         </span>
         <span
           class="hidden text-xs text-muted-foreground lg:inline"
-          :title="`${roleLabel}${isReadOnly ? '（只读）' : ''} · ${draftDescriptor}`"
+          :title="`${roleDetail} · ${draftDescriptor}`"
         >
-          {{ roleLabel }}{{ isReadOnly ? '（只读）' : '' }}
+          {{ roleDetail }}
         </span>
         <span
           class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
@@ -401,6 +412,8 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+
+      <slot name="actions" />
 
       <BaseButton v-if="isOwner" size="sm" variant="ghost" @click="openCollaboratorDialog">
         <Users class="size-3.5" />
