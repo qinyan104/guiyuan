@@ -158,7 +158,7 @@ CI 在每次推送与 PR 上跑完整四关，徽章就是当前 `main` 的真�
 | ESLint | ESLint + 设计系统校验（令牌、硬编码色值、割裂文案、E2E 文案漂移）+ 仓库卫生（UTF-8 无 BOM、LF） |
 | Frontend Tests | Vitest 全量用例与覆盖率、`vue-tsc` 类型检查 + 生产构建 |
 | Backend Tests | JUnit、控制器契约与鉴权边界守卫、JWT 密钥处理 |
-| E2E Tests | Playwright 端到端 26 个用例：登录、族谱 CRUD、工作台人物编辑、GEDCOM 导入合并、协作者与分享、管理后台 |
+| E2E Tests | Playwright 端到端 29 个用例：登录、族谱 CRUD、工作台人物编辑、GEDCOM 导入合并、协作者与分享、管理后台、Canvas 预览回退与导出 |
 
 ```bash
 cd frontend && npm run test && npm run build && npm run lint && npm run biome:check
