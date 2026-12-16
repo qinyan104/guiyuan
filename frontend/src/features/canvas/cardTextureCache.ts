@@ -100,7 +100,7 @@ async function inlineImages(element: Element, dataUrlCache: Map<string, Promise<
   )
 }
 
-interface RasterEnvironment {
+export interface CardTextureRasterEnvironment {
   cssText: string
   shadowColor: string
   shadowOpacity: number
@@ -113,7 +113,7 @@ function prepareRasterEnvironment(
   sourceSvg: SVGSVGElement,
   settings: PublicationSettings,
   textureScale: number,
-): RasterEnvironment {
+): CardTextureRasterEnvironment {
   const cssRules: string[] = []
   for (const sheet of Array.from(document.styleSheets)) {
     try {
@@ -141,7 +141,7 @@ function collectRules(rules: CSSRuleList, output: string[]) {
 async function buildStandaloneSvg(
   sourceSvg: SVGSVGElement,
   card: PositionedCard,
-  environment: RasterEnvironment,
+  environment: CardTextureRasterEnvironment,
 ): Promise<{ source: string; pixelWidth: number; pixelHeight: number }> {
   const cardElement = sourceSvg.querySelector<SVGGElement>(
     `.person-card[data-person-id="${CSS.escape(card.personId)}"]`,
@@ -230,11 +230,50 @@ export interface RasterizeCardTexturesOptions {
   isCancelled?: () => boolean
 }
 
+export interface RasterizeCardTextureOptions {
+  sourceSvg: SVGSVGElement
+  card: PositionedCard
+  environment: CardTextureRasterEnvironment
+  cache: CardTextureCache
+  signatureFor: (card: PositionedCard) => string
+  isCancelled?: () => boolean
+}
+
+export function prepareCardTextureEnvironment(
+  sourceSvg: SVGSVGElement,
+  settings: PublicationSettings,
+  textureScale: number,
+): CardTextureRasterEnvironment {
+  return prepareRasterEnvironment(sourceSvg, settings, textureScale)
+}
+
+export async function rasterizeCardTexture(options: RasterizeCardTextureOptions): Promise<CardTexture | null> {
+  const { sourceSvg, card, environment, cache, signatureFor, isCancelled } = options
+  if (isCancelled?.()) return null
+  const signature = signatureFor(card)
+  const cached = cache.get(card.personId, signature)
+  if (cached) return cached
+  if (isCancelled?.()) return null
+  const prepared = await buildStandaloneSvg(sourceSvg, card, environment)
+  const image = await loadSvgImage(prepared.source)
+  if (isCancelled?.()) return null
+  const texture: CardTexture = {
+    personId: card.personId,
+    image,
+    x: card.x - SHADOW_PADDING,
+    y: card.y - SHADOW_PADDING,
+    width: card.width + SHADOW_PADDING * 2,
+    height: card.height + SHADOW_PADDING * 2,
+  }
+  cache.set(card.personId, signature, texture)
+  return texture
+}
+
 export async function rasterizeCardTextures(
   options: RasterizeCardTexturesOptions,
 ): Promise<Map<string, CardTexture> | null> {
   const { sourceSvg, cards, settings, textureScale, cache, signatureFor, isCancelled } = options
-  const environment = prepareRasterEnvironment(sourceSvg, settings, textureScale)
+  const environment = prepareCardTextureEnvironment(sourceSvg, settings, textureScale)
   const textures = new Map<string, CardTexture>()
   let cursor = 0
 
@@ -242,25 +281,18 @@ export async function rasterizeCardTextures(
     while (cursor < cards.length) {
       if (isCancelled?.()) return
       const card = cards[cursor++]
-      const signature = signatureFor(card)
-      const cached = cache.get(card.personId, signature)
-      if (cached) {
-        textures.set(card.personId, cached)
+      const texture = await rasterizeCardTexture({
+        sourceSvg,
+        card,
+        environment,
+        cache,
+        signatureFor,
+        isCancelled,
+      })
+      if (!texture) {
+        if (isCancelled?.()) return
         continue
       }
-      if (isCancelled?.()) return
-      const prepared = await buildStandaloneSvg(sourceSvg, card, environment)
-      const image = await loadSvgImage(prepared.source)
-      if (isCancelled?.()) return
-      const texture: CardTexture = {
-        personId: card.personId,
-        image,
-        x: card.x - SHADOW_PADDING,
-        y: card.y - SHADOW_PADDING,
-        width: card.width + SHADOW_PADDING * 2,
-        height: card.height + SHADOW_PADDING * 2,
-      }
-      cache.set(card.personId, signature, texture)
       textures.set(card.personId, texture)
     }
   }

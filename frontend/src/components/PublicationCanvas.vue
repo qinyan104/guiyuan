@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { CardTextureCache, rasterizeCardTextures, type CardTexture } from '../features/canvas/cardTextureCache'
+import {
+  type CardTexture,
+  CardTextureCache,
+  type CardTextureRasterEnvironment,
+  prepareCardTextureEnvironment,
+  rasterizeCardTexture,
+  rasterizeCardTextures,
+} from '../features/canvas/cardTextureCache'
 import { calculateRevealPan, type RevealPersonOptions } from '../lib/canvasViewport'
 import type { KinshipTerm } from '../lib/kinship'
 import type { Person, PositionedCard, PublicationData, PublicationLayout, PublicationSettings } from '../types/family'
@@ -41,8 +48,14 @@ const renderedZoom = ref(props.settings.zoom)
 const viewportWidth = ref(typeof window === 'undefined' ? 1280 : window.innerWidth)
 const viewportHeight = ref(typeof window === 'undefined' ? 720 : window.innerHeight)
 const LARGE_TREE_THRESHOLD = 40
-const CARD_CANVAS_MAX_CARDS = 300
+const CARD_CANVAS_EAGER_MAX_CARDS = 300
+const CARD_CANVAS_MAX_CARDS = 2000
 const TEXTURE_CACHE_MAX_ENTRIES = 320
+const LAZY_TEXTURE_REQUEST_BATCH = 24
+const LAZY_TEXTURE_WORKER_BATCH = 4
+const LAZY_PHOTO_WAIT_MS = 900
+const LAZY_TEXTURE_QUEUE_LIMIT = 32
+const LAZY_TEXTURE_RESUME_DELAY = 180
 
 function detectCanvas2dSupport(): boolean {
   if (typeof document === 'undefined') return false
@@ -55,8 +68,14 @@ function detectCanvas2dSupport(): boolean {
 
 const canvasSupported = ref(detectCanvas2dSupport())
 const canvasReady = ref(false)
+const renderAllForExport = ref(false)
 const shouldUseCanvas = computed(
   () => canvasSupported.value && props.layout.cards.length > 0 && props.layout.cards.length <= CARD_CANVAS_MAX_CARDS,
+)
+const isLazyCanvas = computed(() => shouldUseCanvas.value && props.layout.cards.length > CARD_CANVAS_EAGER_MAX_CARDS)
+const rasterSourceCards = ref<PositionedCard[]>([])
+const sourceCards = computed(() =>
+  isLazyCanvas.value && !renderAllForExport.value ? rasterSourceCards.value : props.layout.cards,
 )
 const canvasActive = computed(() => shouldUseCanvas.value && canvasReady.value && !renderAllForExport.value)
 const textureCache = new CardTextureCache(TEXTURE_CACHE_MAX_ENTRIES)
@@ -77,20 +96,25 @@ let textures = new Map<string, CardTexture>()
 let textureGeneration = 0
 let textureEpoch = 0
 let textureRebuildTimer: ReturnType<typeof setTimeout> | null = null
+let textureQueue: PositionedCard[] = []
+let textureProcessingGeneration: number | null = null
+let lazyTextureRefreshTimer: ReturnType<typeof setTimeout> | null = null
+const pendingTextureIds = new Set<string>()
+let lazyTextureEnvironment: CardTextureRasterEnvironment | null = null
 let canvasRafId: number | null = null
 let canvasLineColor = '#000000'
+let canvasTextColor = '#251c16'
 const CARD_RENDER_BATCH_SIZE = 160
 const CARD_SETTLE_BATCH_SIZE = 8
 const SHADOW_RESTORE_BATCH_SIZE = 8
 const SHADOW_MIN_ZOOM = 0.5
-const renderAllForExport = ref(false)
 const renderedCardLimit = ref(Number.POSITIVE_INFINITY)
 const shadowCardLimit = ref(Number.POSITIVE_INFINITY)
 const renderPanX = ref(props.panX)
 const renderPanY = ref(props.panY)
 const renderZoom = ref(props.settings.zoom)
 const isLargeTree = computed(() => props.layout.cards.length >= LARGE_TREE_THRESHOLD)
-const shouldCull = computed(() => isLargeTree.value && !shouldUseCanvas.value && !renderAllForExport.value)
+const shouldCull = computed(() => isLargeTree.value && !canvasActive.value && !renderAllForExport.value)
 const SPATIAL_CELL_SIZE = 512
 
 type SpatialBuckets = Map<string, number[]>
@@ -363,6 +387,7 @@ function applyLocalViewport() {
     if (gridRef.value) {
       gridRef.value.style.backgroundPosition = `calc(50% + ${localPanX}px) calc(50% + ${localPanY}px)`
     }
+    scheduleLazyTextureRefresh()
     scheduleCanvasDraw()
     return
   }
@@ -468,6 +493,7 @@ function resizeCanvasBacking() {
       styles.getPropertyValue('--tree-line-color').trim() ||
       styles.getPropertyValue('--color-tree-line').trim() ||
       '#000000'
+    canvasTextColor = styles.getPropertyValue('--color-foreground').trim() || '#251c16'
   }
   updateCanvasOverlayViewBox()
   scheduleCanvasDraw()
@@ -504,6 +530,170 @@ function drawCanvasLines(ctx: CanvasRenderingContext2D) {
   }
 }
 
+function rememberTexture(texture: CardTexture) {
+  textures.delete(texture.personId)
+  textures.set(texture.personId, texture)
+  while (textures.size > TEXTURE_CACHE_MAX_ENTRIES) {
+    const oldestKey = textures.keys().next().value
+    if (oldestKey === undefined) break
+    textures.delete(oldestKey)
+  }
+}
+
+function drawCanvasCardPlaceholder(ctx: CanvasRenderingContext2D, card: PositionedCard) {
+  const person = props.publication.people[card.personId]
+  ctx.fillStyle = props.settings.cardBackgroundColor || '#f3f1eb'
+  ctx.strokeStyle = canvasLineColor
+  ctx.lineWidth = 1.4
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath()
+    ctx.roundRect(card.x, card.y, card.width, card.height, Math.min(12, props.settings.cardRadius))
+    ctx.fill()
+    ctx.stroke()
+  } else {
+    ctx.fillRect(card.x, card.y, card.width, card.height)
+    ctx.strokeRect(card.x, card.y, card.width, card.height)
+  }
+  if (!person?.name) return
+  const fontSize = Math.min(22, Math.max(9, card.width * 0.14))
+  ctx.fillStyle = canvasTextColor
+  ctx.font = `600 ${fontSize}px "Noto Serif SC", "Songti SC", serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(person.name, card.x + card.width / 2, card.y + card.height / 2, Math.max(12, card.width - 16))
+}
+
+function syncRasterSourceCards() {
+  if (!isLazyCanvas.value) return
+  const next = rasterSourceCards.value.filter(card => pendingTextureIds.has(card.personId))
+  if (next.length !== rasterSourceCards.value.length) rasterSourceCards.value = next
+}
+
+function requestCardTexture(card: PositionedCard, generation: number) {
+  const personId = card.personId
+  if (textures.has(personId) || pendingTextureIds.has(personId)) return
+  pendingTextureIds.add(personId)
+  if (!rasterSourceCards.value.some(item => item.personId === personId)) {
+    rasterSourceCards.value = [...rasterSourceCards.value, card]
+  }
+  textureQueue.push(card)
+  void processTextureQueue(generation)
+}
+
+function requestVisibleCanvasTextures(viewLeft: number, viewRight: number, viewTop: number, viewBottom: number) {
+  if (!isLazyCanvas.value || !lazyTextureEnvironment || canvasActive.value !== true) return
+  if (isDragging.value || isInertiaActive.value || isZooming.value) return
+  if (pendingTextureIds.size >= LAZY_TEXTURE_QUEUE_LIMIT) return
+  let visibleCount = 0
+  for (const card of props.layout.cards) {
+    if (card.x + card.width < viewLeft || card.x > viewRight) continue
+    if (card.y + card.height < viewTop || card.y > viewBottom) continue
+    visibleCount += 1
+  }
+  const capacity =
+    visibleCount <= TEXTURE_CACHE_MAX_ENTRIES
+      ? TEXTURE_CACHE_MAX_ENTRIES
+      : Math.max(0, TEXTURE_CACHE_MAX_ENTRIES - textures.size)
+  const limit = Math.min(LAZY_TEXTURE_REQUEST_BATCH, capacity, LAZY_TEXTURE_QUEUE_LIMIT - pendingTextureIds.size)
+  if (limit <= 0) return
+  const generation = textureGeneration
+  let requested = 0
+  for (const card of props.layout.cards) {
+    if (requested >= limit) break
+    if (textures.has(card.personId) || pendingTextureIds.has(card.personId)) continue
+    if (card.x + card.width < viewLeft || card.x > viewRight) continue
+    if (card.y + card.height < viewTop || card.y > viewBottom) continue
+    requestCardTexture(card, generation)
+    requested += 1
+  }
+}
+
+function scheduleLazyTextureRefresh() {
+  if (!isLazyCanvas.value) return
+  if (lazyTextureRefreshTimer !== null) clearTimeout(lazyTextureRefreshTimer)
+  lazyTextureRefreshTimer = setTimeout(() => {
+    lazyTextureRefreshTimer = null
+    if (!canvasActive.value || isDragging.value || isInertiaActive.value || isZooming.value) return
+    scheduleCanvasDraw()
+    if (isLazyCanvas.value && textureQueue.length > 0) void processTextureQueue(textureGeneration)
+  }, LAZY_TEXTURE_RESUME_DELAY)
+}
+
+async function waitForLazyCardAssets(sourceSvg: SVGSVGElement, card: PositionedCard, generation: number) {
+  const person = props.publication.people[card.personId]
+  if (!props.settings.showPhoto || !person?.avatarUrl) return
+  const selector = `.person-card[data-person-id="${CSS.escape(card.personId)}"] image[data-original-photo-url]`
+  const deadline = performance.now() + LAZY_PHOTO_WAIT_MS
+  while (performance.now() < deadline && generation === textureGeneration) {
+    const image = sourceSvg.querySelector(selector)
+    if (!image || image.getAttribute('href') || image.getAttributeNS('http://www.w3.org/1999/xlink', 'href')) return
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  }
+}
+
+async function processTextureQueue(generation: number) {
+  if (textureProcessingGeneration === generation) return
+  if (isDragging.value || isInertiaActive.value || isZooming.value) {
+    scheduleLazyTextureRefresh()
+    return
+  }
+  textureProcessingGeneration = generation
+  try {
+    while (generation === textureGeneration && shouldUseCanvas.value && isLazyCanvas.value) {
+      if (textureQueue.length === 0) break
+      if (isDragging.value || isInertiaActive.value || isZooming.value) {
+        scheduleLazyTextureRefresh()
+        break
+      }
+      await nextTick()
+      if (generation !== textureGeneration || !lazyTextureEnvironment) break
+      const sourceSvg = sourceSvgRef.value
+      if (!sourceSvg) break
+      const batch = textureQueue.splice(0, LAZY_TEXTURE_WORKER_BATCH)
+      await Promise.all(
+        batch.map(async card => {
+          if (generation !== textureGeneration) return
+          try {
+            await waitForLazyCardAssets(sourceSvg, card, generation)
+            if (generation !== textureGeneration) return
+            const texture = await rasterizeCardTexture({
+              sourceSvg,
+              card,
+              environment: lazyTextureEnvironment as CardTextureRasterEnvironment,
+              cache: textureCache,
+              signatureFor: cardTextureSignature,
+              isCancelled: () => generation !== textureGeneration || !shouldUseCanvas.value || !isLazyCanvas.value,
+            })
+            if (texture && generation === textureGeneration) {
+              rememberTexture(texture)
+              scheduleCanvasDraw()
+            }
+          } catch (error) {
+            if (generation === textureGeneration) {
+              console.warn('Canvas 大谱人物纹理生成失败，继续显示占位卡片。', error)
+            }
+          } finally {
+            if (generation === textureGeneration) pendingTextureIds.delete(card.personId)
+          }
+        }),
+      )
+      if (generation === textureGeneration) {
+        syncRasterSourceCards()
+        lazyTextureEnvironment?.dataUrlCache.clear()
+      }
+    }
+  } finally {
+    if (textureProcessingGeneration === generation) textureProcessingGeneration = null
+    if (generation === textureGeneration && isLazyCanvas.value && textureQueue.length > 0) {
+      if (isDragging.value || isInertiaActive.value || isZooming.value) {
+        scheduleLazyTextureRefresh()
+      } else {
+        void processTextureQueue(generation)
+      }
+    }
+  }
+}
+
 function drawCanvas() {
   canvasRafId = null
   if (!canvasActive.value || !canvasRef.value) return
@@ -526,10 +716,23 @@ function drawCanvas() {
   const viewTop = props.layout.height / 2 - (height / 2 + localPanY) / localZoom
   const viewRight = viewLeft + width / localZoom
   const viewBottom = viewTop + height / localZoom
+  requestVisibleCanvasTextures(viewLeft, viewRight, viewTop, viewBottom)
   for (const card of props.layout.cards) {
     if (overlayIds.has(card.personId)) continue
     const texture = textures.get(card.personId)
-    if (!texture) continue
+    if (!texture) {
+      if (isLazyCanvas.value) {
+        if (
+          card.x + card.width >= viewLeft &&
+          card.x <= viewRight &&
+          card.y + card.height >= viewTop &&
+          card.y <= viewBottom
+        ) {
+          drawCanvasCardPlaceholder(ctx, card)
+        }
+      }
+      continue
+    }
     if (
       texture.x + texture.width < viewLeft ||
       texture.x > viewRight ||
@@ -599,6 +802,19 @@ function scheduleTextureRebuild() {
   }
   textureGeneration += 1
   canvasReady.value = false
+  if (isLazyCanvas.value) {
+    textureCache.clear()
+    textures.clear()
+    textureQueue = []
+    pendingTextureIds.clear()
+    lazyTextureEnvironment = null
+    textureProcessingGeneration = null
+    rasterSourceCards.value = []
+  }
+  if (lazyTextureRefreshTimer !== null) {
+    clearTimeout(lazyTextureRefreshTimer)
+    lazyTextureRefreshTimer = null
+  }
   if (textureRebuildTimer !== null) clearTimeout(textureRebuildTimer)
   textureRebuildTimer = setTimeout(() => {
     textureRebuildTimer = null
@@ -606,9 +822,40 @@ function scheduleTextureRebuild() {
   }, 0)
 }
 
+async function rebuildLazyCanvasTextures(generation: number) {
+  await nextTick()
+  if (generation !== textureGeneration || !isLazyCanvas.value) return
+  const source = sourceSvgRef.value
+  if (!source || !source.isConnected) {
+    scheduleTextureRebuild()
+    return
+  }
+  if (document.fonts?.ready) {
+    await Promise.race([document.fonts.ready, new Promise<void>(resolve => setTimeout(resolve, 250))])
+  }
+  if (generation !== textureGeneration || !isLazyCanvas.value) return
+  try {
+    lazyTextureEnvironment = prepareCardTextureEnvironment(source, props.settings, getTextureScale())
+    canvasReady.value = true
+    resizeCanvasBacking()
+    await nextTick()
+    updateCanvasOverlayViewBox()
+    scheduleCanvasDraw()
+  } catch (error) {
+    if (generation === textureGeneration) {
+      console.error('Canvas 大谱纹理环境初始化失败，继续使用 SVG 渲染。', error)
+      canvasReady.value = false
+    }
+  }
+}
+
 async function rebuildCanvasTextures() {
   const generation = textureGeneration
   if (!shouldUseCanvas.value) return
+  if (isLazyCanvas.value) {
+    await rebuildLazyCanvasTextures(generation)
+    return
+  }
   await nextTick()
   if (generation !== textureGeneration) return
   const source = sourceSvgRef.value
@@ -648,6 +895,7 @@ async function rebuildCanvasTextures() {
 function setupSourceObserver() {
   sourceObserver?.disconnect()
   sourceObserver = null
+  if (isLazyCanvas.value) return
   const source = sourceSvgRef.value
   if (!source) return
   sourceObserver = new MutationObserver(() => {
@@ -685,6 +933,13 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(canvasRafId)
     canvasRafId = null
   }
+  if (lazyTextureRefreshTimer !== null) {
+    clearTimeout(lazyTextureRefreshTimer)
+    lazyTextureRefreshTimer = null
+  }
+  textureQueue = []
+  pendingTextureIds.clear()
+  lazyTextureEnvironment = null
   if (textureRebuildTimer !== null) {
     clearTimeout(textureRebuildTimer)
     textureRebuildTimer = null
@@ -1119,6 +1374,7 @@ function finishZoomInteraction() {
     isZooming.value = false
     emit('update-zoom', localZoom)
     commitViewport()
+    if (isLazyCanvas.value) scheduleLazyTextureRefresh()
     return
   }
 
@@ -1321,7 +1577,7 @@ function resetView() {
     >
       <g class="person-cards-source">
         <PersonCardSvg
-          v-for="card in layout.cards"
+          v-for="card in sourceCards"
           :key="`source-${card.personId}`"
           :data-person-id="card.personId"
           :person="resolvePerson(card.personId)"

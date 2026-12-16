@@ -54,10 +54,10 @@ function mountCanvas(settings: Partial<PublicationSettings> = {}) {
   })
 }
 
-function mountLargeCanvas() {
+function mountLargeCanvas(cardCount = 2001) {
   const people: PublicationData['people'] = {}
   const cards: PublicationLayout['cards'] = []
-  for (let index = 0; index < 2001; index += 1) {
+  for (let index = 0; index < cardCount; index += 1) {
     const personId = `p${index}`
     people[personId] = { id: personId, name: personId, gender: 'unknown' }
     cards.push({ personId, x: index * 200, y: 40, width: 160, height: 294 })
@@ -192,6 +192,27 @@ describe('PublicationCanvas', () => {
 
     expect(wrapper.emitted('update:panX')?.at(-1)).toEqual([125])
     expect(wrapper.emitted('update:panY')?.at(-1)).toEqual([150])
+  })
+
+  it('mounts all source cards for export when a large tree uses lazy canvas textures', async () => {
+    const context = new Proxy(
+      {},
+      {
+        get: () => () => undefined,
+        set: () => true,
+      },
+    )
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    const wrapper = mountLargeCanvas(301)
+    await nextTick()
+
+    expect(wrapper.get('.person-cards-source').element.children).toHaveLength(0)
+
+    await (wrapper.vm as unknown as { prepareForExport: () => Promise<void> }).prepareForExport()
+
+    expect(wrapper.get('.person-cards-source').element.children).toHaveLength(301)
+    ;(wrapper.vm as unknown as { releaseExportLock: () => void }).releaseExportLock()
+    wrapper.unmount()
   })
 
   it('keeps the live SVG surface viewport-sized for a 2,000-person tree', async () => {
