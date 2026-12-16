@@ -1,4 +1,5 @@
-import type { Gender, Person, PublicationData } from '../types/family'
+import type { ChildRelationType, Gender, Person, PublicationData } from '../types/family'
+import { ordinaryFamilySample } from './ordinaryFamilySample'
 import { samplePublication } from './sampleFamily'
 
 type ImperialHighlightRole = NonNullable<Person['highlightRole']>
@@ -16,7 +17,10 @@ interface SuccessionSampleRuler {
   clan?: string
   /** 父节点名称。缺省时沿用「上一位君主为父」的线性简化；兄弟相继、叔侄继位须显式声明。 */
   parent?: string
+  /** 生母须有史料依据；未注明时只记录父系。 */
+  mother?: string
   consort?: SuccessionSampleRelative
+  additionalConsorts?: SuccessionSampleRelative[]
 }
 
 interface SuccessionSampleRelative {
@@ -30,6 +34,9 @@ interface SuccessionSampleRelative {
   displayName?: string
   titleName?: string
   clan?: string
+  /** 生母须有史料依据；未注明时只记录父系。 */
+  mother?: string
+  childRelation?: ChildRelationType
 }
 
 interface SuccessionSampleBranch {
@@ -47,6 +54,7 @@ interface SuccessionSampleDefinition {
   info?: PublicationData['info']
   rulers: SuccessionSampleRuler[]
   branches?: SuccessionSampleBranch[]
+  focusPerson?: string
 }
 
 export interface BuiltinSampleRecord {
@@ -156,6 +164,10 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
   const families: PublicationData['families'] = {}
   const personIdByName = new Map<string, string>()
   const familyIdByAdultId = new Map<string, string>()
+  const motherFamilyIdByParentAndMother = new Map<string, string>()
+  const fatherOnlyFamilyIdByAdultId = new Map<string, string>()
+  const motherNameByPersonId = new Map<string, string>()
+  const childRelationByPersonId = new Map<string, ChildRelationType>()
   const childrenByParentId = new Map<string, string[]>()
   let personCounter = 1
   let familyCounter = 1
@@ -178,6 +190,8 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
     const personId = `p${personCounter++}`
     personIdByName.set(member.name, personId)
     personIdByName.set(presentation.displayName, personId)
+    if (member.mother) motherNameByPersonId.set(personId, member.mother)
+    if ('childRelation' in member && member.childRelation) childRelationByPersonId.set(personId, member.childRelation)
     people[personId] = {
       id: personId,
       name: presentation.displayName,
@@ -213,6 +227,38 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
     return familyId
   }
 
+  function addConsort(parentId: string, consort: SuccessionSampleRelative): void {
+    const consortId = createPerson(consort, 'consort')
+    const primaryFamilyId = ensureFamily(parentId)
+    const primaryFamily = families[primaryFamilyId]
+    const familyId = primaryFamily.adults.length === 1 ? primaryFamilyId : `f${familyCounter++}`
+    if (familyId === primaryFamilyId) {
+      primaryFamily.adults.push(consortId)
+    } else {
+      families[familyId] = { id: familyId, adults: [parentId, consortId], children: [] }
+    }
+    motherFamilyIdByParentAndMother.set(`${parentId}:${consortId}`, familyId)
+  }
+
+  function familyForChild(parentId: string, childId: string): string {
+    const motherName = motherNameByPersonId.get(childId)
+    if (motherName) {
+      const motherId = personIdByName.get(motherName)
+      const familyId = motherFamilyIdByParentAndMother.get(`${parentId}:${motherId}`)
+      if (!familyId) throw new Error(`未找到${people[childId].name}的生母家庭：${motherName}`)
+      return familyId
+    }
+
+    const primaryFamilyId = ensureFamily(parentId)
+    if (families[primaryFamilyId].adults.length === 1) return primaryFamilyId
+    const existing = fatherOnlyFamilyIdByAdultId.get(parentId)
+    if (existing) return existing
+    const familyId = `f${familyCounter++}`
+    families[familyId] = { id: familyId, adults: [parentId], children: [] }
+    fatherOnlyFamilyIdByAdultId.set(parentId, familyId)
+    return familyId
+  }
+
   function resolveChild(child: string | SuccessionSampleRelative): string {
     if (typeof child === 'string') {
       const existingId = personIdByName.get(child)
@@ -236,13 +282,12 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
 
   definition.rulers.forEach((ruler, index) => {
     const rulerId = rulerIds[index]
-    const familyId = ensureFamily(rulerId)
+    ensureFamily(rulerId)
 
-    // Add consort if present
-    if (ruler.consort) {
-      const consortId = createPerson(ruler.consort, 'consort')
-      families[familyId].adults.push(consortId)
-    }
+    if (ruler.consort) addConsort(rulerId, ruler.consort)
+    ruler.additionalConsorts?.forEach(consort => {
+      addConsort(rulerId, consort)
+    })
   })
 
   // 先落支系子嗣、再补君主本人，保证「太子/公主在前、继位者在后」的展示顺序
@@ -272,14 +317,25 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
   })
 
   childrenByParentId.forEach((children, parentId) => {
-    families[ensureFamily(parentId)].children = [...children]
+    children.forEach(childId => {
+      const family = families[familyForChild(parentId, childId)]
+      family.children.push(childId)
+      const relation = childRelationByPersonId.get(childId)
+      if (relation && relation !== 'biological') {
+        family.childRelations = { ...family.childRelations, [childId]: relation }
+      }
+    })
   })
+
+  const focusPersonId = definition.focusPerson ? personIdByName.get(definition.focusPerson) : rulerIds[0]
+  const focusFamilyId = focusPersonId ? familyIdByAdultId.get(focusPersonId) : undefined
+  if (!focusFamilyId) throw new Error(`未找到王朝示例入口人物：${definition.focusPerson}`)
 
   return {
     title: definition.title ?? `${definition.label}世系示例图`,
     subtitle: definition.subtitle ?? '按关键君主串联皇统承续关系进行简化建模，便于快速预览前端排版效果。',
     info: definition.info,
-    focusFamilyId: 'f1',
+    focusFamilyId,
     people,
     families,
   }
@@ -298,7 +354,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
       ancestralOrigin: '陇西成纪',
       hallName: '陇西李氏 · 唐王室',
       revisionNotes:
-        '按《新唐书》《旧唐书》本纪与「唐朝君主列表」交叉核对，生卒年取通行纪年；早夭宗室与大部分后妃未收录。敬宗卒于宝历二年十二月（公历已入 827 年），此处从年号纪年作 826 年。',
+        '按《新唐书》《旧唐书》本纪与宗室传整理，补入高祖、太宗及中晚唐皇子、公主；生母可核实者单列家庭，未核实者仅挂父系，新增旁支不推测生卒年。敬宗卒于宝历二年十二月（公历已入827年），此处从年号纪年作826年。',
     },
     rulers: [
       {
@@ -317,6 +373,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '唐太宗',
         note: '贞观之治',
         parent: '唐高祖',
+        mother: '窦皇后',
         consort: {
           name: '长孙皇后',
           gender: 'female',
@@ -330,6 +387,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '唐高宗',
         note: '永徽之治',
         parent: '唐太宗',
+        mother: '长孙皇后',
         consort: {
           name: '武则天',
           gender: 'female',
@@ -340,14 +398,16 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           displayName: '武曌',
           titleName: '则天皇帝',
         },
+        additionalConsorts: [{ name: '萧淑妃', gender: 'female', note: '高宗妃，李素节与宣城公主生母', clan: '萧氏' }],
       },
       {
         name: '唐中宗',
+        mother: '武则天',
         note: '神龙复辟',
         parent: '唐高宗',
         consort: { name: '韦皇后', gender: 'female', death: '710年', note: '中宗韦后', clan: '京兆韦氏' },
       },
-      { name: '唐睿宗', note: '让位玄宗', parent: '唐高宗' },
+      { name: '唐睿宗', note: '让位玄宗', parent: '唐高宗', mother: '武则天' },
       { name: '唐殇帝', note: '即位月余即废', parent: '唐中宗' },
       {
         name: '唐玄宗',
@@ -361,8 +421,18 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '杨贵妃',
           displayName: '杨贵妃',
         },
+        additionalConsorts: [
+          {
+            name: '元献皇后杨氏',
+            displayName: '元献杨氏',
+            titleName: '元献皇后',
+            gender: 'female',
+            note: '玄宗妃，肃宗生母',
+            clan: '杨氏',
+          },
+        ],
       },
-      { name: '唐肃宗', note: '安史之乱中继位', parent: '唐玄宗' },
+      { name: '唐肃宗', note: '安史之乱中继位', parent: '唐玄宗', mother: '元献皇后杨氏' },
       { name: '唐代宗', note: '乱后收束', parent: '唐肃宗' },
       { name: '唐德宗', note: '中唐转折', parent: '唐代宗' },
       {
@@ -381,9 +451,10 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '唐穆宗',
         note: '长庆销兵',
         parent: '唐宪宗',
+        mother: '懿安皇后',
         consort: { name: '恭僖皇后', gender: 'female', note: '穆宗皇后王氏' },
       },
-      { name: '唐敬宗', note: '少年遇弑', parent: '唐穆宗' },
+      { name: '唐敬宗', note: '少年遇弑', parent: '唐穆宗', mother: '恭僖皇后' },
       { name: '唐文宗', note: '甘露之变时期', parent: '唐穆宗' },
       { name: '唐武宗', note: '会昌灭佛', parent: '唐穆宗' },
       {
@@ -404,15 +475,35 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
     ],
     branches: [
       {
+        parent: '唐高祖',
+        children: [
+          { name: '李建成', note: '隐太子·唐高祖长子', mother: '窦皇后', highlightRole: 'heir' },
+          { name: '李元吉', note: '巢剌王·唐高祖四子', mother: '窦皇后' },
+          { name: '平阳昭公主', gender: 'female', note: '唐高祖女，协助起兵建唐', mother: '窦皇后' },
+          { name: '李玄霸', note: '卫怀王·唐高祖三子，早夭' },
+          { name: '李元景', note: '荆王·唐高祖子' },
+          { name: '李元昌', note: '汉王·唐高祖子' },
+          { name: '李元方', note: '周王·唐高祖子' },
+        ],
+      },
+      {
         parent: '唐太宗',
         children: [
           { name: '李承乾', birth: '619年', death: '645年', note: '废太子·李承乾', highlightRole: 'heir' },
+          { name: '李泰', note: '魏王·唐太宗子', mother: '长孙皇后' },
+          { name: '李恪', note: '吴王·唐太宗子' },
+          { name: '李祐', note: '齐王·唐太宗子' },
+          { name: '李愔', note: '蜀王·唐太宗子' },
+          { name: '李福', note: '赵王·唐太宗子' },
+          { name: '李贞', note: '越王·唐太宗子' },
           '唐高宗',
         ],
       },
       {
         parent: '唐高宗',
         children: [
+          { name: '李素节', note: '许王·唐高宗子', mother: '萧淑妃' },
+          { name: '宣城公主', gender: 'female', note: '唐高宗女，母萧淑妃', mother: '萧淑妃' },
           { name: '李弘', birth: '652年', death: '675年', note: '孝敬皇帝·李弘', highlightRole: 'heir' },
           { name: '李贤', birth: '655年', death: '684年', note: '章怀太子·李贤', highlightRole: 'heir' },
           '唐中宗',
@@ -424,19 +515,37 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         parent: '唐中宗',
         children: [
           { name: '李重润', birth: '682年', death: '701年', note: '懿德太子', highlightRole: 'heir' },
+          { name: '李重福', note: '谯王·唐中宗子' },
+          { name: '李重俊', note: '节愍太子·唐中宗子', highlightRole: 'heir' },
           '唐殇帝',
           { name: '安乐公主', gender: 'female', birth: '684年', death: '710年', note: '安乐公主·李裹儿' },
         ],
       },
       {
         parent: '唐睿宗',
-        children: [{ name: '李成器', birth: '679年', death: '742年', note: '让皇帝·李宪' }, '唐玄宗'],
+        children: [
+          { name: '李成器', birth: '679年', death: '742年', note: '让皇帝·李宪' },
+          { name: '李隆范', note: '岐王·唐睿宗子' },
+          '唐玄宗',
+        ],
       },
       {
         parent: '唐玄宗',
         children: [
           { name: '李瑛', death: '737年', note: '废太子·李瑛', highlightRole: 'heir' },
+          { name: '李琰', note: '棣王·唐玄宗子' },
+          { name: '李瑁', note: '寿王·唐玄宗子' },
+          { name: '李璘', note: '永王·唐玄宗子' },
           { name: '李亨', note: '即唐肃宗', displayName: '唐肃宗', highlightRole: 'heir' },
+        ],
+      },
+      { parent: '唐肃宗', children: [{ name: '李倓', note: '建宁王·唐肃宗子' }] },
+      { parent: '唐宪宗', children: [{ name: '李悟', note: '绛王·唐宪宗子' }] },
+      {
+        parent: '唐昭宗',
+        children: [
+          { name: '李祤', note: '棣王·唐昭宗子' },
+          { name: '李禋', note: '虔王·唐昭宗子' },
         ],
       },
     ],
@@ -445,6 +554,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
     id: 'song',
     label: '宋朝',
     group: '宋辽夏金元明清',
+    focusPerson: '赵弘殷',
     title: '宋朝帝王世系图',
     subtitle:
       '按真实父子、本生父与宗室入继关系统筹北宋九帝与南宋九帝，附主要皇子、公主与后妃；太祖、太宗两系与宋末三帝并见。',
@@ -472,6 +582,16 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '宋太祖第三任皇后',
           clan: '宋氏',
         },
+        additionalConsorts: [
+          {
+            name: '孝惠皇后贺氏',
+            displayName: '贺氏',
+            titleName: '孝惠皇后',
+            gender: 'female',
+            note: '太祖元配，昭庆、延庆公主生母',
+            clan: '贺氏',
+          },
+        ],
       },
       {
         name: '宋太宗',
@@ -489,9 +609,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '宋太宗第三任皇后',
           clan: '李氏',
         },
+        additionalConsorts: [
+          {
+            name: '元德皇后李氏',
+            displayName: '元德李氏',
+            titleName: '元德皇后',
+            gender: 'female',
+            note: '太宗妃，元佐、真宗生母',
+            clan: '李氏',
+          },
+        ],
       },
       {
         name: '宋真宗',
+        mother: '元德皇后李氏',
         note: '真宗·赵恒',
         parent: '宋太宗',
         birth: '968年',
@@ -506,9 +637,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '宋真宗皇后，仁宗朝垂帘听政',
           clan: '刘氏',
         },
+        additionalConsorts: [
+          {
+            name: '章懿皇后李氏',
+            displayName: '章懿李氏',
+            titleName: '章懿皇后',
+            gender: 'female',
+            note: '真宗妃，仁宗生母',
+            clan: '李氏',
+          },
+        ],
       },
       {
         name: '宋仁宗',
+        mother: '章懿皇后李氏',
         note: '仁宗·赵祯',
         parent: '宋真宗',
         birth: '1010年',
@@ -637,6 +779,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         name: '宋光宗',
         note: '光宗·赵惇',
         parent: '宋孝宗',
+        mother: '成穆皇后',
         birth: '1147年',
         death: '1200年',
         consort: {
@@ -740,6 +883,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
             displayName: '昭庆公主',
             titleName: '魏国公主',
             gender: 'female',
+            mother: '孝惠皇后贺氏',
             note: '魏国大长公主，太祖长女，母贺皇后，嫁王承衍',
           },
           {
@@ -747,6 +891,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
             displayName: '延庆公主',
             titleName: '鲁国公主',
             gender: 'female',
+            mother: '孝惠皇后贺氏',
             note: '鲁国大长公主，太祖女，母贺皇后，嫁石保吉',
           },
           {
@@ -761,7 +906,13 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
       {
         parent: '宋太宗',
         children: [
-          { name: '赵元佐', birth: '965年', death: '1027年', note: '汉恭宪王·赵元佐，太宗长子，母元德皇后' },
+          {
+            name: '赵元佐',
+            birth: '965年',
+            death: '1027年',
+            mother: '元德皇后李氏',
+            note: '汉恭宪王·赵元佐，太宗长子，母元德皇后',
+          },
           { name: '赵元僖', birth: '966年', death: '992年', note: '许王·赵元僖，太宗次子，追赠太子' },
           '宋真宗',
           { name: '赵元份', birth: '969年', death: '1005年', note: '商恭靖王·赵元份' },
@@ -852,6 +1003,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
             displayName: '赵玉盘',
             titleName: '嘉德帝姬',
             gender: 'female',
+            mother: '显肃皇后',
             birth: '1100年',
             death: '1140年',
             note: '徽宗长女，母显肃皇后郑氏，靖康北迁',
@@ -920,7 +1072,13 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
       {
         parent: '宋孝宗',
         children: [
-          { name: '赵愭', birth: '1144年', death: '1167年', note: '庄文太子·赵愭，孝宗嫡长子，母成穆皇后' },
+          {
+            name: '赵愭',
+            birth: '1144年',
+            death: '1167年',
+            mother: '成穆皇后',
+            note: '庄文太子·赵愭，孝宗嫡长子，母成穆皇后',
+          },
           { name: '赵恺', birth: '1146年', death: '1180年', note: '魏惠宪王·赵恺，孝宗次子' },
           '宋光宗',
           { name: '赵恪', note: '邵悼肃王·赵恪，孝宗第四子，早夭' },
@@ -945,8 +1103,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           { name: '赵墌', displayName: '赵墌', titleName: '申王', note: '宁宗子，早夭，追封申王，谥冲懿' },
           { name: '赵垍', displayName: '赵垍', titleName: '肃王', note: '宁宗子，早夭，追封肃王' },
           { name: '赵坁', displayName: '赵坁', titleName: '宁宗子', note: '宁宗子，早夭' },
-          { name: '赵询', displayName: '赵询', titleName: '景献太子', note: '宁宗养子，景献太子' },
-          { name: '赵竑', displayName: '赵竑', titleName: '济国公', note: '宁宗养子，济国公，后废' },
+          {
+            name: '赵询',
+            displayName: '赵询',
+            titleName: '景献太子',
+            childRelation: 'adoptive',
+            note: '宁宗养子，景献太子',
+          },
+          {
+            name: '赵竑',
+            displayName: '赵竑',
+            titleName: '济国公',
+            childRelation: 'adoptive',
+            note: '宁宗养子，济国公，后废',
+          },
         ],
       },
       {
@@ -1042,7 +1212,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
       ancestralOrigin: '辽东赫图阿拉',
       hallName: '爱新觉罗氏 · 清皇室',
       revisionNotes:
-        '按《清史稿》本纪与「清朝君主列表」交叉核对，生卒年取通行公历纪年；太祖以天命年间后金大汗身份计入十二帝，1912年退位诏书颁布后清朝终结。太祖、太宗以本名立卡，顺治至宣统以通行年号立卡并在称谓中附庙号与本名；后妃仅选关键人物，载湉、溥仪以醇亲王世系挂接入继关系。',
+        '按《清史稿》本纪、宗室传整理，生卒年取通行公历纪年；增补太祖、康熙、乾隆等诸皇子及醇亲王支系，生母可核实者单列家庭，未核实者仅挂父系。太祖以天命年间后金大汗身份计入十二帝；载湉、溥仪以本生父亲一系呈现晚清入继背景，1912年退位诏书颁布后清朝终结。',
     },
     rulers: [
       {
@@ -1060,9 +1230,11 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '叶赫那拉氏，皇太极生母，追尊皇后',
           clan: '叶赫那拉氏',
         },
+        additionalConsorts: [{ name: '阿巴亥', gender: 'female', note: '大妃，多尔衮、多铎生母', clan: '乌拉那拉氏' }],
       },
       {
         name: '清太宗',
+        mother: '孝慈高皇后',
         note: '太宗·皇太极',
         parent: '清太祖',
         birth: '1592年',
@@ -1077,9 +1249,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '博尔济吉特氏，皇太极中宫皇后',
           clan: '博尔济吉特氏',
         },
+        additionalConsorts: [
+          {
+            name: '孝庄文皇后布木布泰',
+            displayName: '布木布泰',
+            titleName: '孝庄文皇后',
+            gender: 'female',
+            note: '皇太极妃，顺治生母',
+            clan: '博尔济吉特氏',
+          },
+        ],
       },
       {
         name: '清世祖',
+        mother: '孝庄文皇后布木布泰',
         note: '世祖·福临',
         parent: '清太宗',
         displayName: '顺治',
@@ -1103,6 +1286,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         parent: '清世祖',
         displayName: '康熙',
         titleName: '清圣祖玄烨',
+        mother: '孝康章皇后',
         birth: '1654年',
         death: '1722年',
         consort: {
@@ -1115,9 +1299,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '康熙元后，胤礽生母',
           clan: '赫舍里氏',
         },
+        additionalConsorts: [
+          {
+            name: '孝恭仁皇后乌雅氏',
+            displayName: '乌雅氏',
+            titleName: '孝恭仁皇后',
+            gender: 'female',
+            note: '康熙妃，雍正、胤禵生母',
+            clan: '乌雅氏',
+          },
+        ],
       },
       {
         name: '清世宗',
+        mother: '孝恭仁皇后乌雅氏',
         note: '世宗·胤禛',
         parent: '清圣祖',
         displayName: '雍正',
@@ -1134,9 +1329,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '雍正元后',
           clan: '乌拉那拉氏',
         },
+        additionalConsorts: [
+          {
+            name: '孝圣宪皇后钮祜禄氏',
+            displayName: '钮祜禄氏',
+            titleName: '孝圣宪皇后',
+            gender: 'female',
+            note: '雍正妃，乾隆生母',
+            clan: '钮祜禄氏',
+          },
+        ],
       },
       {
         name: '清高宗',
+        mother: '孝圣宪皇后钮祜禄氏',
         note: '高宗·弘历',
         parent: '清世宗',
         displayName: '乾隆',
@@ -1153,9 +1359,20 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           note: '乾隆元后',
           clan: '富察氏',
         },
+        additionalConsorts: [
+          {
+            name: '孝仪纯皇后魏佳氏',
+            displayName: '魏佳氏',
+            titleName: '孝仪纯皇后',
+            gender: 'female',
+            note: '乾隆妃，嘉庆生母',
+            clan: '魏佳氏',
+          },
+        ],
       },
       {
         name: '清仁宗',
+        mother: '孝仪纯皇后魏佳氏',
         note: '仁宗·颙琰',
         parent: '清高宗',
         displayName: '嘉庆',
@@ -1179,6 +1396,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         parent: '清仁宗',
         displayName: '道光',
         titleName: '清宣宗旻宁',
+        mother: '孝淑睿皇后',
         birth: '1782年',
         death: '1850年',
         consort: {
@@ -1198,6 +1416,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         parent: '清宣宗',
         displayName: '咸丰',
         titleName: '清文宗奕詝',
+        mother: '孝全成皇后',
         birth: '1831年',
         death: '1861年',
         consort: {
@@ -1217,6 +1436,7 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
         parent: '清文宗',
         displayName: '同治',
         titleName: '清穆宗载淳',
+        mother: '孝钦显皇后',
         birth: '1856年',
         death: '1875年',
         consort: {
@@ -1271,13 +1491,80 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
     ],
     branches: [
       {
+        parent: '清太祖',
+        children: [
+          { name: '褚英', note: '广略贝勒·太祖长子' },
+          { name: '代善', note: '礼烈亲王·太祖子' },
+          { name: '莽古尔泰', note: '太祖子' },
+          { name: '多尔衮', note: '睿忠亲王·太祖子', mother: '阿巴亥' },
+          { name: '多铎', note: '豫通亲王·太祖子', mother: '阿巴亥' },
+        ],
+      },
+      {
+        parent: '清太宗',
+        children: [
+          { name: '豪格', note: '肃武亲王·太宗长子' },
+          { name: '博穆博果尔', note: '襄昭亲王·太宗子' },
+        ],
+      },
+      {
+        parent: '清世祖',
+        children: [
+          { name: '福全', note: '裕宪亲王·顺治子' },
+          { name: '常宁', note: '恭亲王·顺治子' },
+        ],
+      },
+      {
+        parent: '清圣祖',
+        children: [
+          { name: '胤禔', note: '康熙长子' },
+          { name: '胤礽', note: '康熙太子', mother: '孝诚仁皇后', highlightRole: 'heir' },
+          { name: '胤祉', note: '诚隐郡王·康熙子' },
+          { name: '胤禩', note: '廉亲王·康熙子' },
+          { name: '胤祥', note: '怡贤亲王·康熙子' },
+          { name: '胤禵', note: '恂勤郡王·康熙子', mother: '孝恭仁皇后乌雅氏' },
+        ],
+      },
+      {
+        parent: '清世宗',
+        children: [
+          { name: '弘时', note: '雍正子' },
+          { name: '弘昼', note: '和恭亲王·雍正子' },
+          { name: '弘曕', note: '果恭郡王·雍正子' },
+        ],
+      },
+      {
+        parent: '清高宗',
+        children: [
+          { name: '永璜', note: '定安亲王·乾隆长子' },
+          { name: '永琏', note: '端慧太子·乾隆子', mother: '孝贤纯皇后', highlightRole: 'heir' },
+          { name: '永琪', note: '荣纯亲王·乾隆子' },
+          { name: '永瑢', note: '质庄亲王·乾隆子' },
+          { name: '永璂', note: '乾隆子' },
+          { name: '永璘', note: '庆僖亲王·乾隆子', mother: '孝仪纯皇后魏佳氏' },
+        ],
+      },
+      {
+        parent: '清仁宗',
+        children: [
+          { name: '绵恺', note: '惇恪亲王·嘉庆子' },
+          { name: '绵忻', note: '瑞怀亲王·嘉庆子' },
+          { name: '绵愉', note: '惠端亲王·嘉庆子' },
+        ],
+      },
+      {
         parent: '清宣宗',
-        children: [{ name: '奕譞', birth: '1840年', death: '1891年', note: '醇贤亲王·奕譞' }],
+        children: [
+          { name: '奕譞', birth: '1840年', death: '1891年', note: '醇贤亲王·奕譞' },
+          { name: '奕訢', note: '恭忠亲王·道光子' },
+          { name: '奕誴', note: '惇勤亲王·道光子' },
+        ],
       },
       {
         parent: '奕譞',
         children: [{ name: '载沣', birth: '1883年', death: '1951年', note: '醇亲王·载沣·监国摄政王' }],
       },
+      { parent: '载沣', children: [{ name: '溥杰', note: '宣统帝溥仪之弟' }] },
     ],
   },
 ]
@@ -1302,6 +1589,7 @@ function createSuccessionSampleById(id: string): BuiltinSampleRecord {
 }
 
 export const builtinSamples: BuiltinSampleRecord[] = [
+  { id: 'ordinary', label: '普通家庭', group: '普通家庭', publication: ordinaryFamilySample },
   createSuccessionSampleById('tang'),
   createSuccessionSampleById('song'),
   {

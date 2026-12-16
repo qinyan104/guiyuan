@@ -10,6 +10,12 @@ function clonePublication() {
   return JSON.parse(JSON.stringify(samplePublication))
 }
 
+function singleChildPublication() {
+  const publication = clonePublication()
+  publication.families = { f1: { ...publication.families.f1, children: ['p5'] } }
+  return publication
+}
+
 describe('layoutPublication', () => {
   it('keeps the parent connector anchored on the bloodline child card after adding a spouse', () => {
     const result = applyRelationshipAction(clonePublication(), { type: 'add-spouse', personId: 'p5' })
@@ -41,8 +47,7 @@ describe('layoutPublication', () => {
   })
 
   it('keeps a single child branch directly under the parent center', () => {
-    const publication = clonePublication()
-    publication.families.f1.children = ['p5']
+    const publication = singleChildPublication()
 
     const result = applyRelationshipAction(publication, { type: 'add-spouse', personId: 'p5' })
     expect(result.ok).toBe(true)
@@ -81,8 +86,7 @@ describe('layoutPublication', () => {
   })
 
   it('centers two child branches under the couple center after adding a spouse', () => {
-    const publication = clonePublication()
-    publication.families.f1.children = ['p5']
+    const publication = singleChildPublication()
     publication.people.p5.gender = 'male'
 
     const spouseResult = applyRelationshipAction(publication, { type: 'add-spouse', personId: 'p5' })

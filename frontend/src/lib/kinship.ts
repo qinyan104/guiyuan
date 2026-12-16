@@ -171,6 +171,7 @@ function resolveElderOneGeneration(
           const older = isOlderSiblingInFamily(graph, egoParentId, alterConnectorId)
           if (older === true) return { term: '叔叔', description: '父亲的弟弟', generationGap: 1, isElder: true }
           if (older === false) return { term: '伯父', description: '父亲的哥哥', generationGap: 1, isElder: true }
+          return { term: '伯叔', description: '父亲的兄弟', generationGap: 1, isElder: true }
         }
       }
       // Not a direct sibling → 堂伯/堂叔
