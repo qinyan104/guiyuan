@@ -33,7 +33,8 @@ interface SuccessionSampleRelative {
 }
 
 interface SuccessionSampleBranch {
-  parent: string
+  /** 支系父节点。可引用已声明人物，也可内联声明根节点/旁支祖先（如王朝追尊始祖）。 */
+  parent: string | SuccessionSampleRelative
   children: Array<string | SuccessionSampleRelative>
 }
 
@@ -67,6 +68,7 @@ type HistoricalRulerProfile = Pick<
 
 const dynastyClanProfiles: Record<string, string> = {
   tang: '陇西李氏 · 唐王室',
+  song: '涿郡赵氏 · 宋皇室',
   qing: '爱新觉罗氏 · 清皇室',
 }
 
@@ -245,9 +247,9 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
 
   // 先落支系子嗣、再补君主本人，保证「太子/公主在前、继位者在后」的展示顺序
   definition.branches?.forEach(branch => {
-    const parentId = personIdByName.get(branch.parent)
+    const parentId = typeof branch.parent === 'string' ? personIdByName.get(branch.parent) : resolveChild(branch.parent)
     if (!parentId) {
-      throw new Error(`未找到王朝示例父节点：${branch.parent}`)
+      throw new Error(`未找到王朝示例父节点：${typeof branch.parent === 'string' ? branch.parent : branch.parent.name}`)
     }
 
     branch.children.forEach(child => {
@@ -436,6 +438,365 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
           { name: '李瑛', death: '737年', note: '废太子·李瑛', highlightRole: 'heir' },
           { name: '李亨', note: '即唐肃宗', displayName: '唐肃宗', highlightRole: 'heir' },
         ],
+      },
+    ],
+  },
+  {
+    id: 'song',
+    label: '宋朝',
+    group: '宋辽夏金元明清',
+    title: '宋朝帝王世系图',
+    subtitle: '按真实父子、本生父与宗室入继关系统筹北宋九帝与南宋九帝，包含太祖、太宗两系与宋末三帝，并兼收关键后妃。',
+    info: {
+      description:
+        '宋朝（960—1279）帝王世系谱系图，含北宋九帝与南宋九帝：以宋宣祖赵弘殷为共同祖源，用支系呈现宋英宗、宋孝宗、宋理宗入继前的本生世系，以及宋度宗、恭帝、端宗、少帝一脉，兼收关键后妃。',
+      ancestralOrigin: '涿郡',
+      hallName: '涿郡赵氏 · 宋皇室',
+      revisionNotes:
+        '按《宋史》本纪与「宋朝君主列表」「宋朝皇帝世系图」交叉核对，生卒年取通行公历纪年；英宗、孝宗、理宗分别以本生父赵允让、赵子偁、赵希瓐挂接，以显其宗室来源（实际继位分别为仁宗、高宗、宁宗之养子/嗣君）；度宗为理宗之侄、赵与芮之子。后妃仅选关键人物，北宋亡于靖康之变、南宋亡于崖山海战。',
+    },
+    rulers: [
+      {
+        name: '宋太祖',
+        note: '太祖·赵匡胤',
+        birth: '927年',
+        death: '976年',
+        consort: {
+          name: '孝章皇后',
+          displayName: '宋氏',
+          titleName: '孝章皇后',
+          gender: 'female',
+          birth: '952年',
+          death: '995年',
+          note: '宋太祖第三任皇后',
+          clan: '宋氏',
+        },
+      },
+      {
+        name: '宋太宗',
+        note: '太宗·赵光义',
+        parent: '赵弘殷',
+        birth: '939年',
+        death: '997年',
+        consort: {
+          name: '明德皇后',
+          displayName: '李氏',
+          titleName: '明德皇后',
+          gender: 'female',
+          birth: '960年',
+          death: '1004年',
+          note: '宋太宗第三任皇后',
+          clan: '李氏',
+        },
+      },
+      {
+        name: '宋真宗',
+        note: '真宗·赵恒',
+        parent: '宋太宗',
+        birth: '968年',
+        death: '1022年',
+        consort: {
+          name: '章献明肃皇后',
+          displayName: '刘娥',
+          titleName: '章献明肃皇后',
+          gender: 'female',
+          birth: '969年',
+          death: '1033年',
+          note: '宋真宗皇后，仁宗朝垂帘听政',
+          clan: '刘氏',
+        },
+      },
+      {
+        name: '宋仁宗',
+        note: '仁宗·赵祯',
+        parent: '宋真宗',
+        birth: '1010年',
+        death: '1063年',
+        consort: {
+          name: '慈圣光献皇后',
+          displayName: '曹氏',
+          titleName: '慈圣光献皇后',
+          gender: 'female',
+          birth: '1016年',
+          death: '1079年',
+          note: '宋仁宗第二任皇后',
+          clan: '曹氏',
+        },
+      },
+      {
+        name: '宋英宗',
+        note: '英宗·赵曙',
+        parent: '赵允让',
+        birth: '1032年',
+        death: '1067年',
+        consort: {
+          name: '宣仁圣烈皇后',
+          displayName: '高滔滔',
+          titleName: '宣仁圣烈皇后',
+          gender: 'female',
+          birth: '1032年',
+          death: '1093年',
+          note: '宋英宗皇后，哲宗朝太皇太后',
+          clan: '高氏',
+        },
+      },
+      {
+        name: '宋神宗',
+        note: '神宗·赵顼',
+        parent: '宋英宗',
+        birth: '1048年',
+        death: '1085年',
+        consort: {
+          name: '钦圣献肃皇后',
+          displayName: '向氏',
+          titleName: '钦圣献肃皇后',
+          gender: 'female',
+          birth: '1046年',
+          death: '1101年',
+          note: '宋神宗皇后，徽宗朝皇太后',
+          clan: '向氏',
+        },
+      },
+      {
+        name: '宋哲宗',
+        note: '哲宗·赵煦',
+        parent: '宋神宗',
+        birth: '1077年',
+        death: '1100年',
+        consort: {
+          name: '昭慈圣献皇后',
+          displayName: '孟氏',
+          titleName: '昭慈圣献皇后',
+          gender: 'female',
+          birth: '1073年',
+          death: '1131年',
+          note: '宋哲宗元后，南宋初垂帘听政',
+          clan: '孟氏',
+        },
+      },
+      {
+        name: '宋徽宗',
+        note: '徽宗·赵佶',
+        parent: '宋神宗',
+        birth: '1082年',
+        death: '1135年',
+        consort: {
+          name: '显肃皇后',
+          displayName: '郑氏',
+          titleName: '显肃皇后',
+          gender: 'female',
+          birth: '1079年',
+          death: '1130年',
+          note: '宋徽宗第二任皇后',
+          clan: '郑氏',
+        },
+      },
+      {
+        name: '宋钦宗',
+        note: '钦宗·赵桓',
+        parent: '宋徽宗',
+        birth: '1100年',
+        death: '1156年',
+      },
+      {
+        name: '宋高宗',
+        note: '高宗·赵构',
+        parent: '宋徽宗',
+        birth: '1107年',
+        death: '1187年',
+        consort: {
+          name: '宪圣慈烈皇后',
+          displayName: '吴氏',
+          titleName: '宪圣慈烈皇后',
+          gender: 'female',
+          birth: '1115年',
+          death: '1197年',
+          note: '宋高宗第二任皇后，光宗朝太皇太后',
+          clan: '吴氏',
+        },
+      },
+      {
+        name: '宋孝宗',
+        note: '孝宗·赵昚',
+        parent: '赵子偁',
+        birth: '1127年',
+        death: '1194年',
+        consort: {
+          name: '成穆皇后',
+          displayName: '郭氏',
+          titleName: '成穆皇后',
+          gender: 'female',
+          birth: '1126年',
+          death: '1156年',
+          note: '宋孝宗元配，光宗生母',
+          clan: '郭氏',
+        },
+      },
+      {
+        name: '宋光宗',
+        note: '光宗·赵惇',
+        parent: '宋孝宗',
+        birth: '1147年',
+        death: '1200年',
+        consort: {
+          name: '慈懿皇后',
+          displayName: '李凤娘',
+          titleName: '慈懿皇后',
+          gender: 'female',
+          birth: '1144年',
+          death: '1200年',
+          note: '宋光宗皇后',
+          clan: '李氏',
+        },
+      },
+      {
+        name: '宋宁宗',
+        note: '宁宗·赵扩',
+        parent: '宋光宗',
+        birth: '1168年',
+        death: '1224年',
+        consort: {
+          name: '恭圣仁烈皇后',
+          displayName: '杨桂枝',
+          titleName: '恭圣仁烈皇后',
+          gender: 'female',
+          birth: '1162年',
+          death: '1233年',
+          note: '宋宁宗皇后，理宗朝皇太后',
+          clan: '杨氏',
+        },
+      },
+      {
+        name: '宋理宗',
+        note: '理宗·赵昀',
+        parent: '赵希瓐',
+        birth: '1205年',
+        death: '1264年',
+        consort: {
+          name: '寿和圣福皇后',
+          displayName: '谢道清',
+          titleName: '寿和圣福皇后',
+          gender: 'female',
+          birth: '1210年',
+          death: '1283年',
+          note: '宋理宗皇后，恭帝朝太皇太后',
+          clan: '谢氏',
+        },
+      },
+      {
+        name: '宋度宗',
+        note: '度宗·赵禥',
+        parent: '赵与芮',
+        birth: '1240年',
+        death: '1274年',
+        consort: {
+          name: '全皇后',
+          displayName: '全氏',
+          titleName: '全皇后',
+          gender: 'female',
+          birth: '1241年',
+          death: '1309年',
+          note: '宋度宗元后，恭帝生母',
+          clan: '全氏',
+        },
+      },
+      {
+        name: '宋恭帝',
+        note: '恭帝·赵㬎',
+        parent: '宋度宗',
+        birth: '1271年',
+        death: '1323年',
+      },
+      {
+        name: '宋端宗',
+        note: '端宗·赵昰',
+        parent: '宋度宗',
+        birth: '1269年',
+        death: '1278年',
+      },
+      {
+        name: '宋少帝',
+        note: '少帝·赵昺',
+        parent: '宋度宗',
+        birth: '1272年',
+        death: '1279年',
+      },
+    ],
+    branches: [
+      {
+        parent: { name: '宋宣祖', note: '宣祖·赵弘殷', birth: '899年', death: '956年' },
+        children: ['宋太祖', '宋太宗'],
+      },
+      {
+        parent: '宋太祖',
+        children: [
+          { name: '赵德昭', birth: '951年', death: '979年', note: '燕懿王·赵德昭' },
+          { name: '赵德芳', birth: '959年', death: '981年', note: '秦康惠王·赵德芳' },
+        ],
+      },
+      {
+        parent: '宋太宗',
+        children: [{ name: '赵元份', birth: '969年', death: '1005年', note: '商恭靖王·赵元份' }],
+      },
+      {
+        parent: '赵元份',
+        children: [{ name: '赵允让', birth: '995年', death: '1060年', note: '濮安懿王·赵允让' }],
+      },
+      {
+        parent: '赵德芳',
+        children: [{ name: '赵惟宪', birth: '979年', death: '1016年', note: '英国公·赵惟宪' }],
+      },
+      {
+        parent: '赵惟宪',
+        children: [{ name: '赵从郁', birth: '1016年', death: '1048年', note: '新兴侯·赵从郁' }],
+      },
+      {
+        parent: '赵从郁',
+        children: [{ name: '赵世将', birth: '1048年', death: '1080年', note: '赠福国公·赵世将' }],
+      },
+      {
+        parent: '赵世将',
+        children: [{ name: '赵令譮', birth: '1080年', death: '1112年', note: '庆国公·赵令譮' }],
+      },
+      {
+        parent: '赵令譮',
+        children: [{ name: '赵子偁', birth: '1112年', death: '1143年', note: '秀安僖王·赵子偁' }],
+      },
+      {
+        parent: '赵德昭',
+        children: [{ name: '赵惟吉', birth: '966年', death: '1010年', note: '冀康孝王·赵惟吉' }],
+      },
+      {
+        parent: '赵惟吉',
+        children: [{ name: '赵守度', birth: '1010年', death: '1038年', note: '庐江侯·赵守度' }],
+      },
+      {
+        parent: '赵守度',
+        children: [{ name: '赵世括', birth: '1038年', death: '1056年', note: '嘉国公·赵世括' }],
+      },
+      {
+        parent: '赵世括',
+        children: [{ name: '赵令稼', birth: '1056年', death: '1094年', note: '房国公·赵令稼' }],
+      },
+      {
+        parent: '赵令稼',
+        children: [{ name: '赵子奭', birth: '1094年', death: '1122年', note: '周元肃王·赵子奭' }],
+      },
+      {
+        parent: '赵子奭',
+        children: [{ name: '赵伯旿', birth: '1122年', death: '1150年', note: '楚孝节王·赵伯旿' }],
+      },
+      {
+        parent: '赵伯旿',
+        children: [{ name: '赵师意', birth: '1150年', death: '1178年', note: '吴宣献王·赵师意' }],
+      },
+      {
+        parent: '赵师意',
+        children: [{ name: '赵希瓐', birth: '1178年', death: '1212年', note: '嗣荣文恭王·赵希瓐' }],
+      },
+      {
+        parent: '赵希瓐',
+        children: ['宋理宗', { name: '赵与芮', birth: '1208年', death: '1287年', note: '嗣荣王·赵与芮' }],
       },
     ],
   },
@@ -712,6 +1073,7 @@ function createSuccessionSampleById(id: string): BuiltinSampleRecord {
 
 export const builtinSamples: BuiltinSampleRecord[] = [
   createSuccessionSampleById('tang'),
+  createSuccessionSampleById('song'),
   {
     id: 'ming',
     label: '明朝',

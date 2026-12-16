@@ -182,4 +182,87 @@ describe('内置王朝范本', () => {
       }
     }
   })
+
+  it('宋朝按真实父子与宗室入继关系挂接十八帝', () => {
+    const { publication, parentsOf } = indexSample('song')
+
+    expect(parentsOf('宋太宗')).toEqual(['宋宣祖'])
+    expect(parentsOf('宋孝宗')).toEqual(['秀安僖王'])
+    expect(parentsOf('宋光宗').sort()).toEqual(['宋孝宗', '成穆皇后'].sort())
+    expect(parentsOf('宋度宗')).toEqual(['嗣荣王'])
+
+    const imperialLine: Array<[string, string]> = [
+      ['宋真宗', '宋太宗'],
+      ['宋仁宗', '宋真宗'],
+      ['宋英宗', '濮安懿王'],
+      ['宋神宗', '宋英宗'],
+      ['宋哲宗', '宋神宗'],
+      ['宋徽宗', '宋神宗'],
+      ['宋钦宗', '宋徽宗'],
+      ['宋高宗', '宋徽宗'],
+      ['宋孝宗', '秀安僖王'],
+      ['宋光宗', '宋孝宗'],
+      ['宋宁宗', '宋光宗'],
+      ['宋理宗', '嗣荣文恭王'],
+      ['宋度宗', '嗣荣王'],
+      ['宋恭帝', '宋度宗'],
+      ['宋端宗', '宋度宗'],
+      ['宋少帝', '宋度宗'],
+    ]
+
+    for (const [child, father] of imperialLine) {
+      expect(parentsOf(child)[0], `${child} 的父系应为 ${father}`).toBe(father)
+    }
+
+    const emperors = Object.values(publication.people)
+      .filter(person => person.highlightRole === 'emperor')
+      .map(person => person.titleName)
+    expect(emperors).toEqual([
+      '宋太祖',
+      '宋太宗',
+      '宋真宗',
+      '宋仁宗',
+      '宋英宗',
+      '宋神宗',
+      '宋哲宗',
+      '宋徽宗',
+      '宋钦宗',
+      '宋高宗',
+      '宋孝宗',
+      '宋光宗',
+      '宋宁宗',
+      '宋理宗',
+      '宋度宗',
+      '宋恭帝',
+      '宋端宗',
+      '宋少帝',
+    ])
+  })
+
+  it('宋朝人物引用完整，后妃不套皇族郡望且生卒与列表一致', () => {
+    const { publication } = indexSample('song')
+    const people = Object.values(publication.people)
+    const findPerson = (label: string) => people.find(person => person.name === label || person.titleName === label)
+    const findConsort = (name: string) =>
+      people.find(person => person.name === name && person.highlightRole === 'consort')
+
+    expect(findPerson('赵匡胤')?.clan).toBe('涿郡赵氏 · 宋皇室')
+    expect(findConsort('刘娥')).toMatchObject({ titleName: '章献明肃皇后', clan: '刘氏' })
+    expect(findConsort('李凤娘')).toMatchObject({ titleName: '慈懿皇后', clan: '李氏' })
+    expect(findConsort('谢道清')).toMatchObject({ titleName: '寿和圣福皇后', clan: '谢氏' })
+
+    expect(findPerson('宋太祖')).toMatchObject({ birth: '927年', death: '976年' })
+    expect(findPerson('宋真宗')).toMatchObject({ birth: '968年', death: '1022年' })
+    expect(findPerson('宋徽宗')).toMatchObject({ birth: '1082年', death: '1135年' })
+    expect(findPerson('宋钦宗')).toMatchObject({ birth: '1100年', death: '1156年' })
+    expect(findPerson('宋少帝')).toMatchObject({ birth: '1272年', death: '1279年' })
+    expect(findPerson('赵子偁')).toMatchObject({ titleName: '秀安僖王', death: '1143年' })
+    expect(findPerson('赵与芮')).toMatchObject({ titleName: '嗣荣王', birth: '1208年', death: '1287年' })
+
+    for (const family of Object.values(publication.families)) {
+      for (const personId of [...family.adults, ...family.children]) {
+        expect(publication.people[personId], `家庭 ${family.id} 引用了不存在的人物 ${personId}`).toBeTruthy()
+      }
+    }
+  })
 })
