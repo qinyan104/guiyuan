@@ -265,4 +265,31 @@ describe('内置王朝范本', () => {
       }
     }
   })
+
+  it('宋朝范本收录主要皇子、公主与后妃，支系不再单线', () => {
+    const { publication, parentsOf } = indexSample('song')
+    const people = Object.values(publication.people)
+    const findPerson = (label: string) =>
+      people.find(person => person.name === label || person.titleName === label)
+
+    expect(people).toHaveLength(125)
+    expect(people.filter(person => person.highlightRole === 'consort')).toHaveLength(14)
+    expect(people.filter(person => person.gender === 'female' && person.highlightRole === undefined).length).toBe(10)
+
+    expect(parentsOf('赵元佐')[0]).toBe('宋太宗')
+    expect(parentsOf('赵楷')[0]).toBe('宋徽宗')
+    expect(parentsOf('赵玉盘')).toEqual(['宋徽宗', '显肃皇后'])
+    expect(parentsOf('赵愭')).toEqual(['宋孝宗', '成穆皇后'])
+    expect(parentsOf('赵询')[0]).toBe('宋宁宗')
+
+    expect(findPerson('福康公主')).toMatchObject({
+      name: '福康公主',
+      titleName: '兖国公主',
+      birth: '1038年',
+      death: '1070年',
+    })
+    expect(findPerson('赵栻')).toMatchObject({ titleName: '和王', birth: '1111年', death: '1128年' })
+    expect(findPerson('赵愭')).toMatchObject({ titleName: '庄文太子', birth: '1144年', death: '1167年' })
+    expect(findPerson('赵元俨')).toMatchObject({ titleName: '周恭肃王', birth: '986年', death: '1044年' })
+  })
 })
