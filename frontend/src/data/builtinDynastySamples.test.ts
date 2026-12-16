@@ -64,6 +64,60 @@ describe('内置王朝范本', () => {
     }
   })
 
+  it('唐朝与明朝内置范本的帝王顺序即继位先后', () => {
+    const emperorNames = (publicationId: string) =>
+      Object.values(indexSample(publicationId).publication.people)
+        .filter(person => person.highlightRole === 'emperor')
+        .map(person => person.titleName ?? person.name)
+
+    expect(emperorNames('tang')).toEqual([
+      '唐高祖',
+      '唐太宗',
+      '唐高宗',
+      '唐中宗',
+      '唐睿宗',
+      '则天皇帝',
+      '唐殇帝',
+      '唐玄宗',
+      '唐肃宗',
+      '唐代宗',
+      '唐德宗',
+      '唐顺宗',
+      '唐宪宗',
+      '唐穆宗',
+      '唐敬宗',
+      '唐文宗',
+      '唐武宗',
+      '唐宣宗',
+      '唐懿宗',
+      '唐僖宗',
+      '唐昭宗',
+      '唐哀帝',
+    ])
+    expect(emperorNames('ming')).toEqual([
+      '朱元璋',
+      '朱允炆',
+      '朱棣',
+      '朱高炽',
+      '朱瞻基',
+      '朱祁镇',
+      '朱祁钰',
+      '朱见深',
+      '朱祐樘',
+      '朱厚照',
+      '朱厚熜',
+      '朱载垕',
+      '朱翊钧',
+      '朱常洛',
+      '朱由校',
+      '朱由检',
+      '朱由崧',
+      '朱聿键',
+      '朱聿鐭',
+      '朱由榔',
+    ])
+  })
+
   it('唐朝范本的人物引用完整，外姓后妃不套用皇族郡望', () => {
     const { publication } = indexSample('tang')
 

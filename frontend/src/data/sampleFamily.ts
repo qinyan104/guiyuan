@@ -1,4 +1,28 @@
 import type { Person, PublicationData, PublicationSettings } from '../types/family'
+import { reorderEmperorsByChronology } from '../lib/imperialChronology'
+
+const MING_IMPERIAL_ORDER = [
+  'p1',
+  'p7',
+  'p4',
+  'p10',
+  'p17',
+  'p21',
+  'p22',
+  'p23',
+  'p24',
+  'p26',
+  'p27',
+  'p28',
+  'p29',
+  'p30',
+  'p31',
+  'p32',
+  'p49',
+  'p62',
+  'p63',
+  'p50',
+]
 
 const createPerson = (
   id: string,
@@ -34,21 +58,22 @@ const heir = (
     highlightRole: 'heir',
   })
 
-function markHistoricalPublication(publication: PublicationData): PublicationData {
+function markHistoricalPublication(publication: PublicationData, imperialOrderIds: string[]): PublicationData {
+  const people = Object.fromEntries(
+    Object.entries(publication.people).map(([personId, person]) => [
+      personId,
+      {
+        ...person,
+        deceased: person.deceased ?? true,
+        clan:
+          person.clan ??
+          (person.name.startsWith('朱') || person.name.endsWith('公主') ? '朱明宗室 · 凤阳朱氏帝系' : undefined),
+      },
+    ]),
+  )
   return {
     ...publication,
-    people: Object.fromEntries(
-      Object.entries(publication.people).map(([personId, person]) => [
-        personId,
-        {
-          ...person,
-          deceased: person.deceased ?? true,
-          clan:
-            person.clan ??
-            (person.name.startsWith('朱') || person.name.endsWith('公主') ? '朱明宗室 · 凤阳朱氏帝系' : undefined),
-        },
-      ]),
-    ),
+    people: reorderEmperorsByChronology(people, imperialOrderIds),
   }
 }
 
@@ -64,7 +89,8 @@ export const blankPublication: PublicationData = {
   },
 }
 
-export const samplePublication: PublicationData = markHistoricalPublication({
+export const samplePublication: PublicationData = markHistoricalPublication(
+  {
   title: '明朝帝王世系图',
   subtitle: '补全太祖至崇祯十六帝，并续接南明弘光、隆武、绍武、永历四帝，突出实际继位与储君人物卡片。',
   focusFamilyId: 'f1',
@@ -230,7 +256,9 @@ export const samplePublication: PublicationData = markHistoricalPublication({
     revisionNotes:
       '根据《明史》本纪、卷116太祖诸子传与「明朝君主列表」「明朝藩王列表（唐王系）」整理，补录太祖诸王、储君与南明四帝；生母有争议或未核实的子女只挂父系，缺少卒年不代表人物仍在世。唐藩旁支保留帝系一线；「高瞻祁见祐，厚载翊常由」是燕王帝系字辈诗，并非全族家训。',
   },
-})
+  },
+  MING_IMPERIAL_ORDER,
+)
 
 export const defaultSettings: PublicationSettings = {
   paper: 'A3',
@@ -254,6 +282,7 @@ export const defaultSettings: PublicationSettings = {
   showNote: true,
   showStatus: true,
   showLineage: true,
+  showImperialSuccession: true,
   showPhoto: true,
   paddingX: 120,
   paddingY: 88,

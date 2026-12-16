@@ -34,6 +34,7 @@ const settings = {
   showNote: true,
   showStatus: true,
   showLineage: true,
+  showImperialSuccession: true,
   showPhoto: true,
   paddingX: 120,
   paddingY: 88,

@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { calculateRevealPan, type RevealPersonOptions } from '../lib/canvasViewport'
+import {
+  buildImperialSuccessionLinks,
+  formatImperialSuccessionThread,
+} from '../lib/imperialSuccession'
 import type { KinshipTerm } from '../lib/kinship'
 import type { Person, PublicationData, PublicationLayout, PublicationSettings } from '../types/family'
 import PersonCardSvg from './PersonCardSvg.vue'
@@ -176,6 +180,16 @@ const renderedCards = computed(() => {
     )
   return visibleCards.slice(0, renderedCardLimit.value)
 })
+const imperialSuccessionLinks = computed(() => {
+  if (props.settings.showImperialSuccession === false) return []
+  const renderedPersonIds = new Set(renderedCards.value.map(card => card.personId))
+  return buildImperialSuccessionLinks(props.publication, props.layout.cards, props.settings).filter(
+    link => renderedPersonIds.has(link.fromPersonId) && renderedPersonIds.has(link.toPersonId),
+  )
+})
+const imperialSuccessionThreadPoints = computed(() =>
+  formatImperialSuccessionThread(imperialSuccessionLinks.value),
+)
 const renderedLines = computed(() => {
   if (!shouldCull.value) return props.layout.lines
   const bounds = renderBounds.value
@@ -854,6 +868,23 @@ function resetView() {
               :hasShadow="!isCanvasMoving && settings.cardShadowOpacity > 0"
               @select="handleSelect"
               @hover="handleHoverPerson"
+            />
+          </g>
+
+          <g
+            v-if="imperialSuccessionLinks.length"
+            class="imperial-succession"
+            aria-hidden="true"
+            pointer-events="none"
+          >
+            <polyline
+              class="imperial-succession__line"
+              :points="imperialSuccessionThreadPoints"
+              fill="none"
+              stroke="var(--color-imperial-thread)"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             />
           </g>
         </svg>

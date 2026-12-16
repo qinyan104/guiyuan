@@ -1,4 +1,5 @@
 import type { ChildRelationType, Gender, Person, PublicationData } from '../types/family'
+import { reorderEmperorsByChronology } from '../lib/imperialChronology'
 import { ordinaryFamilySample } from './ordinaryFamilySample'
 import { samplePublication } from './sampleFamily'
 
@@ -53,6 +54,8 @@ interface SuccessionSampleDefinition {
   subtitle?: string
   info?: PublicationData['info']
   rulers: SuccessionSampleRuler[]
+  /** 帝王继位顺序（人物 name），用于非父子相继或生成顺序与实际即位顺序不同的王朝。 */
+  imperialOrder?: string[]
   branches?: SuccessionSampleBranch[]
   focusPerson?: string
 }
@@ -331,12 +334,23 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
   const focusFamilyId = focusPersonId ? familyIdByAdultId.get(focusPersonId) : undefined
   if (!focusFamilyId) throw new Error(`未找到王朝示例入口人物：${definition.focusPerson}`)
 
+  const orderedPeople = definition.imperialOrder
+    ? reorderEmperorsByChronology(
+        people,
+        definition.imperialOrder.map(name => {
+          const personId = personIdByName.get(name)
+          if (!personId) throw new Error(`未找到帝王继位顺序人物：${name}`)
+          return personId
+        }),
+      )
+    : people
+
   return {
     title: definition.title ?? `${definition.label}世系示例图`,
     subtitle: definition.subtitle ?? '按关键君主串联皇统承续关系进行简化建模，便于快速预览前端排版效果。',
     info: definition.info,
     focusFamilyId,
-    people,
+    people: orderedPeople,
     families,
   }
 }
@@ -356,6 +370,30 @@ const successionSampleDefinitions: SuccessionSampleDefinition[] = [
       revisionNotes:
         '按《新唐书》《旧唐书》本纪与宗室传整理，补入高祖、太宗及中晚唐皇子、公主；生母可核实者单列家庭，未核实者仅挂父系，新增旁支不推测生卒年。敬宗卒于宝历二年十二月（公历已入827年），此处从年号纪年作826年。',
     },
+    imperialOrder: [
+      '唐高祖',
+      '唐太宗',
+      '唐高宗',
+      '唐中宗',
+      '唐睿宗',
+      '武曌',
+      '唐殇帝',
+      '唐玄宗',
+      '唐肃宗',
+      '唐代宗',
+      '唐德宗',
+      '唐顺宗',
+      '唐宪宗',
+      '唐穆宗',
+      '唐敬宗',
+      '唐文宗',
+      '唐武宗',
+      '唐宣宗',
+      '唐懿宗',
+      '唐僖宗',
+      '唐昭宗',
+      '唐哀帝',
+    ],
     rulers: [
       {
         name: '唐高祖',

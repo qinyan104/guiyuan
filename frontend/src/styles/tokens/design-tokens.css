@@ -65,6 +65,8 @@
   /* 谱书印色（古籍朱丝栏 / 朱笔句读 / 现代谱书朱红样片，独立于界面主题强调色） */
   --color-book-vermilion: #9c251e;
   --color-book-vermilion-soft: rgba(156, 37, 30, 0.28);
+  /* 帝王世系继位线：朱砂红，清晰但不刺眼 */
+  --color-imperial-thread: #d23a31;
 
   /* 语义色完整套件 — 背景 / 边框 / 文字 / 悬浮 / 极淡
      组件中所有状态色块（徽章、diff 对比、提示条）必须引用这一组，
@@ -455,6 +457,7 @@
   /* 谱书印色 — 暗色表面提亮保证可辨识度 */
   --color-book-vermilion: #d6544b;
   --color-book-vermilion-soft: rgba(214, 84, 75, 0.34);
+  --color-imperial-thread: #f2766d;
 
   /* 语义色完整套件 — 暗色适配（文字提亮以保证对比度） */
   --color-success-bg: rgba(99, 178, 135, 0.14);
