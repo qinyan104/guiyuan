@@ -115,52 +115,6 @@ describe('PublicationCanvas', () => {
     expect(cameraStyle).not.toContain('will-change')
   })
 
-  it('threads imperial succession above same-row names and onward into the next generation', async () => {
-    const people: PublicationData['people'] = {
-      p1: { id: 'p1', name: '太祖', gender: 'male', highlightRole: 'emperor' },
-      p2: { id: 'p2', name: '太宗', gender: 'male', highlightRole: 'emperor' },
-      p3: { id: 'p3', name: '下一辈皇帝', gender: 'male', highlightRole: 'emperor' },
-    }
-    const wrapper = mount(PublicationCanvas, {
-      props: {
-        publication: { ...publication, people },
-        settings: { ...defaultSettings, zoom: 0.5 },
-        layout: {
-          ...layout,
-          cards: [
-            { personId: 'p1', x: 300, y: 40, width: 100, height: 120 },
-            { personId: 'p2', x: 100, y: 40, width: 100, height: 120 },
-            { personId: 'p3', x: 100, y: 260, width: 100, height: 120 },
-          ],
-        },
-        selectedPersonId: 'p1',
-        hoveredPersonId: null,
-        panX: 0,
-        panY: 0,
-      },
-      global: {
-        stubs: {
-          PersonCardSvg: true,
-        },
-      },
-    })
-
-    const lines = wrapper.findAll('.imperial-succession__line')
-    expect(lines).toHaveLength(1)
-    expect(wrapper.find('.imperial-succession__arrowhead').exists()).toBe(false)
-    expect(wrapper.find('.imperial-succession__origin').exists()).toBe(false)
-
-    const threadPoints = (lines[0].attributes('points') ?? '').split(' ')
-    expect(threadPoints.slice(0, 2)).toEqual(['350,106', '150,106'])
-    expect(threadPoints.at(-1)).toBe('150,326')
-    expect(threadPoints.length).toBeGreaterThan(4)
-
-    await wrapper.setProps({
-      settings: { ...defaultSettings, zoom: 0.5, showImperialSuccession: false },
-    })
-    expect(wrapper.find('.imperial-succession__line').exists()).toBe(false)
-  })
-
   it('centers reset view on the focus family root person across zoom levels', () => {
     const wrapper = mountCanvas({ zoom: 0.5 })
 

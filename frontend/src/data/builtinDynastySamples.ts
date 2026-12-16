@@ -1,5 +1,6 @@
-import type { ChildRelationType, Gender, Person, PublicationData } from '../types/family'
 import { reorderEmperorsByChronology } from '../lib/imperialChronology'
+import type { ChildRelationType, Gender, Person, PublicationData } from '../types/family'
+import { mingClanSample } from './mingClanSample'
 import { ordinaryFamilySample } from './ordinaryFamilySample'
 import { samplePublication } from './sampleFamily'
 
@@ -1635,6 +1636,12 @@ export const builtinSamples: BuiltinSampleRecord[] = [
     label: '明朝',
     group: '宋辽夏金元明清',
     publication: samplePublication,
+  },
+  {
+    id: 'ming-clan',
+    label: '明代藩王',
+    group: '宋辽夏金元明清',
+    publication: mingClanSample,
   },
   createSuccessionSampleById('qing'),
 ]

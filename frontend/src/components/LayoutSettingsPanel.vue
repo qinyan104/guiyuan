@@ -14,7 +14,6 @@ const displayToggles = [
   ['showDeath', '卒年'],
   ['showAge', '年龄'],
   ['showStatus', '状态'],
-  ['showImperialSuccession', '继位红线'],
 ] as const
 
 interface LayoutPreset {
@@ -45,7 +44,6 @@ const layoutPresets: LayoutPreset[] = [
       showNote: true,
       showStatus: true,
       showLineage: true,
-      showImperialSuccession: true,
       showPhoto: true,
     },
   },
@@ -70,7 +68,6 @@ const layoutPresets: LayoutPreset[] = [
       showAge: false,
       showStatus: false,
       showLineage: true,
-      showImperialSuccession: true,
     },
   },
   {
@@ -94,7 +91,6 @@ const layoutPresets: LayoutPreset[] = [
       showAge: true,
       showStatus: true,
       showLineage: true,
-      showImperialSuccession: true,
     },
   },
   {
@@ -109,7 +105,6 @@ const layoutPresets: LayoutPreset[] = [
       compactNameColor: '#1D1D1F',
       compactLineColor: '#B5A99A',
       showLineage: true,
-      showImperialSuccession: true,
     },
   },
 ]
@@ -161,7 +156,6 @@ function resetLayoutSettings() {
     showNote: true,
     showStatus: true,
     showLineage: true,
-    showImperialSuccession: true,
     showPhoto: true,
   })
 }

@@ -430,6 +430,35 @@ describe('内置王朝范本', () => {
     expect(publication.info?.familyMotto).toBeUndefined()
   })
 
+  it('明代藩王范本独立于帝王范本，补录可核实的皇子、公主与诸藩世系', () => {
+    const base = indexSample('ming')
+    const clan = indexSample('ming-clan')
+    expect(base.publication.title).toBe('明朝帝王世系图')
+    expect(Object.keys(base.publication.people)).toHaveLength(87)
+    expect(clan.publication.title).toBe('明代藩王世系图')
+    expect(Object.keys(clan.publication.people).length).toBeGreaterThanOrEqual(290)
+
+    expect(clan.parentsOf('朱瞻墡')).toEqual(['朱高炽', '张皇后'])
+    expect(clan.parentsOf('朱载基')).toEqual(['朱厚熜'])
+    expect(clan.parentsOf('临安公主')).toEqual(['朱元璋'])
+    expect(clan.parentsOf('世宗嘉善公主')).toEqual(['朱厚熜'])
+    expect(clan.parentsOf('朱见泽')).toEqual(['朱祁镇'])
+    expect(clan.parentsOf('朱翊铃')).toEqual(['朱载垕'])
+    expect(clan.parentsOf('长平公主')).toEqual(['朱由检'])
+    expect(clan.parentsOf('朱尚炳')).toEqual(['朱樉'])
+    expect(clan.parentsOf('朱志堩')).toEqual(['朱尚炳'])
+    expect(clan.parentsOf('朱观𤊟')).toEqual(['朱健杙'])
+    expect(clan.parentsOf('朱以海')).toEqual(['朱寿镛'])
+    expect(clan.parentsOf('朱宸濠')).toEqual(['朱觐钧'])
+    expect(clan.parentsOf('朱定燿')).toEqual(['朱誉荣'])
+    expect(clan.parentsOf('光化郡主')).toEqual(['朱栋'])
+
+    const people = Object.values(clan.publication.people)
+    expect(people.find(person => person.name === '朱祐极')?.highlightRole).toBe('heir')
+    expect(people.find(person => person.name === '长平公主')?.gender).toBe('female')
+    expect(clan.publication.info?.description).toContain('明史')
+  })
+
   it('普通家庭范本演示迁居、再婚和收养', () => {
     const { publication } = indexSample('ordinary')
     expect(publication.info?.description).toContain('虚构')

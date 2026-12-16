@@ -116,6 +116,21 @@ describe('PersonCardSvg', () => {
     expect(nameStyle).toContain('fill: rgb(34, 68, 102);')
   })
 
+  it('keeps a supplementary-plane Han character intact when compact names wrap vertically', () => {
+    const wrapper = mount(PersonCardSvg, {
+      props: {
+        person: { ...person, name: '朱志𡐤' },
+        card,
+        settings: { ...defaultSettings, showCard: false },
+        selected: false,
+      },
+    })
+
+    const glyphs = wrapper.findAll('.person-card__name--compact tspan')
+    expect(glyphs).toHaveLength(3)
+    expect(glyphs.map(glyph => glyph.text())).toEqual(['朱', '志', '𡐤'])
+  })
+
   it('uses a theme-aware compact name color for the default compact setting', () => {
     const settings: PublicationSettings = {
       ...defaultSettings,

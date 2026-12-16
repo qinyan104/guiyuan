@@ -98,7 +98,6 @@ export interface PublicationSettings {
   showNote: boolean
   showStatus: boolean
   showLineage: boolean
-  showImperialSuccession: boolean
   showPhoto: boolean
   paddingX: number
   paddingY: number
