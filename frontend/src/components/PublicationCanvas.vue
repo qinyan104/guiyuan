@@ -29,6 +29,7 @@ const svgRef = ref<SVGSVGElement | null>(null)
 const viewportRef = ref<HTMLDivElement | null>(null)
 const cameraRef = ref<HTMLDivElement | null>(null)
 const stageRef = ref<HTMLDivElement | null>(null)
+const gridRef = ref<HTMLDivElement | null>(null)
 const isDragging = ref(false)
 const isInertiaActive = ref(false)
 const isZooming = ref(false)
@@ -38,8 +39,12 @@ const viewportHeight = ref(typeof window === 'undefined' ? 720 : window.innerHei
 
 const LARGE_TREE_THRESHOLD = 40
 const CARD_RENDER_BATCH_SIZE = 160
+const CARD_SETTLE_BATCH_SIZE = 8
+const SHADOW_RESTORE_BATCH_SIZE = 8
+const SHADOW_MIN_ZOOM = 0.5
 const renderAllForExport = ref(false)
 const renderedCardLimit = ref(Number.POSITIVE_INFINITY)
+const shadowCardLimit = ref(Number.POSITIVE_INFINITY)
 const renderPanX = ref(props.panX)
 const renderPanY = ref(props.panY)
 const renderZoom = ref(props.settings.zoom)
@@ -158,14 +163,12 @@ const svgStyle = computed(() => ({
 }))
 const renderedCards = computed(() => {
   if (!shouldCull.value) return props.layout.cards
+  return visibleCardsForCurrentWindow().slice(0, renderedCardLimit.value)
+})
+
+function visibleCardsForCurrentWindow() {
   const bounds = renderBounds.value
-  const visibleCards = collectSpatialIndexes(
-    spatialIndex.value.cards,
-    bounds.left,
-    bounds.right,
-    bounds.top,
-    bounds.bottom,
-  )
+  return collectSpatialIndexes(spatialIndex.value.cards, bounds.left, bounds.right, bounds.top, bounds.bottom)
     .map(index => props.layout.cards[index])
     .filter(
       card =>
@@ -174,8 +177,7 @@ const renderedCards = computed(() => {
         card.y + card.height >= bounds.top &&
         card.y <= bounds.bottom,
     )
-  return visibleCards.slice(0, renderedCardLimit.value)
-})
+}
 const renderedLines = computed(() => {
   if (!shouldCull.value) return props.layout.lines
   const bounds = renderBounds.value
@@ -305,18 +307,20 @@ function refreshRenderWindow(force = false) {
     zoomRatio > 0.67 &&
     zoomRatio < 1.5
   )
-    return
+    return false
 
   renderPanX.value = localPanX
   renderPanY.value = localPanY
   renderZoom.value = localZoom
+  return true
 }
 
 function applyLocalViewport() {
   cameraRef.value?.style.setProperty('transform', cameraTransform(localPanX, localPanY))
   stageRef.value?.style.setProperty('transform', `scale(${localZoom / renderedZoom.value})`)
-  viewportRef.value?.style.setProperty('--grid-offset-x', `${localPanX}px`)
-  viewportRef.value?.style.setProperty('--grid-offset-y', `${localPanY}px`)
+  if (gridRef.value) {
+    gridRef.value.style.backgroundPosition = `calc(50% + ${localPanX}px) calc(50% + ${localPanY}px)`
+  }
 }
 
 function commitViewport() {
@@ -339,6 +343,8 @@ let panStartX = 0
 let panStartY = 0
 let resizeObserver: ResizeObserver | null = null
 let renderBatchRafId: number | null = null
+let shadowRafId: number | null = null
+let zoomSettleToken = 0
 let pinchStartDist = 0
 let pinchStartZoom = 0
 let lastMoveTime = 0
@@ -348,9 +354,15 @@ let velocityX = 0
 let velocityY = 0
 let inertiaRafId: number | null = null
 let panRafId: number | null = null
+let wheelRafId: number | null = null
+let pendingWheelDeltaY = 0
+let pendingWheelClientX = 0
+let pendingWheelClientY = 0
 let pendingMoveX = 0
 let pendingMoveY = 0
 let pendingMoveTime = 0
+let viewportLeft = 0
+let viewportTop = 0
 let zoomIdleTimer: ReturnType<typeof setTimeout> | null = null
 let pinchMidX = 0
 let pinchMidY = 0
@@ -361,21 +373,34 @@ onBeforeUnmount(() => {
     inertiaRafId = null
   }
   if (panRafId !== null) cancelAnimationFrame(panRafId)
+  if (wheelRafId !== null) {
+    cancelAnimationFrame(wheelRafId)
+    wheelRafId = null
+  }
+  pendingWheelDeltaY = 0
   if (zoomIdleTimer !== null) clearTimeout(zoomIdleTimer)
   if (renderBatchRafId !== null) cancelAnimationFrame(renderBatchRafId)
+  if (shadowRafId !== null) cancelAnimationFrame(shadowRafId)
   resizeObserver?.disconnect()
 })
 
-function startProgressiveCardMount(total: number) {
-  if (renderBatchRafId !== null) cancelAnimationFrame(renderBatchRafId)
-  if (total <= CARD_RENDER_BATCH_SIZE) {
+function startProgressiveCardMount(
+  total: number,
+  batchSize = CARD_RENDER_BATCH_SIZE,
+  initialLimit = Math.min(total, batchSize),
+) {
+  if (renderBatchRafId !== null) {
+    cancelAnimationFrame(renderBatchRafId)
+    renderBatchRafId = null
+  }
+  if (total <= initialLimit || total <= batchSize) {
     renderedCardLimit.value = Number.POSITIVE_INFINITY
     return
   }
 
-  renderedCardLimit.value = CARD_RENDER_BATCH_SIZE
+  renderedCardLimit.value = initialLimit
   const appendBatch = () => {
-    renderedCardLimit.value = Math.min(total, renderedCardLimit.value + CARD_RENDER_BATCH_SIZE)
+    renderedCardLimit.value = Math.min(total, renderedCardLimit.value + batchSize)
     if (renderedCardLimit.value < total) {
       renderBatchRafId = requestAnimationFrame(appendBatch)
     } else {
@@ -387,6 +412,7 @@ function startProgressiveCardMount(total: number) {
 
 onMounted(() => {
   updateViewportSize()
+  applyLocalViewport()
   refreshRenderWindow(true)
   if (viewportRef.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(updateViewportSize)
@@ -406,10 +432,8 @@ const stageStyle = computed(() => ({
   '--paper-height': `${props.layout.paperPixelHeight * renderedZoom.value}px`,
 }))
 
-const viewportStyle = computed(() => ({
-  '--grid-offset-x': `${props.panX}px`,
-  '--grid-offset-y': `${props.panY}px`,
-}))
+// 网格放在独立层，直接更新 background-position 使其在任意平移距离下仍可无缝重复；
+// 不再修改画布根节点上的继承 CSS 变量，避免整棵人物卡片子树参与样式重算。
 
 // 不能在这里设置 will-change: transform。画布相机层尺寸很大，提前提升为合成层后
 // 浏览器会按 1x 预栅格化，再随缩放/DPR 由合成器拉伸，文字在不同缩放比例下发虚。
@@ -444,8 +468,19 @@ watch(
 watch(
   () => props.layout,
   (newLayout, oldLayout) => {
-    startProgressiveCardMount(newLayout.cards.length)
+    const isInitialLayout = !oldLayout || oldLayout.cards.length === 0
+    const visibleCardsBefore = renderedCards.value.length
     refreshRenderWindow(true)
+    const visibleTotal = shouldCull.value ? visibleCardsForCurrentWindow().length : newLayout.cards.length
+    if (isInitialLayout) {
+      startProgressiveCardMount(visibleTotal)
+    } else {
+      startProgressiveCardMount(
+        visibleTotal,
+        CARD_SETTLE_BATCH_SIZE,
+        Math.min(visibleTotal, Math.max(visibleCardsBefore, CARD_SETTLE_BATCH_SIZE)),
+      )
+    }
     if (
       props.panX === 0 &&
       props.panY === 0 &&
@@ -538,6 +573,9 @@ function updateViewportSize() {
     return
   }
 
+  const rect = viewportRef.value.getBoundingClientRect()
+  viewportLeft = rect.left
+  viewportTop = rect.top
   const nextWidth = viewportRef.value.clientWidth
   const nextHeight = viewportRef.value.clientHeight
   if (nextWidth === viewportWidth.value && nextHeight === viewportHeight.value) return
@@ -673,49 +711,128 @@ function finishDrag(event: PointerEvent) {
 
 function finishZoomInteraction() {
   zoomIdleTimer = null
+  if (wheelRafId !== null) {
+    cancelAnimationFrame(wheelRafId)
+    wheelRafId = null
+  }
+  const remainingDeltaY = pendingWheelDeltaY
+  const remainingClientX = pendingWheelClientX
+  const remainingClientY = pendingWheelClientY
+  pendingWheelDeltaY = 0
+  if (remainingDeltaY !== 0) {
+    applyWheelDelta(remainingDeltaY, remainingClientX, remainingClientY)
+  }
+
   renderedZoom.value = localZoom
-  refreshRenderWindow(true)
+  applyLocalViewport()
+  const visibleCardsBefore = renderedCards.value.length
+  const windowChanged = refreshRenderWindow()
+  if (windowChanged) {
+    const visibleTotal = shouldCull.value ? visibleCardsForCurrentWindow().length : props.layout.cards.length
+    startProgressiveCardMount(
+      visibleTotal,
+      CARD_SETTLE_BATCH_SIZE,
+      Math.min(visibleTotal, Math.max(visibleCardsBefore, CARD_SETTLE_BATCH_SIZE)),
+    )
+  }
+  emit('update-zoom', localZoom)
+  commitViewport()
+  const settleToken = ++zoomSettleToken
+  const restoreShadowLayer = () => {
+    if (settleToken !== zoomSettleToken) return
+    if (renderBatchRafId !== null) {
+      requestAnimationFrame(restoreShadowLayer)
+      return
+    }
+    isZooming.value = false
+    const total = renderedCards.value.length
+    if (
+      total <= SHADOW_RESTORE_BATCH_SIZE ||
+      props.settings.cardShadowOpacity <= 0 ||
+      renderedZoom.value < SHADOW_MIN_ZOOM
+    ) {
+      shadowCardLimit.value = Number.POSITIVE_INFINITY
+      return
+    }
+    shadowCardLimit.value = 0
+    const revealShadow = () => {
+      if (settleToken !== zoomSettleToken) return
+      shadowCardLimit.value = Math.min(total, shadowCardLimit.value + SHADOW_RESTORE_BATCH_SIZE)
+      if (shadowCardLimit.value < total) {
+        shadowRafId = requestAnimationFrame(revealShadow)
+      } else {
+        shadowCardLimit.value = Number.POSITIVE_INFINITY
+        shadowRafId = null
+      }
+    }
+    shadowRafId = requestAnimationFrame(revealShadow)
+  }
   nextTick(() => {
     applyLocalViewport()
-    isZooming.value = false
+    restoreShadowLayer()
   })
 }
 
 function beginZoomInteraction() {
+  zoomSettleToken += 1
+  if (shadowRafId !== null) {
+    cancelAnimationFrame(shadowRafId)
+    shadowRafId = null
+  }
+  shadowCardLimit.value = 0
   isZooming.value = true
   if (zoomIdleTimer !== null) clearTimeout(zoomIdleTimer)
   zoomIdleTimer = setTimeout(finishZoomInteraction, 140)
 }
 
+function applyWheelDelta(deltaY: number, clientX: number, clientY: number) {
+  if (!viewportRef.value) return
+  const currentZoom = localZoom
+  const nextZoom = clamp(Number((currentZoom * Math.exp(-deltaY * 0.0016)).toFixed(2)), 0.1, 1.35)
+  if (nextZoom === currentZoom) return
+
+  const width = viewportWidth.value
+  const height = viewportHeight.value
+  const pointerX = clientX - viewportLeft
+  const pointerY = clientY - viewportTop
+  const worldX = props.layout.width / 2 + (pointerX - width / 2 - localPanX) / currentZoom
+  const worldY = props.layout.height / 2 + (pointerY - height / 2 - localPanY) / currentZoom
+  const nextPanX = pointerX - width / 2 - (worldX - props.layout.width / 2) * nextZoom
+  const nextPanY = pointerY - height / 2 - (worldY - props.layout.height / 2) * nextZoom
+
+  localZoom = nextZoom
+  localPanX = nextPanX
+  localPanY = nextPanY
+  applyLocalViewport()
+}
+
+function flushWheel() {
+  wheelRafId = null
+  const deltaY = pendingWheelDeltaY
+  const clientX = pendingWheelClientX
+  const clientY = pendingWheelClientY
+  pendingWheelDeltaY = 0
+  applyWheelDelta(deltaY, clientX, clientY)
+}
+
 function handleWheel(event: WheelEvent) {
   event.preventDefault()
   cancelInertia()
-  updateViewportSize()
 
   if (!viewportRef.value) {
     return
   }
 
-  const currentZoom = localZoom
-  const nextZoom = clamp(Number((currentZoom * Math.exp(-event.deltaY * 0.0016)).toFixed(2)), 0.1, 1.35)
-
-  if (nextZoom === currentZoom) {
-    return
+  if (!isZooming.value) {
+    updateViewportSize()
   }
-
-  const rect = viewportRef.value.getBoundingClientRect()
-  const pointerX = event.clientX - rect.left
-  const pointerY = event.clientY - rect.top
-  const worldX = props.layout.width / 2 + (pointerX - rect.width / 2 - localPanX) / currentZoom
-  const worldY = props.layout.height / 2 + (pointerY - rect.height / 2 - localPanY) / currentZoom
-
-  const nextPanX = pointerX - rect.width / 2 - (worldX - props.layout.width / 2) * nextZoom
-  const nextPanY = pointerY - rect.height / 2 - (worldY - props.layout.height / 2) * nextZoom
-
-  localZoom = nextZoom
+  pendingWheelDeltaY += event.deltaY
+  pendingWheelClientX = event.clientX
+  pendingWheelClientY = event.clientY
   beginZoomInteraction()
-  setPan(nextPanX, nextPanY, true)
-  emit('update-zoom', nextZoom)
+  if (wheelRafId === null) {
+    wheelRafId = requestAnimationFrame(flushWheel)
+  }
 }
 
 function handleTouchStart(event: TouchEvent) {
@@ -783,7 +900,6 @@ function resetView() {
     :class="{
       'canvas-viewport--dragging': isDragging,
     }"
-    :style="viewportStyle"
     @pointerdown="handlePointerDown"
     @pointermove="handlePointerMove"
     @pointerup="finishDrag"
@@ -792,6 +908,7 @@ function resetView() {
     @touchstart.passive="handleTouchStart"
     @touchmove.prevent="handleTouchMove"
   >
+    <div ref="gridRef" class="canvas-grid" aria-hidden="true" />
     <div ref="cameraRef" class="canvas-camera" :style="cameraStyle">
       <div id="publication-canvas-root" ref="stageRef" class="publication-stage" :style="stageStyle">
         <svg
@@ -841,7 +958,7 @@ function resetView() {
 
           <g class="person-cards">
             <PersonCardSvg
-              v-for="card in renderedCards"
+              v-for="(card, index) in renderedCards"
               :key="card.personId"
               :data-person-id="card.personId"
               :person="resolvePerson(card.personId)"
@@ -851,7 +968,7 @@ function resetView() {
               :hovered="card.personId === hoveredPersonId"
               :subdued="Boolean(hoveredPersonId && card.personId !== selectedPersonId && card.personId !== hoveredPersonId)"
               :kinshipNote="card.personId === hoveredPersonId && relationshipToSelected ? relationshipToSelected.term + (relationshipToSelected.description ? ' · ' + relationshipToSelected.description : '') : kinshipNotes?.[card.personId] ?? null"
-              :hasShadow="!isCanvasMoving && settings.cardShadowOpacity > 0"
+              :hasShadow="!isCanvasMoving && renderedZoom >= SHADOW_MIN_ZOOM && index < shadowCardLimit && settings.cardShadowOpacity > 0"
               @select="handleSelect"
               @hover="handleHoverPerson"
             />
@@ -867,24 +984,30 @@ function resetView() {
   position: relative;
   min-height: calc(100vh - 164px);
   overflow: hidden;
+  isolation: isolate;
   touch-action: none;
   cursor: default;
   overscroll-behavior: contain;
+  background: var(--canvas-bg);
+}
+
+.canvas-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background:
     linear-gradient(var(--canvas-grid-color) 1px, transparent 1px),
-    linear-gradient(90deg, var(--canvas-grid-color) 1px, transparent 1px),
-    var(--canvas-bg);
-  background-size: 44px 44px, 44px 44px, auto;
-  background-position:
-    calc(50% + var(--grid-offset-x, 0px)) calc(50% + var(--grid-offset-y, 0px)),
-    calc(50% + var(--grid-offset-x, 0px)) calc(50% + var(--grid-offset-y, 0px)),
-    center;
+    linear-gradient(90deg, var(--canvas-grid-color) 1px, transparent 1px);
+  background-size: 44px 44px, 44px 44px;
+  background-position: 50% 50%;
 }
 
 .canvas-viewport::before {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: var(--workspace-glow, transparent);
   pointer-events: none;
 }
@@ -896,6 +1019,7 @@ function resetView() {
 
 .canvas-camera {
   position: absolute;
+  z-index: 2;
   transform: translate(-50%, -50%);
 }
 

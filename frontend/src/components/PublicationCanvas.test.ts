@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import { defaultSettings } from '../data/sampleFamily'
@@ -97,6 +97,76 @@ describe('PublicationCanvas', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1280)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(720)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('coalesces rapid wheel input and commits zoom after the gesture settles', async () => {
+    const frames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 0
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+      nextFrameId += 1
+      frames.set(nextFrameId, callback)
+      return nextFrameId
+    })
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(frameId => {
+      frames.delete(frameId)
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+    const wrapper = mountCanvas({ zoom: 0.8 })
+    const viewport = wrapper.get('.canvas-viewport').element as HTMLElement
+    const rectSpy = vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 1280,
+      bottom: 720,
+      width: 1280,
+      height: 720,
+      toJSON: () => ({}),
+    } as DOMRect)
+    const initialTransform = wrapper.get('.canvas-camera').attributes('style')
+    const initialPanEmits = wrapper.emitted('update:panX')?.length ?? 0
+    const initialPanYEmits = wrapper.emitted('update:panY')?.length ?? 0
+
+    for (let index = 0; index < 4; index += 1) {
+      viewport.dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: -80,
+          clientX: 400,
+          clientY: 300,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    }
+
+    expect(wrapper.emitted('update-zoom')).toBeUndefined()
+    expect(wrapper.emitted('update:panX')?.length ?? 0).toBe(initialPanEmits)
+    expect(rectSpy).toHaveBeenCalledTimes(1)
+
+    const frame = [...frames.values()][0]
+    frames.clear()
+    frame?.(performance.now())
+
+    expect(wrapper.emitted('update-zoom')).toBeUndefined()
+    expect(wrapper.get('.canvas-camera').attributes('style')).not.toBe(initialTransform)
+    const gridStyle = wrapper.get('.canvas-grid').attributes('style') ?? ''
+    expect(gridStyle).toContain('background-position')
+    expect(gridStyle).not.toContain('transform')
+
+    vi.advanceTimersByTime(150)
+    await nextTick()
+
+    expect(wrapper.emitted('update-zoom')).toHaveLength(1)
+    expect(wrapper.emitted('update-zoom')?.[0]?.[0] as number).toBeGreaterThan(0.8)
+    expect(wrapper.emitted('update:panX')?.length).toBe(initialPanEmits + 1)
+    expect(wrapper.emitted('update:panY')?.length).toBe(initialPanYEmits + 1)
   })
 
   it('anchors the camera at the center of the canvas viewport', () => {
