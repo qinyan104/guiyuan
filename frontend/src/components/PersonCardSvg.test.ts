@@ -61,6 +61,36 @@ describe('PersonCardSvg', () => {
     expect(wrapper.get('.person-card__panel').attributes('ry')).toBe('8')
   })
 
+  it('places the default portrait below the name', () => {
+    const wrapper = mount(PersonCardSvg, {
+      props: {
+        person,
+        card,
+        settings: { ...defaultSettings, showCard: true, showPhoto: true },
+        selected: false,
+      },
+    })
+
+    const seal = wrapper.get('.person-card__seal')
+    const centerY = Number(seal.attributes('cy'))
+    const radius = Number(seal.attributes('r'))
+    expect(centerY - radius).toBeGreaterThan(96)
+  })
+
+  it('hides the default portrait when photos are switched off', () => {
+    const wrapper = mount(PersonCardSvg, {
+      props: {
+        person,
+        card,
+        settings: { ...defaultSettings, showCard: true, showPhoto: false },
+        selected: false,
+      },
+    })
+
+    expect(wrapper.find('.person-card__seal').exists()).toBe(false)
+    expect(wrapper.find('.person-card__seal-mark').exists()).toBe(false)
+  })
+
   it('uses compact mode typography settings when cards are hidden', () => {
     const settings: PublicationSettings = {
       ...defaultSettings,

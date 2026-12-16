@@ -538,11 +538,11 @@ function handleMouseLeave() {
         :ry="isOu ? 0 : (isSu ? photoWidth / 2 : 4)"
       />
     </g>
-    <g v-else-if="settings.showCard">
-      <circle class="person-card__seal" :cx="card.width / 2" :cy="card.height * 0.42" :r="card.width * 0.18" />
+    <g v-else-if="settings.showCard && settings.showPhoto">
+      <circle class="person-card__seal" :cx="card.width / 2" :cy="photoY + photoHeight / 2" :r="card.width * 0.18" />
       <path
         class="person-card__seal-mark"
-        :d="`M ${card.width / 2 - 10} ${card.height * 0.42} Q ${card.width / 2} ${card.height * 0.42 - 16} ${card.width / 2 + 10} ${card.height * 0.42}`"
+        :d="`M ${card.width / 2 - 10} ${photoY + photoHeight / 2} Q ${card.width / 2} ${photoY + photoHeight / 2 - 16} ${card.width / 2 + 10} ${photoY + photoHeight / 2}`"
       />
     </g>
 
