@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { drawCardCanvasPlaceholder } from '../features/canvas/cardCanvasPlaceholder'
+import { drawCardCanvasPlaceholders } from '../features/canvas/cardCanvasPlaceholder'
 import {
   type CardTexture,
   CardTextureCache,
@@ -53,7 +53,7 @@ const CARD_CANVAS_EAGER_MAX_CARDS = 300
 const CARD_CANVAS_MAX_CARDS = 2000
 const TEXTURE_CACHE_MAX_ENTRIES = 320
 const LAZY_TEXTURE_REQUEST_BATCH = 24
-const LAZY_TEXTURE_WORKER_BATCH = 4
+const LAZY_TEXTURE_WORKER_BATCH = 1
 const LAZY_PHOTO_WAIT_MS = 900
 const LAZY_TEXTURE_QUEUE_LIMIT = 32
 const LAZY_TEXTURE_RESUME_DELAY = 180
@@ -74,9 +74,8 @@ const shouldUseCanvas = computed(
   () => canvasSupported.value && props.layout.cards.length > 0 && props.layout.cards.length <= CARD_CANVAS_MAX_CARDS,
 )
 const isLazyCanvas = computed(() => shouldUseCanvas.value && props.layout.cards.length > CARD_CANVAS_EAGER_MAX_CARDS)
-const rasterSourceCards = ref<PositionedCard[]>([])
-const sourceCards = computed(() =>
-  isLazyCanvas.value && !renderAllForExport.value ? rasterSourceCards.value : props.layout.cards,
+const rasterSourceSlots = ref<Array<PositionedCard | null>>(
+  Array.from({ length: LAZY_TEXTURE_QUEUE_LIMIT }, () => null),
 )
 const canvasActive = computed(() => shouldUseCanvas.value && canvasReady.value && !renderAllForExport.value)
 const textureCache = new CardTextureCache(TEXTURE_CACHE_MAX_ENTRIES)
@@ -580,19 +579,24 @@ function rememberTexture(texture: CardTexture) {
 
 function syncRasterSourceCards() {
   if (!isLazyCanvas.value) return
-  const next = rasterSourceCards.value.filter(card => pendingTextureIds.has(card.personId))
-  if (next.length !== rasterSourceCards.value.length) rasterSourceCards.value = next
+  const slots = rasterSourceSlots.value
+  const next = slots.map(card => (card && pendingTextureIds.has(card.personId) ? card : null))
+  if (next.some((card, index) => card !== slots[index])) rasterSourceSlots.value = next
 }
 
-function requestCardTexture(card: PositionedCard, generation: number) {
+function requestCardTexture(card: PositionedCard, generation: number): boolean {
   const personId = card.personId
-  if (textures.has(personId) || pendingTextureIds.has(personId)) return
+  if (textures.has(personId) || pendingTextureIds.has(personId)) return false
+  const slots = rasterSourceSlots.value
+  const slotIndex = slots.findIndex(item => item === null)
+  if (slotIndex < 0) return false
   pendingTextureIds.add(personId)
-  if (!rasterSourceCards.value.some(item => item.personId === personId)) {
-    rasterSourceCards.value = [...rasterSourceCards.value, card]
-  }
+  const nextSlots = slots.slice()
+  nextSlots[slotIndex] = card
+  rasterSourceSlots.value = nextSlots
   textureQueue.push(card)
   void processTextureQueue(generation)
+  return true
 }
 
 function requestVisibleCanvasTextures(viewLeft: number, viewRight: number, viewTop: number, viewBottom: number) {
@@ -618,9 +622,16 @@ function requestVisibleCanvasTextures(viewLeft: number, viewRight: number, viewT
     if (textures.has(card.personId) || pendingTextureIds.has(card.personId)) continue
     if (card.x + card.width < viewLeft || card.x > viewRight) continue
     if (card.y + card.height < viewTop || card.y > viewBottom) continue
-    requestCardTexture(card, generation)
-    requested += 1
+    if (requestCardTexture(card, generation)) requested += 1
   }
+}
+
+function requestVisibleTexturesForCurrentView() {
+  const width = Math.max(1, viewportWidth.value)
+  const height = Math.max(1, viewportHeight.value)
+  const viewLeft = props.layout.width / 2 - (width / 2 + localPanX) / localZoom
+  const viewTop = props.layout.height / 2 - (height / 2 + localPanY) / localZoom
+  requestVisibleCanvasTextures(viewLeft, viewLeft + width / localZoom, viewTop, viewTop + height / localZoom)
 }
 
 function scheduleLazyTextureRefresh() {
@@ -628,8 +639,13 @@ function scheduleLazyTextureRefresh() {
   if (lazyTextureRefreshTimer !== null) clearTimeout(lazyTextureRefreshTimer)
   lazyTextureRefreshTimer = setTimeout(() => {
     lazyTextureRefreshTimer = null
-    if (!canvasActive.value || isDragging.value || isInertiaActive.value || isZooming.value) return
-    scheduleCanvasDraw()
+    if (!canvasActive.value) return
+    if (isDragging.value || isInertiaActive.value || isZooming.value) {
+      scheduleLazyTextureRefresh()
+      return
+    }
+    syncRasterSourceCards()
+    requestVisibleTexturesForCurrentView()
     if (isLazyCanvas.value && textureQueue.length > 0) void processTextureQueue(textureGeneration)
   }, LAZY_TEXTURE_RESUME_DELAY)
 }
@@ -681,7 +697,6 @@ async function processTextureQueue(generation: number) {
             })
             if (texture && generation === textureGeneration) {
               rememberTexture(texture)
-              scheduleCanvasDraw()
             }
           } catch (error) {
             if (generation === textureGeneration) {
@@ -693,8 +708,13 @@ async function processTextureQueue(generation: number) {
         }),
       )
       if (generation === textureGeneration) {
-        syncRasterSourceCards()
-        lazyTextureEnvironment?.dataUrlCache.clear()
+        if (isDragging.value || isInertiaActive.value || isZooming.value) {
+          scheduleLazyTextureRefresh()
+        } else {
+          syncRasterSourceCards()
+          requestVisibleTexturesForCurrentView()
+          lazyTextureEnvironment?.dataUrlCache.clear()
+        }
       }
     }
   } finally {
@@ -704,6 +724,12 @@ async function processTextureQueue(generation: number) {
         scheduleLazyTextureRefresh()
       } else {
         void processTextureQueue(generation)
+      }
+    } else if (generation === textureGeneration && canvasActive.value) {
+      if (isDragging.value || isInertiaActive.value || isZooming.value) {
+        scheduleLazyTextureRefresh()
+      } else {
+        scheduleCanvasDraw()
       }
     }
   }
@@ -732,6 +758,7 @@ function drawCanvas() {
   const viewRight = viewLeft + width / localZoom
   const viewBottom = viewTop + height / localZoom
   requestVisibleCanvasTextures(viewLeft, viewRight, viewTop, viewBottom)
+  const placeholderItems: Parameters<typeof drawCardCanvasPlaceholders>[1] = []
   for (const card of props.layout.cards) {
     if (overlayIds.has(card.personId)) continue
     const texture = textures.get(card.personId)
@@ -743,15 +770,7 @@ function drawCanvas() {
           card.y + card.height >= viewTop &&
           card.y <= viewBottom
         ) {
-          drawCardCanvasPlaceholder(ctx, card, props.settings, props.publication.people[card.personId]?.name, {
-            panelFill: canvasCardPanelFill,
-            panelStroke: canvasCardPanelStroke,
-            backgroundFill: canvasBackgroundFill,
-            cardNameColor: canvasCardNameColor,
-            compactNameColor: canvasCompactNameColor,
-            compactLineColor: canvasCompactLineColor,
-            fontFamily: canvasFontFamily,
-          })
+          placeholderItems.push({ card, name: props.publication.people[card.personId]?.name })
         }
       }
       continue
@@ -769,6 +788,22 @@ function drawCanvas() {
   }
   ctx.globalAlpha = 1
   ctx.restore()
+  if (placeholderItems.length > 0) {
+    ctx.save()
+    ctx.translate(width / 2 + localPanX, height / 2 + localPanY)
+    ctx.scale(localZoom, localZoom)
+    ctx.translate(-props.layout.width / 2, -props.layout.height / 2)
+    drawCardCanvasPlaceholders(ctx, placeholderItems, props.settings, {
+      panelFill: canvasCardPanelFill,
+      panelStroke: canvasCardPanelStroke,
+      backgroundFill: canvasBackgroundFill,
+      cardNameColor: canvasCardNameColor,
+      compactNameColor: canvasCompactNameColor,
+      compactLineColor: canvasCompactLineColor,
+      fontFamily: canvasFontFamily,
+    })
+    ctx.restore()
+  }
 }
 
 function findCardAtClientPoint(clientX: number, clientY: number): string | null {
@@ -832,7 +867,7 @@ function scheduleTextureRebuild() {
     pendingTextureIds.clear()
     lazyTextureEnvironment = null
     textureProcessingGeneration = null
-    rasterSourceCards.value = []
+    rasterSourceSlots.value = rasterSourceSlots.value.map(() => null)
   }
   if (lazyTextureRefreshTimer !== null) {
     clearTimeout(lazyTextureRefreshTimer)
@@ -1047,6 +1082,7 @@ const cameraStyle = computed(() => ({
 watch(
   () => [props.panX, props.panY],
   () => {
+    if (localPanX === props.panX && localPanY === props.panY) return
     localPanX = props.panX
     localPanY = props.panY
     applyLocalViewport()
@@ -1344,6 +1380,7 @@ function startInertia() {
       inertiaRafId = null
       isInertiaActive.value = false
       commitViewport()
+      if (canvasActive.value) scheduleCanvasDraw()
       return
     }
     setPan(localPanX + cvx, localPanY + cvy)
@@ -1373,6 +1410,7 @@ function finishDrag(event: PointerEvent) {
     startInertia()
   } else {
     commitViewport()
+    if (canvasActive.value) scheduleCanvasDraw()
   }
   if (canvasActive.value) updateCanvasHover(event)
 }
@@ -1397,6 +1435,7 @@ function finishZoomInteraction() {
     isZooming.value = false
     emit('update-zoom', localZoom)
     commitViewport()
+    scheduleCanvasDraw()
     if (isLazyCanvas.value) scheduleLazyTextureRefresh()
     return
   }
@@ -1460,7 +1499,7 @@ function beginZoomInteraction() {
   shadowCardLimit.value = 0
   isZooming.value = true
   if (zoomIdleTimer !== null) clearTimeout(zoomIdleTimer)
-  zoomIdleTimer = setTimeout(finishZoomInteraction, 140)
+  zoomIdleTimer = setTimeout(finishZoomInteraction, 280)
 }
 
 function applyWheelDelta(deltaY: number, clientX: number, clientY: number) {
@@ -1599,19 +1638,38 @@ function resetView() {
       aria-hidden="true"
     >
       <g class="person-cards-source">
-        <PersonCardSvg
-          v-for="card in sourceCards"
-          :key="`source-${card.personId}`"
-          :data-person-id="card.personId"
-          :person="resolvePerson(card.personId)"
-          :card="card"
-          :settings="textureSettings"
-          :selected="false"
-          :hovered="false"
-          :subdued="false"
-          :kinshipNote="kinshipNotes?.[card.personId] ?? null"
-          :hasShadow="settings.cardShadowOpacity > 0"
-        />
+        <template v-if="isLazyCanvas && !renderAllForExport">
+          <template v-for="(card, slotIndex) in rasterSourceSlots" :key="`source-slot-${slotIndex}`">
+            <g v-if="card">
+              <PersonCardSvg
+                :data-person-id="card.personId"
+                :person="resolvePerson(card.personId)"
+                :card="card"
+                :settings="textureSettings"
+                :selected="false"
+                :hovered="false"
+                :subdued="false"
+                :kinshipNote="kinshipNotes?.[card.personId] ?? null"
+                :hasShadow="settings.cardShadowOpacity > 0"
+              />
+            </g>
+          </template>
+        </template>
+        <template v-else>
+          <PersonCardSvg
+            v-for="card in props.layout.cards"
+            :key="`source-${card.personId}`"
+            :data-person-id="card.personId"
+            :person="resolvePerson(card.personId)"
+            :card="card"
+            :settings="textureSettings"
+            :selected="false"
+            :hovered="false"
+            :subdued="false"
+            :kinshipNote="kinshipNotes?.[card.personId] ?? null"
+            :hasShadow="settings.cardShadowOpacity > 0"
+          />
+        </template>
       </g>
     </svg>
     <template v-if="canvasActive">
@@ -1810,13 +1868,7 @@ function resetView() {
 }
 
 .publication-source-svg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  opacity: 0;
+  display: none;
   pointer-events: none;
 }
 

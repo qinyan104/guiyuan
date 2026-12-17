@@ -160,7 +160,7 @@ describe('PublicationCanvas', () => {
     expect(gridStyle).toContain('background-position')
     expect(gridStyle).not.toContain('transform')
 
-    vi.advanceTimersByTime(150)
+    vi.advanceTimersByTime(300)
     await nextTick()
 
     expect(wrapper.emitted('update-zoom')).toHaveLength(1)
