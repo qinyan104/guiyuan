@@ -29,6 +29,7 @@ type EditablePersonField =
   | 'deathYear'
   | 'birthCalendar'
   | 'deathCalendar'
+  | 'deceased'
   | 'age'
   | 'titleName'
   | 'clan'
@@ -62,7 +63,7 @@ const props = defineProps<{
   allPeople?: Person[]
 }>()
 
-const photoUrl = usePersonPhoto(
+const { photoUrl, failed: photoFailed } = usePersonPhoto(
   () => props.person.avatarUrl,
   () => props.open,
 )
@@ -86,7 +87,7 @@ const emit = defineEmits<{
   (e: 'move-child', p: { childId: string; direction: -1 | 1 }): void
   (e: 'set-child-relation', p: { childId: string; relationType: ChildRelationType }): void
   (e: 'set-primary-parent-family', familyId: string): void
-  (e: 'update-person-field', p: { field: EditablePersonField; value: string | number | undefined }): void
+  (e: 'update-person-field', p: { field: EditablePersonField; value: string | number | boolean | undefined }): void
   (e: 'update-person-gender', g: Gender): void
   (e: 'apply-note-suggestion', v: string): void
   (e: 'delete-person'): void
@@ -268,7 +269,9 @@ onBeforeUnmount(() => {
                   />
                   <div v-else class="flex flex-col items-center gap-1.5 text-muted-foreground">
                     <User class="size-6" />
-                    <span class="text-[11px]">{{ person.avatarUrl ? '点击更换照片' : '上传照片' }}</span>
+                    <span class="text-[11px]">{{
+                      photoFailed ? '照片加载失败，点击重新上传' : person.avatarUrl ? '点击更换照片' : '上传照片'
+                    }}</span>
                   </div>
                   <input
                     type="file"

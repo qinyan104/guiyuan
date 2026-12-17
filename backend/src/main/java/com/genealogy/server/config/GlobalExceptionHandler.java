@@ -10,7 +10,9 @@ import com.genealogy.server.exception.PersonVersionConflictException;
 import com.genealogy.server.exception.UnauthorizedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -78,6 +80,37 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     public ApiResponse<Void> handleOptimisticLockingFailure(ObjectOptimisticLockingFailureException e) {
         return ApiResponse.error(409, "数据已被其他人修改，请刷新页面后重试。");
+    }
+
+    /**
+     * 唯一约束竞态（两个请求同时插入同一业务键）是客户端可恢复的冲突，不是服务器故障。
+     * 非唯一类的完整性约束（NOT NULL、长度、外键）仍是真正的服务端 bug，保持 500。
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
+        if (isUniqueViolation(e)) {
+            log.warn("并发写入触发唯一约束: {}", e.getMostSpecificCause().getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error(409, "数据已存在或与现有记录冲突，请刷新后重试。"));
+        }
+        log.error("数据完整性约束失败", e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error(500, "服务器内部错误"));
+    }
+
+    private static boolean isUniqueViolation(Throwable error) {
+        Throwable current = error;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (current instanceof java.sql.SQLException sql) {
+                if (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState())) return true;
+                String message = sql.getMessage();
+                if (message != null && (message.contains("Duplicate entry")
+                        || message.contains("Unique index or primary key violation"))) return true;
+            }
+            if (current.getCause() == current) break;
+            current = current.getCause();
+        }
+        return false;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

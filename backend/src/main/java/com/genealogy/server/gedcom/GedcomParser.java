@@ -335,7 +335,14 @@ public class GedcomParser {
                     if (person.currentChildFamilyId != null) person.familyChildIds.add(person.currentChildFamilyId);
                     yield null;
                 }
-                default -> null;
+                default -> {
+                    // `_` 前缀是 GEDCOM 5.5 允许的自定义标签；第三方软件会忽略，
+                    // 本系统用它承载标准标签表达不了的字段。
+                    if (tag != null && tag.startsWith("_") && !tag.equals("_CAL")) {
+                        person.customTags.put(tag, unescapeAt(value));
+                    }
+                    yield null;
+                }
             };
         }
 

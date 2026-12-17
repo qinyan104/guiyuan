@@ -31,11 +31,18 @@ public class DataValidationService {
         }
     }
 
+    public static boolean hasDeathInfo(String death, Integer deathYear, String deathCalendar) {
+        return (death != null && !death.isBlank())
+                || deathYear != null
+                || (deathCalendar != null && !deathCalendar.isBlank());
+    }
+
     public static void validatePersonLifeStatus(com.genealogy.server.types.Person person) {
         for (var violation : person.input().violations()) {
             if ("deceased".equals(violation.field())) throw new BadRequestException(violation.message());
         }
-        if (Boolean.TRUE.equals(person.deceased()) && (person.death() == null || person.death().isBlank())) {
+        if (Boolean.TRUE.equals(person.deceased())
+                && !hasDeathInfo(person.death(), person.deathYear(), person.deathCalendar())) {
             throw new BadRequestException("已故人物必须填写去世日期");
         }
     }
@@ -83,9 +90,14 @@ public class DataValidationService {
         if (rawDeath != null && !(rawDeath instanceof String)) {
             throw new BadRequestException("death 必须是字符串");
         }
+        Object rawDeathYear = person.get("deathYear");
+        Object rawDeathCalendar = person.get("deathCalendar");
         Boolean deceased = (Boolean) rawDeceased;
         String death = (String) rawDeath;
-        if (Boolean.TRUE.equals(deceased) && (death == null || death.isBlank())) {
+        boolean hasDeathInfo = (death != null && !death.isBlank())
+                || rawDeathYear != null
+                || (rawDeathCalendar instanceof String calendar && !calendar.isBlank());
+        if (Boolean.TRUE.equals(deceased) && !hasDeathInfo) {
             throw new BadRequestException("已故人物必须填写去世日期");
         }
     }

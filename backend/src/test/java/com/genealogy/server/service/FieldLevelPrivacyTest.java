@@ -28,7 +28,10 @@ public class FieldLevelPrivacyTest {
         // Living person
         Map<String, Object> living = new HashMap<>();
         living.put("id", "p1");
-        living.put("name", "Living Person");
+        living.put("name", "张三");
+        living.put("gender", "male");
+        living.put("clan", "清河堂");
+        living.put("titleName", "字伯常");
         living.put("deceased", false);
         living.put("birth", "2000-01-01");
         living.put("note", "Secret note");
@@ -39,6 +42,9 @@ public class FieldLevelPrivacyTest {
         Map<String, Object> deceased = new HashMap<>();
         deceased.put("id", "p2");
         deceased.put("name", "Deceased Person");
+        deceased.put("gender", "female");
+        deceased.put("clan", "清河堂");
+        deceased.put("titleName", "太夫人");
         deceased.put("deceased", true);
         deceased.put("birth", "1900-01-01");
         deceased.put("death", "1980-01-01");
@@ -98,8 +104,10 @@ public class FieldLevelPrivacyTest {
 
     @Test
     void testPhotoAccessRule() {
-        assertTrue(viewProjector.canExposePhoto(null, false), "Default profile should allow photos");
-        assertTrue(viewProjector.canExposePhoto("{\"photo\":\"NONE\"}", false), "NONE should allow living photos");
+        assertFalse(viewProjector.canExposePhoto(null, false), "Default profile must hide living photos");
+        assertTrue(viewProjector.canExposePhoto("{\"photo\":\"NONE\"}", false), "Explicit NONE should allow living photos");
+        assertFalse(viewProjector.canExposePhoto("{\"hideLivingSensitive\":true}", false), "Legacy hideLivingSensitive=true should hide living photos");
+        assertTrue(viewProjector.canExposePhoto("{\"hideLivingSensitive\":false}", false), "Legacy hideLivingSensitive=false should allow living photos");
         assertFalse(viewProjector.canExposePhoto("{\"photo\":\"LIVING\"}", false), "LIVING should hide living photos");
         assertFalse(viewProjector.canExposePhoto("{\"photo\":\"LIVING\"}", null), "Missing deceased flag should be treated as living");
         assertTrue(viewProjector.canExposePhoto("{\"photo\":\"LIVING\"}", true), "LIVING should allow deceased photos");
@@ -108,18 +116,52 @@ public class FieldLevelPrivacyTest {
 
     @Test
     void testRedaction_DefaultProfile() {
-        // Default is dates: LIVING, note: LIVING
+        // Default is dates/note/photo/gender/clan/titleName LIVING, name NONE for VIEWER.
         Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), (String)null, null));
         Map<String, Object> people = getPeople(redacted);
         
         Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
+        assertEquals("张三", p1.get("name"));
+        assertNull(p1.get("gender"));
+        assertNull(p1.get("clan"));
+        assertNull(p1.get("titleName"));
         assertNull(p1.get("birth"));
         assertNull(p1.get("note"));
-        assertNotNull(p1.get("avatarUrl"));
+        assertNull(p1.get("avatarUrl"), "Default profile must hide living photos");
         
         Map<String, Object> p2 = (Map<String, Object>) people.get("p2");
         assertNotNull(p2.get("birth"));
         assertNotNull(p2.get("note"));
+        assertNotNull(p2.get("avatarUrl"), "Deceased photos stay visible under LIVING");
+        assertEquals("female", p2.get("gender"));
+        assertEquals("清河堂", p2.get("clan"));
+        assertEquals("太夫人", p2.get("titleName"));
+    }
+
+    @Test
+    void testRedaction_ShareDefaultMasksLivingNameAndHidesIdentityFields() {
+        String profile = "{\"dates\":\"LIVING\",\"note\":\"LIVING\",\"photo\":\"LIVING\","
+                + "\"name\":\"MASK\",\"gender\":\"LIVING\",\"clan\":\"LIVING\",\"titleName\":\"LIVING\",\"photoProxy\":true}";
+        Map<String, Object> redacted = PayloadJson.legacyMap(
+                viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), profile, "tok"));
+        Map<String, Object> people = getPeople(redacted);
+
+        Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
+        assertEquals("张*", p1.get("name"));
+        assertNull(p1.get("gender"));
+        assertNull(p1.get("clan"));
+        assertNull(p1.get("titleName"));
+
+        Map<String, Object> p2 = (Map<String, Object>) people.get("p2");
+        assertEquals("Deceased Person", p2.get("name"));
+        assertEquals("female", p2.get("gender"));
+    }
+
+    @Test
+    void testLegacyDefaultProfileTightensLivingPhoto() {
+        String oldDefault = "{\"dates\":\"LIVING\",\"note\":\"LIVING\",\"photo\":\"NONE\",\"photoProxy\":true}";
+        assertFalse(viewProjector.canExposePhoto(oldDefault, false));
+        assertTrue(viewProjector.canExposePhoto(oldDefault, true));
     }
 
     @SuppressWarnings("unchecked")

@@ -81,7 +81,9 @@ public class GedcomImportService {
         log.info("GEDCOM 导入完成: pubId={}, {} 人, {} 家庭, {} 条警告",
             pubId, data.people().size(), data.families().size(), parsed.warnings().size());
 
-        return new ImportResult(pubId, data.people().size(), data.families().size(), parsed.warnings());
+        List<String> warnings = new ArrayList<>(parsed.warnings());
+        warnings.addAll(droppedDataWarnings(parsed));
+        return new ImportResult(pubId, data.people().size(), data.families().size(), warnings);
     }
 
     /**
@@ -128,6 +130,7 @@ public class GedcomImportService {
         restoreUndatedDeaths(pubId, merged);
 
         List<String> warnings = new ArrayList<>(parsed.warnings());
+        warnings.addAll(droppedDataWarnings(parsed));
         warnings.add(0, String.format("合并完成：新增 %d 个人物，%d 个家庭", newPersons, newFamilies));
 
         return new ImportResult(pubId, newPersons, newFamilies, warnings);
@@ -160,7 +163,20 @@ public class GedcomImportService {
 
     private boolean undatedDeceased(Person person) {
         return Boolean.TRUE.equals(person.deceased())
-                && (person.death() == null || person.death().isBlank());
+                && (person.death() == null || person.death().isBlank())
+                && person.deathYear() == null
+                && (person.deathCalendar() == null || person.deathCalendar().isBlank());
+    }
+
+    /** GEDCOM 文件里的本地服务路径可能指向其他族谱的私有资源，导入时默认清空。 */
+    private String sanitizeImportedAvatar(String avatarUrl) {
+        if (avatarUrl == null || avatarUrl.isBlank()) return null;
+        String trimmed = avatarUrl.trim();
+        if (trimmed.contains("/api/photos/") || trimmed.contains("/uploads/")) return null;
+        if (trimmed.startsWith("data:image/") || trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+            return trimmed;
+        }
+        return null;
     }
 
     private Map<String, String> remapRelations(Map<String, String> relations, Map<String, String> personIds) {
@@ -206,16 +222,34 @@ public class GedcomImportService {
                 default -> "unknown";
             };
 
-            boolean isDeceased = gp.deceased() || (gp.deathDate() != null && !gp.deathDate().isBlank());
-            String personName = (gp.name() != null && !gp.name().isBlank()) ? gp.name() : "未命名";
+            // 归源专有字段由 `_` 自定义标签承载；缺标签时回退到标准标签推导。
+            Map<String, String> tags = gp.customTags();
+            String rawName = tags.get("_NAME");
+            String personName = (rawName != null && !rawName.isBlank()) ? rawName
+                    : (gp.name() != null && !gp.name().isBlank()) ? gp.name() : "未命名";
+            boolean birthYearOnly = isYes(tags.get("_BYEARONLY"));
+            boolean deathYearOnly = isYes(tags.get("_DYEARONLY"));
+            String birth = birthYearOnly ? null : gp.birthDate();
+            String death = deathYearOnly ? null : gp.deathDate();
+            Integer birthYear = intOrNull(tags.get("_BYEAR"));
+            if (birthYear == null) birthYear = DateTextParser.extractYear(birth).orElse(null);
+            Integer deathYear = intOrNull(tags.get("_DYEAR"));
+            if (deathYear == null) deathYear = DateTextParser.extractYear(death).orElse(null);
+            boolean isDeceased = gp.deceased()
+                    || (death != null && !death.isBlank())
+                    || deathYear != null
+                    || (gp.deathCalendar() != null && !gp.deathCalendar().isBlank());
 
-            people.put(personId, new Person(personId, personName, gender,
-                    gp.birthDate(), gp.deathDate(),
-                    DateTextParser.extractYear(gp.birthDate()).orElse(null),
-                    DateTextParser.extractYear(gp.deathDate()).orElse(null),
+            Person person = new Person(personId, personName, gender,
+                    birth, death, birthYear, deathYear,
                     gp.birthCalendar(), gp.deathCalendar(), isDeceased,
-                    null, gp.titleName(), gp.clan(), gp.note(),
-                    null, null, null, null, null));
+                    tags.get("_AGE"), gp.titleName(), gp.clan(), gp.note(),
+                    tags.get("_HIGHLIGHT"), null, null, null, null);
+            String avatarUrl = sanitizeImportedAvatar(tags.get("_AVATAR"));
+            if (avatarUrl != null) {
+                person = person.toBuilder().avatarUrl(avatarUrl).build();
+            }
+            people.put(personId, person);
         }
 
         Map<String, String> gedIdToFamilyId = new LinkedHashMap<>();
@@ -345,11 +379,49 @@ public class GedcomImportService {
         // 校验每个人物的日期
         for (Person person : data.people().values()) {
             DataValidationService.validatePersonDates(person);
-            // GEDCOM permits DEAT with no DATE: the death status is known, its date is not.
-            if (!Boolean.TRUE.equals(person.deceased()) || (person.death() != null && !person.death().isBlank())) {
+            // GEDCOM 允许 DEAT 无 DATE；有死亡年份或历法时也视为已有死亡信息。
+            boolean hasDeathInfo = (person.death() != null && !person.death().isBlank())
+                    || person.deathYear() != null
+                    || (person.deathCalendar() != null && !person.deathCalendar().isBlank());
+            if (!Boolean.TRUE.equals(person.deceased()) || hasDeathInfo) {
                 DataValidationService.validatePersonLifeStatus(person.toMap());
             }
         }
+    }
+
+    private static boolean isYes(String value) {
+        return value != null && "Y".equalsIgnoreCase(value.trim());
+    }
+
+    private static Integer intOrNull(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 本系统尚无字段承载的 GEDCOM 数据：不能静默丢弃，必须作为导入警告返回。
+     */
+    private List<String> droppedDataWarnings(ParseResult parsed) {
+        int places = 0;
+        for (GedcomPerson gp : parsed.persons()) {
+            if (gp.birthPlace() != null && !gp.birthPlace().isBlank()) places++;
+            if (gp.deathPlace() != null && !gp.deathPlace().isBlank()) places++;
+        }
+        int familyNotes = (int) parsed.families().stream()
+                .filter(family -> family.note() != null && !family.note().isBlank())
+                .count();
+        List<String> warnings = new ArrayList<>();
+        if (places > 0) {
+            warnings.add(String.format("GEDCOM 中有 %d 处生卒地点信息，本系统暂不支持保存，已跳过", places));
+        }
+        if (familyNotes > 0) {
+            warnings.add(String.format("GEDCOM 中有 %d 条家庭备注，本系统暂不支持保存，已跳过", familyNotes));
+        }
+        return warnings;
     }
 
     private String defaultSettingsJson() {

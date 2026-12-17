@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import http from './http'
-import { getShareMeta, getSharePhotoUrl, getSharePublication } from './share'
+import { getShareMeta, getSharePhotoUrl, getSharePublication, resolveSharePhotoUrl } from './share'
 
 describe('api/share', () => {
   beforeEach(() => {
@@ -41,5 +41,18 @@ describe('api/share', () => {
 
   it('getSharePhotoUrl builds the share photo proxy path', () => {
     expect(getSharePhotoUrl('tok-3', 42)).toBe('/api/shares/tok-3/photos/42')
+  })
+
+  it('resolveSharePhotoUrl rewrites same-origin private photos even with cache query', () => {
+    expect(resolveSharePhotoUrl('tok-3', '/api/photos/42')).toBe('/api/shares/tok-3/photos/42')
+    expect(resolveSharePhotoUrl('tok-3', '/api/photos/42?v=2')).toBe('/api/shares/tok-3/photos/42')
+    expect(resolveSharePhotoUrl('tok-3', `${window.location.origin}/api/photos/7?x=1`)).toBe(
+      '/api/shares/tok-3/photos/7',
+    )
+    expect(resolveSharePhotoUrl('tok-3', 'https://cdn.example.com/a.png')).toBe('https://cdn.example.com/a.png')
+    expect(resolveSharePhotoUrl('tok-3', 'https://cdn.example.com/api/photos/7')).toBe(
+      'https://cdn.example.com/api/photos/7',
+    )
+    expect(resolveSharePhotoUrl('tok-3', undefined)).toBeUndefined()
   })
 })

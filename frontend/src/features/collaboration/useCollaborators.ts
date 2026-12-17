@@ -29,24 +29,27 @@ export const DEFAULT_REDACTION_PROFILE = {
   dates: 'LIVING',
   note: 'LIVING',
   photo: 'LIVING',
+  name: 'NONE',
+  gender: 'LIVING',
+  clan: 'LIVING',
+  titleName: 'LIVING',
 }
 
 /**
  * 展示用回退值，必须与后端 {@code PublicationViewProjector.DEFAULT_REDACTION_PROFILE} 一致。
- *
- * <p>当某条授权的 profile 缺失/为空时，真正生效的是后端默认值
- * （`dates: LIVING, note: LIVING, photo: NONE`）。如果这里回退成 `photo: LIVING`，
- * 界面会声称“在世者照片已隐藏”，而实际上后端正在公开它们。
+ * 缺失 profile 时后端使用这一份默认值：在世者姓名可见，性别/宗族/字辈/照片/生卒/简介隐藏。
  */
 export const FALLBACK_REDACTION_PROFILE = {
-  dates: 'LIVING',
-  note: 'LIVING',
-  photo: 'NONE',
+  ...DEFAULT_REDACTION_PROFILE,
 }
 
 export function parseRedactionProfile(profileStr?: string) {
   try {
-    return profileStr ? JSON.parse(profileStr) : { ...FALLBACK_REDACTION_PROFILE }
+    const parsed = profileStr ? JSON.parse(profileStr) : null
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { ...FALLBACK_REDACTION_PROFILE, ...parsed }
+    }
+    return { ...FALLBACK_REDACTION_PROFILE }
   } catch {
     return { ...FALLBACK_REDACTION_PROFILE }
   }

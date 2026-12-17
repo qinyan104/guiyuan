@@ -3,7 +3,7 @@ import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { AlertTriangle, Clock, Download, GitBranch, Link2Off, Loader2, Maximize2, Minus, Plus } from 'lucide-vue-next'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
-import { getSharePublication, getShareMeta, getSharePhotoUrl } from '../api/share'
+import { getSharePublication, getShareMeta, resolveSharePhotoUrl } from '../api/share'
 import { getUserErrorMessage } from '../api/http'
 import { usePublicationState } from '../composables/usePublicationState'
 import { defaultSettings } from '../data/sampleFamily'
@@ -81,11 +81,8 @@ async function load() {
     const settingsData = { ...DEFAULT_SETTINGS, ...(data.settings || {}) } as PublicationSettings
 
     for (const person of Object.values(publicationData.people ?? {})) {
-      if (person.avatarUrl && person.avatarUrl.startsWith('/api/photos/')) {
-        const photoId = person.avatarUrl.split('/').pop()
-        if (photoId) {
-          person.avatarUrl = getSharePhotoUrl(currentToken, Number(photoId))
-        }
+      if (person.avatarUrl) {
+        person.avatarUrl = resolveSharePhotoUrl(currentToken, person.avatarUrl) ?? person.avatarUrl
       }
     }
 

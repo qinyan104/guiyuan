@@ -16,7 +16,7 @@ const props = defineProps<{
   hasShadow?: boolean
 }>()
 
-const photoUrl = usePersonPhoto(
+const { photoUrl, failed: photoFailed } = usePersonPhoto(
   () => props.person.avatarUrl,
   () => props.settings.showCard && props.settings.showPhoto,
 )
@@ -521,6 +521,7 @@ function handleMouseLeave() {
         :ry="isOu ? 0 : 4"
       />
       <image
+        v-if="!photoFailed"
         :href="photoUrl"
         :data-original-photo-url="person.avatarUrl"
         :x="card.width / 2 - photoWidth / 2"
@@ -530,6 +531,16 @@ function handleMouseLeave() {
         preserveAspectRatio="xMidYMid meet"
         :clip-path="isSu ? `url(#avatar-clip-su-${person.id})` : undefined"
       />
+      <g v-else class="person-card__photo-failed" data-photo-failed="true">
+        <path
+          class="person-card__photo-failed-mark"
+          :d="`M ${card.width / 2 - 10} ${photoY + photoHeight / 2 - 10} L ${card.width / 2 + 10} ${photoY + photoHeight / 2 + 10} M ${card.width / 2 + 10} ${photoY + photoHeight / 2 - 10} L ${card.width / 2 - 10} ${photoY + photoHeight / 2 + 10}`"
+          fill="none"
+          stroke="var(--border-color)"
+          stroke-width="1.5"
+          stroke-linecap="round"
+        />
+      </g>
       <rect
         :x="card.width / 2 - photoWidth / 2"
         :y="photoY"

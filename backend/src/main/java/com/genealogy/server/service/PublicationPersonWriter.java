@@ -283,9 +283,11 @@ public class PublicationPersonWriter {
         entity.setBirthYear(personData.birthYear());
         entity.setDeathYear(personData.deathYear());
         entity.setBirthCalendar(normalizeCalendar(personData.birthCalendar()));
-        entity.setDeathCalendar(normalizeCalendar(personData.deathCalendar()));
+        String deathCalendar = normalizeCalendar(personData.deathCalendar());
+        entity.setDeathCalendar(deathCalendar);
         boolean deceasedFromData = Boolean.TRUE.equals(personData.deceased());
-        entity.setDeceased(death != null && !death.isBlank() || deceasedFromData);
+        boolean hasDeathInfo = DataValidationService.hasDeathInfo(death, personData.deathYear(), deathCalendar);
+        entity.setDeceased(hasDeathInfo || deceasedFromData);
         entity.setAge(personData.age());
         entity.setTitleName(personData.titleName());
         entity.setClan(personData.clan());

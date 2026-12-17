@@ -19,15 +19,28 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.util.*;
 
 @Service
 public class BranchStewardshipService {
+
+    private static final ObjectMapper MERGE_BASE_MAPPER = new ObjectMapper();
+    private static final TypeReference<Map<String, Map<String, String>>> MERGE_BASE_TYPE = new TypeReference<>() {};
+    private static final List<String> MERGE_FIELDS = List.of(
+            "name", "gender", "birth", "death", "birthYear", "deathYear",
+            "birthCalendar", "deathCalendar", "deceased", "age",
+            "titleName", "clan", "note", "highlightRole");
 
     private final PublicationRepository publicationRepository;
     private final PersonRepository personRepository;
@@ -40,6 +53,7 @@ public class BranchStewardshipService {
     private final PhotoService photoService;
     private final PublicationAuthorizationService authorizationService;
     private final UserRepository userRepository;
+    private final TransactionTemplate insertTransaction;
 
     public BranchStewardshipService(PublicationRepository publicationRepository,
                                     PersonRepository personRepository,
@@ -51,7 +65,8 @@ public class BranchStewardshipService {
                                     PublicationTreeLoader treeLoader,
                                     PhotoService photoService,
                                     PublicationAuthorizationService authorizationService,
-                                    UserRepository userRepository) {
+                                    UserRepository userRepository,
+                                    PlatformTransactionManager transactionManager) {
         this.publicationRepository = publicationRepository;
         this.personRepository = personRepository;
         this.familyRepository = familyRepository;
@@ -63,6 +78,8 @@ public class BranchStewardshipService {
         this.photoService = photoService;
         this.authorizationService = authorizationService;
         this.userRepository = userRepository;
+        this.insertTransaction = new TransactionTemplate(transactionManager);
+        this.insertTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -106,6 +123,7 @@ public class BranchStewardshipService {
 
         Map<Long, Long> personDbIdMap = new HashMap<>();
         Long newRootPersonDbId = null;
+        List<Person> branchPersons = new ArrayList<>();
         for (Person src : sourcePersons) {
             Person copy = copyPerson(src, branch.getId());
             if (src.getId().equals(rootPerson.getId())) {
@@ -114,10 +132,14 @@ public class BranchStewardshipService {
             }
             copy = personRepository.save(copy);
             personDbIdMap.put(src.getId(), copy.getId());
+            branchPersons.add(copy);
             if (src.getId().equals(rootPerson.getId())) {
                 newRootPersonDbId = copy.getId();
             }
         }
+        // 分房时刻的支谱人物字段快照，作为归宗三方合并的基线。
+        branch.setBranchBaseJson(serializeMergeBase(branchPersons));
+        branch = publicationRepository.save(branch);
 
         Map<Long, List<FamilyMember>> sourceMembersByFamily = new HashMap<>();
         if (!sourceFamilies.isEmpty()) {
@@ -281,8 +303,9 @@ public class BranchStewardshipService {
         req.setTargetRevision(targetRevision);
         req.setSummary(summary != null ? summary.trim() : null);
         req.setStatus("PENDING");
+        BranchSyncRequest toSave = req;
         try {
-            req = syncRequestRepository.save(req);
+            req = insertTransaction.execute(status -> syncRequestRepository.saveAndFlush(toSave));
         } catch (DataIntegrityViolationException e) {
             Optional<BranchSyncRequest> concurrent = syncRequestRepository
                     .findFirstByBranchPublicationIdAndMasterPublicationIdAndMountPersonIdAndTargetRevisionAndStatusOrderByIdAsc(
@@ -356,28 +379,61 @@ public class BranchStewardshipService {
 
         Map<Long, Long> syncedPersonIds = new HashMap<>();
         Map<String, String> resolvedPersonIds = new HashMap<>();
+        // 字段级三方合并：总谱现值 = ours，支谱值 = theirs，分房/上次归宗时的基线 = base。
+        // 仅单侧改动的字段自动并入；两侧都改且不一致的字段拒绝归宗并列出冲突，不静默覆盖总谱。
+        Map<String, Map<String, String>> mergeBase = parseMergeBase(branch.getBranchBaseJson());
+        Map<Long, Person> existingTargets = new HashMap<>();
+        Map<Long, Map<String, String>> mergedFields = new HashMap<>();
+        List<String> mergeConflicts = new ArrayList<>();
+        for (Person source : sourcePeople) {
+            Person existingTarget = null;
+            if (source.getId().equals(branchRoot.getId())) {
+                existingTarget = mount;
+            } else {
+                Optional<Person> found = personRepository.findByPublicationIdAndPersonId(masterPubId, source.getPersonId());
+                if (found.isPresent() && (masterSubtreePersonIds.isEmpty() || masterSubtreePersonIds.contains(found.get().getId()))) {
+                    existingTarget = found.get();
+                }
+            }
+            if (existingTarget != null) {
+                Map<String, String> base = mergeBase.get(source.getPersonId());
+                if (base == null || base.isEmpty()) {
+                    throw new ConflictException("支谱缺少分房基线，无法自动合并总谱修改，请人工核对后再归宗");
+                }
+                existingTargets.put(source.getId(), existingTarget);
+                mergedFields.put(source.getId(), planFieldMerge(source, existingTarget, base, mergeConflicts));
+            }
+        }
+        if (!mergeConflicts.isEmpty()) {
+            String detail = String.join("、", mergeConflicts.stream().limit(5).toList());
+            String suffix = mergeConflicts.size() > 5 ? " 等共 " + mergeConflicts.size() + " 处" : "";
+            throw new ConflictException("总谱与支谱同时修改了" + detail + suffix + "，请先在总谱或支谱中统一后再归宗");
+        }
         for (Person source : sourcePeople) {
             Person target;
             if (source.getId().equals(branchRoot.getId())) {
                 // 分房时人物 personId 原样复制，归宗应更新总谱原人物，不能新建重复人物。
                 target = mount;
+            } else if (existingTargets.containsKey(source.getId())) {
+                target = existingTargets.get(source.getId());
             } else {
                 Optional<Person> existingTarget = personRepository.findByPublicationIdAndPersonId(masterPubId, source.getPersonId());
-                if (existingTarget.isPresent() && (masterSubtreePersonIds.isEmpty() || masterSubtreePersonIds.contains(existingTarget.get().getId()))) {
-                    target = existingTarget.get();
-                } else {
-                    String targetPersonId = existingTarget.isEmpty()
-                            ? source.getPersonId()
-                            : allocateUniqueSyncId("sync_" + branch.getId() + "_" + source.getPersonId(),
-                                    candidate -> personRepository.findByPublicationIdAndPersonId(masterPubId, candidate).isPresent());
-                    Person created = new Person();
-                    created.setPublicationId(masterPubId);
-                    created.setPersonId(targetPersonId);
-                    target = created;
-                }
+                String targetPersonId = existingTarget.isEmpty()
+                        ? source.getPersonId()
+                        : allocateUniqueSyncId("sync_" + branch.getId() + "_" + source.getPersonId(),
+                                candidate -> personRepository.findByPublicationIdAndPersonId(masterPubId, candidate).isPresent());
+                Person created = new Person();
+                created.setPublicationId(masterPubId);
+                created.setPersonId(targetPersonId);
+                target = created;
             }
             resolvedPersonIds.put(source.getPersonId(), target.getPersonId());
-            copyPersonProfile(source, target);
+            Map<String, String> merged = mergedFields.get(source.getId());
+            if (merged != null) {
+                applyFieldValues(target, merged);
+            } else {
+                copyPersonProfile(source, target);
+            }
             if (!source.getId().equals(branchRoot.getId())) {
                 target.setPrimaryParentFamilyId(source.getPrimaryParentFamilyId());
                 target.setIsMountPoint(Boolean.TRUE.equals(source.getIsMountPoint()));
@@ -457,6 +513,9 @@ public class BranchStewardshipService {
         // @Version 自动递增并校验乐观锁；任何冲突或写入失败都回滚申请及全部实体。
         master.setRevision((master.getRevision() != null ? master.getRevision() : 0L) + 1);
         publicationRepository.save(master);
+        // 本次合并结果同时成为支谱侧的合并基线，下次归宗以「支谱未再改动」为基准。
+        branch.setBranchBaseJson(serializeMergeBase(sourcePeople));
+        publicationRepository.save(branch);
         try {
             publicationRepository.flush();
         } catch (ObjectOptimisticLockingFailureException e) {
@@ -484,6 +543,130 @@ public class BranchStewardshipService {
         target.setClan(source.getClan());
         target.setNote(source.getNote());
         target.setHighlightRole(source.getHighlightRole());
+        normalizeDeceased(target);
+    }
+
+    private Map<String, String> fieldValues(Person person) {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("name", person.getName());
+        values.put("gender", person.getGender());
+        values.put("birth", person.getBirth());
+        values.put("death", person.getDeath());
+        values.put("birthYear", person.getBirthYear() == null ? null : String.valueOf(person.getBirthYear()));
+        values.put("deathYear", person.getDeathYear() == null ? null : String.valueOf(person.getDeathYear()));
+        values.put("birthCalendar", person.getBirthCalendar());
+        values.put("deathCalendar", person.getDeathCalendar());
+        values.put("deceased", person.getDeceased() == null ? null : String.valueOf(person.getDeceased()));
+        values.put("age", person.getAge());
+        values.put("titleName", person.getTitleName());
+        values.put("clan", person.getClan());
+        values.put("note", person.getNote());
+        values.put("highlightRole", person.getHighlightRole());
+        return values;
+    }
+
+    private void applyFieldValues(Person target, Map<String, String> values) {
+        target.setName(values.get("name"));
+        target.setGender(values.get("gender"));
+        target.setBirth(values.get("birth"));
+        target.setDeath(values.get("death"));
+        target.setBirthYear(parseInteger(values.get("birthYear")));
+        target.setDeathYear(parseInteger(values.get("deathYear")));
+        target.setBirthCalendar(values.get("birthCalendar"));
+        target.setDeathCalendar(values.get("deathCalendar"));
+        target.setDeceased(values.get("deceased") == null ? null : Boolean.valueOf(values.get("deceased")));
+        target.setAge(values.get("age"));
+        target.setTitleName(values.get("titleName"));
+        target.setClan(values.get("clan"));
+        target.setNote(values.get("note"));
+        target.setHighlightRole(values.get("highlightRole"));
+        normalizeDeceased(target);
+    }
+
+    private void normalizeDeceased(Person target) {
+        if (DataValidationService.hasDeathInfo(target.getDeath(), target.getDeathYear(), target.getDeathCalendar())) {
+            target.setDeceased(true);
+        }
+    }
+
+    private Integer parseInteger(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Integer.valueOf(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String fieldLabel(String field) {
+        return switch (field) {
+            case "name" -> "姓名";
+            case "gender" -> "性别";
+            case "birth" -> "出生日期";
+            case "death" -> "去世日期";
+            case "birthYear" -> "出生年";
+            case "deathYear" -> "去世年";
+            case "birthCalendar" -> "出生历法";
+            case "deathCalendar" -> "去世历法";
+            case "deceased" -> "是否已故";
+            case "age" -> "年龄";
+            case "titleName" -> "称谓";
+            case "clan" -> "宗族";
+            case "note" -> "备注";
+            case "highlightRole" -> "高亮角色";
+            default -> field;
+        };
+    }
+
+    /**
+     * 计算归宗时目标人物应取的字段值，不直接写入实体；双侧都改且不一致的字段记入 conflicts。
+     * 返回 null 表示该人物没有基线（分房前的旧支谱），沿用整体覆盖的旧行为。
+     */
+    private Map<String, String> planFieldMerge(Person source, Person target, Map<String, String> base,
+                                               List<String> conflicts) {
+        Map<String, String> theirs = fieldValues(source);
+        Map<String, String> ours = fieldValues(target);
+        Map<String, String> merged = new LinkedHashMap<>(ours);
+        boolean hasBase = base != null && !base.isEmpty();
+        for (String field : MERGE_FIELDS) {
+            String o = ours.get(field);
+            String t = theirs.get(field);
+            if (Objects.equals(o, t)) continue;
+            if (!hasBase || Objects.equals(o, base.get(field))) {
+                // 总谱未改（或没有基线可比）→ 采用支谱的改动
+                merged.put(field, t);
+                continue;
+            }
+            if (Objects.equals(t, base.get(field))) {
+                // 只有总谱改过 → 保留总谱值
+                continue;
+            }
+            conflicts.add("人物「" + target.getName() + "」的「" + fieldLabel(field) + "」字段");
+        }
+        return merged;
+    }
+
+    private String serializeMergeBase(List<Person> persons) {
+        Map<String, Map<String, String>> snapshot = new LinkedHashMap<>();
+        for (Person person : persons) {
+            snapshot.put(person.getPersonId(), fieldValues(person));
+        }
+        try {
+            return MERGE_BASE_MAPPER.writeValueAsString(snapshot);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("无法序列化分房基线快照", e);
+        }
+    }
+
+    private Map<String, Map<String, String>> parseMergeBase(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            Map<String, Map<String, String>> parsed = MERGE_BASE_MAPPER.readValue(json, MERGE_BASE_TYPE);
+            return parsed == null ? Map.of() : parsed;
+        } catch (JsonProcessingException e) {
+            // 无法解析的基线按“无基线”处理，退回旧的整体覆盖语义，避免历史数据把归宗彻底锁死。
+            return Map.of();
+        }
     }
 
     private void syncPhoto(Person source, Person target) {
@@ -555,6 +738,7 @@ public class BranchStewardshipService {
         p.setNote(src.getNote());
         p.setHighlightRole(src.getHighlightRole());
         p.setPrimaryParentFamilyId(src.getPrimaryParentFamilyId());
+        normalizeDeceased(p);
         return p;
     }
 

@@ -3,7 +3,7 @@ import { Loader2, Lock, Star, Trash2 } from 'lucide-vue-next'
 import AppSelect from './AppSelect.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
 import type { AccessRecord } from '../api/accessManage'
-import { FALLBACK_REDACTION_PROFILE } from '../features/collaboration/useCollaborators'
+import { parseRedactionProfile } from '../features/collaboration/useCollaborators'
 import BaseButton from './BaseButton.vue'
 import BaseTag from './BaseTag.vue'
 
@@ -29,11 +29,7 @@ function avatarClass(role: string): string {
 }
 
 function parseProfile(profileStr?: string) {
-  try {
-    return profileStr ? JSON.parse(profileStr) : { ...FALLBACK_REDACTION_PROFILE }
-  } catch {
-    return { ...FALLBACK_REDACTION_PROFILE }
-  }
+  return parseRedactionProfile(profileStr)
 }
 </script>
 
@@ -138,6 +134,42 @@ function parseProfile(profileStr?: string) {
                 :modelValue="parseProfile(record.redactionProfile).photo"
                 :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
                 @change="(v: string) => $emit('profile-change', record, 'photo', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">姓名</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).name"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'MASK', label: '在世打码' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'name', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">性别</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).gender"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'gender', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">宗族</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).clan"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'clan', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">字辈</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).titleName"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'titleName', v)"
               />
             </label>
           </div>

@@ -11,12 +11,28 @@ export interface CardTexture {
   height: number
 }
 
+/** ImageBitmap 必须显式 close 才能归还位图占用的原生内存；HTMLImageElement 无需处理。 */
+export function disposeTextureImage(image: HTMLImageElement | ImageBitmap | null | undefined) {
+  if (!image) return
+  const close = (image as { close?: unknown }).close
+  if (typeof close === 'function') {
+    close.call(image)
+  }
+}
+
+/** 释放一个纹理的底层位图；对普通图片纹理是空操作。 */
+export function disposeCardTexture(texture: CardTexture | null | undefined) {
+  disposeTextureImage(texture?.image)
+}
+
 interface CacheEntry {
   signature: string
   texture: CardTexture
 }
 
 const SHADOW_PADDING = 40
+
+export const DATA_URL_CACHE_MAX_ENTRIES = 64
 
 function nestedRules(rule: CSSRule): CSSRuleList | null {
   const nested = (rule as CSSRule & { cssRules?: CSSRuleList }).cssRules
@@ -82,7 +98,7 @@ async function toDataUrl(url: string): Promise<string | null> {
   }
 }
 
-async function inlineImages(element: Element, dataUrlCache: Map<string, Promise<string | null>>) {
+export async function inlineImages(element: Element, dataUrlCache: Map<string, Promise<string | null>>) {
   const images = Array.from(element.querySelectorAll('image'))
   await Promise.all(
     images.map(async image => {
@@ -90,6 +106,12 @@ async function inlineImages(element: Element, dataUrlCache: Map<string, Promise<
       if (!href || href.startsWith('data:')) return
       let pending = dataUrlCache.get(href)
       if (!pending) {
+        // 缓存必须有上限：不同人物照片各自占一条，长队列连续栅格化时不能无限增长。
+        while (dataUrlCache.size >= DATA_URL_CACHE_MAX_ENTRIES) {
+          const oldest = dataUrlCache.keys().next().value
+          if (oldest === undefined) break
+          dataUrlCache.delete(oldest)
+        }
         pending = toDataUrl(href)
         dataUrlCache.set(href, pending)
       }
@@ -236,8 +258,21 @@ export class CardTextureCache {
     if (options.evict !== false) this.evictTo(this.maxEntries)
   }
 
+  /** 移除指定人物的缓存条目（可限定为特定纹理实例），返回被移除的纹理。 */
+  remove(personId: string, texture?: CardTexture): CardTexture | undefined {
+    const entry = this.entries.get(personId)
+    if (!entry) return undefined
+    if (texture && entry.texture !== texture) return undefined
+    this.entries.delete(personId)
+    return entry.texture
+  }
 
-  /** Evicts least-recently-used entries down to the cap, skipping protected entries when possible. */
+  /**
+   * Evicts least-recently-used entries down to the cap.
+   * Non-protected entries are evicted first; if the protected set alone still
+   * exceeds the cap (very large viewport), the oldest protected entries are
+   * evicted as well so the cache stays strictly bounded.
+   */
   trim(protectedIds?: ReadonlySet<string>): string[] {
     const evicted: string[] = []
     while (this.entries.size > this.maxEntries) {
@@ -248,6 +283,7 @@ export class CardTextureCache {
           break
         }
       }
+      if (oldestKey === undefined) oldestKey = this.entries.keys().next().value
       if (oldestKey === undefined) break
       this.entries.delete(oldestKey)
       evicted.push(oldestKey)
@@ -310,7 +346,10 @@ export async function rasterizeCardTexture(options: RasterizeCardTextureOptions)
   if (isCancelled?.()) return null
   const prepared = await buildStandaloneSvg(sourceSvg, card, environment)
   const image = await loadSvgImage(prepared.source, prepared.pixelWidth, prepared.pixelHeight)
-  if (isCancelled?.()) return null
+  if (isCancelled?.()) {
+    disposeTextureImage(image)
+    return null
+  }
   const texture: CardTexture = {
     personId: card.personId,
     image,
@@ -353,7 +392,13 @@ export async function rasterizeCardTextures(
 
   const concurrency = Math.min(4, Math.max(1, cards.length))
   await Promise.all(Array.from({ length: concurrency }, () => worker()))
-  if (isCancelled?.()) return null
+  if (isCancelled?.()) {
+    for (const [personId, texture] of textures) {
+      cache.remove(personId, texture)
+      disposeCardTexture(texture)
+    }
+    return null
+  }
   cache.retain(new Set(cards.map(card => card.personId)))
   return textures
 }

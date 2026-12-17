@@ -176,7 +176,7 @@ public class PublicationTreeLoader {
 
             PersonBuilder personJson = com.genealogy.server.types.Person.builder()
                     .id(federatedId).dbId(person.getId()).name(person.getName()).gender(person.getGender())
-                    .rowVersion(person.getRowVersion());
+                    .rowVersion(person.getRowVersion() == null ? 0L : person.getRowVersion());
             if (person.getBirth() != null) personJson.birth(person.getBirth());
             if (person.getDeath() != null) personJson.death(person.getDeath());
             if (person.getBirthYear() != null) personJson.birthYear(person.getBirthYear());

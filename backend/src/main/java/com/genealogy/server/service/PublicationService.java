@@ -372,8 +372,8 @@ public class PublicationService {
         if (data.hasField("deceased")) {
             person.setDeceased(data.getDeceased());
         }
-        // 如果 death 有值，自动推断为已故（避免前端未传 deceased 导致数据不一致）
-        if (person.getDeath() != null && !person.getDeath().isBlank()) {
+        // 非空死亡日期/年份/历法统一归一化为已故，避免不变量分裂。
+        if (DataValidationService.hasDeathInfo(person.getDeath(), person.getDeathYear(), person.getDeathCalendar())) {
             person.setDeceased(true);
         }
         var validationPerson = com.genealogy.server.types.Person.builder().name(person.getName())

@@ -166,6 +166,9 @@ public class ReviewService {
             case "note" -> person.setNote(value);
             default -> throw new BadRequestException("不支持的修改字段: " + field);
         }
+        if (DataValidationService.hasDeathInfo(person.getDeath(), person.getDeathYear(), person.getDeathCalendar())) {
+            person.setDeceased(true);
+        }
 
         Map<String, Object> validationMap = new HashMap<>();
         validationMap.put("name", person.getName());

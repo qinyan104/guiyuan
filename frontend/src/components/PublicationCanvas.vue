@@ -5,6 +5,7 @@ import {
   type CardTexture,
   CardTextureCache,
   type CardTextureRasterEnvironment,
+  disposeCardTexture,
   prepareCardTextureEnvironment,
   rasterizeCardTexture,
   rasterizeCardTextures,
@@ -100,6 +101,8 @@ let textureQueue: PositionedCard[] = []
 let textureProcessingGeneration: number | null = null
 let lazyTextureRefreshTimer: ReturnType<typeof setTimeout> | null = null
 const pendingTextureIds = new Set<string>()
+const staleTextureIds = new Set<string>()
+const inFlightTextureGeneration = new Map<string, number>()
 let lazyTextureEnvironment: CardTextureRasterEnvironment | null = null
 let canvasRafId: number | null = null
 let canvasLineColor = '#000000'
@@ -204,12 +207,20 @@ const spatialIndex = computed<SpatialIndex>(() => {
   return { cards, lines }
 })
 
+function viewportOverscanX() {
+  return Math.min(viewportWidth.value * 0.5, 640)
+}
+
+function viewportOverscanY() {
+  return Math.min(viewportHeight.value * 0.5, 360)
+}
+
 const renderBounds = computed(() => {
   const zoom = Math.max(0.1, renderZoom.value)
   // Keep the initial SVG mount bounded for very large trees. A full viewport
   // of overscan on both sides can otherwise materialize thousands of cards at once.
-  const overscanX = Math.min(viewportWidth.value * 0.5, 640)
-  const overscanY = Math.min(viewportHeight.value * 0.5, 360)
+  const overscanX = viewportOverscanX()
+  const overscanY = viewportOverscanY()
   return {
     left: props.layout.width / 2 + (-viewportWidth.value / 2 - renderPanX.value - overscanX) / zoom,
     right: props.layout.width / 2 + (viewportWidth.value / 2 - renderPanX.value + overscanX) / zoom,
@@ -371,14 +382,21 @@ let localZoom = props.settings.zoom
 
 function refreshRenderWindow(force = false) {
   if (canvasActive.value) return false
-  const panThresholdX = Math.max(240, viewportWidth.value * 0.5)
-  const panThresholdY = Math.max(180, viewportHeight.value * 0.5)
+  const overscanX = viewportOverscanX()
+  const overscanY = viewportOverscanY()
+  // 平移/缩放的延迟刷新阈值必须由同一份 overscan 推导，保证在已渲染窗口
+  // 完全离开视口之前触发刷新（此前固定阈值在小视口或缩小到 0.67 以下时会露出空白）。
+  const panThresholdX = Math.max(120, overscanX * 0.5)
+  const panThresholdY = Math.max(90, overscanY * 0.5)
+  const vw = Math.max(1, viewportWidth.value)
+  const vh = Math.max(1, viewportHeight.value)
+  const minZoomRatio = Math.max(vw / (vw + overscanX * 2), vh / (vh + overscanY * 2))
   const zoomRatio = localZoom / renderZoom.value
   if (
     !force &&
     Math.abs(localPanX - renderPanX.value) < panThresholdX &&
     Math.abs(localPanY - renderPanY.value) < panThresholdY &&
-    zoomRatio > 0.67 &&
+    zoomRatio > minZoomRatio &&
     zoomRatio < 1.5
   )
     return false
@@ -452,8 +470,6 @@ let pinchMidY = 0
 let hoveredCanvasPersonId: string | null = null
 let themeObserver: MutationObserver | null = null
 let sourceObserver: MutationObserver | null = null
-let lastPruneViewKey = ''
-let lastPruneAllProtected = false
 
 function getTextureScale(): number {
   return Math.min(2.5, Math.max(1.5, (window.devicePixelRatio || 1) * 1.5))
@@ -554,11 +570,12 @@ function drawCanvasLines(ctx: CanvasRenderingContext2D) {
       view.viewBottom,
     )
       .map(index => props.layout.lines[index])
-      .filter(line =>
-        Math.max(line.x1, line.x2) >= view.viewLeft &&
-        Math.min(line.x1, line.x2) <= view.viewRight &&
-        Math.max(line.y1, line.y2) >= view.viewTop &&
-        Math.min(line.y1, line.y2) <= view.viewBottom,
+      .filter(
+        line =>
+          Math.max(line.x1, line.x2) >= view.viewLeft &&
+          Math.min(line.x1, line.x2) <= view.viewRight &&
+          Math.max(line.y1, line.y2) >= view.viewTop &&
+          Math.min(line.y1, line.y2) <= view.viewBottom,
       )
   }
   const regular: Array<(typeof props.layout.lines)[number]> = []
@@ -604,10 +621,7 @@ function getCanvasViewBounds() {
   }
 }
 
-function isCardInCanvasView(
-  card: PositionedCard,
-  bounds: ReturnType<typeof getCanvasViewBounds>,
-): boolean {
+function isCardInCanvasView(card: PositionedCard, bounds: ReturnType<typeof getCanvasViewBounds>): boolean {
   return !(
     card.x + card.width < bounds.viewLeft ||
     card.x > bounds.viewRight ||
@@ -617,13 +631,9 @@ function isCardInCanvasView(
 }
 
 function pruneLazyTextures() {
-  if (!isLazyCanvas.value || textures.size <= TEXTURE_CACHE_MAX_ENTRIES) return
+  if (!isLazyCanvas.value) return
+  if (textures.size <= TEXTURE_CACHE_MAX_ENTRIES && textureCache.size <= TEXTURE_CACHE_MAX_ENTRIES) return
   const bounds = getCanvasViewBounds()
-  const viewKey = `${bounds.viewLeft}|${bounds.viewRight}|${bounds.viewTop}|${bounds.viewBottom}`
-  // When the viewport alone holds more cards than the cache limit, every cached
-  // texture is protected and the overflow is intentional. Skip repeated scans
-  // until the viewport moves or an off-screen entry appears.
-  if (viewKey === lastPruneViewKey && lastPruneAllProtected) return
   const protectedIds = new Set<string>()
   const visibleIndexes = collectSpatialIndexes(
     spatialIndex.value.cards,
@@ -636,16 +646,30 @@ function pruneLazyTextures() {
     const card = props.layout.cards[index]
     if (isCardInCanvasView(card, bounds)) protectedIds.add(card.personId)
   }
+  // trim 现在严格保证不超过上限，即使可见卡片本身超过上限也会淘汰最旧纹理，缓存不再无界增长。
   for (const key of textureCache.trim(protectedIds)) {
+    staleTextureIds.delete(key)
+    const evicted = textures.get(key)
+    if (!evicted) continue
     textures.delete(key)
+    disposeCardTexture(evicted)
   }
-  lastPruneViewKey = viewKey
-  lastPruneAllProtected = textures.size > TEXTURE_CACHE_MAX_ENTRIES
+}
+
+function disposeStaleTextures(previous: Map<string, CardTexture>, current: Map<string, CardTexture>) {
+  const liveImages = new Set<CardTexture['image']>()
+  for (const texture of current.values()) liveImages.add(texture.image)
+  for (const texture of previous.values()) {
+    if (!liveImages.has(texture.image)) disposeCardTexture(texture)
+  }
 }
 
 function rememberTexture(texture: CardTexture) {
+  const previous = textures.get(texture.personId)
   textures.delete(texture.personId)
   textures.set(texture.personId, texture)
+  staleTextureIds.delete(texture.personId)
+  if (previous && previous !== texture) disposeCardTexture(previous)
   pruneLazyTextures()
 }
 
@@ -658,7 +682,7 @@ function syncRasterSourceCards() {
 
 function requestCardTexture(card: PositionedCard, generation: number): boolean {
   const personId = card.personId
-  if (textures.has(personId) || pendingTextureIds.has(personId)) return false
+  if ((textures.has(personId) && !staleTextureIds.has(personId)) || pendingTextureIds.has(personId)) return false
   const slots = rasterSourceSlots.value
   const slotIndex = slots.findIndex(item => item === null)
   if (slotIndex < 0) return false
@@ -671,29 +695,58 @@ function requestCardTexture(card: PositionedCard, generation: number): boolean {
   return true
 }
 
+function dropQueuedTexturesOutside(visibleIds: ReadonlySet<string>) {
+  let dropped = false
+  for (const personId of [...pendingTextureIds]) {
+    if (visibleIds.has(personId)) continue
+    if (inFlightTextureGeneration.get(personId) === textureGeneration) continue
+    pendingTextureIds.delete(personId)
+    dropped = true
+  }
+  if (!dropped) return false
+  textureQueue = textureQueue.filter(card => pendingTextureIds.has(card.personId))
+  syncRasterSourceCards()
+  return true
+}
+
 function requestVisibleCanvasTextures(viewLeft: number, viewRight: number, viewTop: number, viewBottom: number) {
   if (!isLazyCanvas.value || !lazyTextureEnvironment || canvasActive.value !== true) return
   if (isDragging.value || isInertiaActive.value || isZooming.value) return
-  if (pendingTextureIds.size >= LAZY_TEXTURE_QUEUE_LIMIT) return
   pruneLazyTextures()
-  const limit = Math.min(LAZY_TEXTURE_REQUEST_BATCH, LAZY_TEXTURE_QUEUE_LIMIT - pendingTextureIds.size)
-  if (limit <= 0) return
   const generation = textureGeneration
-  const visibleIndexes = collectSpatialIndexes(
-    spatialIndex.value.cards,
-    viewLeft,
-    viewRight,
-    viewTop,
-    viewBottom,
-  )
-  let requested = 0
+  const visibleIndexes = collectSpatialIndexes(spatialIndex.value.cards, viewLeft, viewRight, viewTop, viewBottom)
+  const visibleIds = new Set<string>()
+  const candidates: PositionedCard[] = []
   for (const index of visibleIndexes) {
-    if (requested >= limit) break
     const card = props.layout.cards[index]
     if (card.x + card.width < viewLeft || card.x > viewRight) continue
     if (card.y + card.height < viewTop || card.y > viewBottom) continue
-    if (textures.has(card.personId) || pendingTextureIds.has(card.personId)) continue
+    visibleIds.add(card.personId)
+    if (textures.has(card.personId) && !staleTextureIds.has(card.personId)) continue
+    if (pendingTextureIds.has(card.personId)) continue
+    candidates.push(card)
+  }
+  if (candidates.length === 0) return
+  const centerX = (viewLeft + viewRight) / 2
+  const centerY = (viewTop + viewBottom) / 2
+  const distanceToCenter = (card: PositionedCard) => {
+    const dx = card.x + card.width / 2 - centerX
+    const dy = card.y + card.height / 2 - centerY
+    return dx * dx + dy * dy
+  }
+  candidates.sort((a, b) => distanceToCenter(a) - distanceToCenter(b))
+  if (pendingTextureIds.size >= LAZY_TEXTURE_QUEUE_LIMIT && !dropQueuedTexturesOutside(visibleIds)) return
+  // 视口内卡片按离中心由近到远请求；队列满时淘汰已滑出视口的排队项，
+  // 避免旧请求（例如拖拽前位于边缘的卡片）占满 32 个槽位导致新进入视口的卡片长期占位。
+  const limit = Math.min(LAZY_TEXTURE_REQUEST_BATCH, LAZY_TEXTURE_QUEUE_LIMIT - pendingTextureIds.size)
+  let requested = 0
+  for (const card of candidates) {
+    if (requested >= limit) break
+    if (pendingTextureIds.size >= LAZY_TEXTURE_QUEUE_LIMIT && !dropQueuedTexturesOutside(visibleIds)) break
     if (requestCardTexture(card, generation)) requested += 1
+  }
+  if (requested > 0) {
+    textureQueue.sort((a, b) => distanceToCenter(a) - distanceToCenter(b))
   }
 }
 
@@ -753,6 +806,7 @@ async function processTextureQueue(generation: number) {
       const sourceSvg = sourceSvgRef.value
       if (!sourceSvg) break
       const batch = textureQueue.splice(0, LAZY_TEXTURE_WORKER_BATCH)
+      for (const card of batch) inFlightTextureGeneration.set(card.personId, generation)
       await Promise.all(
         batch.map(async card => {
           if (generation !== textureGeneration) return
@@ -769,12 +823,21 @@ async function processTextureQueue(generation: number) {
             })
             if (texture && generation === textureGeneration) {
               rememberTexture(texture)
+            } else if (texture) {
+              // 生成期间纹理代际已过期：从缓存撤回并释放位图，避免成为无人引用的孤儿。
+              textureCache.remove(card.personId, texture)
+              disposeCardTexture(texture)
             }
           } catch (error) {
             if (generation === textureGeneration) {
+              // 生成失败时放弃过期标记，保留旧纹理，避免同一可见卡片无限重试。
+              staleTextureIds.delete(card.personId)
               console.warn('Canvas 大谱人物纹理生成失败，继续显示占位卡片。', error)
             }
           } finally {
+            if (inFlightTextureGeneration.get(card.personId) === generation) {
+              inFlightTextureGeneration.delete(card.personId)
+            }
             if (generation === textureGeneration) pendingTextureIds.delete(card.personId)
           }
         }),
@@ -831,13 +894,7 @@ function drawCanvas() {
   const viewBottom = viewTop + height / localZoom
   requestVisibleCanvasTextures(viewLeft, viewRight, viewTop, viewBottom)
   const placeholderItems: Parameters<typeof drawCardCanvasPlaceholders>[1] = []
-  const visibleIndexes = collectSpatialIndexes(
-    spatialIndex.value.cards,
-    viewLeft,
-    viewRight,
-    viewTop,
-    viewBottom,
-  )
+  const visibleIndexes = collectSpatialIndexes(spatialIndex.value.cards, viewLeft, viewRight, viewTop, viewBottom)
   for (const index of visibleIndexes) {
     const card = props.layout.cards[index]
     if (overlayIds.has(card.personId)) continue
@@ -892,13 +949,7 @@ function findCardAtClientPoint(clientX: number, clientY: number): string | null 
   const y = clientY - viewportTop
   const worldX = props.layout.width / 2 + (x - viewportWidth.value / 2 - localPanX) / localZoom
   const worldY = props.layout.height / 2 + (y - viewportHeight.value / 2 - localPanY) / localZoom
-  const candidates = collectSpatialIndexes(
-    spatialIndex.value.cards,
-    worldX,
-    worldX,
-    worldY,
-    worldY,
-  )
+  const candidates = collectSpatialIndexes(spatialIndex.value.cards, worldX, worldX, worldY, worldY)
   for (let index = candidates.length - 1; index >= 0; index -= 1) {
     const card = props.layout.cards[candidates[index]]
     if (worldX >= card.x && worldX <= card.x + card.width && worldY >= card.y && worldY <= card.y + card.height) {
@@ -957,13 +1008,18 @@ function scheduleTextureRebuild(options: TextureRebuildOptions = {}) {
   textureGeneration += 1
   if (!keepCanvasActive) canvasReady.value = false
   if (isLazyCanvas.value) {
-    textureCache.clear()
-    textures.clear()
+    // 保留现有纹理继续绘制，只标记为过期并按可见优先级逐个替换，
+    // 避免重建期间整屏退回占位卡片（此前会清空全部纹理）。
+    for (const personId of textures.keys()) staleTextureIds.add(personId)
     textureQueue = []
     pendingTextureIds.clear()
+    inFlightTextureGeneration.clear()
     lazyTextureEnvironment = null
     textureProcessingGeneration = null
     rasterSourceSlots.value = rasterSourceSlots.value.map(() => null)
+  } else {
+    staleTextureIds.clear()
+    inFlightTextureGeneration.clear()
   }
   if (lazyTextureRefreshTimer !== null) {
     clearTimeout(lazyTextureRefreshTimer)
@@ -1031,8 +1087,18 @@ async function rebuildCanvasTextures() {
       signatureFor: cardTextureSignature,
       isCancelled: () => generation !== textureGeneration || !shouldUseCanvas.value,
     })
-    if (!next || generation !== textureGeneration) return
+    if (!next || generation !== textureGeneration) {
+      if (next) {
+        for (const [personId, texture] of next) {
+          textureCache.remove(personId, texture)
+          disposeCardTexture(texture)
+        }
+      }
+      return
+    }
+    const previousTextures = textures
     textures = next
+    disposeStaleTextures(previousTextures, next)
     resizeCanvasBacking()
     canvasReady.value = true
     await nextTick()
@@ -1093,6 +1159,8 @@ onBeforeUnmount(() => {
   }
   textureQueue = []
   pendingTextureIds.clear()
+  staleTextureIds.clear()
+  inFlightTextureGeneration.clear()
   lazyTextureEnvironment = null
   if (textureRebuildTimer !== null) {
     clearTimeout(textureRebuildTimer)
@@ -1108,6 +1176,7 @@ onBeforeUnmount(() => {
   themeObserver?.disconnect()
   themeObserver = null
   textureCache.clear()
+  textures.forEach(texture => disposeCardTexture(texture))
   textures.clear()
   textureGeneration += 1
 })

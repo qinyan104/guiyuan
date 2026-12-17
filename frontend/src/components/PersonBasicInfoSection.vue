@@ -6,14 +6,22 @@ import { parseYear, resolvePersonYear } from '../lib/dateUtils'
 import { textLooksLunar } from '../lib/chineseCalendar'
 import { buildDateHint } from '../lib/personDateHint'
 
-type BasicEditableField = 'birth' | 'death' | 'birthYear' | 'deathYear' | 'birthCalendar' | 'deathCalendar' | 'age'
+type BasicEditableField =
+  | 'birth'
+  | 'death'
+  | 'birthYear'
+  | 'deathYear'
+  | 'birthCalendar'
+  | 'deathCalendar'
+  | 'deceased'
+  | 'age'
 
 const props = defineProps<{
   person: Person
 }>()
 
 const emit = defineEmits<{
-  (e: 'update-person-field', p: { field: BasicEditableField; value: string | number | undefined }): void
+  (e: 'update-person-field', p: { field: BasicEditableField; value: string | number | boolean | undefined }): void
   (e: 'update-person-gender', g: Gender): void
 }>()
 
@@ -44,6 +52,9 @@ function updateDateTextField(field: 'birth' | 'death', event: Event) {
   const yearField = field === 'birth' ? 'birthYear' : 'deathYear'
   const calendarField = field === 'birth' ? 'birthCalendar' : 'deathCalendar'
   const trimmed = value.trim()
+  if (field === 'death') {
+    emit('update-person-field', { field: 'deceased', value: trimmed.length > 0 })
+  }
   if (!trimmed) {
     emit('update-person-field', { field: yearField, value: undefined })
     emit('update-person-field', { field: calendarField, value: undefined })

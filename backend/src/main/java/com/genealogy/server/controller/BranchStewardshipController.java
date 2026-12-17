@@ -71,7 +71,15 @@ public class BranchStewardshipController {
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, branchPubId, AccessPermission.READ_FULL);
-        return ApiResponse.success(stewardshipService.resolveMountSource(branchPubId));
+        Map<String, Object> source = stewardshipService.resolveMountSource(branchPubId);
+        Object masterId = source.get("masterPublicationId");
+        if (!(masterId instanceof Long masterPublicationId)
+                || !authorizationService.can(subject, masterPublicationId, AccessPermission.READ_FULL)) {
+            // 支谱成员未必有总谱访问权：无总谱权限时只返回挂载定位所需的 ID，不泄露总谱标题与人物姓名。
+            source.remove("masterTitle");
+            source.remove("mountPersonName");
+        }
+        return ApiResponse.success(source);
     }
 
     @Operation(summary = "提交支谱归宗同步", description = "分房负责人提交当前修订版本供总谱主修人验收")

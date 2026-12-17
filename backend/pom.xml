@@ -119,6 +119,41 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
+			<!-- 变异测试（PIT）：对本次审计的核心类运行，生成 reports/pitest/index.html -->
+			<plugin>
+				<groupId>org.pitest</groupId>
+				<artifactId>pitest-maven</artifactId>
+				<version>1.19.1</version>
+				<dependencies>
+					<dependency>
+						<groupId>org.pitest</groupId>
+						<artifactId>pitest-junit5-plugin</artifactId>
+						<version>1.2.2</version>
+					</dependency>
+				</dependencies>
+				<configuration>
+					<targetClasses>
+						<param>com.genealogy.server.service.PublicationViewProjector</param>
+						<param>com.genealogy.server.gedcom.GedcomExporter</param>
+						<param>com.genealogy.server.gedcom.GedcomParser</param>
+						<param>com.genealogy.server.validation.GenealogyValidationController</param>
+						<param>com.genealogy.server.config.GlobalExceptionHandler</param>
+					</targetClasses>
+					<targetTests>
+						<param>com.genealogy.server.service.FieldLevelPrivacyTest</param>
+						<param>com.genealogy.server.gedcom.*</param>
+						<param>com.genealogy.server.validation.GenealogyValidationPrivacyTest</param>
+						<param>com.genealogy.server.config.GlobalExceptionHandlerTest</param>
+					</targetTests>
+					<outputFormats>
+						<outputFormat>HTML</outputFormat>
+					</outputFormats>
+					<timestampedReports>false</timestampedReports>
+					<!-- 审计基线：mutation 71% / line 85%，阈值留出余量，防止测试断言退化后门禁静默变绿 -->
+					<mutationThreshold>60</mutationThreshold>
+					<coverageThreshold>80</coverageThreshold>
+				</configuration>
+			</plugin>
 		</plugins>
 	</build>
 

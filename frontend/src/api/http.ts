@@ -67,9 +67,15 @@ async function runSharedTokenRefresh(): Promise<string> {
 
 ;(http as { __sharedRefresh?: typeof runSharedTokenRefreshFull }).__sharedRefresh = runSharedTokenRefreshFull
 
+const NO_REFRESH_AUTH_PATHS = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'])
+
+/**
+ * 只有认证入口请求跳过 401 刷新重试，避免刷新循环。
+ * 其它 /auth/* 请求（如 /auth/me）在访问令牌过期时仍需正常刷新后重试。
+ */
 export function shouldRetryAuthRefresh(config: { url?: string } | AxiosRequestConfig): boolean {
-  const url = config.url ?? ''
-  return !url.startsWith('/auth/')
+  const url = (config.url ?? '').split('?')[0].replace(/\/+$/, '')
+  return !NO_REFRESH_AUTH_PATHS.has(url)
 }
 
 function getErrorConfigUrl(error: unknown): string {
