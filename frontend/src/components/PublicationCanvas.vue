@@ -49,9 +49,9 @@ const renderedZoom = ref(props.settings.zoom)
 const viewportWidth = ref(typeof window === 'undefined' ? 1280 : window.innerWidth)
 const viewportHeight = ref(typeof window === 'undefined' ? 720 : window.innerHeight)
 const LARGE_TREE_THRESHOLD = 40
-const CARD_CANVAS_EAGER_MAX_CARDS = 300
-const CARD_CANVAS_MAX_CARDS = 2000
-const TEXTURE_CACHE_MAX_ENTRIES = 320
+const CARD_CANVAS_EAGER_MAX_CARDS = 150
+const CARD_CANVAS_MAX_CARDS = 50000
+const TEXTURE_CACHE_MAX_ENTRIES = 1024
 const LAZY_TEXTURE_REQUEST_BATCH = 24
 const LAZY_TEXTURE_WORKER_BATCH = 1
 const LAZY_PHOTO_WAIT_MS = 900
@@ -114,6 +114,8 @@ const CARD_RENDER_BATCH_SIZE = 160
 const CARD_SETTLE_BATCH_SIZE = 8
 const SHADOW_RESTORE_BATCH_SIZE = 8
 const SHADOW_MIN_ZOOM = 0.5
+const textureShadowByZoom = computed(() => renderedZoom.value >= SHADOW_MIN_ZOOM)
+const textureHasShadow = computed(() => textureShadowByZoom.value && props.settings.cardShadowOpacity > 0)
 const renderedCardLimit = ref(Number.POSITIVE_INFINITY)
 const shadowCardLimit = ref(Number.POSITIVE_INFINITY)
 const renderPanX = ref(props.panX)
@@ -450,9 +452,11 @@ let pinchMidY = 0
 let hoveredCanvasPersonId: string | null = null
 let themeObserver: MutationObserver | null = null
 let sourceObserver: MutationObserver | null = null
+let lastPruneViewKey = ''
+let lastPruneAllProtected = false
 
 function getTextureScale(): number {
-  return Math.min(2.5, Math.max(2, (window.devicePixelRatio || 1) * 1.5))
+  return Math.min(2.5, Math.max(1.5, (window.devicePixelRatio || 1) * 1.5))
 }
 
 function updateCanvasOverlayViewBox() {
@@ -537,9 +541,29 @@ function resizeCanvasBacking() {
 }
 
 function drawCanvasLines(ctx: CanvasRenderingContext2D) {
+  let lines = props.layout.lines
+  if (lines.length > 400) {
+    const view = getCanvasViewBounds()
+    // Lines are indexed by bounding box, so culling keeps per-frame work proportional to
+    // what is on screen instead of the whole tree.
+    lines = collectSpatialIndexes(
+      spatialIndex.value.lines,
+      view.viewLeft,
+      view.viewRight,
+      view.viewTop,
+      view.viewBottom,
+    )
+      .map(index => props.layout.lines[index])
+      .filter(line =>
+        Math.max(line.x1, line.x2) >= view.viewLeft &&
+        Math.min(line.x1, line.x2) <= view.viewRight &&
+        Math.max(line.y1, line.y2) >= view.viewTop &&
+        Math.min(line.y1, line.y2) <= view.viewBottom,
+      )
+  }
   const regular: Array<(typeof props.layout.lines)[number]> = []
   const spousal: Array<(typeof props.layout.lines)[number]> = []
-  for (const line of props.layout.lines) {
+  for (const line of lines) {
     if (line.type === 'spousal') spousal.push(line)
     else regular.push(line)
   }
@@ -567,14 +591,62 @@ function drawCanvasLines(ctx: CanvasRenderingContext2D) {
   }
 }
 
+function getCanvasViewBounds() {
+  const width = Math.max(1, viewportWidth.value)
+  const height = Math.max(1, viewportHeight.value)
+  const viewLeft = props.layout.width / 2 - (width / 2 + localPanX) / localZoom
+  const viewTop = props.layout.height / 2 - (height / 2 + localPanY) / localZoom
+  return {
+    viewLeft,
+    viewRight: viewLeft + width / localZoom,
+    viewTop,
+    viewBottom: viewTop + height / localZoom,
+  }
+}
+
+function isCardInCanvasView(
+  card: PositionedCard,
+  bounds: ReturnType<typeof getCanvasViewBounds>,
+): boolean {
+  return !(
+    card.x + card.width < bounds.viewLeft ||
+    card.x > bounds.viewRight ||
+    card.y + card.height < bounds.viewTop ||
+    card.y > bounds.viewBottom
+  )
+}
+
+function pruneLazyTextures() {
+  if (!isLazyCanvas.value || textures.size <= TEXTURE_CACHE_MAX_ENTRIES) return
+  const bounds = getCanvasViewBounds()
+  const viewKey = `${bounds.viewLeft}|${bounds.viewRight}|${bounds.viewTop}|${bounds.viewBottom}`
+  // When the viewport alone holds more cards than the cache limit, every cached
+  // texture is protected and the overflow is intentional. Skip repeated scans
+  // until the viewport moves or an off-screen entry appears.
+  if (viewKey === lastPruneViewKey && lastPruneAllProtected) return
+  const protectedIds = new Set<string>()
+  const visibleIndexes = collectSpatialIndexes(
+    spatialIndex.value.cards,
+    bounds.viewLeft,
+    bounds.viewRight,
+    bounds.viewTop,
+    bounds.viewBottom,
+  )
+  for (const index of visibleIndexes) {
+    const card = props.layout.cards[index]
+    if (isCardInCanvasView(card, bounds)) protectedIds.add(card.personId)
+  }
+  for (const key of textureCache.trim(protectedIds)) {
+    textures.delete(key)
+  }
+  lastPruneViewKey = viewKey
+  lastPruneAllProtected = textures.size > TEXTURE_CACHE_MAX_ENTRIES
+}
+
 function rememberTexture(texture: CardTexture) {
   textures.delete(texture.personId)
   textures.set(texture.personId, texture)
-  while (textures.size > TEXTURE_CACHE_MAX_ENTRIES) {
-    const oldestKey = textures.keys().next().value
-    if (oldestKey === undefined) break
-    textures.delete(oldestKey)
-  }
+  pruneLazyTextures()
 }
 
 function syncRasterSourceCards() {
@@ -603,25 +675,24 @@ function requestVisibleCanvasTextures(viewLeft: number, viewRight: number, viewT
   if (!isLazyCanvas.value || !lazyTextureEnvironment || canvasActive.value !== true) return
   if (isDragging.value || isInertiaActive.value || isZooming.value) return
   if (pendingTextureIds.size >= LAZY_TEXTURE_QUEUE_LIMIT) return
-  let visibleCount = 0
-  for (const card of props.layout.cards) {
-    if (card.x + card.width < viewLeft || card.x > viewRight) continue
-    if (card.y + card.height < viewTop || card.y > viewBottom) continue
-    visibleCount += 1
-  }
-  const capacity =
-    visibleCount <= TEXTURE_CACHE_MAX_ENTRIES
-      ? TEXTURE_CACHE_MAX_ENTRIES
-      : Math.max(0, TEXTURE_CACHE_MAX_ENTRIES - textures.size)
-  const limit = Math.min(LAZY_TEXTURE_REQUEST_BATCH, capacity, LAZY_TEXTURE_QUEUE_LIMIT - pendingTextureIds.size)
+  pruneLazyTextures()
+  const limit = Math.min(LAZY_TEXTURE_REQUEST_BATCH, LAZY_TEXTURE_QUEUE_LIMIT - pendingTextureIds.size)
   if (limit <= 0) return
   const generation = textureGeneration
+  const visibleIndexes = collectSpatialIndexes(
+    spatialIndex.value.cards,
+    viewLeft,
+    viewRight,
+    viewTop,
+    viewBottom,
+  )
   let requested = 0
-  for (const card of props.layout.cards) {
+  for (const index of visibleIndexes) {
     if (requested >= limit) break
-    if (textures.has(card.personId) || pendingTextureIds.has(card.personId)) continue
+    const card = props.layout.cards[index]
     if (card.x + card.width < viewLeft || card.x > viewRight) continue
     if (card.y + card.height < viewTop || card.y > viewBottom) continue
+    if (textures.has(card.personId) || pendingTextureIds.has(card.personId)) continue
     if (requestCardTexture(card, generation)) requested += 1
   }
 }
@@ -645,6 +716,7 @@ function scheduleLazyTextureRefresh() {
       return
     }
     syncRasterSourceCards()
+    pruneLazyTextures()
     requestVisibleTexturesForCurrentView()
     if (isLazyCanvas.value && textureQueue.length > 0) void processTextureQueue(textureGeneration)
   }, LAZY_TEXTURE_RESUME_DELAY)
@@ -759,7 +831,15 @@ function drawCanvas() {
   const viewBottom = viewTop + height / localZoom
   requestVisibleCanvasTextures(viewLeft, viewRight, viewTop, viewBottom)
   const placeholderItems: Parameters<typeof drawCardCanvasPlaceholders>[1] = []
-  for (const card of props.layout.cards) {
+  const visibleIndexes = collectSpatialIndexes(
+    spatialIndex.value.cards,
+    viewLeft,
+    viewRight,
+    viewTop,
+    viewBottom,
+  )
+  for (const index of visibleIndexes) {
+    const card = props.layout.cards[index]
     if (overlayIds.has(card.personId)) continue
     const texture = textures.get(card.personId)
     if (!texture) {
@@ -812,8 +892,15 @@ function findCardAtClientPoint(clientX: number, clientY: number): string | null 
   const y = clientY - viewportTop
   const worldX = props.layout.width / 2 + (x - viewportWidth.value / 2 - localPanX) / localZoom
   const worldY = props.layout.height / 2 + (y - viewportHeight.value / 2 - localPanY) / localZoom
-  for (let index = props.layout.cards.length - 1; index >= 0; index -= 1) {
-    const card = props.layout.cards[index]
+  const candidates = collectSpatialIndexes(
+    spatialIndex.value.cards,
+    worldX,
+    worldX,
+    worldY,
+    worldY,
+  )
+  for (let index = candidates.length - 1; index >= 0; index -= 1) {
+    const card = props.layout.cards[candidates[index]]
     if (worldX >= card.x && worldX <= card.x + card.width && worldY >= card.y && worldY <= card.y + card.height) {
       return card.personId
     }
@@ -843,23 +930,32 @@ function cardTextureSignature(card: PositionedCard): string {
     note: props.kinshipNotes?.[card.personId] ?? null,
     theme: document.documentElement.getAttribute('data-theme') || 'pure',
     scale: getTextureScale(),
+    hasShadow: textureHasShadow.value,
     epoch: textureEpoch,
   })
 }
 
-function bumpTextureEpochAndSchedule() {
-  textureEpoch += 1
-  scheduleTextureRebuild()
+interface TextureRebuildOptions {
+  preserveCanvas?: boolean
 }
 
-function scheduleTextureRebuild() {
+function bumpTextureEpochAndSchedule(options: TextureRebuildOptions = {}) {
+  textureEpoch += 1
+  scheduleTextureRebuild(options)
+}
+
+function scheduleTextureRebuild(options: TextureRebuildOptions = {}) {
   if (!shouldUseCanvas.value) {
     textureGeneration += 1
     canvasReady.value = false
     return
   }
+  // Lazy canvases (and theme switches) keep the canvas layer mounted while textures rebuild.
+  // Falling back to the full SVG tree here causes a large main-thread stall on big trees.
+  const keepCanvasActive =
+    canvasReady.value && shouldUseCanvas.value && (options.preserveCanvas === true || isLazyCanvas.value)
   textureGeneration += 1
-  canvasReady.value = false
+  if (!keepCanvasActive) canvasReady.value = false
   if (isLazyCanvas.value) {
     textureCache.clear()
     textures.clear()
@@ -969,7 +1065,7 @@ function setupSourceObserver() {
 function setupThemeObserver() {
   themeObserver?.disconnect()
   themeObserver = new MutationObserver(() => {
-    bumpTextureEpochAndSchedule()
+    bumpTextureEpochAndSchedule({ preserveCanvas: true })
   })
   themeObserver.observe(document.documentElement, {
     attributes: true,
@@ -1134,6 +1230,10 @@ watch(
     if (shouldUseCanvas.value) bumpTextureEpochAndSchedule()
   },
 )
+
+watch(textureShadowByZoom, () => {
+  if (shouldUseCanvas.value) bumpTextureEpochAndSchedule({ preserveCanvas: true })
+})
 
 watch(
   sourceSvgRef,
@@ -1650,7 +1750,7 @@ function resetView() {
                 :hovered="false"
                 :subdued="false"
                 :kinshipNote="kinshipNotes?.[card.personId] ?? null"
-                :hasShadow="settings.cardShadowOpacity > 0"
+                :hasShadow="textureHasShadow"
               />
             </g>
           </template>
@@ -1667,7 +1767,7 @@ function resetView() {
             :hovered="false"
             :subdued="false"
             :kinshipNote="kinshipNotes?.[card.personId] ?? null"
-            :hasShadow="settings.cardShadowOpacity > 0"
+            :hasShadow="textureHasShadow"
           />
         </template>
       </g>

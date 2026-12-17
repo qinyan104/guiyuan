@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { AlertTriangle, Clock, Download, GitBranch, Link2Off, Loader2, Maximize2, Minus, Plus } from 'lucide-vue-next'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
@@ -8,6 +8,7 @@ import { getUserErrorMessage } from '../api/http'
 import { usePublicationState } from '../composables/usePublicationState'
 import { defaultSettings } from '../data/sampleFamily'
 import { layoutPublication } from '../lib/layout'
+import { createLayoutWorkerClient } from '../lib/layoutWorkerClient'
 import { useUiStore } from '../stores/ui'
 import {
   createStandalonePublicationSvg,
@@ -54,9 +55,19 @@ const infoItems = computed(() => {
 })
 
 let loadGeneration = 0
+let layoutApplyRafId: number | null = null
+const layoutWorker = createLayoutWorkerClient()
+
+function cancelLayoutApply() {
+  if (layoutApplyRafId !== null) {
+    cancelAnimationFrame(layoutApplyRafId)
+    layoutApplyRafId = null
+  }
+}
 
 async function load() {
   const myGeneration = ++loadGeneration
+  cancelLayoutApply()
   loading.value = true
   error.value = null
   errorCode.value = null
@@ -78,9 +89,19 @@ async function load() {
       }
     }
 
+    const layoutPromise = layoutWorker.calculate(publicationData, settingsData)
     pub.replaceReactiveObject(pub.publication, publicationData)
     pub.replaceReactiveObject(pub.settings, settingsData)
     pub.selectedPersonId.value = pub.getDefaultSelectedPersonId(publicationData)
+    pub.beginLayoutCalculation()
+    const calculatedLayout = await layoutPromise
+    if (myGeneration !== loadGeneration) return
+    // 先让外壳完成首帧绘制，再应用大谱几何，避免返回消息与整棵子树的渲染落进同一个长任务。
+    layoutApplyRafId = requestAnimationFrame(() => {
+      layoutApplyRafId = null
+      if (myGeneration !== loadGeneration) return
+      pub.applyCalculatedLayout(calculatedLayout)
+    })
   } catch (err: unknown) {
     if (myGeneration !== loadGeneration) return
     const status =
@@ -103,6 +124,10 @@ async function load() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  layoutWorker.cancel()
+  cancelLayoutApply()
+})
 watch(token, load)
 
 function handleSelectPerson(personId: string) {

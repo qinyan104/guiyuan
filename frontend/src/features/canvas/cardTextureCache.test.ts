@@ -39,6 +39,33 @@ describe('CardTextureCache', () => {
     expect(cache.size).toBe(2)
   })
 
+  it('supports temporary overflow and trims non-protected entries first', () => {
+    const cache = new CardTextureCache(2)
+    cache.set('p1', 'sig', texture('p1'), { evict: false })
+    cache.set('p2', 'sig', texture('p2'), { evict: false })
+    cache.set('p3', 'sig', texture('p3'), { evict: false })
+    expect(cache.size).toBe(3)
+
+    expect(cache.trim(new Set(['p2']))).toEqual(['p1'])
+
+    expect(cache.size).toBe(2)
+    expect(cache.get('p1', 'sig')).toBeUndefined()
+    expect(cache.get('p2', 'sig')).toBeDefined()
+    expect(cache.get('p3', 'sig')).toBeDefined()
+  })
+
+  it('returns evicted entries and keeps all protected entries temporarily above the cap', () => {
+    const cache = new CardTextureCache(1)
+    cache.set('p1', 'sig', texture('p1'), { evict: false })
+    cache.set('p2', 'sig', texture('p2'), { evict: false })
+
+    expect(cache.trim(new Set(['p1', 'p2']))).toEqual([])
+    expect(cache.size).toBe(2)
+    expect(cache.trim(new Set(['p2']))).toEqual(['p1'])
+    expect(cache.get('p1', 'sig')).toBeUndefined()
+    expect(cache.get('p2', 'sig')).toBeDefined()
+  })
+
   it('retains only textures for the active card set and can be cleared', () => {
     const cache = new CardTextureCache()
     cache.set('p1', 'sig', texture('p1'))

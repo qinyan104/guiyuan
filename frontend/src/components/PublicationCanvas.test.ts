@@ -194,6 +194,22 @@ describe('PublicationCanvas', () => {
     expect(wrapper.emitted('update:panY')?.at(-1)).toEqual([150])
   })
 
+  it('uses lazy texture slots once the tree exceeds the eager threshold', async () => {
+    const context = new Proxy(
+      {},
+      {
+        get: () => () => undefined,
+        set: () => true,
+      },
+    )
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    const wrapper = mountLargeCanvas(151)
+    await nextTick()
+
+    expect(wrapper.get('.person-cards-source').element.children).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('mounts all source cards for export when a large tree uses lazy canvas textures', async () => {
     const context = new Proxy(
       {},

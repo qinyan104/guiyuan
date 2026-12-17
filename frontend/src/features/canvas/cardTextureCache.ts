@@ -230,10 +230,33 @@ export class CardTextureCache {
     return entry.texture
   }
 
-  set(personId: string, signature: string, texture: CardTexture) {
+  set(personId: string, signature: string, texture: CardTexture, options: { evict?: boolean } = {}) {
     this.entries.delete(personId)
     this.entries.set(personId, { signature, texture })
+    if (options.evict !== false) this.evictTo(this.maxEntries)
+  }
+
+
+  /** Evicts least-recently-used entries down to the cap, skipping protected entries when possible. */
+  trim(protectedIds?: ReadonlySet<string>): string[] {
+    const evicted: string[] = []
     while (this.entries.size > this.maxEntries) {
+      let oldestKey: string | undefined
+      for (const key of this.entries.keys()) {
+        if (!protectedIds?.has(key)) {
+          oldestKey = key
+          break
+        }
+      }
+      if (oldestKey === undefined) break
+      this.entries.delete(oldestKey)
+      evicted.push(oldestKey)
+    }
+    return evicted
+  }
+
+  private evictTo(limit: number) {
+    while (this.entries.size > limit) {
       const oldestKey = this.entries.keys().next().value
       if (oldestKey === undefined) break
       this.entries.delete(oldestKey)
@@ -296,7 +319,7 @@ export async function rasterizeCardTexture(options: RasterizeCardTextureOptions)
     width: card.width + SHADOW_PADDING * 2,
     height: card.height + SHADOW_PADDING * 2,
   }
-  cache.set(card.personId, signature, texture)
+  cache.set(card.personId, signature, texture, { evict: false })
   return texture
 }
 

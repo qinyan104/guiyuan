@@ -28,7 +28,7 @@ import {
   type PublicationData,
   type PublicationSettings,
 } from '../types/family'
-import { layoutPublication } from '../lib/layout'
+import { createLayoutWorkerClient } from '../lib/layoutWorkerClient'
 import BaseButton from '../components/BaseButton.vue'
 
 const route = useRoute()
@@ -143,36 +143,10 @@ async function handleOverwriteLocalPerson() {
 
 let baselineInitTimeout: ReturnType<typeof setTimeout> | null = null
 let baselineInitIdleCallback: number | null = null
-let activeLayoutWorker: Worker | null = null
+const layoutWorker = createLayoutWorkerClient()
 
 function stopLayoutWorker() {
-  activeLayoutWorker?.terminate()
-  activeLayoutWorker = null
-}
-
-function calculateLayoutInWorker(
-  publication: PublicationData,
-  settings: PublicationSettings,
-): Promise<ReturnType<typeof layoutPublication>> {
-  if (typeof Worker === 'undefined') return Promise.resolve(layoutPublication(publication, settings))
-
-  stopLayoutWorker()
-  const worker = new Worker(new URL('../workers/publicationLayout.worker.ts', import.meta.url), { type: 'module' })
-  activeLayoutWorker = worker
-
-  return new Promise(resolve => {
-    worker.onmessage = (event: MessageEvent<ReturnType<typeof layoutPublication>>) => {
-      worker.terminate()
-      if (activeLayoutWorker === worker) activeLayoutWorker = null
-      resolve(event.data)
-    }
-    worker.onerror = () => {
-      worker.terminate()
-      if (activeLayoutWorker === worker) activeLayoutWorker = null
-      resolve(layoutPublication(publication, settings))
-    }
-    worker.postMessage({ publication, settings })
-  })
+  layoutWorker.cancel()
 }
 
 let dirtyBeforeBaselineReady = false
@@ -460,7 +434,7 @@ async function load(force = false) {
     markOpenPerformance('snapshot-render-end')
 
     markOpenPerformance('layout-start')
-    const calculatedLayout = await calculateLayoutInWorker(result.publication, {
+    const calculatedLayout = await layoutWorker.calculate(result.publication, {
       ...defaultSettings,
       ...result.settings,
     })
