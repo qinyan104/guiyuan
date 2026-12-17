@@ -7,6 +7,7 @@ import com.genealogy.server.config.WebConfig;
 import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.UserRepository;
+import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BranchStewardshipService;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,9 @@ class BranchStewardshipControllerTest {
 
     @MockBean
     private PublicationAuthorizationService authorizationService;
+
+    @MockBean
+    private AuditLogService auditLogService;
 
     @Autowired
     private UserRepository userRepository;
@@ -112,6 +116,21 @@ class BranchStewardshipControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.masterTitle").value("总谱标题"))
                 .andExpect(jsonPath("$.data.mountPersonName").value("张三"));
+    }
+
+    @Test
+    void acceptForceOverwriteRequiresManageAccessAndRecordsAudit() throws Exception {
+        doNothing().when(authorizationService).require(any(UserSubject.class), eq(1L), eq(AccessPermission.MANAGE_ACCESS));
+        when(stewardshipService.acceptSyncRequest(eq(1L), eq(5L), any(UserSubject.class), eq(true)))
+                .thenReturn(Map.of("id", 5L, "status", "ACCEPTED"));
+
+        mockMvc.perform(post("/api/publications/1/sync-requests/5/accept?force=true")
+                        .requestAttr("currentUsername", "admin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
+
+        org.mockito.Mockito.verify(auditLogService)
+                .record(eq("admin"), eq("BRANCH_FORCE_OVERWRITE"), org.mockito.ArgumentMatchers.contains("#5"), eq(1L));
     }
 
     @Test

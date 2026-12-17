@@ -7,6 +7,7 @@ import com.genealogy.server.dto.ApiResponse;
 import com.genealogy.server.dto.SplitBranchRequest;
 import com.genealogy.server.dto.SubmitBranchSyncRequest;
 import com.genealogy.server.exception.BadRequestException;
+import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.service.BranchStewardshipService;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,13 +29,16 @@ public class BranchStewardshipController {
     private final BranchStewardshipService stewardshipService;
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAuthorizationService authorizationService;
+    private final AuditLogService auditLogService;
 
     public BranchStewardshipController(BranchStewardshipService stewardshipService,
                                        CurrentUserResolver currentUserResolver,
-                                       PublicationAuthorizationService authorizationService) {
+                                       PublicationAuthorizationService authorizationService,
+                                       AuditLogService auditLogService) {
         this.stewardshipService = stewardshipService;
         this.currentUserResolver = currentUserResolver;
         this.authorizationService = authorizationService;
+        this.auditLogService = auditLogService;
     }
 
     @Operation(summary = "一键裂变分房", description = "从总谱提取支系生成独立子谱并挂载")
@@ -109,15 +113,21 @@ public class BranchStewardshipController {
         return ApiResponse.success(stewardshipService.listSyncRequests(masterPubId));
     }
 
-    @Operation(summary = "采纳支谱同步申请")
+    @Operation(summary = "采纳支谱同步申请", description = "默认按基线自动合并；force=true 时在人工核对差异后以支谱覆盖总谱并记录审计日志")
     @PostMapping("/api/publications/{masterPubId}/sync-requests/{reqId}/accept")
     public ApiResponse<Map<String, Object>> acceptSync(
             @PathVariable @Positive Long masterPubId,
             @PathVariable @Positive Long reqId,
+            @RequestParam(value = "force", defaultValue = "false") boolean force,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, masterPubId, AccessPermission.MANAGE_ACCESS);
-        return ApiResponse.success("已采纳支谱更新", stewardshipService.acceptSyncRequest(masterPubId, reqId, subject));
+        Map<String, Object> result = stewardshipService.acceptSyncRequest(masterPubId, reqId, subject, force);
+        if (force) {
+            auditLogService.record(subject.getUsername(), "BRANCH_FORCE_OVERWRITE",
+                    "强制以支谱覆盖总谱（同步申请 #" + reqId + "）", masterPubId);
+        }
+        return ApiResponse.success("已采纳支谱更新", result);
     }
 
     @Operation(summary = "驳回支谱同步申请")

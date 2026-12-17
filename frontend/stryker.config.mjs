@@ -11,7 +11,7 @@ export default {
   reporters: ['html', 'clear-text', 'progress'],
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   coverageAnalysis: 'all',
-  thresholds: { high: 80, low: 23, break: 30 },
+  thresholds: { high: 80, low: 25, break: 31 },
   concurrency: 2,
   tempDirName: '.stryker-tmp',
   cleanTempDir: 'always',

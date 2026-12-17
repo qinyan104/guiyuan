@@ -114,17 +114,20 @@ async function handleSubmit() {
   }
 }
 
-async function handleAccept(item: BranchSyncRequestItem) {
+async function handleAccept(item: BranchSyncRequestItem, force = false) {
   if (processingId.value !== null) return
-  const confirmed = window.confirm(
-    `将把支谱「${item.mountPersonId}」分支的修订写回本总谱，写回后不可自动撤销。确定采纳吗？`,
-  )
+  const message = force
+    ? `将忽略分房基线，直接以支谱资料覆盖总谱对应人物（含覆盖总谱修改），不可自动撤销。请确认已人工核对差异，确定强制覆盖吗？`
+    : `将把支谱「${item.mountPersonId}」分支的修订写回本总谱，写回后不可自动撤销。确定采纳吗？`
+  const confirmed = window.confirm(message)
   if (!confirmed) return
   processingId.value = item.id
   feedback.dismiss()
   try {
-    await acceptBranchSyncRequest(item.masterPublicationId, item.id)
-    feedback.statusMessage.value = '已采纳并写回总谱，请刷新页面查看最新数据。'
+    await acceptBranchSyncRequest(item.masterPublicationId, item.id, force)
+    feedback.statusMessage.value = force
+      ? '已强制以支谱覆盖总谱，请刷新页面查看最新数据。'
+      : '已采纳并写回总谱，请刷新页面查看最新数据。'
     await loadRequests()
   } catch (error) {
     feedback.errorMessage.value = error instanceof Error ? error.message : '采纳失败'
@@ -291,6 +294,14 @@ function syncStatusVariant(status: string): 'success' | 'warning' | 'error' {
               @click="handleReject(item)"
             >
               驳回
+            </BaseButton>
+            <BaseButton
+              size="sm"
+              variant="danger"
+              :disabled="processingId !== null || isReadOnly"
+              @click="handleAccept(item, true)"
+            >
+              强制覆盖
             </BaseButton>
             <BaseButton
               size="sm"

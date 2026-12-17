@@ -326,6 +326,16 @@ public class BranchStewardshipService {
 
     @Transactional
     public Map<String, Object> acceptSyncRequest(Long masterPubId, Long reqId, UserSubject reviewer) {
+        return acceptSyncRequest(masterPubId, reqId, reviewer, false);
+    }
+
+    /**
+     * @param forceOverwrite 仅在人工核对差异后由具备 MANAGE_ACCESS 的总谱主修人显式开启；
+     *                       无基线或需要人工裁决时以支谱字段覆盖总谱，并继续记录审计日志。
+     */
+    @Transactional
+    public Map<String, Object> acceptSyncRequest(Long masterPubId, Long reqId, UserSubject reviewer,
+                                                 boolean forceOverwrite) {
         BranchSyncRequest req = syncRequestRepository.findById(reqId)
                 .filter(item -> masterPubId.equals(item.getMasterPublicationId()))
                 .orElseThrow(() -> new NotFoundException("同步申请不存在"));
@@ -397,11 +407,13 @@ public class BranchStewardshipService {
             }
             if (existingTarget != null) {
                 Map<String, String> base = mergeBase.get(source.getPersonId());
-                if (base == null || base.isEmpty()) {
+                boolean hasBase = base != null && !base.isEmpty();
+                if (!hasBase && !forceOverwrite) {
                     throw new ConflictException("支谱缺少分房基线，无法自动合并总谱修改，请人工核对后再归宗");
                 }
                 existingTargets.put(source.getId(), existingTarget);
-                mergedFields.put(source.getId(), planFieldMerge(source, existingTarget, base, mergeConflicts));
+                mergedFields.put(source.getId(), planFieldMerge(source, existingTarget,
+                        forceOverwrite ? Map.of() : base, mergeConflicts));
             }
         }
         if (!mergeConflicts.isEmpty()) {

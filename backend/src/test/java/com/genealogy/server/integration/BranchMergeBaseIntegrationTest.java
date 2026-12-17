@@ -119,6 +119,32 @@ class BranchMergeBaseIntegrationTest {
         assertThat(personRepository.findById(mount.getId()).orElseThrow().getNote()).isEqualTo("总谱后续修改");
     }
 
+    @Test
+    void forceOverwriteAllowsLegacyBranchWithoutBaselineAfterExplicitConfirmation() {
+        doAnswer(inv -> null).when(authorizationService).require(any(), anyLong(), any(AccessPermission.class));
+        Publication master = publicationRepository.saveAndFlush(publication(1L, "总谱"));
+        Person mount = personRepository.saveAndFlush(person(master.getId(), "mount", "根人物"));
+        mount.setNote("总谱后续修改");
+        mount = personRepository.saveAndFlush(mount);
+
+        Publication branch = publicationRepository.saveAndFlush(publication(7001L, "旧支谱"));
+        Person branchRoot = personRepository.saveAndFlush(person(branch.getId(), "root", "根人物"));
+        branchRoot.setNote("支谱旧值");
+        personRepository.saveAndFlush(branchRoot);
+
+        mount.setIsMountPoint(true);
+        mount.setTargetPublicationId(branch.getId());
+        mount.setTargetRootPersonId(branchRoot.getId());
+        personRepository.saveAndFlush(mount);
+
+        Map<String, Object> submitted = service.submitSyncRequest(branch.getId(), master.getId(), "mount", "人工核对后强制覆盖", owner);
+        long requestId = ((Number) submitted.get("id")).longValue();
+
+        Map<String, Object> accepted = service.acceptSyncRequest(master.getId(), requestId, owner, true);
+        assertThat(accepted).containsEntry("status", "ACCEPTED");
+        assertThat(personRepository.findById(mount.getId()).orElseThrow().getNote()).isEqualTo("支谱旧值");
+    }
+
     private Publication publication(long userId, String title) {
         Publication publication = new Publication();
         publication.setUserId(userId);

@@ -129,6 +129,50 @@ describe('CardTextureCache', () => {
     expect(group.querySelectorAll('image[href^="data:"]').length).toBeGreaterThan(0)
   })
 
+  it('replaces an existing entry and refreshes its recency', () => {
+    const cache = new CardTextureCache(2)
+    const first = texture('p1')
+    const replacement = texture('p1')
+    cache.set('p1', 'sig', first)
+    cache.set('p2', 'sig', texture('p2'))
+    cache.set('p1', 'sig-2', replacement)
+
+    expect(cache.get('p1', 'sig')).toBeUndefined()
+    expect(cache.get('p1', 'sig-2')).toBe(replacement)
+    cache.set('p3', 'sig', texture('p3'))
+    expect(cache.get('p2', 'sig')).toBeUndefined()
+    expect(cache.get('p1', 'sig-2')).toBe(replacement)
+  })
+
+  it('deduplicates hrefs, skips embedded data urls and clears hrefs when download fails', async () => {
+    const { fetchBinaryResource } = await import('../../api/http')
+    const mockFetch = vi.mocked(fetchBinaryResource)
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValueOnce(new Blob(['x'], { type: 'image/png' })).mockRejectedValueOnce(new Error('fail'))
+    const { inlineImages } = await import('./cardTextureCache')
+    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    const createImage = (href: string | null) => {
+      const image = document.createElementNS('http://www.w3.org/2000/svg', 'image')
+      if (href !== null) image.setAttribute('href', href)
+      group.appendChild(image)
+      return image
+    }
+    const first = createImage('/api/photos/1')
+    const duplicate = createImage('/api/photos/1')
+    const embedded = createImage('data:image/png;base64,AAAA')
+    const failed = createImage('/api/photos/2')
+    const empty = createImage(null)
+
+    await inlineImages(group, new Map())
+
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+    expect(first.getAttribute('href')).toMatch(/^data:/)
+    expect(duplicate.getAttribute('href')).toMatch(/^data:/)
+    expect(embedded.getAttribute('href')).toBe('data:image/png;base64,AAAA')
+    expect(failed.getAttribute('href')).toBeNull()
+    expect(empty.getAttribute('href')).toBeNull()
+  })
+
   it('closes ImageBitmap textures on dispose and ignores plain image elements', () => {
     const close = vi.fn()
     const bitmap = { close } as unknown as ImageBitmap
