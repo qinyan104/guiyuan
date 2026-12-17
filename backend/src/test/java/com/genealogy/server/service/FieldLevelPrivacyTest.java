@@ -2,6 +2,7 @@ package com.genealogy.server.service;
 
 import com.genealogy.server.types.PayloadJson;
 import com.genealogy.server.dto.PublicationDetailResponse;
+import com.genealogy.server.auth.ShareSubject;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -155,6 +156,24 @@ public class FieldLevelPrivacyTest {
         Map<String, Object> p2 = (Map<String, Object>) people.get("p2");
         assertEquals("Deceased Person", p2.get("name"));
         assertEquals("female", p2.get("gender"));
+    }
+
+    @Test
+    void shareSubjectWithoutProfileFallsBackToConservativeShareDefaults() {
+        ShareSubject subject = new ShareSubject(1L, 1L, true, null);
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(
+                PayloadJson.convert(testData, PublicationDetailResponse.class), subject, "tok"));
+        Map<String, Object> people = getPeople(redacted);
+
+        Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
+        assertEquals("张*", p1.get("name"));
+        assertNull(p1.get("gender"));
+        assertNull(p1.get("clan"));
+        assertNull(p1.get("titleName"));
+        assertNull(p1.get("birth"));
+        assertNull(p1.get("note"));
+        assertNull(p1.get("avatarUrl"));
+        assertFalse(viewProjector.canExposePhoto(null, false));
     }
 
     @Test
