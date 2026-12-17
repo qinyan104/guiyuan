@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { drawCardCanvasPlaceholder } from '../features/canvas/cardCanvasPlaceholder'
 import {
   type CardTexture,
   CardTextureCache,
@@ -540,29 +541,6 @@ function rememberTexture(texture: CardTexture) {
   }
 }
 
-function drawCanvasCardPlaceholder(ctx: CanvasRenderingContext2D, card: PositionedCard) {
-  const person = props.publication.people[card.personId]
-  ctx.fillStyle = props.settings.cardBackgroundColor || '#f3f1eb'
-  ctx.strokeStyle = canvasLineColor
-  ctx.lineWidth = 1.4
-  if (typeof ctx.roundRect === 'function') {
-    ctx.beginPath()
-    ctx.roundRect(card.x, card.y, card.width, card.height, Math.min(12, props.settings.cardRadius))
-    ctx.fill()
-    ctx.stroke()
-  } else {
-    ctx.fillRect(card.x, card.y, card.width, card.height)
-    ctx.strokeRect(card.x, card.y, card.width, card.height)
-  }
-  if (!person?.name) return
-  const fontSize = Math.min(22, Math.max(9, card.width * 0.14))
-  ctx.fillStyle = canvasTextColor
-  ctx.font = `600 ${fontSize}px "Noto Serif SC", "Songti SC", serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(person.name, card.x + card.width / 2, card.y + card.height / 2, Math.max(12, card.width - 16))
-}
-
 function syncRasterSourceCards() {
   if (!isLazyCanvas.value) return
   const next = rasterSourceCards.value.filter(card => pendingTextureIds.has(card.personId))
@@ -728,7 +706,10 @@ function drawCanvas() {
           card.y + card.height >= viewTop &&
           card.y <= viewBottom
         ) {
-          drawCanvasCardPlaceholder(ctx, card)
+          drawCardCanvasPlaceholder(ctx, card, props.settings, props.publication.people[card.personId]?.name, {
+            lineColor: canvasLineColor,
+            textColor: canvasTextColor,
+          })
         }
       }
       continue
