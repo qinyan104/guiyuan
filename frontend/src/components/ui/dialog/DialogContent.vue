@@ -17,6 +17,8 @@ const props = withDefaults(
   >(),
   {
     showCloseButton: true,
+    class: undefined,
+    overlayClass: undefined,
   },
 )
 const emits = defineEmits<DialogContentEmits>()

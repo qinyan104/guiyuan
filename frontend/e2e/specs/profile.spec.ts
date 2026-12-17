@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { authenticatedRequest, ensureTestUser, loginPage, loginViaApi } from '../helpers/auth'
+import { settingsSelectors } from '../pages/settings.page'
 
 const ADMIN_USER = 'root'
 const ADMIN_PASS = '123456'
@@ -22,35 +23,33 @@ test.describe('Profile / Settings', () => {
 
   test('should navigate to settings page', async ({ page }) => {
     await page.goto('/dashboard/settings')
+    const ui = settingsSelectors(page)
 
-    await expect(page.getByText('账户设置')).toBeVisible()
-    await expect(page.getByText('管理个人资料、登录密码与系统数据维护。')).toBeVisible()
+    await expect(ui.title).toBeVisible()
+    await expect(ui.description).toBeVisible()
 
-    await expect(page.getByRole('tab', { name: '个人资料' })).toBeVisible()
-    await expect(page.getByRole('tab', { name: '登录密码' })).toBeVisible()
+    await expect(ui.profileTab).toBeVisible()
+    await expect(ui.securityTab).toBeVisible()
   })
 
   test('should save an account nickname when no person is linked', async ({ page }) => {
     await page.goto('/dashboard/settings')
-    await expect(page.getByText('账户设置')).toBeVisible()
+    const ui = settingsSelectors(page)
+    await expect(ui.title).toBeVisible()
 
-    const nameInput = page.locator('#settings-profile-name')
-    await expect(nameInput).toBeVisible()
-
-    await expect(nameInput).not.toHaveValue('')
-    const originalName = await nameInput.inputValue()
+    await expect(ui.nameInput).toBeVisible()
+    await expect(ui.nameInput).not.toHaveValue('')
+    const originalName = await ui.nameInput.inputValue()
     const nextName = originalName === NEW_NAME ? `${NEW_NAME}更新` : NEW_NAME
-    await nameInput.fill(nextName)
+    await ui.nameInput.fill(nextName)
 
-    const nameBlock = nameInput.locator('xpath=ancestor::div[contains(@class,"flex-col")][1]')
-    await nameBlock.getByRole('button', { name: /保存(昵称|姓名)/ }).click()
-
-    await expect(nameBlock.getByText('已保存')).toBeVisible()
+    await ui.saveNameButton.click()
+    await expect(ui.nameSavedText).toBeVisible()
     await page.reload()
-    await expect(nameInput).toHaveValue(nextName)
-    await nameInput.fill(originalName)
-    await nameBlock.getByRole('button', { name: /保存(昵称|姓名)/ }).click()
-    await expect(nameBlock.getByText('已保存')).toBeVisible()
+    await expect(ui.nameInput).toHaveValue(nextName)
+    await ui.nameInput.fill(originalName)
+    await ui.saveNameButton.click()
+    await expect(ui.nameSavedText).toBeVisible()
   })
 
   test('should change password and verify login with new password', async ({ page }) => {
@@ -59,22 +58,22 @@ test.describe('Profile / Settings', () => {
 
     try {
       await page.goto('/dashboard/settings')
-      await expect(page.getByText('账户设置')).toBeVisible()
+      const ui = settingsSelectors(page)
+      await expect(ui.title).toBeVisible()
 
-      await page.getByRole('tab', { name: '登录密码' }).click()
-      const oldPasswordInput = page.locator('#settings-old-pwd')
-      await expect(oldPasswordInput).toBeVisible()
+      await ui.securityTab.click()
+      await expect(ui.oldPasswordInput).toBeVisible()
 
       // Fill in password change form
-      await oldPasswordInput.fill(PROFILE_PASS)
-      await page.locator('#settings-new-pwd').fill(NEW_PASSWORD)
-      await page.locator('#settings-confirm-pwd').fill(NEW_PASSWORD)
+      await ui.oldPasswordInput.fill(PROFILE_PASS)
+      await ui.newPasswordInput.fill(NEW_PASSWORD)
+      await ui.confirmPasswordInput.fill(NEW_PASSWORD)
 
       // Click "更新密码" button
-      await page.getByRole('button', { name: '更新密码' }).click()
+      await ui.updatePasswordButton.click()
 
       // Should see success message "密码已更新"
-      await expect(page.getByText('密码已更新')).toBeVisible({ timeout: 5000 })
+      await expect(ui.passwordUpdatedText).toBeVisible({ timeout: 5000 })
       passwordChanged = true
 
       // Verify the newly issued password can authenticate without disturbing
@@ -96,18 +95,19 @@ test.describe('Profile / Settings', () => {
 
   test('should show error when password fields do not match', async ({ page }) => {
     await page.goto('/dashboard/settings')
-    await expect(page.getByText('账户设置')).toBeVisible()
+    const ui = settingsSelectors(page)
+    await expect(ui.title).toBeVisible()
 
-    await page.getByRole('tab', { name: '登录密码' }).click()
+    await ui.securityTab.click()
 
     // Fill mismatched passwords
-    await page.locator('#settings-old-pwd').fill(ADMIN_PASS)
-    await page.locator('#settings-new-pwd').fill('E2e_Mismatch_1')
-    await page.locator('#settings-confirm-pwd').fill('E2e_Mismatch_2')
+    await ui.oldPasswordInput.fill(ADMIN_PASS)
+    await ui.newPasswordInput.fill('E2e_Mismatch_1')
+    await ui.confirmPasswordInput.fill('E2e_Mismatch_2')
 
-    await page.getByRole('button', { name: '更新密码' }).click()
+    await ui.updatePasswordButton.click()
 
     // Should see error message about mismatch
-    await expect(page.getByText('两次输入不一致')).toBeVisible({ timeout: 5000 })
+    await expect(ui.passwordMismatchText).toBeVisible({ timeout: 5000 })
   })
 })

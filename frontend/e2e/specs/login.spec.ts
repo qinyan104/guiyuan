@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
+import { dashboardSelectors } from '../pages/dashboard.page'
+import { loginSelectors } from '../pages/login.page'
 
 // Dismiss the onboarding guide overlay that blocks clicks
 test.beforeEach(async ({ page }) => {
@@ -13,35 +15,31 @@ test.describe('Login Flow', () => {
     await page.goto('/login')
 
     // Should see login form
-    await expect(page.locator('form.auth-form')).toBeVisible()
-    await expect(page.getByText('欢迎回来')).toBeVisible()
+    const ui = loginSelectors(page)
+    await expect(ui.form).toBeVisible()
+    await expect(ui.heading).toBeVisible()
 
     // Fill credentials and submit
-    const usernameInput = page.locator('form .input-group').filter({ hasText: '账号' }).locator('input')
-    const passwordInput = page.locator('form .input-group').filter({ hasText: '密码' }).locator('input')
-
-    await usernameInput.fill(TEST_USERNAME)
-    await passwordInput.fill(TEST_PASSWORD)
-    await page.locator('button.submit-btn').click()
+    await ui.usernameInput.fill(TEST_USERNAME)
+    await ui.passwordInput.fill(TEST_PASSWORD)
+    await ui.submitButton.click()
 
     // Should redirect to dashboard after login
     await page.waitForURL(/\/$|\/dashboard/)
-    await expect(page.getByRole('navigation', { name: '主工作区导航' })).toBeVisible()
+    await expect(dashboardSelectors(page).workspaceNav).toBeVisible()
   })
 
   test('should reject invalid credentials', async ({ page }) => {
     await page.goto('/login')
-    await expect(page.locator('form.auth-form')).toBeVisible()
+    const ui = loginSelectors(page)
+    await expect(ui.form).toBeVisible()
 
-    const usernameInput = page.locator('form .input-group').filter({ hasText: '账号' }).locator('input')
-    const passwordInput = page.locator('form .input-group').filter({ hasText: '密码' }).locator('input')
-
-    await usernameInput.fill('wrong_user')
-    await passwordInput.fill('wrong_pass')
-    await page.locator('button.submit-btn').click()
+    await ui.usernameInput.fill('wrong_user')
+    await ui.passwordInput.fill('wrong_pass')
+    await ui.submitButton.click()
 
     // Should see error message
-    await expect(page.locator('.error-banner')).toBeVisible()
+    await expect(ui.errorBanner).toBeVisible()
     // Should still be on login page
     await expect(page).toHaveURL(/\/login/)
   })
@@ -49,23 +47,23 @@ test.describe('Login Flow', () => {
   test('should allow logout from user dropdown', async ({ page }) => {
     // Login first
     await page.goto('/login')
-    const usernameInput = page.locator('form .input-group').filter({ hasText: '账号' }).locator('input')
-    const passwordInput = page.locator('form .input-group').filter({ hasText: '密码' }).locator('input')
-    await usernameInput.fill(TEST_USERNAME)
-    await passwordInput.fill(TEST_PASSWORD)
-    await page.locator('button.submit-btn').click()
+    const loginUi = loginSelectors(page)
+    await loginUi.usernameInput.fill(TEST_USERNAME)
+    await loginUi.passwordInput.fill(TEST_PASSWORD)
+    await loginUi.submitButton.click()
     await page.waitForURL(/\/$|\/dashboard/)
 
     // Click user dropdown to open
-    await page.locator('.user-profile-pill').click()
-    await expect(page.locator('.user-popover')).toBeVisible()
+    const dashboardUi = dashboardSelectors(page)
+    await dashboardUi.userProfilePill.click()
+    await expect(dashboardUi.userPopover).toBeVisible()
 
     // Click logout
-    await page.locator('.menu-item.danger').click()
+    await dashboardUi.logoutMenuItem.click()
 
     // Should redirect to login page
     await page.waitForURL(/\/login/)
-    await expect(page.locator('form.auth-form')).toBeVisible()
+    await expect(loginUi.form).toBeVisible()
   })
 
   test('should redirect to login when accessing protected page unauthenticated', async ({ page }) => {
@@ -77,6 +75,6 @@ test.describe('Login Flow', () => {
     // Try accessing protected page
     await page.goto('/dashboard/publications')
     await page.waitForURL(/\/login/)
-    await expect(page.locator('form.auth-form')).toBeVisible()
+    await expect(loginSelectors(page).form).toBeVisible()
   })
 })

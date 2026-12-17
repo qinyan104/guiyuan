@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 const props = withDefaults(defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>(), {
   position: 'popper',
   sideOffset: 4,
+  class: undefined,
 })
 const emits = defineEmits<SelectContentEmits>()
 

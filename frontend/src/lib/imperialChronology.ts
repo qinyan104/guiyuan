@@ -17,7 +17,7 @@ export function reorderEmperorsByChronology(
   const seen = new Set<string>()
   const sequence: string[] = []
   for (const personId of orderedEmperorIds) {
-    if (!people[personId] || people[personId]?.highlightRole !== 'emperor' || seen.has(personId)) continue
+    if (people[personId]?.highlightRole !== 'emperor' || seen.has(personId)) continue
     seen.add(personId)
     sequence.push(personId)
   }

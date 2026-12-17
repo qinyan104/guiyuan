@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { canvasSelectors } from '../pages/canvas.page'
 
 async function mockApi(page: import('@playwright/test').Page) {
   await page.route(
@@ -29,10 +30,10 @@ test('renders the Tang sample on canvas and keeps wheel zoom interactions workin
   await mockApi(page)
   await page.goto('/sample/tang', { waitUntil: 'domcontentloaded' })
 
-  const canvas = page.locator('canvas.publication-canvas')
-  await expect(canvas).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('.publication-source-svg .person-card')).toHaveCount(66)
-  await expect(page.locator('.publication-canvas-overlay-card')).toHaveCount(1)
+  const ui = canvasSelectors(page)
+  await expect(ui.canvas).toBeVisible({ timeout: 15_000 })
+  await expect(ui.sourceCards).toHaveCount(66)
+  await expect(ui.overlayCards).toHaveCount(1)
 
   await expect
     .poll(async () =>
@@ -50,39 +51,39 @@ test('renders the Tang sample on canvas and keeps wheel zoom interactions workin
     )
     .toBeGreaterThan(0)
 
-  const overlay = page.locator('.publication-canvas-overlay-card').first()
+  const overlay = ui.overlayCards.first()
   const before = await overlay.evaluate(element => element.style.transform)
-  await page.locator('.canvas-viewport').hover({ position: { x: 720, y: 450 } })
+  await ui.viewport.hover({ position: { x: 720, y: 450 } })
   await page.mouse.wheel(0, -120)
 
   await expect.poll(() => overlay.evaluate(element => element.style.transform)).not.toBe(before)
 
-  await page.getByRole('button', { name: '切换界面主题' }).click()
-  await page.getByRole('button', { name: '经典 · 宣纸' }).click()
-  await expect(canvas).toBeVisible({ timeout: 15_000 })
+  await ui.themeToggle.click()
+  await ui.classicTheme.click()
+  await expect(ui.canvas).toBeVisible({ timeout: 15_000 })
 
-  await page.locator('button[title="版式设置"]').click()
-  await page.getByRole('button', { name: '打印素雅' }).click()
-  await expect(canvas).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('.publication-canvas-overlay-card')).toHaveCount(1)
+  await ui.settingsButton.click()
+  await ui.printPreset.click()
+  await expect(ui.canvas).toBeVisible({ timeout: 15_000 })
+  await expect(ui.overlayCards).toHaveCount(1)
 })
 
 test('exports SVG from the canvas path and restores the canvas afterwards', async ({ page }) => {
   await mockApi(page)
   await page.goto('/sample/tang', { waitUntil: 'domcontentloaded' })
-  const canvas = page.locator('canvas.publication-canvas')
-  await expect(canvas).toBeVisible({ timeout: 15_000 })
+  const ui = canvasSelectors(page)
+  await expect(ui.canvas).toBeVisible({ timeout: 15_000 })
 
-  await page.getByRole('button', { name: '导出', exact: true }).click()
-  await page.getByRole('button', { name: '导出图片与 HTML' }).click()
-  await page.getByRole('button', { name: '矢量 SVG' }).click()
+  await ui.exportButton.click()
+  await ui.exportHtmlButton.click()
+  await ui.exportSvgButton.click()
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: '立即下载矢量 SVG' }).click()
+  await ui.downloadSvgButton.click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/\.svg$/i)
 
-  await expect(canvas).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('.publication-svg')).toHaveCount(0)
+  await expect(ui.canvas).toBeVisible({ timeout: 15_000 })
+  await expect(ui.svgRenderer).toHaveCount(0)
 })
 
 test('keeps lazy canvas stable for a 500-person tree through zoom and theme switch', async ({ page }) => {
@@ -113,51 +114,51 @@ test('keeps lazy canvas stable for a 500-person tree through zoom and theme swit
   await page.route(
     url => new URL(url).pathname.startsWith('/api/'),
     route => {
-    const path = new URL(route.request().url()).pathname
-    if (path.endsWith('/auth/refresh')) {
+      const path = new URL(route.request().url()).pathname
+      if (path.endsWith('/auth/refresh')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 200, message: 'ok', data: { token: 'mock', username: 'visual', role: 'USER' } }),
+        })
+      }
+      if (path === '/api/publications/901') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 200, message: 'ok', data: publication }),
+        })
+      }
+      if (path === '/api/publications/901/claims') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 200, message: 'ok', data: [] }),
+        })
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 200, message: 'ok', data: { token: 'mock', username: 'visual', role: 'USER' } }),
+        body: JSON.stringify({ code: 200, message: 'ok', data: null }),
       })
-    }
-    if (path === '/api/publications/901') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ code: 200, message: 'ok', data: publication }),
-      })
-    }
-    if (path === '/api/publications/901/claims') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ code: 200, message: 'ok', data: [] }),
-      })
-    }
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ code: 200, message: 'ok', data: null }),
-    })
-  },
+    },
   )
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 
   await page.goto('/publication/901', { waitUntil: 'domcontentloaded' })
-  const canvas = page.locator('canvas.publication-canvas')
-  await expect(canvas).toBeVisible({ timeout: 30_000 })
-  await expect(page.locator('.publication-source-svg')).toHaveCount(1)
+  const ui = canvasSelectors(page)
+  await expect(ui.canvas).toBeVisible({ timeout: 30_000 })
+  await expect(ui.sourceSvg).toHaveCount(1)
 
-  await page.locator('.canvas-viewport').hover({ position: { x: 720, y: 450 } })
+  await ui.viewport.hover({ position: { x: 720, y: 450 } })
   for (let index = 0; index < 6; index += 1) {
     await page.mouse.wheel(0, index % 2 === 0 ? -80 : 80)
   }
-  await page.getByRole('button', { name: '切换界面主题' }).click()
-  await page.getByRole('button', { name: '经典 · 宣纸' }).click()
-  await expect(canvas).toBeVisible({ timeout: 15_000 })
-  await expect.poll(() => page.locator('.person-cards-source .person-card').count()).toBeLessThanOrEqual(32)
+  await ui.themeToggle.click()
+  await ui.classicTheme.click()
+  await expect(ui.canvas).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => ui.sourceCardNodes.count()).toBeLessThanOrEqual(32)
   expect(pageErrors).toEqual([])
 })
 
@@ -172,7 +173,8 @@ test('falls back to the SVG renderer when canvas 2d is unavailable', async ({ pa
   await mockApi(page)
   await page.goto('/sample/tang', { waitUntil: 'domcontentloaded' })
 
-  await expect(page.locator('.publication-svg')).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('canvas.publication-canvas')).toHaveCount(0)
-  await expect.poll(() => page.locator('.publication-svg .person-card').count()).toBeGreaterThan(0)
+  const ui = canvasSelectors(page)
+  await expect(ui.svgRenderer).toBeVisible({ timeout: 15_000 })
+  await expect(ui.canvas).toHaveCount(0)
+  await expect.poll(() => ui.svgCards.count()).toBeGreaterThan(0)
 })

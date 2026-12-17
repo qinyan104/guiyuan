@@ -9,6 +9,7 @@ const props = withDefaults(
   defineProps<DropdownMenuItemProps & { class?: HTMLAttributes['class']; variant?: 'default' | 'destructive' }>(),
   {
     variant: 'default',
+    class: undefined,
   },
 )
 

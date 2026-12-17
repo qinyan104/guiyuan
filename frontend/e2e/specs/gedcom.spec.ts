@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { loginPage, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
 import { SYNC_STATUS_LABELS } from '../../src/lib/syncStatusCopy'
 import type { PublicationData } from '../../src/types/family'
+import { openPersonEditor, workbenchSelectors } from '../pages/workbench.page'
 
 function gedcom(surname: string) {
   return {
@@ -32,6 +33,7 @@ test('imports, merges, edits, saves and reopens both GEDCOM families without los
   await page.addInitScript(() => localStorage.setItem('genealogy_onboarding_done', '1'))
   const token = await loginPage(page, TEST_USERNAME, TEST_PASSWORD)
   const headers = { Authorization: `Bearer ${token}` }
+  const ui = workbenchSelectors(page)
   let publicationId: number | undefined
 
   try {
@@ -44,37 +46,29 @@ test('imports, merges, edits, saves and reopens both GEDCOM families without los
     const path = `/publication/${publicationId}`
     const apiPath = `/api/publications/${publicationId}`
     await page.goto(path)
-    await expect(page.locator('.person-card:visible').first()).toBeVisible()
+    await expect(ui.visiblePersonCards.first()).toBeVisible()
 
-    await page.locator('.dropdown-trigger').filter({ hasText: '导入' }).click()
-    await page.getByRole('button', { name: '导入 GEDCOM', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: '导入 GEDCOM 文件' })
-    await dialog.locator('input[type="file"]').setInputFiles(gedcom('李'))
-    await dialog.locator('input[value="merge"]').check()
-    await dialog.getByRole('button', { name: '开始导入' }).click()
-    await expect(dialog.getByText('导入成功', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('个人物', { exact: true }).locator('xpath=preceding-sibling::span[1]')).toHaveText('3')
-    await dialog.getByRole('button', { name: '查看族谱' }).click()
-    await expect(dialog).not.toBeVisible()
+    await ui.importMenuTrigger.click()
+    await ui.importGedcomButton.click()
+    await ui.gedcomFileInput.setInputFiles(gedcom('李'))
+    await ui.gedcomMergeRadio.check()
+    await ui.gedcomStartButton.click()
+    await expect(ui.gedcomSuccessText).toBeVisible()
+    await expect(ui.gedcomPersonCount).toHaveText('3')
+    await ui.gedcomViewButton.click()
+    await expect(ui.gedcomDialog).not.toBeVisible()
 
-    const nameInput = page.getByPlaceholder('输入姓名')
-    if (!(await nameInput.isVisible())) {
-      const card = page.locator('.person-card:visible').first()
-      await expect(card).toBeVisible({ timeout: 15000 })
-      const box = await card.boundingBox()
-      if (!box) throw new Error('Visible person card has no bounding box')
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-    }
-    await expect(nameInput).toHaveValue('张父')
+    const opened = await openPersonEditor(page)
+    await expect(opened.editorNameInput).toHaveValue('张父')
     const saved = page.waitForResponse(response =>
       response.url().includes(apiPath) && response.request().method() === 'PUT',
     )
-    await nameInput.fill('张父已校对')
-    await page.getByRole('button', { name: '完成', exact: true }).click()
+    await opened.editorNameInput.fill('张父已校对')
+    await opened.editorCompleteButton.click()
     expect((await saved).ok()).toBeTruthy()
-    await expect(page.locator('.topbar__status-text')).toHaveText(SYNC_STATUS_LABELS.saved)
+    await expect(ui.saveStatus).toHaveText(SYNC_STATUS_LABELS.saved)
     await page.reload()
-    await expect(page.locator('.person-card__name:visible').filter({ hasText: '张父已校对' })).toBeVisible()
+    await expect(ui.visiblePersonCardName('张父已校对')).toBeVisible()
 
     const response = await page.request.get(apiPath, { headers })
     expect(response.ok()).toBeTruthy()
