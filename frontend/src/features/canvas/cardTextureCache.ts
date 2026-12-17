@@ -3,7 +3,7 @@ import type { PositionedCard, PublicationSettings } from '../../types/family'
 
 export interface CardTexture {
   personId: string
-  image: HTMLImageElement
+  image: HTMLImageElement | ImageBitmap
   /** layout-space bounds of the texture, including shadow padding */
   x: number
   y: number
@@ -165,7 +165,38 @@ async function buildStandaloneSvg(
   return { source, pixelWidth, pixelHeight }
 }
 
-async function loadSvgImage(source: string): Promise<HTMLImageElement> {
+// 预栅格化，避免每次缩放都以不同尺寸重绘 SVG 图像；无法创建位图时保留原始图像。
+async function loadRasterizedTexture(
+  image: HTMLImageElement,
+  pixelWidth: number,
+  pixelHeight: number,
+): Promise<HTMLImageElement | ImageBitmap> {
+  try {
+    if (typeof OffscreenCanvas !== 'undefined') {
+      const bitmapCanvas = new OffscreenCanvas(pixelWidth, pixelHeight)
+      const bitmapContext = bitmapCanvas.getContext('2d')
+      if (!bitmapContext) return image
+      bitmapContext.drawImage(image, 0, 0, pixelWidth, pixelHeight)
+      return bitmapCanvas.transferToImageBitmap()
+    }
+    if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return image
+    const bitmapCanvas = document.createElement('canvas')
+    bitmapCanvas.width = pixelWidth
+    bitmapCanvas.height = pixelHeight
+    const bitmapContext = bitmapCanvas.getContext('2d')
+    if (!bitmapContext) return image
+    bitmapContext.drawImage(image, 0, 0, pixelWidth, pixelHeight)
+    return await createImageBitmap(bitmapCanvas)
+  } catch {
+    return image
+  }
+}
+
+async function loadSvgImage(
+  source: string,
+  pixelWidth: number,
+  pixelHeight: number,
+): Promise<HTMLImageElement | ImageBitmap> {
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const image = new Image()
@@ -176,7 +207,7 @@ async function loadSvgImage(source: string): Promise<HTMLImageElement> {
       image.src = url
     })
     await image.decode().catch(() => undefined)
-    return image
+    return await loadRasterizedTexture(image, pixelWidth, pixelHeight)
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -255,7 +286,7 @@ export async function rasterizeCardTexture(options: RasterizeCardTextureOptions)
   if (cached) return cached
   if (isCancelled?.()) return null
   const prepared = await buildStandaloneSvg(sourceSvg, card, environment)
-  const image = await loadSvgImage(prepared.source)
+  const image = await loadSvgImage(prepared.source, prepared.pixelWidth, prepared.pixelHeight)
   if (isCancelled?.()) return null
   const texture: CardTexture = {
     personId: card.personId,
