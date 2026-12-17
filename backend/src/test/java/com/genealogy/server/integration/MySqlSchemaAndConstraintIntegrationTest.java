@@ -6,6 +6,7 @@ import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Publication;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationRepository;
+import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.PublicationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -41,6 +42,7 @@ class MySqlSchemaAndConstraintIntegrationTest {
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private PublicationRepository publicationRepository;
     @Autowired private PersonRepository personRepository;
+    @Autowired private UserRepository userRepository;
     @Autowired private PublicationService publicationService;
 
     @Test
@@ -55,7 +57,8 @@ class MySqlSchemaAndConstraintIntegrationTest {
     @Test
     void mysqlAcceptsLargeBranchBaselineAndMapsUniqueViolationToConflict() {
         Publication publication = new Publication();
-        publication.setUserId(9001L);
+        long userId = userRepository.findByUsername("root").orElseThrow().getId();
+        publication.setUserId(userId);
         publication.setTitle("mysql-probe-" + UUID.randomUUID());
         StringBuilder base = new StringBuilder("{\"p1\":{\"note\":\"");
         base.append("x".repeat(70000));
