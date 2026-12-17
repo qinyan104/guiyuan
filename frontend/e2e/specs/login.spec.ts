@@ -26,7 +26,7 @@ test.describe('Login Flow', () => {
 
     // Should redirect to dashboard after login
     await page.waitForURL(/\/$|\/dashboard/)
-    await expect(page.locator('.spatial-workspace')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '主工作区导航' })).toBeVisible()
   })
 
   test('should reject invalid credentials', async ({ page }) => {

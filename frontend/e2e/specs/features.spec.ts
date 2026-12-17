@@ -31,7 +31,7 @@ test.describe('Search & Share', () => {
       await expect(page.locator('.search-dropdown')).toBeVisible({ timeout: 8000 })
 
       // Should find the publication in results
-      await expect(page.locator('.result-item-title').filter({ hasText: PUB_TITLE })).toBeVisible()
+      await expect(page.locator('.search-dropdown .result-item').filter({ hasText: PUB_TITLE })).toBeVisible()
     } finally {
       await authenticatedRequest(page.request, authToken, `/api/publications/${id}`, { method: 'DELETE' }).catch(() => {})
     }
@@ -48,27 +48,28 @@ test.describe('Search & Share', () => {
     try {
       // Navigate to publications list
       await page.goto('/dashboard/publications')
-      await expect(page.locator('.publication-list-view-root')).toBeVisible()
+      await expect(page.getByRole('heading', { name: '我的族谱', exact: true })).toBeVisible()
 
       // Open share dialog for the publication
       const pubCard = page.locator('.archive-card').filter({ hasText: 'E2E 分享测试谱' })
       await expect(pubCard).toBeVisible()
       await pubCard.locator('button[title="分享链接"]').click()
-      await expect(page.locator('.glass-sheet')).toBeVisible()
-      await expect(page.getByText('分享链接管理')).toBeVisible()
+      const shareDialog = page.getByRole('dialog', { name: '分享链接管理' })
+      await expect(shareDialog).toBeVisible()
+      await expect(shareDialog.getByText('分享链接管理')).toBeVisible()
 
       // Create a share link
-      await page.locator('.share-link-manager button:has-text("创建链接")').click()
-      await page.locator('button:has-text("确认创建")').click()
+      await shareDialog.getByRole('button', { name: '创建链接' }).click()
+      await shareDialog.getByRole('button', { name: '确认创建' }).click()
 
       // The new token card appears with the share URL
-      await expect(page.locator('.new-token-card')).toBeVisible({ timeout: 10000 })
-      const shareUrl = (await page.locator('.token-url code').textContent())?.trim() || ''
+      await expect(shareDialog.getByText('此链接仅完整显示一次，请立即复制保存。')).toBeVisible({ timeout: 10000 })
+      const shareUrl = (await shareDialog.locator('code').textContent())?.trim() || ''
       expect(shareUrl).toContain('/share/')
 
       // Close the share dialog
-      await page.locator('.sheet-close').click()
-      await expect(page.locator('.glass-sheet')).not.toBeVisible()
+      await shareDialog.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(shareDialog).not.toBeVisible()
 
       // Open the share URL in a new incognito-like context (no auth cookies)
       const cleanContext = await page.context().browser()!.newContext({ storageState: undefined })
@@ -76,8 +77,8 @@ test.describe('Search & Share', () => {
       await sharePage.goto(shareUrl)
 
       // The share view should load the publication
-      await expect(sharePage.locator('.share-view')).toBeVisible({ timeout: 15000 })
-      await expect(sharePage.locator('.share-header')).toBeVisible()
+      await expect(sharePage.getByRole('heading', { name: 'E2E 分享测试谱', exact: true })).toBeVisible({ timeout: 15000 })
+      await expect(sharePage.locator('header h1')).toContainText('E2E 分享测试谱')
 
       await cleanContext.close()
     } finally {

@@ -145,7 +145,7 @@ export async function loginPage(page: Page, username: string, password: string):
   }
 
   await page.waitForURL('**/dashboard')
-  await page.locator('.spatial-workspace').waitFor()
+  await page.getByRole('navigation', { name: '主工作区导航' }).waitFor()
 
   // Login navigation consumes the browser response body before Playwright can
   // read it. Fetch a separate bearer token only for test-data setup/cleanup.

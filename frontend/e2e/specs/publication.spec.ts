@@ -7,8 +7,8 @@ const PUB_EDITED_TITLE = 'E2E 测试族谱 - 已编辑'
 
 async function gotoPublicationsList(page: Page) {
   await page.goto('/dashboard/publications')
-  await expect(page.locator('.publication-list-view-root')).toBeVisible()
-  await expect(page.locator('.loading-state')).toBeHidden({ timeout: 10000 })
+  await expect(page.getByRole('heading', { name: '我的族谱', exact: true })).toBeVisible()
+  await expect(page.getByText('正在加载族谱列表...')).toBeHidden({ timeout: 10000 })
 }
 
 test.describe('Publication CRUD', () => {
@@ -25,17 +25,18 @@ test.describe('Publication CRUD', () => {
   test('should create a new publication and redirect to workbench', async ({ page }) => {
     await gotoPublicationsList(page)
 
-    // Click "新建宗谱存档" button
+    // Click "新建族谱" button
     await page.locator('header button.base-btn--primary').click()
-    await expect(page.locator('.glass-sheet')).toBeVisible()
-    await expect(page.locator('.glass-sheet').getByRole('heading', { name: '新建族谱' })).toBeVisible()
+    const createDialog = page.getByRole('dialog', { name: '新建族谱' })
+    await expect(createDialog).toBeVisible()
+    await expect(createDialog.getByRole('heading', { name: '新建族谱' })).toBeVisible()
 
     // Fill in title and subtitle
-    await page.locator('input[placeholder="例: 陇西李氏世系图"]').fill(PUB_TITLE)
-    await page.locator('input[placeholder="例: 丙午年重修版"]').fill(PUB_SUBTITLE)
+    await createDialog.locator('input[placeholder="例: 陇西李氏世系图"]').fill(PUB_TITLE)
+    await createDialog.locator('input[placeholder="例: 丙午年重修版"]').fill(PUB_SUBTITLE)
 
-    // Click "建档立案"
-    await page.getByRole('button', { name: '立即创建', exact: true }).click()
+    // Click "立即创建"
+    await createDialog.getByRole('button', { name: '立即创建', exact: true }).click()
 
     // Should redirect to workbench
     await page.waitForURL(/\/publication\/\d+$/)
@@ -92,18 +93,19 @@ test.describe('Publication CRUD', () => {
     // Click the edit button (pencil icon) on the archive card
     const pubCard = page.locator('.archive-card').filter({ hasText: PUB_TITLE })
     await pubCard.locator('button[title="编辑属性"]').click()
-    await expect(page.locator('.glass-sheet')).toBeVisible()
-    await expect(page.getByRole('heading', { name: '编辑族谱信息' })).toBeVisible()
+    const editDialog = page.getByRole('dialog', { name: '编辑族谱信息' })
+    await expect(editDialog).toBeVisible()
+    await expect(editDialog.getByRole('heading', { name: '编辑族谱信息' })).toBeVisible()
 
     // Edit the title
-    const titleInput = page.locator('.glass-sheet input').first()
+    const titleInput = editDialog.locator('#edit-pub-title')
     await titleInput.fill(PUB_EDITED_TITLE)
 
     // Save
-    await page.getByRole('button', { name: '保存修改', exact: true }).click()
+    await editDialog.getByRole('button', { name: '保存修改', exact: true }).click()
 
     // Dialog should close and list refreshes
-    await expect(page.locator('.glass-sheet')).not.toBeVisible()
+    await expect(editDialog).not.toBeVisible()
     await expect(page.locator('.archive-title').filter({ hasText: PUB_EDITED_TITLE })).toBeVisible()
   })
 
@@ -149,11 +151,12 @@ test.describe('Publication CRUD', () => {
     }
 
     // Click delete button
-    await targetCard.locator('button[title="删除档案"]').click()
-    await expect(targetCard.locator('.delete-overlay')).toBeVisible()
+    await targetCard.locator('button[title="删除族谱"]').click()
+    const deleteDialog = page.getByRole('alertdialog', { name: '确认删除族谱' })
+    await expect(deleteDialog).toBeVisible()
 
     // Confirm deletion
-    await targetCard.locator('button:has-text("确认删除")').click()
+    await deleteDialog.locator('button[data-role="confirm"]').click()
 
     // Wait for card to disappear
     await expect(targetCard).not.toBeVisible()

@@ -44,14 +44,15 @@ test.describe('Admin User Management', () => {
     await page.goto('/dashboard/admin/users')
 
     // Should see the admin users view
-    await expect(page.locator('.admin-users-view-root')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: '新增成员' })).toBeVisible({ timeout: 30_000 })
 
-    // Should see the header with user management title
-    await expect(page.getByText('添加编委')).toBeVisible()
+    // Should see the user management heading
+    await expect(page.getByRole('heading', { name: '用户管理', exact: true })).toBeVisible()
 
     // Should see the data table with at least one row
-    await expect(page.locator('.table-card')).toBeVisible({ timeout: 10000 })
-    await expect(page.locator('.table-row').first()).toBeVisible()
+    const table = page.locator('[data-slot="table"]')
+    await expect(table).toBeVisible({ timeout: 10000 })
+    await expect(table.locator('tbody tr').first()).toBeVisible()
 
     // Should see role tabs
     await expect(page.locator('.glass-tab').first()).toBeVisible()
@@ -59,15 +60,16 @@ test.describe('Admin User Management', () => {
 
   test('should create a new user and verify it appears in the list', async ({ page }) => {
     await page.goto('/dashboard/admin/users')
-    await expect(page.locator('.admin-users-view-root')).toBeVisible()
-    await expect(page.locator('.table-card')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('button', { name: '新增成员' })).toBeVisible({ timeout: 30_000 })
+    const table = page.locator('[data-slot="table"]')
+    await expect(table).toBeVisible({ timeout: 10000 })
 
-    // Click "添加编委" button to open the create form
-    await page.locator('button:has-text("添加编委")').click()
-    await expect(page.locator('.create-form')).toBeVisible()
+    // Click "新增成员" button to open the create form
+    await page.getByRole('button', { name: '新增成员' }).click()
+    const createForm = page.getByRole('dialog', { name: '新增成员账号' }).locator('.create-form')
+    await expect(createForm).toBeVisible()
 
     // Fill in the create user form
-    const createForm = page.locator('.create-form')
     await createForm.locator('input[placeholder="输入登录账号"]').fill(NEW_USERNAME)
     await createForm.locator('input[placeholder="设置初始密码"]').fill(NEW_PASSWORD)
     await createForm.locator('input[placeholder="选填"]').fill(NEW_NICKNAME)
@@ -76,13 +78,14 @@ test.describe('Admin User Management', () => {
     await createForm.locator('button:has-text("确认创建")').click()
 
     // The form should close
-    await expect(page.locator('.create-form')).not.toBeVisible({ timeout: 5000 })
+    await expect(createForm).not.toBeVisible({ timeout: 5000 })
 
     // Wait for the table to refresh and verify the new user appears
-    await expect(page.locator('.table-row').filter({ hasText: NEW_USERNAME })).toBeVisible({ timeout: 10000 })
+    const userRow = table.locator('tbody tr').filter({ hasText: NEW_USERNAME })
+    await expect(userRow).toBeVisible({ timeout: 10000 })
 
     // Verify nickname is also shown
-    await expect(page.locator('.table-row').filter({ hasText: NEW_USERNAME }).locator('.unick')).toContainText(NEW_NICKNAME)
+    await expect(userRow).toContainText(NEW_NICKNAME)
   })
 
   test('should delete a user and verify it is removed', async ({ page }) => {
@@ -95,27 +98,29 @@ test.describe('Admin User Management', () => {
     expect(created.ok()).toBeTruthy()
 
     await page.goto('/dashboard/admin/users')
-    await expect(page.locator('.admin-users-view-root')).toBeVisible()
-    await expect(page.locator('.table-card')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('button', { name: '新增成员' })).toBeVisible({ timeout: 30_000 })
+    const table = page.locator('[data-slot="table"]')
+    await expect(table).toBeVisible({ timeout: 10000 })
 
     // Find the row for our test user
-    const userRow = page.locator('.table-row').filter({ hasText: NEW_USERNAME })
+    const userRow = table.locator('tbody tr').filter({ hasText: NEW_USERNAME })
     await expect(userRow).toBeVisible({ timeout: 10000 })
 
-    // Click the delete button (icon-btn danger) on that row
-    await userRow.locator('button.icon-btn.danger').click()
+    // Click the delete button on that row
+    await userRow.getByRole('button', { name: '删除成员', exact: true }).click()
 
     // A confirmation dialog should appear
-    await expect(page.locator('.confirm-overlay')).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('确认删除编委')).toBeVisible()
+    const confirmDialog = page.getByRole('alertdialog', { name: '确认删除成员' })
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 })
+    await expect(confirmDialog.getByText('确认删除成员')).toBeVisible()
 
     // Click "确认删除"
-    await page.locator('.confirm-dialog button[data-role="confirm"]').click()
+    await confirmDialog.locator('button[data-role="confirm"]').click()
 
     // The dialog should close
-    await expect(page.locator('.confirm-overlay')).not.toBeVisible({ timeout: 5000 })
+    await expect(confirmDialog).not.toBeVisible({ timeout: 5000 })
 
     // Verify the user is no longer in the list
-    await expect(page.locator('.table-row').filter({ hasText: NEW_USERNAME })).not.toBeVisible({ timeout: 10000 })
+    await expect(table.locator('tbody tr').filter({ hasText: NEW_USERNAME })).not.toBeVisible({ timeout: 10000 })
   })
 })

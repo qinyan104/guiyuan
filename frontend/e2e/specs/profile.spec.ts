@@ -24,34 +24,33 @@ test.describe('Profile / Settings', () => {
     await page.goto('/dashboard/settings')
 
     await expect(page.getByText('账户设置')).toBeVisible()
-    await expect(page.getByText('账号固定不变；姓名可直接修改。')).toBeVisible()
+    await expect(page.getByText('管理个人资料、登录密码与系统数据维护。')).toBeVisible()
 
-    await expect(page.getByText('个人资料')).toBeVisible()
-
-    await expect(page.getByText('登录密码')).toBeVisible()
+    await expect(page.getByRole('tab', { name: '个人资料' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '登录密码' })).toBeVisible()
   })
 
   test('should save an account nickname when no person is linked', async ({ page }) => {
     await page.goto('/dashboard/settings')
     await expect(page.getByText('账户设置')).toBeVisible()
 
-    const profileSection = page.locator('.settings-card').filter({ hasText: '个人资料' })
-    await expect(profileSection).toBeVisible()
+    const nameInput = page.locator('#settings-profile-name')
+    await expect(nameInput).toBeVisible()
 
-    const nameInput = profileSection.locator('input[type="text"]')
     await expect(nameInput).not.toHaveValue('')
     const originalName = await nameInput.inputValue()
     const nextName = originalName === NEW_NAME ? `${NEW_NAME}更新` : NEW_NAME
     await nameInput.fill(nextName)
 
-    await profileSection.getByRole('button', { name: '保存昵称' }).click()
+    const nameBlock = nameInput.locator('xpath=ancestor::div[contains(@class,"flex-col")][1]')
+    await nameBlock.getByRole('button', { name: /保存(昵称|姓名)/ }).click()
 
-    await expect(profileSection.locator('.msg.ok')).toContainText('已更新')
+    await expect(nameBlock.getByText('已保存')).toBeVisible()
     await page.reload()
     await expect(nameInput).toHaveValue(nextName)
     await nameInput.fill(originalName)
-    await profileSection.getByRole('button', { name: '保存昵称' }).click()
-    await expect(profileSection.locator('.msg.ok')).toContainText('已更新')
+    await nameBlock.getByRole('button', { name: /保存(昵称|姓名)/ }).click()
+    await expect(nameBlock.getByText('已保存')).toBeVisible()
   })
 
   test('should change password and verify login with new password', async ({ page }) => {
@@ -62,20 +61,20 @@ test.describe('Profile / Settings', () => {
       await page.goto('/dashboard/settings')
       await expect(page.getByText('账户设置')).toBeVisible()
 
-      const passwordSection = page.locator('.settings-card').filter({ hasText: '登录密码' })
-      await expect(passwordSection).toBeVisible()
+      await page.getByRole('tab', { name: '登录密码' }).click()
+      const oldPasswordInput = page.locator('#settings-old-pwd')
+      await expect(oldPasswordInput).toBeVisible()
 
       // Fill in password change form
-      await passwordSection.locator('input[placeholder="输入当前密码"]').fill(PROFILE_PASS)
-      await passwordSection.locator('input[placeholder="至少 8 个字符，含大小写和数字"]').fill(NEW_PASSWORD)
-      await passwordSection.locator('input[placeholder="再次输入新密码"]').fill(NEW_PASSWORD)
+      await oldPasswordInput.fill(PROFILE_PASS)
+      await page.locator('#settings-new-pwd').fill(NEW_PASSWORD)
+      await page.locator('#settings-confirm-pwd').fill(NEW_PASSWORD)
 
       // Click "更新密码" button
-      await passwordSection.locator('button:has-text("更新密码")').click()
+      await page.getByRole('button', { name: '更新密码' }).click()
 
-      // Should see success message "已更新"
-      await expect(passwordSection.locator('.msg.ok')).toBeVisible({ timeout: 5000 })
-      await expect(passwordSection.locator('.msg.ok')).toContainText('已更新')
+      // Should see success message "密码已更新"
+      await expect(page.getByText('密码已更新')).toBeVisible({ timeout: 5000 })
       passwordChanged = true
 
       // Verify the newly issued password can authenticate without disturbing
@@ -99,17 +98,16 @@ test.describe('Profile / Settings', () => {
     await page.goto('/dashboard/settings')
     await expect(page.getByText('账户设置')).toBeVisible()
 
-    const passwordSection = page.locator('.settings-card').filter({ hasText: '登录密码' })
+    await page.getByRole('tab', { name: '登录密码' }).click()
 
     // Fill mismatched passwords
-    await passwordSection.locator('input[placeholder="输入当前密码"]').fill(ADMIN_PASS)
-    await passwordSection.locator('input[placeholder="至少 8 个字符，含大小写和数字"]').fill('E2e_Mismatch_1')
-    await passwordSection.locator('input[placeholder="再次输入新密码"]').fill('E2e_Mismatch_2')
+    await page.locator('#settings-old-pwd').fill(ADMIN_PASS)
+    await page.locator('#settings-new-pwd').fill('E2e_Mismatch_1')
+    await page.locator('#settings-confirm-pwd').fill('E2e_Mismatch_2')
 
-    await passwordSection.locator('button:has-text("更新密码")').click()
+    await page.getByRole('button', { name: '更新密码' }).click()
 
     // Should see error message about mismatch
-    await expect(passwordSection.locator('.msg.err')).toBeVisible({ timeout: 5000 })
-    await expect(passwordSection.locator('.msg.err')).toContainText('不一致')
+    await expect(page.getByText('两次输入不一致')).toBeVisible({ timeout: 5000 })
   })
 })

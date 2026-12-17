@@ -178,7 +178,7 @@ test.describe('Publication browser performance', () => {
     const navigationToResponseMs = Date.now() - apiStartedAt
     expect(publicationResponse.ok()).toBeTruthy()
 
-    const firstCard = page.locator('.person-card').first()
+    const firstCard = page.locator('.person-card:visible').first()
     await expect(firstCard).toBeVisible({ timeout: 30_000 })
     const firstCardMs = Date.now() - navigationStartedAt
 
@@ -227,19 +227,22 @@ test.describe('Publication browser performance', () => {
     const zoomMs = Date.now() - zoomStartedAt
 
     const editorStartedAt = Date.now()
-    const visibleCard = page.locator('.person-card').first()
-    await visibleCard.click()
-    await expect(page.locator('.ped-overlay')).toBeVisible()
+    const visibleCard = page.locator('.person-card:visible').first()
+    const visibleCardBox = await visibleCard.boundingBox()
+    if (!visibleCardBox) throw new Error('Visible person card has no bounding box')
+    await page.mouse.click(visibleCardBox.x + visibleCardBox.width / 2, visibleCardBox.y + visibleCardBox.height / 2)
+    const editor = page.getByRole('dialog', { name: '编辑人物' })
+    await expect(editor).toBeVisible()
     const editorOpenMs = Date.now() - editorStartedAt
 
-    const editorNameInput = page.locator('.ped-inp--hero')
+    const editorNameInput = editor.getByPlaceholder('输入姓名')
     const originalName = await editorNameInput.inputValue()
     const editStartedAt = Date.now()
     await editorNameInput.fill(`${originalName}x`)
     await editorNameInput.fill(originalName)
     const editInputMs = Date.now() - editStartedAt
-    await page.locator('.ped-close-btn').click()
-    await expect(page.locator('.ped-overlay')).toBeHidden()
+    await editor.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(editor).not.toBeVisible()
 
     const panelStartedAt = Date.now()
     const layoutToggle = page.locator('.tool-btn--panel').first()
@@ -261,7 +264,7 @@ test.describe('Publication browser performance', () => {
       editorOpenMs,
       editInputMs,
       layoutPanelMs,
-      cardNodes: await page.locator('.person-card').count(),
+      cardNodes: await page.locator('.person-card:visible').count(),
       lineNodes: await page.locator('.tree-lines path, .tree-lines circle').count(),
       longTasks: await page.evaluate(() => window.__publicationPerf?.longTasks ?? []),
       marks: browserTimings.marks,
