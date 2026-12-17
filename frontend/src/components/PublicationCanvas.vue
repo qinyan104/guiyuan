@@ -104,7 +104,13 @@ const pendingTextureIds = new Set<string>()
 let lazyTextureEnvironment: CardTextureRasterEnvironment | null = null
 let canvasRafId: number | null = null
 let canvasLineColor = '#000000'
-let canvasTextColor = '#251c16'
+let canvasCardPanelFill = '#F3F1EB'
+let canvasCardPanelStroke = 'rgba(0, 0, 0, 0.08)'
+let canvasBackgroundFill = '#FFFFFF'
+let canvasCardNameColor = '#1D1D1F'
+let canvasCompactNameColor = '#1D1D1F'
+let canvasCompactLineColor = '#B5A99A'
+let canvasFontFamily = '"Noto Serif SC", "Songti SC", serif'
 const CARD_RENDER_BATCH_SIZE = 160
 const CARD_SETTLE_BATCH_SIZE = 8
 const SHADOW_RESTORE_BATCH_SIZE = 8
@@ -473,6 +479,44 @@ function scheduleCanvasDraw() {
   canvasRafId = requestAnimationFrame(drawCanvas)
 }
 
+function readCanvasCssValue(styles: CSSStyleDeclaration, names: string[], fallback: string): string {
+  for (const name of names) {
+    const value = styles.getPropertyValue(name).trim()
+    if (value) return value
+  }
+  return fallback
+}
+
+function updateCanvasColors(styles: CSSStyleDeclaration) {
+  canvasLineColor = readCanvasCssValue(styles, ['--tree-line-color', '--color-tree-line'], '#000000')
+  const defaultPanelFill = '#F3F1EB'
+  const configuredPanelFill = props.settings.cardBackgroundColor?.trim()
+  canvasCardPanelFill =
+    configuredPanelFill && configuredPanelFill.toLowerCase() !== defaultPanelFill.toLowerCase()
+      ? configuredPanelFill
+      : readCanvasCssValue(styles, ['--card-panel-fill', '--color-card-fill'], defaultPanelFill)
+  canvasCardPanelStroke = readCanvasCssValue(
+    styles,
+    ['--card-panel-stroke', '--color-card-stroke'],
+    'rgba(0, 0, 0, 0.08)',
+  )
+  canvasBackgroundFill = readCanvasCssValue(styles, ['--bg-panel', '--color-card-fill'], '#FFFFFF')
+  canvasCardNameColor = readCanvasCssValue(
+    styles,
+    ['--card-name-fill', '--color-neutral-10', '--color-foreground'],
+    '#1D1D1F',
+  )
+  const configuredCompactName = props.settings.compactNameColor?.trim()
+  canvasCompactNameColor =
+    configuredCompactName && configuredCompactName.toLowerCase() !== '#1d1d1f'
+      ? configuredCompactName
+      : readCanvasCssValue(styles, ['--card-compact-name-fill', '--card-name-fill', '--color-neutral-10'], '#1D1D1F')
+  const configuredCompactLine = props.settings.compactLineColor?.trim()
+  canvasCompactLineColor =
+    configuredCompactLine && configuredCompactLine.toLowerCase() !== '#c43a31' ? configuredCompactLine : '#B5A99A'
+  canvasFontFamily = readCanvasCssValue(styles, ['--font-serif'], '"Noto Serif SC", "Songti SC", serif')
+}
+
 function resizeCanvasBacking() {
   const canvas = canvasRef.value
   if (!canvas) return
@@ -488,14 +532,7 @@ function resizeCanvasBacking() {
   canvas.style.width = `${width}px`
   canvas.style.height = `${height}px`
   const viewport = viewportRef.value
-  if (viewport) {
-    const styles = getComputedStyle(viewport)
-    canvasLineColor =
-      styles.getPropertyValue('--tree-line-color').trim() ||
-      styles.getPropertyValue('--color-tree-line').trim() ||
-      '#000000'
-    canvasTextColor = styles.getPropertyValue('--color-foreground').trim() || '#251c16'
-  }
+  if (viewport) updateCanvasColors(getComputedStyle(viewport))
   updateCanvasOverlayViewBox()
   scheduleCanvasDraw()
 }
@@ -707,8 +744,13 @@ function drawCanvas() {
           card.y <= viewBottom
         ) {
           drawCardCanvasPlaceholder(ctx, card, props.settings, props.publication.people[card.personId]?.name, {
-            lineColor: canvasLineColor,
-            textColor: canvasTextColor,
+            panelFill: canvasCardPanelFill,
+            panelStroke: canvasCardPanelStroke,
+            backgroundFill: canvasBackgroundFill,
+            cardNameColor: canvasCardNameColor,
+            compactNameColor: canvasCompactNameColor,
+            compactLineColor: canvasCompactLineColor,
+            fontFamily: canvasFontFamily,
           })
         }
       }

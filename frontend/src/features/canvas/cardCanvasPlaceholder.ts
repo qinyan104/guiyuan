@@ -1,9 +1,16 @@
 import type { PositionedCard, PublicationSettings } from '../../types/family'
 
-interface PlaceholderColors {
-  lineColor: string
-  textColor: string
+export interface CardCanvasPlaceholderColors {
+  panelFill: string
+  panelStroke: string
+  backgroundFill: string
+  cardNameColor: string
+  compactNameColor: string
+  compactLineColor: string
+  fontFamily: string
 }
+
+const FALLBACK_FONT_FAMILY = '"Noto Serif SC", "Songti SC", serif'
 
 /** Canvas 大谱在人物纹理就绪前绘制的占位图；需与人物卡片的纯文字 / 卡片模式保持一致。 */
 export function drawCardCanvasPlaceholder(
@@ -11,32 +18,54 @@ export function drawCardCanvasPlaceholder(
   card: PositionedCard,
   settings: PublicationSettings,
   personName: string | undefined,
-  colors: PlaceholderColors,
+  colors: CardCanvasPlaceholderColors,
 ): void {
+  const fontFamily = colors.fontFamily || FALLBACK_FONT_FAMILY
+  const centerX = card.x + card.width / 2
+
   if (!settings.showCard) {
-    // 纯文字竖排本身没有卡片边框，占位图也要按竖排字形绘制，避免缩小后出现假圆角框。
+    // 与 PersonCardSvg 的竖排纯文字一致：无卡片边框，保留吊线和血缘节点。
+    const lineColor = colors.compactLineColor || '#B5A99A'
+    const dropLineBottom = card.y + card.height - 10
+    ctx.strokeStyle = lineColor
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(centerX, card.y)
+    ctx.lineTo(centerX, dropLineBottom)
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.arc(centerX, card.y, 4.5, 0, Math.PI * 2)
+    ctx.fillStyle = colors.backgroundFill || '#FFFFFF'
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.arc(centerX, card.y, 2, 0, Math.PI * 2)
+    ctx.fillStyle = lineColor
+    ctx.fill()
+
     if (!personName) return
     const fontSize = settings.compactNameSize
     const chars = Array.from(personName)
     const step = chars.length === 2 ? fontSize * 1.9 : chars.length === 3 ? fontSize * 1.55 : fontSize * 1.28
-    ctx.fillStyle = settings.compactNameColor || '#1D1D1F'
-    ctx.font = `500 ${fontSize}px "Noto Serif SC", "Songti SC", serif`
+    ctx.fillStyle = colors.compactNameColor || '#1D1D1F'
+    ctx.font = `500 ${fontSize}px ${fontFamily}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'alphabetic'
-    const x = card.x + card.width / 2
     const startY = card.y + fontSize + 10
     chars.forEach((char, index) => {
-      ctx.fillText(char, x, startY + index * step)
+      ctx.fillText(char, centerX, startY + index * step)
     })
     return
   }
 
-  ctx.fillStyle = settings.cardBackgroundColor || '#f3f1eb'
-  ctx.strokeStyle = colors.lineColor
-  ctx.lineWidth = 1.4
+  ctx.fillStyle = colors.panelFill || settings.cardBackgroundColor || '#F3F1EB'
+  ctx.strokeStyle = colors.panelStroke || 'rgba(0, 0, 0, 0.08)'
+  ctx.lineWidth = 1.2
   if (typeof ctx.roundRect === 'function') {
     ctx.beginPath()
-    ctx.roundRect(card.x, card.y, card.width, card.height, Math.min(12, settings.cardRadius))
+    ctx.roundRect(card.x, card.y, card.width, card.height, settings.cardRadius)
     ctx.fill()
     ctx.stroke()
   } else {
@@ -44,10 +73,15 @@ export function drawCardCanvasPlaceholder(
     ctx.strokeRect(card.x, card.y, card.width, card.height)
   }
   if (!personName) return
-  const fontSize = Math.min(22, Math.max(9, card.width * 0.14))
-  ctx.fillStyle = colors.textColor
-  ctx.font = `600 ${fontSize}px "Noto Serif SC", "Songti SC", serif`
+  const chars = Array.from(personName)
+  const fontSize = (chars.length >= 7 ? 21 : chars.length >= 5 ? 24 : 28) * settings.fontScale
+  ctx.fillStyle = colors.cardNameColor || '#1D1D1F'
+  ctx.font = `600 ${fontSize}px ${fontFamily}`
   ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(personName, card.x + card.width / 2, card.y + card.height / 2, Math.max(12, card.width - 16))
+  ctx.textBaseline = 'alphabetic'
+  const spacedContext = ctx as CanvasRenderingContext2D & { letterSpacing?: string }
+  const previousLetterSpacing = spacedContext.letterSpacing
+  if ('letterSpacing' in ctx) spacedContext.letterSpacing = '0.08em'
+  ctx.fillText(personName, centerX, card.y + 96)
+  if ('letterSpacing' in ctx) spacedContext.letterSpacing = previousLetterSpacing ?? '0px'
 }
