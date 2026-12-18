@@ -238,6 +238,14 @@ jobs:
           name: playwright-report
           path: frontend/test-results/
           retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: runtime-logs
+          path: |
+            backend.log
+            frontend.log
+          retention-days: 7
 
   release:
     name: Release verified commit

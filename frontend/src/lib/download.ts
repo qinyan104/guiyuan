@@ -44,5 +44,6 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   document.body.appendChild(anchor)
   anchor.click()
   document.body.removeChild(anchor)
-  URL.revokeObjectURL(url)
+  // 等浏览器接管下载后再释放，避免同步 revoke 在某些浏览器中断下载。
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

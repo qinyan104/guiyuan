@@ -43,6 +43,7 @@ public class BackupService {
         try {
             ProcessBuilder pb = new ProcessBuilder(
                     "mysqldump",
+                    "--protocol=TCP",
                     "-h" + host,
                     "-P" + port,
                     "-u" + datasourceUsername,
@@ -134,6 +135,7 @@ public class BackupService {
         try {
             ProcessBuilder pb = new ProcessBuilder(
                 "mysql",
+                "--protocol=TCP",
                 "-h" + host,
                 "-P" + port,
                 "-u" + datasourceUsername,
