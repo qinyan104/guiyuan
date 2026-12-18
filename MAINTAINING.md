@@ -37,10 +37,12 @@ cd backend && ./mvnw test
 | `frontend/src/features/` | 12 个功能模块（导出、历史、冲突、校验、协作、出版……） | 按功能放代码，别在 `views/` 里堆逻辑 |
 | `frontend/src/lib/` | 世系布局、亲属称谓、同步状态文案 | 布局改动必须带 `*.test.ts` |
 | `frontend/src/components/` | 工作台与基础组件（`BaseButton`/`BaseTag`/`BaseDialog`） | 新按钮走 BaseButton，别自造 `.btn` |
+| `frontend/src/features/book-editor/` | 统一谱书模型与 Markdown / Typst / 现代预览 / 古籍竖排 / Word 导出 | 新格式先扩展 `bookModel.ts`，别各写一套数据提取 |
 | `frontend/share-viewer/` | 独立打包的离线加密查看器 | 与主应用分开构建 |
 | `backend/.../controller/` | HTTP 层与鉴权边界 | 一律通过 `CurrentUserResolver` 取用户 |
 | `backend/.../db/migration/` | **MySQL 迁移（唯一事实来源）** | 只增不改 |
 | `release/` | Compose、Dockerfile、Nginx 与运维说明 | 部署入口统一为 Docker Compose |
+| `docs/architecture.md` | 领域词汇、数据模型、分支归宗、认领审阅与出版导出说明 | 领域/接口变更时同步更新 |
 
 ### 数据库
 
@@ -65,6 +67,11 @@ CI 四关：ESLint / Frontend Tests / Backend Tests / E2E Tests，全绿才允�
 | `frontend/scripts/check-repo-hygiene.mjs` | UTF-8 BOM、CRLF |
 | `frontend/scripts/check-readme.mjs` | README 图片/锚点/命令失效、端到端用例数字漂移、Star History 指向错误仓库 |
 | `backend` 内的 `*GuardTest` | 控制器契约（`@Positive`、禁裸 Map）、鉴权边界、JWT 密钥处理 |
+
+补充约定：
+
+- 前端变异测试当前 mutate `frontend/src/features/canvas/cardTextureCache.ts`，Stryker 门槛 `break: 31`（见 `frontend/stryker.config.mjs`）；保持门槛不降，按季度评审并逐步提高。
+- E2E 分成三组：主套件 `npm run test:e2e`（含分支归宗、认领审阅、冒烟）、照片套件 `npm run test:e2e:photos`、备份还原真实 MySQL 演练 `npm run test:e2e:backup`（CI 在 e2e job 中安装 `mysql-client` 后执行）。
 
 ## 6. 已知限制（写进 README，也是你回来看时的清单）
 

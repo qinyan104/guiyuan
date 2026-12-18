@@ -21,6 +21,7 @@
     "test:e2e": "playwright test --config=e2e/playwright.config.ts",
     "test:e2e:ui": "playwright test --ui --config=e2e/playwright.config.ts",
     "test:e2e:photos": "playwright test --config=e2e/person-photos.config.ts",
+    "test:e2e:backup": "playwright test --config=e2e/backup-restore.config.ts",
     "test:e2e:canvas": "playwright test --config=e2e/canvas-preview.config.ts",
     "lint": "eslint . && node scripts/check-design-system.mjs && node scripts/check-repo-hygiene.mjs && node scripts/check-readme.mjs",
     "design:check": "node scripts/check-design-system.mjs",

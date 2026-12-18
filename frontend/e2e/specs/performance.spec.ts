@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { authenticatedRequest, loginPage, loginViaApi, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
 import { canvasSelectors } from '../pages/canvas.page'
 import { clickVisiblePersonCard, workbenchSelectors } from '../pages/workbench.page'
-const PEOPLE_COUNT = Number(process.env.PERF_PEOPLE ?? 1000)
+const PEOPLE_COUNT = Number(process.env.PERF_PEOPLE ?? 2000)
 const SETTINGS = {
   paper: 'A3',
   layoutMode: 'modern',
@@ -35,6 +35,7 @@ type PerfMetrics = {
   layoutPanelMs: number
   cardNodes: number
   lineNodes: number
+  heapUsedMb: number | null
   longTasks: Array<{ startTime: number; duration: number; attribution: string[] }>
   marks: Array<{ name: string; startTime: number }>
   audit: Array<{ source: string; action: string; durationMs: number; detail?: Record<string, unknown> }>
@@ -265,6 +266,12 @@ test.describe('Publication browser performance', () => {
       layoutPanelMs,
       cardNodes: await canvasUi.visiblePersonCards.count(),
       lineNodes: await canvasUi.treeLines.count(),
+      heapUsedMb: await page.evaluate(() => {
+        const memory = (performance as Performance & { memory?: { usedJSHeapSize?: number } }).memory
+        return memory?.usedJSHeapSize
+          ? Math.round((memory.usedJSHeapSize / (1024 * 1024)) * 10) / 10
+          : null
+      }),
       longTasks: await page.evaluate(() => window.__publicationPerf?.longTasks ?? []),
       marks: browserTimings.marks,
       audit: browserTimings.audit,

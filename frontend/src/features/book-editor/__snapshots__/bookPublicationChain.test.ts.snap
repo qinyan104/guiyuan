@@ -1,0 +1,90 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`publication chain snapshots > snapshots aligned chapter ordering across Markdown, Typst and Word renderers 1`] = `
+{
+  "markdownHeadings": [
+    "# 归源测试谱",
+    "## 谱序",
+    "## 凡例",
+    "## 世系表",
+    "## 一世",
+    "## 二世",
+    "## 外嫁支录",
+    "## 人名索引",
+  ],
+  "typstHeadings": [
+    "= 谱序与家训",
+    "= 凡例",
+    "= 世系概览",
+    "= 世系表",
+    "= 一世",
+    "= 二世",
+    "= 外嫁支录",
+    "= 人名索引",
+  ],
+  "wordHeadings": [
+    "归源测试谱",
+    "谱序与家训",
+    "凡例",
+    "世系表",
+    "一世",
+    "二世",
+    "外嫁支录",
+    "人名索引",
+  ],
+}
+`;
+
+exports[`publication chain snapshots > snapshots the unified model editorial notes and lineage table rows 1`] = `
+{
+  "editorialNotes": [
+    "本谱世次依承系脉络自上而下编排，共二世，入谱六人（第二修）。",
+    "生卒纪年除注明农历者外均用公元纪年，正文以汉字书写；世次不详者另列于后。",
+    "主世系只录本宗（含招婿支），外嫁后裔另列《外嫁支录》。",
+    "配偶依原配、继配、招赘、外嫁分别称配、元配、继配、招赘、适；兼祧、嗣养等另系关系以主家庭承系，其余列入附记。",
+    "书末附人名索引，按世次列名，便于检索。",
+  ],
+  "lineageRows": [
+    {
+      "branchTag": undefined,
+      "childrenClause": "生子一：长子李乙；生女一：长女李丙",
+      "generationLabel": "一世",
+      "name": "李甲",
+      "parentClause": undefined,
+      "personId": "p1",
+      "spouses": [
+        "王氏",
+      ],
+    },
+    {
+      "branchTag": undefined,
+      "childrenClause": undefined,
+      "generationLabel": "二世",
+      "name": "李乙",
+      "parentClause": "李甲公长子",
+      "personId": "p3",
+      "spouses": [],
+    },
+    {
+      "branchTag": undefined,
+      "childrenClause": "生子一：长子陈孙（详外嫁支录）",
+      "generationLabel": "二世",
+      "name": "李丙",
+      "parentClause": "李甲公长女",
+      "personId": "p4",
+      "spouses": [
+        "陈外公",
+      ],
+    },
+    {
+      "branchTag": "外嫁支",
+      "childrenClause": undefined,
+      "generationLabel": "三世",
+      "name": "陈孙",
+      "parentClause": "陈外公、李丙长子",
+      "personId": "p6",
+      "spouses": [],
+    },
+  ],
+}
+`;

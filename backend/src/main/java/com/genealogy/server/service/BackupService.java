@@ -78,9 +78,18 @@ public class BackupService {
 
     String extractDbName(String url) {
         validateJdbcUrl(url);
-        int slash = url.lastIndexOf('/');
-        int q = url.indexOf('?', slash);
-        return q > 0 ? url.substring(slash + 1, q) : url.substring(slash + 1);
+        String afterScheme = url.substring(url.indexOf("://") + 3);
+        int slash = afterScheme.indexOf('/');
+        if (slash < 0) {
+            throw new IllegalArgumentException("无效的 JDBC URL 格式");
+        }
+        String remainder = afterScheme.substring(slash + 1);
+        int q = remainder.indexOf('?');
+        String dbName = q >= 0 ? remainder.substring(0, q) : remainder;
+        if (dbName.isEmpty()) {
+            throw new IllegalArgumentException("无效的 JDBC URL 格式");
+        }
+        return dbName;
     }
 
     String extractHost(String url) {

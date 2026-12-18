@@ -140,6 +140,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install MySQL client for backup/restore rehearsal
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mysql-client
+
       # Backend
       - uses: actions/setup-java@v6
         with:
@@ -220,6 +225,11 @@ jobs:
       - name: Run share photo E2E tests
         working-directory: frontend
         run: npm run test:e2e:photos
+        env:
+          CI: true
+      - name: Run backup and restore E2E test
+        working-directory: frontend
+        run: npm run test:e2e:backup
         env:
           CI: true
       - uses: actions/upload-artifact@v7

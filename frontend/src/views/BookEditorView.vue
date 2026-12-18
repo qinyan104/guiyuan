@@ -3,8 +3,8 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPublication } from '../api/publication'
 import AppIcon from '../components/AppIcon.vue'
-import BaseTag from '../components/BaseTag.vue'
 import AppSelect, { type AppSelectOption } from '../components/AppSelect.vue'
+import BaseTag from '../components/BaseTag.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import {
   buildGujiBookFromModel,
@@ -26,6 +26,7 @@ import {
   type TypstAccentStyle,
   type TypstPaperSize,
 } from '../features/book-editor/bookTypstExport'
+import { buildWordHtmlFromBookModel } from '../features/book-editor/bookWordExport'
 import type { IconName } from '../lib/icons'
 import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 
@@ -138,6 +139,9 @@ const bookResult = computed<{ model: PublicationBookModel | null; error: string 
 const bookModel = computed(() => bookResult.value.model)
 const bookError = computed(() => bookResult.value.error)
 const markdown = computed(() => (bookModel.value ? buildMarkdownFromBookModel(bookModel.value) : ''))
+const wordHtml = computed(() =>
+  bookModel.value ? buildWordHtmlFromBookModel(bookModel.value, { includeIndex: includeIndex.value }) : '',
+)
 const markdownPreview = computed(() => markdown.value.slice(0, 6000))
 const typstOptions = computed(() => ({
   paper: typstPaper.value,
@@ -415,6 +419,10 @@ function exportMarkdown() {
   downloadTextFile('md', markdown.value, 'text/markdown;charset=utf-8', 'Markdown 文件已下载')
 }
 
+function exportWord() {
+  downloadTextFile('doc', wordHtml.value, 'application/msword;charset=utf-8', 'Word 文档已下载，可用 Word / WPS 打开')
+}
+
 function exportTypst() {
   downloadTextFile('typ', typst.value, 'text/plain;charset=utf-8', 'Typst 源码已下载')
 }
@@ -533,6 +541,15 @@ function printGuji() {
       <div class="flex items-center justify-end gap-1.5">
         <template v-if="publication && !loading && !loadError && bookModel && !bookError">
           <template v-if="activeTab === 'markdown'">
+            <button
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              type="button"
+              data-testid="download-word"
+              @click="exportWord"
+            >
+              <AppIcon name="download" :size="14" :stroke-width="1.8" />
+              <span>下载 Word</span>
+            </button>
             <button
               class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               type="button"

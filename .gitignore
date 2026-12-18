@@ -54,7 +54,9 @@ _bmad/
 AGENTS.md
 CLAUDE.md
 DESIGN.md
-docs/
+# 本地文档默认不入库，仅保留公开的架构说明
+docs/*
+!docs/architecture.md
 
 # Temp debug scripts
 tmp_*.cjs

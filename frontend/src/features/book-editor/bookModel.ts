@@ -51,6 +51,16 @@ export interface BookGenerationSection {
   entries: BookPersonEntry[]
 }
 
+export interface BookLineageRow {
+  personId: string
+  generationLabel: string
+  name: string
+  branchTag?: string
+  parentClause?: string
+  spouses: string[]
+  childrenClause?: string
+}
+
 export interface PublicationBookModel {
   title: string
   subtitle?: string
@@ -59,9 +69,11 @@ export interface PublicationBookModel {
   marriedOutMode: MarriedOutMode
   omittedMarriedOutCount: number
   preface: BookPrefaceModel | null
+  editorialNotes: string[]
   generations: BookGenerationSection[]
   marriedOutGenerations: BookGenerationSection[]
   otherEntries: BookPersonEntry[]
+  lineageRows: BookLineageRow[]
 }
 
 interface LineageNode {
@@ -797,19 +809,69 @@ export function buildPublicationBookModel(data: PublicationData, options: BookMo
     marriedOutMode === 'appendix' ? groupByGeneration(marriedOutNodes, data, index, marriedOutMode) : []
 
   const omittedMarriedOutCount = marriedOutMode === 'stop-at-daughter' ? marriedOutNodes.length : 0
+  const otherEntries = Object.keys(data.people)
+    .filter(personId => !coveredIds.has(personId))
+    .map(personId => buildPersonEntry({ personId, isMarriedOutBranch: false }, data, index, marriedOutMode, false))
+  const totalPeopleCount = Object.keys(data.people).length
+  const revision = data.revision ?? 0
 
-  return {
+  const model: PublicationBookModel = {
     title: normalizeText(data.title || '未命名族谱'),
     subtitle: data.subtitle?.trim() ? normalizeText(data.subtitle) : undefined,
-    revision: data.revision ?? 0,
-    totalPeopleCount: Object.keys(data.people).length,
+    revision,
+    totalPeopleCount,
     marriedOutMode,
     omittedMarriedOutCount,
     preface: buildPreface(data),
+    editorialNotes: [],
     generations,
     marriedOutGenerations,
-    otherEntries: Object.keys(data.people)
-      .filter(personId => !coveredIds.has(personId))
-      .map(personId => buildPersonEntry({ personId, isMarriedOutBranch: false }, data, index, marriedOutMode, false)),
+    otherEntries,
+    lineageRows: [],
   }
+
+  model.lineageRows = buildLineageRows(model)
+  model.editorialNotes = buildEditorialNotes(model)
+  return model
+}
+
+function buildLineageRows(model: PublicationBookModel): BookLineageRow[] {
+  const toRow = (entry: BookPersonEntry, branchTag?: string): BookLineageRow => ({
+    personId: entry.personId,
+    generationLabel: entry.generationLabel,
+    name: entry.name,
+    branchTag: branchTag ?? (entry.isMarriedOutBranch ? '外嫁支' : undefined),
+    parentClause: entry.parentClause,
+    spouses: entry.spouses,
+    childrenClause: entry.childrenClause,
+  })
+  return [
+    ...model.generations.flatMap(section => section.entries.map(entry => toRow(entry))),
+    ...model.marriedOutGenerations.flatMap(section => section.entries.map(entry => toRow(entry, '外嫁支'))),
+    ...model.otherEntries.map(entry => toRow(entry, '世次不详')),
+  ]
+}
+
+function buildEditorialNotes(model: PublicationBookModel): string[] {
+  if (model.totalPeopleCount === 0) return []
+  const revisionText = model.revision > 0 ? `第${formatChineseNumber(model.revision)}修` : '初修本'
+  const notes: string[] = [
+    `本谱世次依承系脉络自上而下编排，共${formatChineseNumber(model.generations.length)}世，入谱${formatChineseNumber(model.totalPeopleCount)}人（${revisionText}）。`,
+    '生卒纪年除注明农历者外均用公元纪年，正文以汉字书写；世次不详者另列于后。',
+  ]
+  if (model.marriedOutMode === 'stop-at-daughter') {
+    notes.push('女儿记「适某」及所生子女，外孙及以下不另立传。')
+    if (model.omittedMarriedOutCount > 0) {
+      notes.push(`按本谱体例，未续立外嫁后裔凡${formatChineseNumber(model.omittedMarriedOutCount)}人。`)
+    }
+  } else if (model.marriedOutMode === 'appendix') {
+    notes.push('主世系只录本宗（含招婿支），外嫁后裔另列《外嫁支录》。')
+  } else {
+    notes.push('外嫁后裔按世次并入正文，并逐条标注「外嫁支」。')
+  }
+  notes.push(
+    '配偶依原配、继配、招赘、外嫁分别称配、元配、继配、招赘、适；兼祧、嗣养等另系关系以主家庭承系，其余列入附记。',
+  )
+  notes.push('书末附人名索引，按世次列名，便于检索。')
+  return notes
 }

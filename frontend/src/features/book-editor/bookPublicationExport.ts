@@ -10,6 +10,7 @@ import {
 
 export type {
   BookGenerationSection,
+  BookLineageRow,
   BookMarriageRecord,
   BookModelOptions,
   BookPersonEntry,
@@ -21,6 +22,27 @@ export { buildPublicationBookModel } from './bookModel'
 
 function markdownText(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/([#*_`[\]])/g, '\\$1')
+}
+
+function markdownCell(value: string): string {
+  return markdownText(value).replace(/\|/g, '\\|')
+}
+
+function lineageTableMarkdown(model: PublicationBookModel): string {
+  const header = '| 世次 | 姓名 | 支系 | 承系 | 配偶 | 子女 |'
+  const separator = '| --- | --- | --- | --- | --- | --- |'
+  const rows = model.lineageRows.map(row => {
+    const cells = [
+      row.generationLabel,
+      row.name,
+      row.branchTag ?? '—',
+      row.parentClause ?? '—',
+      row.spouses.length > 0 ? row.spouses.join('、') : '—',
+      row.childrenClause ?? '—',
+    ]
+    return `| ${cells.map(cell => markdownCell(cell)).join(' | ')} |`
+  })
+  return [header, separator, ...rows].join('\n')
 }
 
 function personMarkdown(entry: BookPersonEntry): string {
@@ -42,6 +64,15 @@ export function buildMarkdownFromBookModel(model: PublicationBookModel): string 
     ]
     sections.push('## 谱序', paragraphs.map(markdownText).join('\n\n'))
   }
+  if (model.editorialNotes.length > 0) {
+    sections.push(
+      '## 凡例',
+      model.editorialNotes.map((note, index) => `${index + 1}. ${markdownText(note)}`).join('\n'),
+    )
+  }
+  if (model.lineageRows.length > 0) {
+    sections.push('## 世系表', lineageTableMarkdown(model))
+  }
   for (const section of model.generations) {
     sections.push(`## ${markdownText(section.chineseLabel)}`)
     for (const entry of section.entries) {
@@ -62,6 +93,17 @@ export function buildMarkdownFromBookModel(model: PublicationBookModel): string 
     for (const entry of model.otherEntries) {
       sections.push(`### ${markdownText(entry.name)}`, personMarkdown(entry))
     }
+  }
+  const indexEntries = [
+    ...model.generations.flatMap(section => section.entries),
+    ...model.marriedOutGenerations.flatMap(section => section.entries),
+    ...model.otherEntries,
+  ]
+  if (indexEntries.length > 0) {
+    sections.push(
+      '## 人名索引',
+      indexEntries.map(entry => `- ${markdownText(entry.name)}（${markdownText(entry.generationLabel)}）`).join('\n'),
+    )
   }
   return `${sections.join('\n\n').trim()}\n`
 }

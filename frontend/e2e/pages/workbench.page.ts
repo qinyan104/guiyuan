@@ -62,7 +62,18 @@ export async function openPersonEditor(page: Page) {
       await ui.editor.waitFor({ state: 'visible', timeout: 2500 })
       return ui
     } catch {
-      // The canvas renderer may swap between SVG preview and canvas after a click.
+      // The canvas renderer may swap between SVG preview and canvas after a click;
+      // the toolbar edit button opens the currently selected person reliably.
+      const editButton = page.getByRole('button', { name: '编辑', exact: true }).first()
+      if (await editButton.isVisible().catch(() => false)) {
+        await editButton.click()
+        try {
+          await ui.editor.waitFor({ state: 'visible', timeout: 2500 })
+          return ui
+        } catch {
+          // Try selecting the card again.
+        }
+      }
     }
   }
   await expect(ui.editor).toBeVisible({ timeout: 5000 })

@@ -111,6 +111,20 @@ describe('BookEditorView', () => {
     expect(document.querySelector('a[download]')).toBeNull()
   })
 
+  it('downloads a Word-compatible document from the Markdown tab', async () => {
+    const wrapper = shallowMount(BookEditorView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="download-word"]').trigger('click')
+
+    const blob = mocks.createObjectURL.mock.calls[0][0]
+    expect(mocks.downloads).toEqual([{ name: '测试族谱.doc', href: 'blob:book-export' }])
+    expect(blob.type).toBe('application/msword;charset=utf-8')
+    expect(await readBlob(blob)).toContain('<h2>凡例</h2>')
+    expect(await readBlob(blob)).toContain('<h2>世系表</h2>')
+    expect(wrapper.get('[role="status"]').text()).toContain('Word 文档已下载')
+  })
+
   it('shows live modern book preview by default in Typst tab and switches cleanly to .typ source', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
@@ -144,7 +158,7 @@ describe('BookEditorView', () => {
     await wrapper.get('[data-testid="typst-index"]').trigger('click')
     expect(frame.attributes('srcdoc')).toContain('size: B5 portrait')
     expect(frame.attributes('srcdoc')).toContain('--accent: #24231f')
-    expect(frame.attributes('srcdoc')).not.toContain('人名索引')
+    expect(frame.attributes('srcdoc')).not.toContain('<h2>人名索引</h2>')
 
     await wrapper.get('[data-testid="typst-view-source"]').trigger('click')
     const preview = wrapper.get('.typst-preview').text()

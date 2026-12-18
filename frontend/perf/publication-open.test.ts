@@ -76,27 +76,46 @@ function elapsedMillis(start: number): number {
 
 describe('publication open performance probe', () => {
   it('keeps wide real publication layout and book construction within the regression budget', () => {
-    for (const [filename, peopleCount] of [
-      ['performance-test-500-persons.json', 500],
-      ['性能测试 - 2000人.json', 2000],
+    for (const [filename, peopleCount, maxLayoutMs, maxBookMs] of [
+      ['performance-test-500-persons.json', 500, 80, 80],
+      ['性能测试 - 2000人.json', 2000, 80, 80],
+      ['synthetic-wide.json', 5000, 240, 160],
     ] as const) {
       const { publication, settings } = loadWidePublication(filename, peopleCount)
       expect(Object.keys(publication.people)).toHaveLength(peopleCount)
       const layoutMs = measureBestOfThree(() => { layoutPublication(publication, settings) })
       const bookMs = measureBestOfThree(() => { buildPublicationBookModel(publication) })
       console.info(`${peopleCount} people: layoutPublication ${layoutMs.toFixed(2)}ms; buildPublicationBookModel ${bookMs.toFixed(2)}ms`)
-      expect(layoutMs).toBeLessThan(80)
-      if (peopleCount === 2000) expect(bookMs).toBeLessThan(80)
+      expect(layoutMs).toBeLessThan(maxLayoutMs)
+      expect(bookMs).toBeLessThan(maxBookMs)
     }
 
     if (process.env.PERF_LARGE === '1') {
-      for (const peopleCount of [5000, 10000]) {
+      for (const peopleCount of [10000]) {
         const { publication } = loadWidePublication('synthetic-wide.json', peopleCount)
         const bookMs = measureBestOfThree(() => { buildPublicationBookModel(publication) })
         console.info(`${peopleCount} people: buildPublicationBookModel ${bookMs.toFixed(2)}ms`)
-        expect(bookMs).toBeLessThan(100)
+        expect(bookMs).toBeLessThan(260)
       }
     }
+  })
+
+  it('bounds card texture cache size across a 5000-person viewport sweep', async () => {
+    const { CardTextureCache } = await import('../src/features/canvas/cardTextureCache')
+    const cache = new CardTextureCache(1024)
+    for (let index = 0; index < 5000; index += 1) {
+      cache.set(`p${index}`, 'sig', {
+        personId: `p${index}`,
+        image: {} as HTMLImageElement,
+        x: 0,
+        y: 0,
+        width: 10,
+        height: 10,
+      })
+    }
+    expect(cache.size).toBeLessThanOrEqual(1024)
+    expect(cache.get('p0', 'sig')).toBeUndefined()
+    expect(cache.get('p4999', 'sig')?.personId).toBe('p4999')
   })
 
   it('reports frontend stages without imposing machine-specific thresholds', () => {

@@ -6,6 +6,7 @@ import BaseButton from './BaseButton.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
 import BaseTag from './BaseTag.vue'
 import { useFeedback } from '../composables/useFeedback'
+import { getUserErrorMessage } from '../api/errorClassifier'
 import {
   acceptBranchSyncRequest,
   getMountSource,
@@ -47,7 +48,7 @@ async function loadPublications() {
   try {
     publications.value = await listPublications()
   } catch (error) {
-    feedback.errorMessage.value = error instanceof Error ? error.message : '加载族谱列表失败'
+    feedback.errorMessage.value = getUserErrorMessage(error, '加载族谱列表失败')
   } finally {
     loading.value = false
   }
@@ -68,9 +69,7 @@ async function loadMountSource() {
     mountSourceError.value =
       status === 404
         ? '当前族谱不是任何总谱的挂载支谱，无法提交归宗同步。'
-        : error instanceof Error
-          ? error.message
-          : '解析总谱来源失败'
+        : getUserErrorMessage(error, '解析总谱来源失败')
   } finally {
     mountSourceLoading.value = false
   }
@@ -84,7 +83,7 @@ async function loadRequests() {
   try {
     requests.value = await listBranchSyncRequests(selectedMasterId.value)
   } catch (error) {
-    feedback.errorMessage.value = error instanceof Error ? error.message : '加载同步申请失败'
+    feedback.errorMessage.value = getUserErrorMessage(error, '加载同步申请失败')
   }
 }
 
@@ -108,7 +107,7 @@ async function handleSubmit() {
     selectedMasterId.value = mountSource.value.masterPublicationId
     await loadRequests()
   } catch (error) {
-    feedback.errorMessage.value = error instanceof Error ? error.message : '提交归宗同步失败'
+    feedback.errorMessage.value = getUserErrorMessage(error, '提交归宗同步失败')
   } finally {
     submitting.value = false
   }
@@ -130,7 +129,7 @@ async function handleAccept(item: BranchSyncRequestItem, force = false) {
       : '已采纳并写回总谱，请刷新页面查看最新数据。'
     await loadRequests()
   } catch (error) {
-    feedback.errorMessage.value = error instanceof Error ? error.message : '采纳失败'
+    feedback.errorMessage.value = getUserErrorMessage(error, '采纳失败')
   } finally {
     processingId.value = null
   }
@@ -145,7 +144,7 @@ async function handleReject(item: BranchSyncRequestItem) {
     feedback.statusMessage.value = '已驳回该同步申请。'
     await loadRequests()
   } catch (error) {
-    feedback.errorMessage.value = error instanceof Error ? error.message : '驳回失败'
+    feedback.errorMessage.value = getUserErrorMessage(error, '驳回失败')
   } finally {
     processingId.value = null
   }

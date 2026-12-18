@@ -26,6 +26,13 @@ class BackupServiceTest {
     }
 
     @Test
+    void extractDbName_queryParamContainingSlash() {
+        assertEquals("genealogy", service.extractDbName(
+                "jdbc:mysql://localhost:3306/genealogy?useUnicode=true&characterEncoding=UTF-8"
+                        + "&useSSL=false&serverTimezone=Asia/Shanghai"));
+    }
+
+    @Test
     void extractHost_localhost() {
         assertEquals("localhost", service.extractHost("jdbc:mysql://localhost:3306/genealogy"));
     }

@@ -8,9 +8,11 @@ type AuthResponse = {
   }
 }
 
+type UserListItem = { id: number; username: string }
+
 type UserListResponse = {
   data?: {
-    items?: Array<{ id: number; username: string }>
+    items?: UserListItem[]
   }
 }
 
@@ -123,6 +125,46 @@ export async function ensureTestUser(
   } catch (error) {
     throw new Error(`E2E user provisioning failed during credential verification for ${username}`, { cause: error })
   }
+}
+
+/** Ensures a regular user exists with the given password and returns its numeric id. */
+export async function ensureUserAccount(
+  request: APIRequestContext,
+  username: string,
+  password: string,
+  nickname = username,
+  role = 'USER',
+): Promise<number> {
+  const adminToken = await loginViaApi(request, 'root', '123456')
+  const listResponse = await authenticatedRequest(
+    request,
+    adminToken,
+    `/api/admin/users?query=${encodeURIComponent(username)}&size=100`,
+  )
+  const listBody = await readResponseJson<UserListResponse>(listResponse, 'listing users', username)
+  const existingUser = listBody.data?.items?.find(user => user.username === username)
+  if (existingUser) {
+    const resetResponse = await authenticatedRequest(
+      request,
+      adminToken,
+      `/api/admin/users/${existingUser.id}/password`,
+      {
+        method: 'PUT',
+        data: { newPassword: password },
+      },
+    )
+    await requireSuccessfulResponse(resetResponse, 'resetting password', username)
+    return existingUser.id
+  }
+  const createResponse = await authenticatedRequest(request, adminToken, '/api/admin/users', {
+    method: 'POST',
+    data: { username, password, nickname, role },
+  })
+  const created = await readResponseJson<{ data?: { id?: number } }>(createResponse, 'creating user', username)
+  if (typeof created.data?.id !== 'number') {
+    throw new Error(`E2E user provisioning failed during creating user for ${username}: missing user id`)
+  }
+  return created.data.id
 }
 
 export async function loginPage(page: Page, username: string, password: string): Promise<string> {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createAdversarialChineseGenealogy } from '../../test-utils/adversarialChineseGenealogy'
 import type { PublicationData } from '../../types/family'
 import { buildPublicationBookModel, formatChineseNumber } from './bookModel'
-import { buildPublicationBookModel as reexportedBuildModel, buildPublicationMarkdown } from './bookPublicationExport'
+import { buildPublicationMarkdown, buildPublicationBookModel as reexportedBuildModel } from './bookPublicationExport'
 
 function publication(): PublicationData {
   return {
@@ -356,9 +356,62 @@ describe('buildPublicationBookModel', () => {
 
 describe('Markdown output formatting', () => {
   it('renders complete structured genealogy prose with parentage and sons-before-daughters ordering', () => {
-    expect(buildPublicationMarkdown(publication())).toBe(
-      '# 测试族谱\n\n> 甲房\n\n## 谱序\n\n本支自甲公始。\n\n原籍某地，堂号某堂，家训为“慎终追远”。\n\n修订说明：初次整理\n\n## 一世\n\n### 甲\n\n甲公，字（号）守诚，系长房，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子一：长子乙；生女一：长女丙；子女一：长子女丁。\n\n## 二世\n\n### 乙\n\n乙公，甲公长子，生于一九二〇年一月二日，附记：迁居某地。\n\n### 丙\n\n丙氏，甲公长女。\n\n### 丁\n\n丁，甲公长子女，卒年未详。\n',
-    )
+    expect(buildPublicationMarkdown(publication())).toBe(`# 测试族谱
+
+> 甲房
+
+## 谱序
+
+本支自甲公始。
+
+原籍某地，堂号某堂，家训为“慎终追远”。
+
+修订说明：初次整理
+
+## 凡例
+
+1. 本谱世次依承系脉络自上而下编排，共二世，入谱五人（第三修）。
+2. 生卒纪年除注明农历者外均用公元纪年，正文以汉字书写；世次不详者另列于后。
+3. 女儿记「适某」及所生子女，外孙及以下不另立传。
+4. 配偶依原配、继配、招赘、外嫁分别称配、元配、继配、招赘、适；兼祧、嗣养等另系关系以主家庭承系，其余列入附记。
+5. 书末附人名索引，按世次列名，便于检索。
+
+## 世系表
+
+| 世次 | 姓名 | 支系 | 承系 | 配偶 | 子女 |
+| --- | --- | --- | --- | --- | --- |
+| 一世 | 甲 | — | — | 李氏 | 生子一：长子乙；生女一：长女丙；子女一：长子女丁 |
+| 二世 | 乙 | — | 甲公长子 | — | — |
+| 二世 | 丙 | — | 甲公长女 | — | — |
+| 二世 | 丁 | — | 甲公长子女 | — | — |
+
+## 一世
+
+### 甲
+
+甲公，字（号）守诚，系长房，生于一九〇〇年，卒于一九七〇年，享年七十一岁，配李氏，生子一：长子乙；生女一：长女丙；子女一：长子女丁。
+
+## 二世
+
+### 乙
+
+乙公，甲公长子，生于一九二〇年一月二日，附记：迁居某地。
+
+### 丙
+
+丙氏，甲公长女。
+
+### 丁
+
+丁，甲公长子女，卒年未详。
+
+## 人名索引
+
+- 甲（一世）
+- 乙（二世）
+- 丙（二世）
+- 丁（二世）
+`)
   })
 
   it('escapes Markdown once while preserving literal HTML and normalized whitespace', () => {
@@ -371,7 +424,22 @@ describe('Markdown output formatting', () => {
     }
 
     expect(buildPublicationMarkdown(data)).toBe(
-      '# \\#谱\\\\\\*\\_\\[名\\] <堂>\n\n## 一世\n\n### 甲\\*\n\n甲\\*公，附记：\\#记\\\\\\_\\[文\\] <原文>。\n',
+      '# \\#谱\\\\\\*\\_\\[名\\] <堂>\n\n' +
+        '## 凡例\n\n' +
+        '1. 本谱世次依承系脉络自上而下编排，共一世，入谱一人（初修本）。\n' +
+        '2. 生卒纪年除注明农历者外均用公元纪年，正文以汉字书写；世次不详者另列于后。\n' +
+        '3. 女儿记「适某」及所生子女，外孙及以下不另立传。\n' +
+        '4. 配偶依原配、继配、招赘、外嫁分别称配、元配、继配、招赘、适；兼祧、嗣养等另系关系以主家庭承系，其余列入附记。\n' +
+        '5. 书末附人名索引，按世次列名，便于检索。\n\n' +
+        '## 世系表\n\n' +
+        '| 世次 | 姓名 | 支系 | 承系 | 配偶 | 子女 |\n' +
+        '| --- | --- | --- | --- | --- | --- |\n' +
+        '| 一世 | 甲\\* | — | — | — | — |\n\n' +
+        '## 一世\n\n' +
+        '### 甲\\*\n\n' +
+        '甲\\*公，附记：\\#记\\\\\\_\\[文\\] <原文>。\n\n' +
+        '## 人名索引\n\n' +
+        '- 甲\\*（一世）\n',
     )
   })
 

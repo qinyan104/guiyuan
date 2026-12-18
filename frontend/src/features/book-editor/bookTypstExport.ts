@@ -205,6 +205,49 @@ ${rows.join('\n')}
 #pagebreak()`
 }
 
+function editorialNotesTypst(model: PublicationBookModel): string | null {
+  if (model.editorialNotes.length === 0) return null
+  const items = model.editorialNotes.map(note => `+ ${escapeTypstContent(note)}`).join('\n')
+  return `= 凡例\n\n${items}`
+}
+
+function lineageTableTypst(model: PublicationBookModel): string | null {
+  if (model.lineageRows.length === 0) return null
+  const rows = model.lineageRows
+    .map(row => {
+      const cells = [
+        row.generationLabel,
+        row.name,
+        row.branchTag ?? '—',
+        row.parentClause ?? '—',
+        row.spouses.length > 0 ? row.spouses.join('、') : '—',
+        row.childrenClause ?? '—',
+      ]
+      return `  [${cells.map(escapeTypstContent).join('], [')}],`
+    })
+    .join('\n')
+  return `= 世系表
+
+#table(
+  columns: (auto, auto, auto, 1fr, auto, 1.5fr),
+  align: (center, left, center, left, left, left),
+  inset: (x: 0.5em, y: 0.42em),
+  stroke: (x: none, y: (paint: hairline, thickness: 0.45pt)),
+  fill: (_, row) => if row == 0 { rgb("#faf6ee") } else { none },
+  table.header(
+    text(weight: "bold", fill: accent)[世次],
+    text(weight: "bold", fill: accent)[姓名],
+    text(weight: "bold", fill: accent)[支系],
+    text(weight: "bold", fill: accent)[承系],
+    text(weight: "bold", fill: accent)[配偶],
+    text(weight: "bold", fill: accent)[子女],
+  ),
+${rows}
+)
+
+#pagebreak()`
+}
+
 export function buildTypstFromBookModel(model: PublicationBookModel, options: TypstBookOptions = {}): string {
   const fontSizePt = options.fontSizePt ?? 11
   if (!Number.isFinite(fontSizePt) || fontSizePt < 9 || fontSizePt > 14) {
@@ -295,10 +338,16 @@ export function buildTypstFromBookModel(model: PublicationBookModel, options: Ty
   const preface = prefaceTypst(model)
   if (preface) sections.push(preface)
 
+  const editorialNotes = editorialNotesTypst(model)
+  if (editorialNotes) sections.push(editorialNotes)
+
   sections.push('#outline(title: [目\u3000录], indent: 1.5em, depth: 2)', '#pagebreak()')
 
   const overview = overviewTableTypst(model)
   if (overview) sections.push(overview)
+
+  const lineageTable = lineageTableTypst(model)
+  if (lineageTable) sections.push(lineageTable)
 
   const indexedEntries: Array<{ entry: BookPersonEntry; labelId: string }> = []
   let labelSeq = 0

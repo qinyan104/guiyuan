@@ -132,10 +132,22 @@ ${revisionNotes ? `<div class="revision-box"><h3>修订说明</h3><p>${escapeHtm
     })
   }
 
+  // 2.5 凡例
+  if (model.editorialNotes.length > 0) {
+    pages.push({
+      body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>凡例</h2></div>
+<ol class="editorial-list">
+  ${model.editorialNotes.map(note => `<li>${escapeHtml(note)}</li>`).join('\n  ')}
+</ol>`,
+    })
+  }
+
   // 3. 目录与世系概览
   const tocItems: Array<{ label: string; meta: string }> = [
     ...(model.preface ? [{ label: '谱序与家训', meta: '卷首' }] : []),
+    ...(model.editorialNotes.length > 0 ? [{ label: '凡例', meta: '卷首' }] : []),
     ...(model.generations.length > 0 || model.otherEntries.length > 0 ? [{ label: '世系概览', meta: '总表' }] : []),
+    ...(model.lineageRows.length > 0 ? [{ label: '世系表', meta: '总表' }] : []),
     ...model.generations.map((section: BookGenerationSection) => ({
       label: section.chineseLabel,
       meta: `凡${formatChineseNumber(section.entries.length)}人`,
@@ -214,6 +226,35 @@ ${
     : ''
 }`,
   })
+
+  // 3.5 世系表（按印刷页容量分页）
+  if (model.lineageRows.length > 0) {
+    const LINEAGE_PER_PAGE = paper === 'b5' ? 14 : 16
+    const total = model.lineageRows.length
+    for (let i = 0; i < total; i += LINEAGE_PER_PAGE) {
+      const slice = model.lineageRows.slice(i, i + LINEAGE_PER_PAGE)
+      pages.push({
+        body: `${i === 0 ? `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>世系表</h2><span class="chapter-count">凡${formatChineseNumber(total)}人</span></div>` : ''}
+<table class="lineage-table">
+  <thead><tr><th>世次</th><th>姓名</th><th>支系</th><th>承系</th><th>配偶</th><th>子女</th></tr></thead>
+  <tbody>
+    ${slice
+      .map(
+        row => `<tr>
+      <td class="col-gen">${escapeHtml(row.generationLabel)}</td>
+      <td class="lineage-name">${escapeHtml(row.name)}</td>
+      <td>${escapeHtml(row.branchTag ?? '—')}</td>
+      <td>${escapeHtml(row.parentClause ?? '—')}</td>
+      <td>${escapeHtml(row.spouses.length > 0 ? row.spouses.join('、') : '—')}</td>
+      <td class="lineage-children">${escapeHtml(row.childrenClause ?? '—')}</td>
+    </tr>`,
+      )
+      .join('\n    ')}
+  </tbody>
+</table>`,
+      })
+    }
+  }
 
   // 4. 分世传略（按舒适阅读密度分页展示，避免单页溢出）
   const ENTRIES_PER_PAGE = paper === 'b5' ? 5 : 6
@@ -631,6 +672,44 @@ body {
   opacity: 0.78;
 }
 .bar-num { font-size: 8.5pt; color: var(--muted); white-space: nowrap; }
+
+.editorial-list {
+  margin: 0;
+  padding-left: 1.7em;
+  font-size: 10pt;
+}
+.editorial-list li {
+  margin: 0 0 8px;
+  padding-left: 0.2em;
+  text-align: justify;
+}
+.editorial-list li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.lineage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.8pt;
+}
+.lineage-table th,
+.lineage-table td {
+  padding: 5px 6px;
+  border-bottom: 0.6px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+.lineage-table thead th {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 700;
+  border-top: 1.2px solid var(--accent);
+  border-bottom: 1px solid var(--accent);
+  white-space: nowrap;
+}
+.lineage-name { font-weight: 600; white-space: nowrap; }
+.lineage-children { line-height: 1.55; }
 
 .bio-item {
   display: grid;
