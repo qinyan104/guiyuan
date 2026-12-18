@@ -106,7 +106,7 @@ public class PhotoService {
             String fileName = extractUploadFileName(url);
             if (fileName == null) return;
             var file = uploadedFileRepository.findByStorageKey(fileName)
-                    .orElseThrow(() -> new ForbiddenException("无法验证旧照片的访问权限，请使用包含照片的便携备份"));
+                    .orElseThrow(() -> new ForbiddenException("无法验证旧照片的访问权限，请使用包含照片的备份"));
             if (file.getPublicationId() != null) {
                 requireVisiblePhoto(subject, file.getPublicationId(), false);
             } else if (!subject.getUserId().equals(file.getOwnerUserId())) {

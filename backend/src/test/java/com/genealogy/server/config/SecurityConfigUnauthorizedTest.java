@@ -49,8 +49,8 @@ class SecurityConfigUnauthorizedTest {
     }
 
     /**
-     * 单进程部署（便携包 / 桌面版）：前端产物随 jar 分发，浏览器导航与静态资源不能要求登录，
-     * 否则用户双击启动后看到的是 401。测试中没有静态资源，因此预期是 404 而不是 401。
+     * 单进程部署时前端产物随 jar 分发，浏览器导航与静态资源不能要求登录，
+     * 否则用户启动后看到的是 401。测试中没有静态资源，因此预期是 404 而不是 401。
      */
     @Test
     void staticRootShouldNotRequireAuthentication() throws Exception {

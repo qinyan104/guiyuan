@@ -26,7 +26,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/api/photos/avatars/**")
                 .addResourceLocations(avatarUploadPath);
 
-        // 便携包 / 桌面版是单进程部署：前端产物随 jar 一起分发（classpath:/static/），
+        // 单进程部署时前端产物随 jar 一起分发（classpath:/static/），
         // 命中真实文件就返回文件；前端路由（如 /publication/12）回退到 index.html。
         // /api 不参与回退，接口 404 仍由控制器/错误处理决定。
         registry.addResourceHandler("/**")

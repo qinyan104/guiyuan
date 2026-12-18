@@ -19,24 +19,16 @@ cd frontend && npm run test && npm run build && npm run lint && npm run biome:ch
 cd backend && ./mvnw test
 ```
 
-## 2. 发版流程（Windows 便携版）
+## 2. 发版流程（Docker 镜像）
 
 ```bash
-# 1) 同步 H2 迁移并打包（生成 归源-便携版/ 与 .zip）
-node release/portable/build-portable.mjs --build
-
-# 2) 版本号与标签一致（frontend/package.json 的 version）
-git tag vX.Y.Z && git push origin vX.Y.Z
-
-# 3) 上传压缩包（体积约 230MB，包含出版用中文字体）
-gh release create vX.Y.Z "C:/Users/HX/guiyuan-portable/归源-便携版.zip" \
-  --title "归源 vX.Y.Z · Windows 便携版" --notes-file <发布说明.md>
-
-# 4) 附上校验值，便于用户核对下载
-sha256sum "C:/Users/HX/guiyuan-portable/归源-便携版.zip"
+# 1) 版本号与 frontend/package.json 的 version 保持一致
+# 2) 合并到 main 后，CI 全绿会自动触发 cd.yml，构建并推送带提交 SHA 与 latest 标签的前后端镜像到 GHCR
+# 3) 需要自动部署时，在 Actions 手动触发 CI workflow 并勾选 deploy=true（或配置仓库变量 DEPLOY_ENABLED=true）
+# 4) 手动部署、更新与回滚命令见 release/README.md
 ```
 
-细节与包内结构见 [release/portable/README.md](release/portable/README.md)。
+不提供 Windows 便携包、桌面客户端或移动端 App。
 
 ## 3. 架构地图
 
@@ -47,13 +39,12 @@ sha256sum "C:/Users/HX/guiyuan-portable/归源-便携版.zip"
 | `frontend/src/components/` | 工作台与基础组件（`BaseButton`/`BaseTag`/`BaseDialog`） | 新按钮走 BaseButton，别自造 `.btn` |
 | `frontend/share-viewer/` | 独立打包的离线加密查看器 | 与主应用分开构建 |
 | `backend/.../controller/` | HTTP 层与鉴权边界 | 一律通过 `CurrentUserResolver` 取用户 |
-| `backend/.../db/migration/` | **MySQL 迁移（唯一事实来源）** | 只增不改，改了要同步 H2 目录 |
-| `backend/.../db/migration-h2/` | H2 迁移（由脚本生成，勿手改） | `node release/portable/build-h2-migrations.mjs` |
-| `release/portable/` | 便携版打包器、启动器、说明页 | 启动器 `.bat` 保持纯 ASCII（cmd 会按 GBK 解析） |
+| `backend/.../db/migration/` | **MySQL 迁移（唯一事实来源）** | 只增不改 |
+| `release/` | Compose、Dockerfile、Nginx 与运维说明 | 部署入口统一为 Docker Compose |
 
-### 双数据库的原因
-服务端部署用 MySQL（Docker），单机便携版用嵌入式 H2（Windows 中文路径下 mysqld 会截断路径，实测不可用）。
-两条迁移目录由生成脚本保持同步，**改 MySQL 迁移后必须重跑生成脚本**，否则打包会失败（`--check` 会拦住）。
+### 数据库
+
+服务端统一使用 MySQL 8（Docker Compose 管理）；后端单元测试使用 H2 内存库（`ddl-auto=create-drop`），不再维护 H2 迁移目录和便携版运行档。
 
 ## 4. 不要动的红线
 
@@ -61,7 +52,6 @@ sha256sum "C:/Users/HX/guiyuan-portable/归源-便携版.zip"
 - **`frontend/biome.json` 里 `.vue` 的 JS linter 处于关闭状态**：Biome 不解析 Vue 模板，会误报未使用；先别打开。
 - **设计令牌**：颜色、间距、圆角、时延、z-index 只能用 `styles/tokens/` 里的令牌；`check-design-system.mjs` 会拦硬编码色值、越过 4px 尺度的间距、新旧混用的半文言文案（含 E2E 用例）。
 - **`*_test` 的假数据别引用真实亲属信息**，样例全部是生成的。
-- **端口与绑定**：便携版只绑 `127.0.0.1:8088`（H2），服务端部署由 nginx + Compose 负责；不要为省事把便携版绑定到 `0.0.0.0`。
 
 ## 5. 质量门（都已自动化，别绕过）
 
@@ -75,33 +65,30 @@ CI 四关：ESLint / Frontend Tests / Backend Tests / E2E Tests，全绿才允�
 | `frontend/scripts/check-repo-hygiene.mjs` | UTF-8 BOM、CRLF |
 | `frontend/scripts/check-readme.mjs` | README 图片/锚点/命令失效、端到端用例数字漂移、Star History 指向错误仓库 |
 | `backend` 内的 `*GuardTest` | 控制器契约（`@Positive`、禁裸 Map）、鉴权边界、JWT 密钥处理 |
-| `H2SchemaMatchesEntitiesTest` | H2 迁移与实体映射是否一致（便携版运行期不再校验 schema） |
 
 ## 6. 已知限制（写进 README，也是你回来看时的清单）
 
 - 复杂跨代/交叉血缘在部分传统布局下仍需人工核对；GEDCOM 导入是**追加**语义，重复导入会产生重复人物。
 - 协作冲突：同一人物支持字段级对比解决；家庭结构或整谱版本冲突需人工处理后再保存。
-- 便携版：未签名（首次运行会有 SmartScreen 提示）、首次启动约 20 秒、只支持本机访问、无自动更新。
-- 出版字体随包分发（Hanazono / Jigmo / OFL 字体），许可见包内 `THIRD-PARTY-NOTICES.txt`。
+- 仅提供自部署 Web 工作台，不含移动端专门适配、桌面客户端或 Windows 便携包。
 
 ## 7. 出问题先看哪里
 
 | 现象 | 先看 |
 | --- | --- |
-| 便携版起不来 | `data/logs/app.log` 末 50 行；端口 8088 是否被占 |
 | Docker 部署异常 | `docker compose ... logs backend`；`.env` 的 `JWT_SECRET` 是否 ≥32 字节 |
 | CI 红在 lint | 报错会直接给文件名与行号，按提示改，别加 ignore |
 | CI 红在 E2E | 先本地跑 `npm run test:e2e`；文案类断言已由 `check-readme.mjs` 与设计守卫前置拦截 |
-| 数据/照片丢失 | `data/`（便携版）或 Compose 卷（服务端）是否整体备份过 |
+| 数据/照片丢失 | Compose 卷是否整体备份过 |
 
 ## 8. 30 分钟内能做的最有价值的三件事
 
 1. **跑一遍 `npm test` 与 `./mvnw test`**，确认基线是绿的（这是你判断"哪里被我改坏了"的唯一参照）。
-2. **发一个新版本**（第 2 节四条命令），哪怕只改文档：让"能发版"这条链路保持活着。
+2. **发一个新版本**（第 2 节），哪怕只改文档：让“能发版”这条链路保持活着。
 3. **给 Issues 里最老的一条回一句话**：项目存活的信号不是代码量，是有人回话。
 
 ## 9. 如果你打算长期不再碰它
 
-- 保持 tag 与 Release 完整（源码 + 便携包 + 校验值），这样别人能复现你的构建。
+- 保持 tag 与镜像标签可追溯（源码 + 带提交 SHA 的 GHCR 镜像），这样别人能复现你的构建。
 - 在仓库 About 里写清「维护状态：低维护 / 仅修安全问题」，比让人猜要好。
 - 若决定不再维护，README 顶部加一行 archived 说明，并把已知限制置顶——这是对使用者最负责的做法。
