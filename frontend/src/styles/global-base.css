@@ -13,355 +13,356 @@
  */
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   CSS Reset
+   CSS Reset & 基础排版（放入 @layer base，确保 Tailwind @layer utilities 生效）
    ═══════════════════════════════════════════════════════════════════════════ */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-html {
-  font-size: var(--text-copy-14);
-  line-height: var(--leading-copy);
-  -webkit-text-size-adjust: 100%;
-  letter-spacing: 0.01em;
-}
+  html {
+    font-size: var(--text-copy-14);
+    line-height: var(--leading-copy);
+    -webkit-text-size-adjust: 100%;
+    letter-spacing: 0.01em;
+  }
 
-body {
-  min-height: 100vh;
-  background-color: var(--color-neutral-1);
-  color: var(--color-neutral-9);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  body {
+    min-height: 100vh;
+    background-color: var(--color-neutral-1);
+    color: var(--color-neutral-9);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-img,
-svg,
-canvas {
-  display: block;
-  max-width: 100%;
-}
+  img,
+  svg,
+  canvas {
+    display: block;
+    max-width: 100%;
+  }
 
-a {
-  color: var(--color-accent);
-  text-decoration: none;
-  transition: opacity var(--duration-fast) var(--ease-breath);
-}
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+    transition: opacity var(--duration-fast) var(--ease-breath);
+  }
 
-a:hover {
-  opacity: 0.8;
-}
+  a:hover {
+    opacity: 0.8;
+  }
 
-button {
-  font-family: inherit;
-  cursor: pointer;
-  border: none;
-  background: none;
-  font-size: inherit;
-}
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+    font-size: inherit;
+  }
 
-input,
-textarea,
-select {
-  font-family: inherit;
-  font-size: inherit;
-  color: inherit;
-  border: none;
-  outline: none;
-  background: none;
-}
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    border: none;
+    outline: none;
+    background: none;
+  }
 
-ul,
-ol {
-  list-style: none;
-}
+  ul,
+  ol {
+    list-style: none;
+  }
 
-/* ═══════════════════════════════════════════════════════════════════════════
+  /* ═══════════════════════════════════════════════════════════════════════════
    排版
    ═══════════════════════════════════════════════════════════════════════════ */
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-serif);
-  font-weight: 500; /* CJK 禁止 700 bold */
-  color: var(--color-neutral-10);
-  line-height: var(--leading-title);
-}
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    color: var(--color-neutral-10);
+    line-height: var(--leading-title);
+  }
 
-h1 {
-  font-size: var(--text-display-36);
-}
-h2 {
-  font-size: var(--text-title-28);
-}
-h3 {
-  font-size: var(--text-title-24);
-}
-h4 {
-  font-size: var(--text-title-20);
-}
+  h1 {
+    font-size: var(--text-display-36);
+  }
+  h2 {
+    font-size: var(--text-title-28);
+  }
+  h3 {
+    font-size: var(--text-title-24);
+  }
+  h4 {
+    font-size: var(--text-title-20);
+  }
 
-p {
-  margin-bottom: 0.75em;
-}
+  p {
+    margin-bottom: 0.75em;
+  }
 
-/* CJK 强制：禁止仿粗体 */
-strong,
-b {
-  font-weight: 500;
-}
+  strong,
+  b {
+    font-weight: 600;
+  }
 
-em,
-i,
-cite {
-  font-family: var(--font-serif);
-  font-style: italic;
-}
+  em,
+  i,
+  cite {
+    font-family: var(--font-serif);
+    font-style: italic;
+  }
 
-small,
-.text-small {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-7);
-}
+  small,
+  .text-small {
+    font-size: var(--text-label-12);
+    color: var(--color-neutral-7);
+  }
 
-/* ═══════════════════════════════════════════════════════════════════════════
+  /* ═══════════════════════════════════════════════════════════════════════════
    选中 & 聚焦
    ═══════════════════════════════════════════════════════════════════════════ */
 
-::selection {
-  background-color: var(--color-accent-muted);
-  color: var(--color-neutral-10);
-}
+  ::selection {
+    background-color: var(--color-accent-muted);
+    color: var(--color-neutral-10);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
 
-button:focus-visible,
-.btn:focus-visible,
-.action-btn:focus-visible,
-.action-icon-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 3px var(--color-accent-muted);
-}
+  button:focus-visible,
+  .btn:focus-visible,
+  .action-btn:focus-visible,
+  .action-icon-btn:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--color-accent-muted);
+  }
 
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-muted);
-}
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent-muted);
+  }
 
-.card:focus-visible,
-.panel-glass:focus-visible,
-.archive-card:focus-visible,
-.template-card:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--color-accent-muted);
-}
+  .card:focus-visible,
+  .panel-glass:focus-visible,
+  .archive-card:focus-visible,
+  .template-card:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--color-accent-muted);
+  }
 
-/* ═══════════════════════════════════════════════════════════════════════════
+  /* ═══════════════════════════════════════════════════════════════════════════
    滚动条
    ═══════════════════════════════════════════════════════════════════════════ */
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-neutral-5) transparent;
-}
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-neutral-5) transparent;
+  }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  background-color: var(--color-neutral-5);
-  border-radius: var(--radius-sm);
-}
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-neutral-5);
+    border-radius: var(--radius-sm);
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--color-neutral-6);
-}
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-neutral-6);
+  }
 
-/* ═══════════════════════════════════════════════════════════════════════════
+  /* ═══════════════════════════════════════════════════════════════════════════
    表单元素基准
    ═══════════════════════════════════════════════════════════════════════════ */
 
-input[type="text"],
-input[type="email"],
-input[type="password"],
-input[type="search"],
-input[type="number"],
-textarea,
-select {
-  width: 100%;
-  padding: 8px 12px;
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-9);
-  background-color: var(--color-neutral-1);
-  border: 1px solid var(--color-neutral-5);
-  border-radius: var(--radius-md);
-  transition:
-    border-color var(--duration-fast) var(--ease-breath),
-    box-shadow var(--duration-fast) var(--ease-breath);
-}
+  input[type="text"]:not([data-plain]),
+  input[type="email"]:not([data-plain]),
+  input[type="password"]:not([data-plain]),
+  input[type="search"]:not([data-plain]),
+  input[type="number"]:not([data-plain]),
+  textarea:not([data-plain]),
+  select:not([data-plain]) {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: var(--text-copy-14);
+    color: var(--color-neutral-9);
+    background-color: var(--color-neutral-1);
+    border: 1px solid var(--color-neutral-5);
+    border-radius: var(--radius-md);
+    transition:
+      border-color var(--duration-fast) var(--ease-breath),
+      box-shadow var(--duration-fast) var(--ease-breath);
+  }
 
-input:focus,
-textarea:focus,
-select:focus {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-muted);
-}
+  input:focus,
+  textarea:focus,
+  select:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent-muted);
+  }
 
-input::placeholder,
-textarea::placeholder {
-  color: var(--color-neutral-6);
-}
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-neutral-6);
+  }
 
-input:disabled,
-textarea:disabled,
-select:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+  input:disabled,
+  textarea:disabled,
+  select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
-label {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-7);
-  font-weight: 500;
-}
+  label {
+    font-size: var(--text-label-12);
+    color: var(--color-neutral-7);
+    font-weight: 500;
+  }
 
-/* checkbox / radio */
-input[type="checkbox"],
-input[type="radio"] {
-  accent-color: var(--color-accent);
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
+  /* checkbox / radio */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-accent);
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    通用工具类
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* 卡片基础 — 所有卡片组件的公共基类 */
+/* 卡片基础 — 对齐 shadcn-vue Card 令牌 */
 .card {
-  background: var(--color-card-fill);
-  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-whisper);
-  border: 1px solid var(--color-card-stroke);
+  border: 1px solid var(--border);
   transition:
-    box-shadow var(--duration-normal) var(--ease-spring-gentle),
-    transform var(--duration-normal) var(--ease-spring-gentle);
+    box-shadow var(--duration-normal) var(--ease-breath),
+    border-color var(--duration-fast) var(--ease-breath),
+    transform var(--duration-normal) var(--ease-breath);
 }
 
 .card:hover {
   box-shadow: var(--shadow-whisper), var(--shadow-ring);
-  transform: translateY(-4px);
+  transform: translateY(-2px);
 }
 
-/* 按钮基础变体 */
+/* 按钮基础变体 — 对齐原生 shadcn-vue Button */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 20px;
+  min-height: 36px;
+  padding: 8px 16px;
   font-size: var(--text-copy-14);
   font-weight: 500;
   border-radius: var(--radius-md);
-  transition: all var(--duration-normal) var(--ease-spring-gentle);
+  border: 1px solid transparent;
+  transition: all var(--duration-fast) var(--ease-breath);
   white-space: nowrap;
   user-select: none;
   cursor: pointer;
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
   transition-duration: var(--duration-fast);
 }
 
 .btn--primary {
-  background: var(--color-accent-gradient);
-  color: var(--color-text-on-accent);
-  box-shadow: var(--shadow-accent);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--shadow-whisper);
 }
 
 .btn--primary:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 24px var(--color-accent-muted);
+  opacity: 0.9;
 }
 
 .btn--secondary {
-  background: var(--color-neutral-2);
-  color: var(--color-neutral-9);
-  border: 1px solid var(--color-neutral-5);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border: 1px solid var(--border);
 }
 
 .btn--secondary:hover {
-  background: var(--color-neutral-3);
-  border-color: var(--color-neutral-6);
-  color: var(--color-neutral-10);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .btn--ghost {
-  color: var(--color-neutral-7);
+  color: var(--muted-foreground);
 }
 
 .btn--ghost:hover {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-10);
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .btn--danger {
-  background: var(--color-error);
-  color: var(--color-text-on-accent);
+  background: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 .btn--danger:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 20px rgba(181, 61, 88, 0.18);
+  opacity: 0.9;
 }
 
 .btn--warning {
-  background: var(--color-warning);
-  color: var(--color-text-on-accent);
+  background: var(--warning);
+  color: var(--warning-foreground);
 }
 
 .btn--warning:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 20px rgba(180, 138, 68, 0.18);
+  opacity: 0.9;
 }
 
 .btn--success {
-  background: var(--color-success);
-  color: var(--color-text-on-accent);
+  background: var(--success);
+  color: var(--success-foreground);
 }
 
 .btn--success:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 20px rgba(61, 127, 94, 0.18);
+  opacity: 0.9;
 }
 
 .btn--sm {
+  min-height: 32px;
   padding: 4px 12px;
   font-size: var(--text-label-12);
 }
@@ -373,7 +374,7 @@ input[type="radio"] {
   box-shadow: none;
 }
 
-/* 标签 / 芯片 */
+/* 标签 / 芯片 — 对齐 shadcn-vue Badge 令牌 */
 .tag {
   display: inline-flex;
   align-items: center;
@@ -382,8 +383,8 @@ input[type="radio"] {
   font-size: var(--text-label-12);
   font-weight: 500;
   border-radius: var(--radius-sm);
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-8);
+  background: var(--muted);
+  color: var(--foreground);
 }
 
 .tag--accent {

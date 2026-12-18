@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, toRef } from 'vue'
+import { Loader2, X } from 'lucide-vue-next'
 import { useFocusTrap } from '../composables/useFocusTrap'
 import { getPublication } from '../api/publication'
 import { getUserErrorMessage } from '../api/http'
@@ -7,6 +8,7 @@ import { defaultSettings } from '../data/sampleFamily'
 import { layoutPublication } from '../lib/layout'
 import type { Person, PublicationData, PublicationSettings } from '../types/family'
 import BaseButton from './BaseButton.vue'
+import BaseTag from './BaseTag.vue'
 import PublicationCanvas from './PublicationCanvas.vue'
 
 const props = defineProps<{
@@ -101,28 +103,49 @@ onMounted(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="modelValue" class="selector-overlay" role="dialog" aria-modal="true" aria-label="选择对应人物" @click.self="onCancel">
-      <div ref="dialogRef" class="selector-dialog" tabindex="-1">
-        <header class="selector-header">
-          <div class="header-main">
-            <h3>选择对应人物</h3>
-            <span v-if="publicationTitle" class="pub-title">{{ publicationTitle }}</span>
+    <div
+      v-if="modelValue"
+      class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="选择对应人物"
+      @click.self="onCancel"
+    >
+      <div
+        ref="dialogRef"
+        class="flex h-[90vh] w-[90vw] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl outline-none"
+        tabindex="-1"
+      >
+        <header class="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-2.5">
+              <h3 class="m-0 text-base font-semibold text-foreground">选择对应人物</h3>
+              <BaseTag v-if="publicationTitle" size="sm" outlined>{{ publicationTitle }}</BaseTag>
+            </div>
+            <p class="m-0 text-xs text-muted-foreground">
+              请在目标族谱中选择与“{{ anchorPersonName || '当前人物' }}”对应的同一人物；确认后仅接入其配偶和后代。
+            </p>
           </div>
-          <p class="header-hint">
-            请在目标族谱中选择与“{{ anchorPersonName || '当前人物' }}”对应的同一人物；确认后仅接入其配偶和后代。
-          </p>
+          <button
+            class="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            type="button"
+            aria-label="关闭"
+            @click="onCancel"
+          >
+            <X class="size-4" />
+          </button>
         </header>
 
-        <main class="selector-content">
-          <div v-if="loading" class="state-placeholder">
-            <div class="spinner"></div>
-            <p>正在加载族谱数据...</p>
+        <main class="relative flex-1 overflow-hidden bg-background">
+          <div v-if="loading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+            <Loader2 class="size-8 animate-spin text-primary" />
+            <p class="m-0 text-sm">正在加载族谱数据...</p>
           </div>
-          <div v-else-if="error" class="state-placeholder error">
-            <p>{{ error }}</p>
-            <button class="retry-btn" @click="loadData">重试</button>
+          <div v-else-if="error" class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-destructive">
+            <p class="m-0 text-sm">{{ error }}</p>
+            <BaseButton variant="primary" size="sm" @click="loadData">重试</BaseButton>
           </div>
-          <div v-else-if="publicationData && previewLayout" class="canvas-container">
+          <div v-else-if="publicationData && previewLayout" class="h-full w-full">
             <PublicationCanvas
               :publication="publicationData"
               :settings="previewSettings"
@@ -135,25 +158,19 @@ onMounted(() => {
           </div>
         </main>
 
-        <footer class="selector-footer">
-          <div class="selection-status">
-            <template v-if="selectionMessage">
-              {{ selectionMessage }}
-            </template>
+        <footer class="flex items-center justify-between gap-4 border-t border-border bg-card px-6 py-3.5">
+          <div class="text-sm text-muted-foreground">
+            <span v-if="selectionMessage" class="text-destructive">{{ selectionMessage }}</span>
             <template v-else-if="selectedPersonName">
-              已选中：<span class="selected-name">{{ selectedPersonName }}</span>
+              已选中：<span class="font-semibold text-foreground">{{ selectedPersonName }}</span>
             </template>
             <template v-else>
               未选择任何人物
             </template>
           </div>
-          <div class="actions">
-            <BaseButton @click="onCancel">取消</BaseButton>
-            <BaseButton
-              variant="primary"
-              :disabled="!selectionValid"
-              @click="onConfirm"
-            >
+          <div class="flex items-center gap-2.5">
+            <BaseButton variant="secondary" @click="onCancel">取消</BaseButton>
+            <BaseButton variant="primary" :disabled="!selectionValid" @click="onConfirm">
               确认选择
             </BaseButton>
           </div>
@@ -162,134 +179,3 @@ onMounted(() => {
     </div>
   </Teleport>
 </template>
-
-<style scoped>
-.selector-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-critical);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(var(--overlay-blur));
-}
-
-.selector-dialog {
-  background: var(--bg-panel-strong, var(--color-neutral-1));
-  width: 90vw;
-  height: 90vh;
-  border-radius: var(--radius-xl);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: var(--shadow-whisper);
-  border: 1px solid var(--line-soft, var(--color-neutral-4));
-}
-
-.selector-header {
-  padding: 20px 24px;
-  background: var(--bg-panel, var(--color-neutral-1));
-  border-bottom: 1px solid var(--line-soft, var(--color-neutral-2));
-}
-
-.header-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-
-.header-main h3 {
-  margin: 0;
-  font-size: 17.5px;
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.pub-title {
-  font-size: 12.6px;
-  color: var(--text-soft, var(--color-neutral-6));
-  background: var(--bg-paper, var(--color-neutral-2));
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-}
-
-.header-hint {
-  margin: 0;
-  font-size: 11.9px;
-  color: var(--text-sub, var(--color-neutral-7));
-}
-
-.selector-content {
-  flex: 1;
-  position: relative;
-  overflow: hidden;
-  background: var(--bg-shell, var(--color-neutral-1));
-}
-
-.state-placeholder {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
-.spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--line-soft, var(--color-neutral-2));
-  border-top: 3px solid var(--accent-signal, var(--color-accent));
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-bottom: 12px;
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.canvas-container {
-  width: 100%;
-  height: 100%;
-}
-
-.selector-footer {
-  padding: 16px 24px;
-  background: var(--bg-panel, var(--color-neutral-1));
-  border-top: 1px solid var(--line-soft, var(--color-neutral-2));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.selection-status {
-  font-size: 13.3px;
-  color: var(--text-sub, var(--color-neutral-7));
-}
-
-.selected-name {
-  color: var(--accent-signal, var(--color-accent));
-  font-weight: 500;
-}
-
-.actions {
-  display: flex;
-  gap: 12px;
-}
-
-.retry-btn {
-  margin-top: 12px;
-  padding: 6px 16px;
-  background: var(--accent-signal, var(--color-accent));
-  color: var(--color-text-on-accent);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-</style>
-
-

@@ -3,367 +3,171 @@
   <BaseDialog
     :visible="modelValue"
     title="导出与分享"
-    maxWidth="490px"
+    maxWidth="500px"
     @update:visible="emit('update:modelValue', $event)"
   >
     <template #header>
-      <div class="dialog-header__text">
-        <h2 class="dialog-header__title">导出与分享</h2>
-        <p class="dialog-header__desc">将当前世系图导出为图片、无损矢量图或独立离线网页</p>
+      <div class="flex flex-col gap-1">
+        <h2 class="m-0 text-base font-semibold tracking-tight text-foreground">导出与分享</h2>
+        <p class="m-0 text-xs leading-relaxed text-muted-foreground">
+          选择格式与配色，将当前世系图保存为图片、矢量文件或离线网页
+        </p>
       </div>
     </template>
 
-    <div class="export-dialog-content">
-      <div class="tabs">
+    <div class="w-full space-y-4">
+      <!-- Format Switcher -->
+      <div class="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
         <button
-          :class="['tab-btn', { active: activeTab === 'png' }]"
+          v-for="tab in EXPORT_TABS"
+          :key="tab.id"
+          :class="tabClass(activeTab === tab.id)"
           type="button"
-          @click="activeTab = 'png'"
+          @click="activeTab = tab.id"
         >
-          <svg class="tab-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-            <polyline points="21 15 16 10 5 21" />
-          </svg>
-          PNG 图片
-        </button>
-        <button
-          :class="['tab-btn', { active: activeTab === 'svg' }]"
-          type="button"
-          @click="activeTab = 'svg'"
-        >
-          <svg class="tab-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="6" cy="6" r="3" />
-            <circle cx="18" cy="18" r="3" />
-            <path d="M6 9v3a3 3 0 0 0 3 3h6" />
-          </svg>
-          矢量 SVG
-        </button>
-        <button
-          :class="['tab-btn', { active: activeTab === 'share' }]"
-          type="button"
-          @click="activeTab = 'share'"
-        >
-          <svg class="tab-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="2" y1="12" x2="22" y2="12" />
-            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-          </svg>
-          导出 HTML
-        </button>
-        <button
-          :class="['tab-btn', { active: activeTab === 'pdf' }]"
-          type="button"
-          @click="activeTab = 'pdf'"
-        >
-          <svg class="tab-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="16" y1="13" x2="8" y2="13" />
-            <line x1="16" y1="17" x2="8" y2="17" />
-          </svg>
-          导出 PDF
+          <component :is="tab.icon" class="size-3.5 shrink-0" />
+          <span>{{ tab.label }}</span>
         </button>
       </div>
 
-      <div v-if="activeTab === 'pdf'" class="tab-content">
-        <div class="format-card">
-          <div class="format-tags">
-            <BaseTag size="sm" outlined>无损矢量 PDF</BaseTag>
-            <BaseTag size="sm" outlined>无限放大清晰</BaseTag>
-            <BaseTag size="sm" outlined>无多余页眉页脚</BaseTag>
-          </div>
-          <p class="description">
-            直接生成并下载纯矢量 .pdf 文件（非打印弹窗、非位图截图），放大 1000% 依然字字锐利、线条清晰。
-          </p>
-        </div>
+      <!-- Concise Format Description -->
+      <p class="m-0 border-b border-border/60 pb-3.5 text-xs leading-relaxed text-muted-foreground">
+        {{ currentTabMeta.description }}
+      </p>
 
-        <div class="options-group">
-          <label class="field-label">
-            <span>导出配色风格</span>
-            <span class="field-label__extra">影响 PDF 背景与文字颜色</span>
-          </label>
-          <div class="theme-options-grid" role="radiogroup" aria-label="导出配色">
-            <button
-              v-for="preset in THEME_PRESETS"
-              :key="preset.id"
-              type="button"
-              class="theme-pill-btn"
-              :class="{ 'theme-pill-btn--active': selectedTheme === preset.id }"
-              :title="preset.desc"
-              role="radio"
-              :aria-checked="selectedTheme === preset.id"
-              @click="selectedTheme = preset.id"
-            >
-              <div class="theme-pill-swatch" :style="{ backgroundColor: preset.bgPreview }">
-                <div class="theme-pill-card" :style="{ backgroundColor: preset.cardPreview }">
-                  <span class="theme-pill-accent" :style="{ backgroundColor: preset.accentColor }"></span>
-                </div>
-              </div>
-              <span class="theme-pill-name">{{ preset.name }}</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="actions">
-          <BaseButton
-            block
-            variant="primary"
-            :disabled="isProcessing"
-            @click="emitExportPdf"
-          >
-            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-            </svg>
-            {{ isProcessing ? '正在准备 PDF...' : '导出无损矢量 PDF' }}
-          </BaseButton>
-        </div>
-      </div>
-
-      <div v-if="activeTab === 'png'" class="tab-content">
-        <div class="format-card">
-          <div class="format-tags">
-            <BaseTag size="sm" outlined>高清位图</BaseTag>
-            <BaseTag size="sm" outlined>族人传阅</BaseTag>
-            <BaseTag size="sm" outlined>插入文档</BaseTag>
-          </div>
-          <p class="description">导出为高分辨率 PNG 位图图片，便于直接发到微信群与族人交流，或插入汇报文档中快速预览。</p>
-        </div>
-
-        <div v-if="isLargeGenealogy" class="scale-warning-card">
-          <div class="scale-warning-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-          </div>
-          <div class="scale-warning-text">
-            <div class="scale-warning-title">当前族谱规模较大{{ personCount ? `（共 ${personCount} 人）` : '' }}</div>
-            <p class="scale-warning-desc">
-              整图幅面极宽。若需获得<strong>无限放大永不模糊、专业印制</strong>的效果，强烈推荐切换上方「<strong>矢量 SVG</strong>」；或导出「<strong>导出 HTML</strong>」在手机/电脑浏览器中自由无级缩放。
+      <!-- PNG-Specific Options -->
+      <template v-if="activeTab === 'png'">
+        <div
+          v-if="isLargeGenealogy"
+          class="scale-warning-card flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+        >
+          <Info class="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+          <div class="flex flex-col gap-0.5">
+            <div class="text-xs font-medium text-foreground">
+              当前族谱规模较大{{ personCount ? `（共 ${personCount} 人）` : '' }}
+            </div>
+            <p class="m-0 text-xs leading-relaxed text-muted-foreground">
+              整图幅面较宽，若需无限放大或专业印制，建议切换「<strong class="font-medium text-foreground">矢量 SVG</strong>」或「<strong class="font-medium text-foreground">导出 HTML</strong>」在浏览器中无级缩放。
             </p>
           </div>
         </div>
 
-        <div class="options-group">
-          <label class="field-label">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs font-medium text-foreground">
             <span>导出清晰度</span>
-            <span class="field-label__extra">超清适合查阅字迹，便携适合微信快速发送</span>
-          </label>
-          <div class="quality-grid" role="radiogroup" aria-label="导出清晰度">
+            <span class="font-normal text-muted-foreground">按用途选择分辨率上限</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="导出清晰度">
             <button
               type="button"
-              class="quality-card"
-              :class="{ 'quality-card--active': selectedQuality === 'hd' }"
+              :class="qualityCardClass(selectedQuality === 'hd')"
               role="radio"
               :aria-checked="selectedQuality === 'hd'"
               @click="selectedQuality = 'hd'"
             >
-              <div class="quality-card__header">
-                <span class="quality-card__title">原画超清</span>
-                <BaseTag size="sm" variant="accent">推荐</BaseTag>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-foreground">原画超清</span>
+                <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  推荐
+                </span>
               </div>
-              <p class="quality-card__desc">最高 16K 超宽画布渲染，放大看清卡片细微文字</p>
+              <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+                最高 16K 渲染，放大查看细微字迹
+              </p>
             </button>
             <button
               type="button"
-              class="quality-card"
-              :class="{ 'quality-card--active': selectedQuality === 'standard' }"
+              :class="qualityCardClass(selectedQuality === 'standard')"
               role="radio"
               :aria-checked="selectedQuality === 'standard'"
               @click="selectedQuality = 'standard'"
             >
-              <div class="quality-card__header">
-                <span class="quality-card__title">便携传输</span>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-foreground">便携传输</span>
               </div>
-              <p class="quality-card__desc">8K 适中体积，便于微信等社群快速发送</p>
+              <p class="m-0 text-[11px] leading-snug text-muted-foreground">
+                8K 适中体积，适合微信快速发送
+              </p>
             </button>
           </div>
         </div>
+      </template>
 
-        <div class="options-group">
-          <label class="field-label">
-            <span>配色风格</span>
-            <span class="field-label__extra">导出所选格调的位图</span>
-          </label>
-          <div class="theme-options-grid" role="radiogroup" aria-label="导出配色">
-            <button
-              v-for="preset in THEME_PRESETS"
-              :key="preset.id"
-              type="button"
-              class="theme-pill-btn"
-              :class="{ 'theme-pill-btn--active': selectedTheme === preset.id }"
-              :title="preset.desc"
-              role="radio"
-              :aria-checked="selectedTheme === preset.id"
-              @click="selectedTheme = preset.id"
-            >
-              <div class="theme-pill-swatch" :style="{ backgroundColor: preset.bgPreview }">
-                <div class="theme-pill-card" :style="{ backgroundColor: preset.cardPreview }">
-                  <span class="theme-pill-accent" :style="{ backgroundColor: preset.accentColor }"></span>
-                </div>
-              </div>
-              <span class="theme-pill-name">{{ preset.name }}</span>
-            </button>
-          </div>
+      <!-- Shared Theme Selector -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-xs font-medium text-foreground">
+          <span>{{ currentTabMeta.themeLabel }}</span>
+          <span class="font-normal text-muted-foreground">{{ currentTabMeta.themeHint }}</span>
         </div>
-
-        <div class="actions">
-          <BaseButton
-            block
-            variant="primary"
-            :disabled="isProcessing"
-            @click="emitExportPng"
+        <div class="grid grid-cols-5 gap-2" role="radiogroup" aria-label="导出配色">
+          <button
+            v-for="preset in THEME_PRESETS"
+            :key="preset.id"
+            type="button"
+            :class="themePillClass(selectedTheme === preset.id)"
+            :title="preset.desc"
+            role="radio"
+            :aria-checked="selectedTheme === preset.id"
+            @click="selectedTheme = preset.id"
           >
-            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            {{ isProcessing ? '正在生成 PNG...' : '立即下载 PNG' }}
-          </BaseButton>
+            <div
+              class="flex h-5 w-8 items-center justify-center overflow-hidden rounded border border-border/80"
+              :style="{ backgroundColor: preset.bgPreview }"
+            >
+              <div
+                class="flex h-3.5 w-5.5 items-center justify-end rounded-[2px] border border-black/10 pr-1"
+                :style="{ backgroundColor: preset.cardPreview }"
+              >
+                <span class="size-1.5 shrink-0 rounded-full" :style="{ backgroundColor: preset.accentColor }" />
+              </div>
+            </div>
+            <span
+              class="whitespace-nowrap text-[11px] leading-tight"
+              :class="selectedTheme === preset.id ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'"
+            >
+              {{ preset.name }}
+            </span>
+          </button>
         </div>
       </div>
 
-      <div v-if="activeTab === 'svg'" class="tab-content">
-        <div class="format-card">
-          <div class="format-tags">
-            <BaseTag size="sm" outlined>无限无损缩放</BaseTag>
-            <BaseTag size="sm" outlined>专业出图印刷</BaseTag>
-            <BaseTag size="sm" outlined>矢量几何源件</BaseTag>
-          </div>
-          <p class="description">导出为无限放大的标准 SVG 矢量文件。线条与文字永不模糊失真，适合专业排版、大型挂幅喷绘或作为原始数字档案备份。</p>
+      <!-- Offline HTML Password Option -->
+      <div v-if="activeTab === 'share'" class="space-y-2 border-t border-border/60 pt-3.5">
+        <div class="flex items-center justify-between text-xs font-medium text-foreground">
+          <span>访问保护密码</span>
+          <span class="font-normal text-muted-foreground">可选</span>
         </div>
-
-        <div class="options-group">
-          <label class="field-label">
-            <span>配色风格</span>
-            <span class="field-label__extra">矢量线条与背景色调</span>
-          </label>
-          <div class="theme-options-grid" role="radiogroup" aria-label="导出配色">
-            <button
-              v-for="preset in THEME_PRESETS"
-              :key="preset.id"
-              type="button"
-              class="theme-pill-btn"
-              :class="{ 'theme-pill-btn--active': selectedTheme === preset.id }"
-              :title="preset.desc"
-              role="radio"
-              :aria-checked="selectedTheme === preset.id"
-              @click="selectedTheme = preset.id"
-            >
-              <div class="theme-pill-swatch" :style="{ backgroundColor: preset.bgPreview }">
-                <div class="theme-pill-card" :style="{ backgroundColor: preset.cardPreview }">
-                  <span class="theme-pill-accent" :style="{ backgroundColor: preset.accentColor }"></span>
-                </div>
-              </div>
-              <span class="theme-pill-name">{{ preset.name }}</span>
-            </button>
-          </div>
+        <div class="relative flex items-center">
+          <Lock class="pointer-events-none absolute left-3 size-3.5 text-muted-foreground" />
+          <Input
+            v-model="sharePassword"
+            type="password"
+            placeholder="留空则不加密，直接打开"
+            class="share-password-input h-9 pl-9 text-xs"
+          />
         </div>
-
-        <div class="actions">
-          <BaseButton
-            block
-            variant="primary"
-            :disabled="isProcessing"
-            @click="emitExportSvg"
-          >
-            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            {{ isProcessing ? '正在生成 SVG...' : '立即下载矢量 SVG' }}
-          </BaseButton>
-        </div>
-      </div>
-
-      <div v-if="activeTab === 'share'" class="tab-content">
-        <div class="format-card">
-          <div class="format-tags">
-            <BaseTag size="sm" outlined>离线自包含</BaseTag>
-            <BaseTag size="sm" outlined>交互平移缩放</BaseTag>
-            <BaseTag size="sm" outlined>支持密码加密</BaseTag>
-          </div>
-          <p class="description">生成一个独立的 HTML 文件，无需网络或安装任何软件，族人只需双击即可在任何浏览器中平移、缩放与查阅交互式世系。</p>
-        </div>
-
-        <div class="options-group">
-          <label class="field-label">
-            <span>初始配色风格</span>
-            <span class="field-label__extra">在导出 HTML 内也可随时切换</span>
-          </label>
-          <div class="theme-options-grid" role="radiogroup" aria-label="导出配色">
-            <button
-              v-for="preset in THEME_PRESETS"
-              :key="preset.id"
-              type="button"
-              class="theme-pill-btn"
-              :class="{ 'theme-pill-btn--active': selectedTheme === preset.id }"
-              :title="preset.desc"
-              role="radio"
-              :aria-checked="selectedTheme === preset.id"
-              @click="selectedTheme = preset.id"
-            >
-              <div class="theme-pill-swatch" :style="{ backgroundColor: preset.bgPreview }">
-                <div class="theme-pill-card" :style="{ backgroundColor: preset.cardPreview }">
-                  <span class="theme-pill-accent" :style="{ backgroundColor: preset.accentColor }"></span>
-                </div>
-              </div>
-              <span class="theme-pill-name">{{ preset.name }}</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="options-group">
-          <label class="field-label">
-            <span>访问保护密码</span>
-            <span class="field-label__extra">可选</span>
-          </label>
-          <div class="share-password-wrapper">
-            <svg class="share-password-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-            <input
-              v-model="sharePassword"
-              type="password"
-              placeholder="留空则不加密，直接打开"
-              class="share-password-input"
+        <p class="m-0 text-[11px] leading-relaxed text-muted-foreground">
+          设置密码后，打开该独立文件时需输入密码方可解密查看内容。
+        </p>
+        <div v-if="passwordStrength" class="flex items-center gap-2.5 pt-0.5">
+          <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+            <div
+              class="h-full rounded-full transition-all duration-200"
+              :style="{ width: passwordStrength.percent + '%', backgroundColor: passwordStrength.color }"
             />
           </div>
-          <p class="field-hint">设置密码后，打开该独立文件时须输入对应密码方可解密显示内容。</p>
-          <div v-if="passwordStrength" class="strength-indicator">
-            <div class="strength-bar">
-              <div
-                class="strength-fill"
-                :style="{ width: passwordStrength.percent + '%', backgroundColor: passwordStrength.color }"
-              ></div>
-            </div>
-            <span class="strength-label" :style="{ color: passwordStrength.color }">
-              密码强度：{{ passwordStrength.label }}
-            </span>
-          </div>
+          <span class="text-[11px] font-medium" :style="{ color: passwordStrength.color }">
+            密码强度：{{ passwordStrength.label }}
+          </span>
         </div>
+      </div>
 
-        <div class="actions">
-          <BaseButton
-            block
-            variant="primary"
-            :disabled="isProcessing"
-            @click="emitExportShareHtml"
-          >
-            <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-            {{ isProcessing ? '正在生成 HTML...' : '生成 HTML' }}
-          </BaseButton>
-        </div>
+      <!-- Primary Export Action -->
+      <div class="pt-1">
+        <BaseButton block variant="primary" :disabled="isProcessing" @click="triggerActiveExport">
+          <component :is="currentTabMeta.actionIcon" class="size-4" />
+          {{ isProcessing ? currentTabMeta.processingLabel : currentTabMeta.actionLabel }}
+        </BaseButton>
       </div>
     </div>
   </BaseDialog>
@@ -371,12 +175,62 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Download, FileText, GitBranch, Globe, Image as ImageIcon, Info, Lock } from 'lucide-vue-next'
 import BaseDialog from '../../components/BaseDialog.vue'
+import BaseButton from '../../components/BaseButton.vue'
+import { Input } from '@/components/ui/input'
 import { THEME_PRESETS, type ThemeMode } from './exportTheme'
 import type { PngExportQuality } from './publicationExport'
 import { useUiStore } from '../../stores/ui'
-import BaseButton from '../../components/BaseButton.vue'
-import BaseTag from '../../components/BaseTag.vue'
+
+type ExportTabId = 'png' | 'svg' | 'share' | 'pdf'
+
+const EXPORT_TABS = [
+  {
+    id: 'png' as const,
+    label: 'PNG 图片',
+    icon: ImageIcon,
+    description: '高清位图图片，适合微信群传阅或直接插入汇报文档。',
+    themeLabel: '配色风格',
+    themeHint: '应用于导出的位图',
+    actionIcon: Download,
+    actionLabel: '立即下载 PNG',
+    processingLabel: '正在生成 PNG...',
+  },
+  {
+    id: 'svg' as const,
+    label: '矢量 SVG',
+    icon: GitBranch,
+    description: '无限无损缩放的矢量源件，适合专业排版、喷绘挂幅或长期归档。',
+    themeLabel: '配色风格',
+    themeHint: '应用于矢量画布与卡片',
+    actionIcon: Download,
+    actionLabel: '立即下载矢量 SVG',
+    processingLabel: '正在生成 SVG...',
+  },
+  {
+    id: 'share' as const,
+    label: '导出 HTML',
+    icon: Globe,
+    description: '生成离线自包含网页，双击即可在浏览器中平移缩放与查阅人物详情。',
+    themeLabel: '初始配色',
+    themeHint: '打开后仍可在页面内切换',
+    actionIcon: Globe,
+    actionLabel: '生成离线 HTML',
+    processingLabel: '正在生成 HTML...',
+  },
+  {
+    id: 'pdf' as const,
+    label: '导出 PDF',
+    icon: FileText,
+    description: '直接生成纯矢量 .pdf 文件，放大不失真，无需经过系统打印弹窗。',
+    themeLabel: '配色风格',
+    themeHint: '应用于 PDF 背景与文字',
+    actionIcon: FileText,
+    actionLabel: '导出无损矢量 PDF',
+    processingLabel: '正在准备 PDF...',
+  },
+] as const
 
 const props = defineProps<{
   modelValue: boolean
@@ -394,15 +248,44 @@ const emit = defineEmits<{
   (event: 'export-pdf', payload: { theme: ThemeMode }): void
 }>()
 
-const activeTab = ref<'png' | 'svg' | 'share' | 'pdf'>('png')
+const activeTab = ref<ExportTabId>('png')
 const sharePassword = ref('')
 const selectedQuality = ref<PngExportQuality>('hd')
+
+const currentTabMeta = computed(() => EXPORT_TABS.find(tab => tab.id === activeTab.value) ?? EXPORT_TABS[0])
 
 const isLargeGenealogy = computed(() => {
   if (props.personCount && props.personCount > 50) return true
   if (props.layoutWidth && props.layoutWidth > 4500) return true
   return false
 })
+
+function tabClass(active: boolean) {
+  return [
+    'tab-btn inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs whitespace-nowrap transition-colors cursor-pointer border-0',
+    active
+      ? 'active bg-background text-foreground font-semibold shadow-xs'
+      : 'bg-transparent text-muted-foreground font-medium hover:text-foreground',
+  ]
+}
+
+function qualityCardClass(active: boolean) {
+  return [
+    'quality-card flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors cursor-pointer',
+    active
+      ? 'quality-card--active border-foreground bg-card ring-1 ring-foreground/15'
+      : 'border-border bg-card hover:border-foreground/30',
+  ]
+}
+
+function themePillClass(active: boolean) {
+  return [
+    'theme-pill-btn flex flex-col items-center gap-1.5 rounded-lg border px-1.5 py-2 transition-colors cursor-pointer',
+    active
+      ? 'theme-pill-btn--active border-foreground bg-card ring-1 ring-foreground/15'
+      : 'border-border bg-card hover:border-foreground/30',
+  ]
+}
 
 function getCurrentTheme(): ThemeMode {
   try {
@@ -415,7 +298,7 @@ function getCurrentTheme(): ThemeMode {
     const theme = document.documentElement.getAttribute('data-theme') as ThemeMode
     if (theme) return theme
   }
-  return 'paper'
+  return 'pure'
 }
 
 const selectedTheme = ref<ThemeMode>(getCurrentTheme())
@@ -440,419 +323,25 @@ const passwordStrength = computed(() => {
   if (/\d/.test(pwd)) score++
   if (/[^a-zA-Z0-9]/.test(pwd)) score++
 
-  if (score <= 1) return { level: 'weak', label: '弱', color: 'var(--color-error, #d9383a)', percent: 25 }
-  if (score <= 2) return { level: 'fair', label: '一般', color: 'var(--color-warning, #e67e22)', percent: 50 }
-  if (score <= 3) return { level: 'medium', label: '中等', color: 'var(--color-warning, #2e7d32)', percent: 75 }
-  return { level: 'strong', label: '强', color: 'var(--color-success, #1b8a4b)', percent: 100 }
+  if (score <= 1) return { level: 'weak', label: '弱', color: 'var(--color-error)', percent: 25 }
+  if (score <= 2) return { level: 'fair', label: '一般', color: 'var(--color-warning)', percent: 50 }
+  if (score <= 3) return { level: 'medium', label: '中等', color: 'var(--color-warning)', percent: 75 }
+  return { level: 'strong', label: '强', color: 'var(--color-success)', percent: 100 }
 })
 
-function emitExportPng() {
-  emit('export-png', { theme: selectedTheme.value, quality: selectedQuality.value })
-}
-
-function emitExportSvg() {
-  emit('export-svg', { theme: selectedTheme.value })
-}
-
-function emitExportShareHtml() {
-  emit('export-share-html', { password: sharePassword.value, theme: selectedTheme.value })
-}
-
-function emitExportPdf() {
+function triggerActiveExport() {
+  if (activeTab.value === 'png') {
+    emit('export-png', { theme: selectedTheme.value, quality: selectedQuality.value })
+    return
+  }
+  if (activeTab.value === 'svg') {
+    emit('export-svg', { theme: selectedTheme.value })
+    return
+  }
+  if (activeTab.value === 'share') {
+    emit('export-share-html', { password: sharePassword.value, theme: selectedTheme.value })
+    return
+  }
   emit('export-pdf', { theme: selectedTheme.value })
 }
 </script>
-
-<style scoped>
-.export-dialog-content {
-  width: 100%;
-}
-
-.dialog-header__text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.dialog-header__title {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 16.1px;
-  font-weight: 600;
-  color: var(--text-main, var(--color-neutral-9));
-  letter-spacing: 0.02em;
-}
-
-.dialog-header__desc {
-  margin: 0;
-  font-size: 11.2px;
-  color: var(--text-soft, var(--color-neutral-6));
-  line-height: 1.4;
-}
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 20px;
-  background: var(--color-neutral-3);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  padding: 4px;
-}
-
-.tab-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-md);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-sub, var(--color-neutral-7));
-  cursor: pointer;
-  transition: all var(--duration-fast) ease;
-  white-space: nowrap;
-}
-
-.tab-btn__icon {
-  width: 14px;
-  height: 14px;
-  opacity: 0.75;
-  flex-shrink: 0;
-}
-
-.tab-btn:hover:not(.active) {
-  color: var(--text-main, var(--color-neutral-9));
-  background: rgba(255, 255, 255, 0.5);
-}
-
-.tab-btn.active {
-  background: var(--bg-paper, var(--color-neutral-1));
-  color: var(--text-main, var(--color-neutral-9));
-  box-shadow: var(--shadow-float);
-  font-weight: 600;
-}
-
-.tab-btn.active .tab-btn__icon {
-  opacity: 1;
-  stroke: var(--color-accent);
-}
-
-.tab-content {
-  animation: fadeIn var(--duration-fast) ease-out;
-}
-
-.format-card {
-  background: var(--color-neutral-2);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
-  margin-bottom: 20px;
-}
-
-.format-tags {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-
-.description {
-  margin: 0;
-  font-size: 11.48px;
-  color: var(--text-sub, var(--color-neutral-7));
-  line-height: 1.6;
-}
-
-.scale-warning-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: var(--color-accent-muted);
-  border: 1px solid var(--color-accent-muted);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
-  margin-bottom: 20px;
-}
-
-.scale-warning-icon {
-  color: var(--color-accent);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.scale-warning-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.scale-warning-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.scale-warning-desc {
-  font-size: 11.5px;
-  color: var(--text-sub, var(--color-neutral-7));
-  line-height: 1.45;
-  margin: 0;
-}
-
-.scale-warning-desc strong {
-  color: var(--color-accent);
-}
-
-.quality-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.quality-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  background: var(--bg-paper, var(--color-neutral-1));
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  text-align: left;
-  transition: all var(--duration-fast) ease;
-  outline: none;
-  font-family: inherit;
-}
-
-.quality-card:hover {
-  border-color: var(--line-soft, rgba(122, 95, 65, 0.28));
-  transform: translateY(-1px);
-}
-
-.quality-card--active {
-  border-color: var(--color-accent);
-  background: var(--bg-paper, var(--color-neutral-1));
-  box-shadow: 0 0 0 2px var(--color-accent-muted);
-}
-
-.quality-card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.quality-card__title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-main, var(--color-neutral-9));
-}
-
-.quality-card--active .quality-card__title {
-  color: var(--color-accent);
-}
-
-.quality-card__desc {
-  font-size: 11px;
-  color: var(--text-soft, var(--color-neutral-6));
-  margin: 0;
-  line-height: 1.35;
-}
-
-.options-group {
-  margin-bottom: 20px;
-}
-
-.field-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-main, var(--color-neutral-9));
-  margin-bottom: 8px;
-}
-
-.field-label__extra {
-  font-size: 11px;
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
-.theme-options-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-
-.theme-pill-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 4px 6px;
-  background: var(--bg-paper, var(--color-neutral-1));
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--duration-fast) ease;
-  outline: none;
-  font-family: inherit;
-}
-
-.theme-pill-btn:hover {
-  border-color: var(--line-soft, rgba(122, 95, 65, 0.28));
-  transform: translateY(-1px);
-}
-
-.theme-pill-btn--active {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-muted);
-}
-
-.theme-pill-swatch {
-  width: 32px;
-  height: 20px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.03);
-}
-
-.theme-pill-card {
-  width: 22px;
-  height: 14px;
-  border-radius: 2px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 4px;
-  box-shadow: var(--shadow-float);
-}
-
-.theme-pill-accent {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.theme-pill-name {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-main, var(--color-neutral-9));
-  white-space: nowrap;
-  line-height: 1.2;
-}
-
-.theme-pill-btn--active .theme-pill-name {
-  font-weight: 600;
-  color: var(--color-accent);
-}
-
-.share-password-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.share-password-icon {
-  position: absolute;
-  left: 12px;
-  width: 15px;
-  height: 15px;
-  color: var(--text-soft, var(--color-neutral-6));
-  pointer-events: none;
-}
-
-.share-password-input {
-  width: 100%;
-  padding: 10px 14px 10px 40px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--line-soft, rgba(122, 95, 65, 0.18));
-  background: var(--bg-paper, var(--color-neutral-1));
-  color: var(--text-main, var(--color-neutral-9));
-  font-size: 11.9px;
-  outline: none;
-  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
-  box-sizing: border-box;
-}
-
-.share-password-input:focus {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px rgba(114, 79, 46, 0.1);
-}
-
-.field-hint {
-  font-size: 10.5px;
-  color: var(--text-soft, var(--color-neutral-6));
-  margin-top: 6px;
-  margin-bottom: 0;
-  line-height: 1.4;
-}
-
-.strength-indicator {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.strength-bar {
-  flex: 1;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--color-neutral-3);
-  overflow: hidden;
-}
-
-.strength-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width var(--duration-slow) ease, background-color var(--duration-slow) ease;
-}
-
-.strength-label {
-  font-size: 10.08px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.actions {
-  margin-top: 20px;
-}
-
-.cta-icon {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@media (max-width: 480px) {
-  .theme-options-grid {
-    grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
-  }
-}
-
-@media (prefers-reduced-motion) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-</style>

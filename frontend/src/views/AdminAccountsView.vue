@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft } from 'lucide-vue-next'
 import { redeemClaimInvite } from '../api/claim'
 import BaseButton from '../components/BaseButton.vue'
 import PersonClaimManager from '../components/PersonClaimManager.vue'
+import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,71 +34,36 @@ async function handleRedeem() {
 </script>
 
 <template>
-  <main class="claims-page">
-    <header class="claims-header">
-      <button type="button" class="back-btn" @click="router.back()">← 返回</button>
-      <h1>人物认领管理</h1>
+  <main class="mx-auto flex w-full max-w-[840px] flex-col gap-5 text-foreground">
+    <header class="flex items-center gap-3">
+      <BaseButton variant="secondary" size="sm" @click="router.back()">
+        <ArrowLeft class="size-3.5" />
+        <span>返回</span>
+      </BaseButton>
+      <h1 class="m-0 text-xl font-semibold tracking-tight text-foreground">人物认领管理</h1>
     </header>
 
-    <section class="redeem-box">
-      <input v-model="redeemCode" type="text" placeholder="输入认领码直接绑定本人节点" class="redeem-input" />
-      <BaseButton variant="primary" @click="handleRedeem">兑换认领码</BaseButton>
-    </section>
-    <p v-if="redeemFeedback" class="feedback-ok">{{ redeemFeedback }}</p>
-    <p v-if="redeemError" class="feedback-err">{{ redeemError }}</p>
+    <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <Input
+          v-model="redeemCode"
+          type="text"
+          placeholder="输入认领码直接绑定本人节点"
+          class="min-w-0 flex-1"
+        />
+        <BaseButton variant="primary" @click="handleRedeem">兑换认领码</BaseButton>
+      </div>
 
-    <PersonClaimManager v-if="Number.isFinite(pubId) && pubId > 0" :publicationId="pubId" />
+      <Alert v-if="redeemFeedback" class="rounded-xl">
+        <AlertDescription>{{ redeemFeedback }}</AlertDescription>
+      </Alert>
+      <Alert v-if="redeemError" variant="destructive" class="rounded-xl">
+        <AlertDescription>{{ redeemError }}</AlertDescription>
+      </Alert>
+    </section>
+
+    <div v-if="Number.isFinite(pubId) && pubId > 0" class="rounded-xl border border-border bg-card p-5">
+      <PersonClaimManager :publicationId="pubId" />
+    </div>
   </main>
 </template>
-
-<style scoped>
-.claims-page {
-  max-width: 840px;
-  margin: 0 auto;
-  padding: 24px 20px;
-}
-
-.claims-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.claims-header h1 {
-  margin: 0;
-  font-size: var(--text-title-20);
-}
-
-.back-btn {
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  cursor: pointer;
-}
-
-.redeem-box {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.redeem-input {
-  flex: 1;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-}
-
-.feedback-ok {
-  color: var(--color-accent);
-  font-size: var(--text-copy-13);
-}
-
-.feedback-err {
-  color: var(--color-error);
-  font-size: var(--text-copy-13);
-}
-</style>

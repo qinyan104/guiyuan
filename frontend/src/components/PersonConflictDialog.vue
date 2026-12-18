@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { PersonConflictState } from '../composables/usePublicationPersistence'
 import { buildPersonConflictDiffRows } from '../features/conflict/personConflictDiff'
-import BaseDialog from './BaseDialog.vue'
 import BaseButton from './BaseButton.vue'
+import BaseDialog from './BaseDialog.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -33,154 +35,63 @@ const rows = computed(() =>
     @update:visible="emit('update:visible', $event)"
   >
     <template v-if="conflict">
-      <p class="person-conflict__intro">
+      <p class="m-0 mb-2 text-sm leading-relaxed text-foreground break-words">
         <strong>{{ conflict.localPersonSnapshot.name || '未命名人物' }}</strong>的资料已被其他人修改，自动保存已暂停。
       </p>
-      <p class="person-conflict__hint">下方仅列出不同的资料字段。选择后只处理此人的资料，无需重新加载整谱。</p>
+      <p class="m-0 text-sm leading-relaxed text-muted-foreground">
+        下方仅列出不同的资料字段。选择后只处理此人的资料，无需重新加载整谱。
+      </p>
       <div
         v-if="rows.length"
-        class="person-conflict__comparison"
+        class="mt-5 max-h-[40vh] overflow-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="region"
         aria-label="人物资料差异"
         tabindex="0"
       >
-        <table class="person-conflict__table">
-          <caption>人物资料差异（服务端版本 {{ conflict.personVersion }}）</caption>
-          <thead>
-            <tr>
-              <th scope="col">字段</th>
-              <th scope="col">我的修改</th>
-              <th scope="col">服务端最新</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in rows" :key="row.field">
-              <th scope="row">{{ row.label }}</th>
-              <td>{{ row.localValue }}</td>
-              <td>{{ row.serverValue }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <Table class="table-fixed">
+          <caption class="caption-top px-3 py-2 text-left text-xs text-muted-foreground">
+            人物资料差异（服务端版本 {{ conflict.personVersion }}）
+          </caption>
+          <TableHeader class="bg-secondary">
+            <TableRow>
+              <TableHead scope="col" class="w-[24%]">字段</TableHead>
+              <TableHead scope="col">我的修改</TableHead>
+              <TableHead scope="col">服务端最新</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="row in rows" :key="row.field">
+              <th scope="row" class="bg-secondary/60 p-3 text-left align-top font-medium text-foreground whitespace-pre-wrap break-words">
+                {{ row.label }}
+              </th>
+              <TableCell class="align-top whitespace-pre-wrap break-words">{{ row.localValue }}</TableCell>
+              <TableCell class="align-top whitespace-pre-wrap break-words">{{ row.serverValue }}</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
-      <p v-else class="person-conflict__hint">双方资料内容相同，可采用服务端最新版本继续编辑。</p>
-      <p class="person-conflict__hint person-conflict__consequence">
+      <p v-else class="mt-3 text-sm leading-relaxed text-muted-foreground">
+        双方资料内容相同，可采用服务端最新版本继续编辑。
+      </p>
+      <p class="mt-4 mb-0 text-sm leading-relaxed text-muted-foreground">
         采用服务端最新会替换此人的本地资料；保留我的修改并覆盖会将此人的当前全部资料保存到最新版本上。
       </p>
-      <p v-if="isReadOnly" class="person-conflict__hint">当前为只读模式，无法处理资料冲突。</p>
+      <p v-if="isReadOnly" class="mt-2 mb-0 text-sm text-muted-foreground">
+        当前为只读模式，无法处理资料冲突。
+      </p>
     </template>
     <template #footer>
-      <div class="person-conflict__actions">
-        <BaseButton
-          variant="ghost"
-          @click="emit('update:visible', false)"
-        >
+      <div class="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+        <Button type="button" variant="outline" @click="emit('update:visible', false)">
           稍后处理
-        </BaseButton>
-        <BaseButton
-          data-testid="accept-server-person"
-          :disabled="isReadOnly"
-          @click="emit('acceptServer')"
-        >
+        </Button>
+        <BaseButton data-testid="accept-server-person" :disabled="isReadOnly" @click="emit('acceptServer')">
           采用服务端最新
         </BaseButton>
-        <BaseButton
-          variant="primary"
-          data-testid="overwrite-local-person"
-          :disabled="isReadOnly"
-          @click="emit('overwriteLocal')"
-        >
+        <BaseButton variant="primary" data-testid="overwrite-local-person" :disabled="isReadOnly" @click="emit('overwriteLocal')">
           保留我的修改并覆盖
         </BaseButton>
       </div>
     </template>
   </BaseDialog>
 </template>
-
-<style scoped>
-.person-conflict__intro {
-  margin: 0 0 8px;
-  color: var(--color-neutral-9);
-  font-size: var(--text-copy-14);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.person-conflict__hint {
-  margin: 0;
-  color: var(--color-neutral-7);
-  font-size: var(--text-copy-14);
-  line-height: 1.6;
-}
-
-.person-conflict__comparison {
-  max-height: 40vh;
-  margin-top: 20px;
-  overflow: auto;
-}
-
-.person-conflict__comparison:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.person-conflict__table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  color: var(--color-neutral-9);
-  font-size: var(--text-copy-14);
-  line-height: 1.6;
-}
-
-.person-conflict__table caption {
-  padding-bottom: 8px;
-  text-align: left;
-  color: var(--color-neutral-7);
-}
-
-.person-conflict__table th,
-.person-conflict__table td {
-  padding: 12px;
-  border: 1px solid var(--color-card-stroke);
-  text-align: left;
-  vertical-align: top;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.person-conflict__table thead,
-.person-conflict__table tbody th {
-  background: var(--color-neutral-2);
-}
-
-.person-conflict__table th:first-child {
-  width: 24%;
-}
-
-.person-conflict__consequence {
-  margin-top: 16px;
-}
-
-.person-conflict__actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-@media (max-width: 600px) {
-  .person-conflict__comparison {
-    max-height: 30vh;
-  }
-
-  .person-conflict__table th,
-  .person-conflict__table td {
-    padding: 8px;
-  }
-
-  .person-conflict__actions,
-  .person-conflict__actions :deep(.base-btn) {
-    width: 100%;
-  }
-}
-</style>

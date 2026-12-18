@@ -515,4 +515,101 @@ describe('shareHtmlExport helpers', () => {
 
     expect(html).toContain('未命名')
   })
+
+  it('clears frozen inline background fill style so offline theme switching updates canvas color', async () => {
+    const svg = createSvgFixture()
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    bg.setAttribute('data-export-background', 'publication')
+    bg.setAttribute('fill', '#FAFAFA')
+    bg.setAttribute('style', 'fill: #FAFAFA;')
+    svg.prepend(bg)
+
+    const html = await generateShareHtml({
+      publication: samplePublication,
+      settings: sampleSettings,
+      standaloneSvg: svg,
+      theme: 'pure',
+    })
+
+    const dataJsonMatch = html.match(/var DATA_JSON = ("(?:[^"\\]|\\.)*");/)
+    expect(dataJsonMatch).not.toBeNull()
+    if (!dataJsonMatch) throw new Error('Expected embedded DATA_JSON payload')
+    const payload = JSON.parse(JSON.parse(dataJsonMatch[1]) as string) as { svgMarkup: string }
+    expect(payload.svgMarkup).toContain('fill="var(--canvas-bg, var(--bg-paper, #FAFAFA))"')
+    expect(payload.svgMarkup).not.toContain('style="fill: #FAFAFA')
+  })
+
+  it('honors exported initial theme over stale localStorage and omits offline-blocking font links or broken showCard toggle', async () => {
+    localStorage.setItem('guiyuan:share-theme', 'dark')
+    const html = await generateShareHtml({
+      publication: samplePublication,
+      settings: sampleSettings,
+      standaloneSvg: createSvgFixture(),
+      theme: 'pine',
+    })
+
+    expect(html).not.toContain('fonts.googleapis.com')
+    expect(html).not.toContain('data-lp-toggle="showCard"')
+
+    mountShareHtml(html)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('pine')
+    expect(document.querySelector('#tree-camera svg')?.getAttribute('data-theme')).toBe('pine')
+  })
+
+  it('overrides per-card custom background with curated swatches and exposes compact controls in vertical mode', async () => {
+    const cardSvg = createSvgFixture()
+    const card = cardSvg.querySelector('g')
+    if (!card) throw new Error('Expected card')
+    card.setAttribute('style', '--card-panel-fill: #FFFFFF; --card-hover-fill: #FFFFFF;')
+    card.innerHTML = '<rect class="person-card__panel" rx="24"/>'
+
+    const cardHtml = await generateShareHtml({
+      publication: samplePublication,
+      settings: { ...sampleSettings, showCard: true, cardBackgroundColor: '#FFFFFF' },
+      standaloneSvg: cardSvg,
+      theme: 'pure',
+    })
+    mountShareHtml(cardHtml)
+    expect(document.querySelector<HTMLElement>('[data-lp-section="card-appearance"]')?.style.display).toBe('')
+    expect(document.querySelector<HTMLElement>('[data-lp-section="compact-appearance"]')?.style.display).toBe('none')
+
+    document.querySelector<HTMLButtonElement>('[data-lp-bg-swatch="#FAF7F0"]')?.click()
+    expect(document.querySelector<SVGElement>('#tree-camera svg')?.style.getPropertyValue('--card-panel-fill')).toBe(
+      '#FAF7F0',
+    )
+    expect(document.querySelector<SVGElement>('.person-card')?.style.getPropertyValue('--card-panel-fill')).toBe('')
+
+    document.getElementById('lp-bg-clear')?.click()
+    expect(document.querySelector<SVGElement>('#tree-camera svg')?.style.getPropertyValue('--card-panel-fill')).toBe('')
+
+    const compactSvg = createSvgFixture()
+    const compactCard = compactSvg.querySelector('g')
+    if (!compactCard) throw new Error('Expected compact card')
+    compactCard.innerHTML =
+      '<g class="person-card--compact-mode"><line class="person-card__drop-line" stroke="#B5A99A"/><text class="person-card__name--compact" style="font-size:22px;"><tspan dy="0">李</tspan><tspan dy="41.8">明</tspan></text></g>'
+
+    const compactHtml = await generateShareHtml({
+      publication: samplePublication,
+      settings: { ...sampleSettings, showCard: false },
+      standaloneSvg: compactSvg,
+      theme: 'pure',
+    })
+    mountShareHtml(compactHtml)
+    expect(document.querySelector<HTMLElement>('[data-lp-section="card-appearance"]')?.style.display).toBe('none')
+    expect(document.querySelector<HTMLElement>('[data-lp-section="compact-appearance"]')?.style.display).toBe('')
+
+    const compactSizeInput = document.querySelector<HTMLInputElement>('#lp-compact-size')
+    if (!compactSizeInput) throw new Error('Expected compact size input')
+    compactSizeInput.value = '26'
+    compactSizeInput.dispatchEvent(new Event('input'))
+    expect(document.querySelector<SVGTextElement>('.person-card__name--compact')?.style.fontSize).toBe('26px')
+
+    document.querySelector<HTMLButtonElement>('[data-lp-compact-name-swatch="#B83B2A"]')?.click()
+    expect(document.querySelector<SVGTextElement>('.person-card__name--compact')?.style.fill).toMatch(
+      /rgb\(184,\s*59,\s*42\)|#b83b2a/i,
+    )
+
+    document.querySelector<HTMLButtonElement>('[data-lp-compact-line-swatch="#405E85"]')?.click()
+    expect(document.querySelector('.person-card__drop-line')?.getAttribute('stroke')).toBe('#405E85')
+  })
 })

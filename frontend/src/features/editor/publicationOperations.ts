@@ -392,36 +392,31 @@ function validateOperationResult(publication: PublicationData): ValidationIssue[
   return validatePublicationData(publication)
 }
 
-function resolveSpouse(publication: PublicationData, personId: string): Person | null {
-  const familyId = findAdultFamilyIdForPerson(publication, personId)
-  if (!familyId) {
-    return null
-  }
-
-  const spouseId = publication.families[familyId].adults.find(adultId => adultId !== personId)
-  return spouseId ? (publication.people[spouseId] ?? null) : null
+function resolveSpouses(publication: PublicationData, personId: string): Person[] {
+  const spouseIds = new Set(
+    listFamilies(publication)
+      .filter(family => family.adults.includes(personId))
+      .flatMap(family => family.adults.filter(adultId => adultId !== personId)),
+  )
+  return [...spouseIds].map(id => publication.people[id]).filter((person): person is Person => Boolean(person))
 }
 
 function resolveChildren(publication: PublicationData, personId: string): Person[] {
-  const familyId = findAdultFamilyIdForPerson(publication, personId)
-  if (!familyId) {
-    return []
-  }
-
-  return publication.families[familyId].children
-    .map(childId => publication.people[childId])
-    .filter((person): person is Person => Boolean(person))
+  const childIds = new Set(
+    listFamilies(publication)
+      .filter(family => family.adults.includes(personId))
+      .flatMap(family => family.children),
+  )
+  return [...childIds].map(id => publication.people[id]).filter((person): person is Person => Boolean(person))
 }
 
 function resolveParents(publication: PublicationData, personId: string): Person[] {
-  const familyId = findParentFamilyIdForPerson(publication, personId)
-  if (!familyId) {
-    return []
-  }
-
-  return publication.families[familyId].adults
-    .map(adultId => publication.people[adultId])
-    .filter((person): person is Person => Boolean(person))
+  const parentIds = new Set(
+    listFamilies(publication)
+      .filter(family => family.children.includes(personId))
+      .flatMap(family => family.adults),
+  )
+  return [...parentIds].map(id => publication.people[id]).filter((person): person is Person => Boolean(person))
 }
 
 export function summarizeDeleteImpact(publication: PublicationData, personId: string): DeleteImpactSummary | null {
@@ -430,8 +425,7 @@ export function summarizeDeleteImpact(publication: PublicationData, personId: st
     return null
   }
 
-  const spouse = resolveSpouse(publication, personId)
-  const spouseNames = spouse ? [spouse.name] : []
+  const spouseNames = resolveSpouses(publication, personId).map(spouse => spouse.name)
   const parentNames = resolveParents(publication, personId).map(parent => parent.name)
   const childNames = resolveChildren(publication, personId).map(child => child.name)
 
@@ -866,7 +860,7 @@ export function applyRelationshipAction(
     }
 
     case 'delete-person': {
-      const spouseId = resolveSpouse(nextPublication, action.personId)?.id
+      const spouseIds = resolveSpouses(nextPublication, action.personId).map(spouse => spouse.id)
       const childIds = resolveChildren(nextPublication, action.personId).map(child => child.id)
       const parentIds = resolveParents(nextPublication, action.personId).map(parent => parent.id)
       const adultFamilyId = findAdultFamilyIdForPerson(nextPublication, action.personId)
@@ -882,7 +876,7 @@ export function applyRelationshipAction(
 
       const childBranchFamilyIds = childIds.map(childId => findAdultFamilyIdForPerson(nextPublication, childId))
       focusCandidates = [nextPublication.focusFamilyId, adultFamilyId, ...childBranchFamilyIds, parentFamilyId]
-      selectionCandidates = [spouseId, ...childIds, ...parentIds]
+      selectionCandidates = [...spouseIds, ...childIds, ...parentIds]
       historyLabel = `删除人物 · ${primaryPerson.name}`
       break
     }

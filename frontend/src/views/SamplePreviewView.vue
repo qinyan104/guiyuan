@@ -1,343 +1,274 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import BaseTag from '../components/BaseTag.vue'
-import DarkModeToggle from '../components/DarkModeToggle.vue'
+import { Check, Copy, Loader2 } from 'lucide-vue-next'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-
-import { getBuiltinSampleById } from '../data/builtinDynastySamples'
-import { defaultSettings } from '../data/sampleFamily'
-import { PUBLICATION_CONTEXT_KEY } from '../types/family'
-import { usePublicationState } from '../composables/usePublicationState'
-import { createPublication } from '../api/publication'
+import { Button } from '@/components/ui/button'
+import { getUsername } from '../api/auth'
 import { getUserErrorMessage } from '../api/http'
-
-import PublicationCanvas from '../components/PublicationCanvas.vue'
+import { createPublication } from '../api/publication'
 import FeedbackStrip from '../components/FeedbackStrip.vue'
+import KinshipCalculatorDialog from '../components/KinshipCalculatorDialog.vue'
+import PublicationCanvas from '../components/PublicationCanvas.vue'
+import WorkbenchHeader from '../components/WorkbenchHeader.vue'
+import WorkbenchPanels from '../components/WorkbenchPanels.vue'
+import { useFeedback } from '../composables/useFeedback'
+import { useFileOperations } from '../composables/useFileOperations'
+import { usePanelState } from '../composables/usePanelState'
+import { getBuiltinSampleById } from '../data/builtinDynastySamples'
+import { PUBLICATION_CONTEXT_KEY, type PublicationSettings } from '../types/family'
 
 const route = useRoute()
 const router = useRouter()
+const context = inject(PUBLICATION_CONTEXT_KEY)!
 
-const sampleId = computed(() => route.params.sampleId as string)
+const sampleId = computed(() => String(route.params.sampleId ?? ''))
 const sample = computed(() => getBuiltinSampleById(sampleId.value))
+
+const pub = context.pub
+const viewportPan = context.viewportPan
+const currentUsername = ref(getUsername() ?? '')
+
+const panels = usePanelState()
+const feedback = useFeedback()
+const canvasRef = ref<InstanceType<typeof PublicationCanvas> | null>(null)
+
+const validationOpen = ref(false)
+const showKinshipDialog = ref(false)
 
 const clonedId = ref<number | null>(null)
 const cloning = ref(false)
-const cloneError = ref('')
 
-const feedbackMessage = ref('')
-const feedbackError = ref('')
+let redirectTimer: ReturnType<typeof setTimeout> | null = null
 
-const viewportPan = ref({ x: 0, y: 0 })
+const publicationLayout = computed(() => pub.layout.value)
 
-const pub = usePublicationState(
-  sample.value?.publication ?? { title: '', subtitle: '', focusFamilyId: '', people: {}, families: {} },
-  defaultSettings,
-)
+const fileOps = useFileOperations({
+  pub,
+  statusMessage: feedback.statusMessage,
+  errorMessage: feedback.errorMessage,
+  getErrorMessage: feedback.getErrorMessage,
+  initializeHistoryBaseline: context.history.initializeHistoryBaseline,
+  markHistory: context.history.markHistory,
+  canvasRef,
+  layout: pub.layout,
+  serverPublicationId: context.serverPublicationId,
+})
 
-// Stub history (no undo/redo for read-only preview)
-const history = {
-  historyPast: ref([]),
-  historyFuture: ref([]),
-  canUndo: computed(() => false),
-  canRedo: computed(() => false),
-  visibleHistoryEntries: computed(() => []),
-  initializeHistoryBaseline: () => {},
-  scheduleHistoryCommit: () => {},
-  markHistory: () => {},
-  undoChange: () => {},
-  redoChange: () => {},
-  disposeHistory: () => {},
+function revealPersonInCanvas(personId: string, options: { center?: boolean } = {}) {
+  nextTick(() => {
+    const leftInset = panels.historyOpen.value ? 388 : panels.layoutPanelOpen.value ? 360 : 24
+    canvasRef.value?.revealPerson?.(personId, {
+      padding: 40,
+      leftInset,
+      rightInset: 24,
+      topInset: 72,
+      bottomInset: 48,
+      center: options.center,
+    })
+  })
 }
 
-const syncStatus = ref<'saved'>('saved')
+function resetCanvasView() {
+  canvasRef.value?.resetView?.()
+}
 
-provide(PUBLICATION_CONTEXT_KEY, {
-  pub,
-  history,
-  currentAccessRole: ref<'VIEWER'>('VIEWER'),
-  isReadOnly: ref(true),
-  syncStatus,
-  saveToServer: () => Promise.resolve(),
-  serverPublicationId: ref<number | null>(null),
-  viewportPan,
-})
+function adjustZoom(delta: number) {
+  const nextValue = Number((pub.settings.zoom + delta).toFixed(2))
+  pub.settings.zoom = Math.min(1.35, Math.max(0.1, nextValue))
+}
 
-// Watch for route param changes (unlikely but handle it)
-watch(sampleId, newId => {
-  const s = getBuiltinSampleById(newId)
-  if (s) {
-    pub.replaceReactiveObject(pub.publication, s.publication)
-    pub.replaceReactiveObject(pub.settings, defaultSettings)
-    pub.selectedPersonId.value = pub.getDefaultSelectedPersonId(s.publication)
+function handleSelectPerson(personId: string) {
+  if (pub.selectedPersonId.value === personId) {
+    feedback.setStatus('范本为只读预览，点「以此建谱」后可编辑人物资料')
+    return
   }
-})
+  pub.selectedPersonId.value = personId
+}
 
-async function handleClone() {
-  if (cloning.value || !sample.value) return
-  cloning.value = true
-  cloneError.value = ''
+function openEditor() {
+  feedback.setStatus('范本为只读预览，点「以此建谱」后可编辑人物资料')
+}
 
-  const baseTitle = sample.value.publication.title || sample.value.label
-  const newTitle = baseTitle + ' (副本)'
-
-  try {
-    const id = await createPublication(sample.value.publication, defaultSettings, newTitle)
-    clonedId.value = id
-    feedbackMessage.value = `已创建「${newTitle}」，正在跳转...`
-    setTimeout(() => {
-      router.push({ name: 'workbench', params: { id } })
-    }, 1200)
-  } catch (err: unknown) {
-    cloneError.value = '创建失败: ' + getUserErrorMessage(err, '未知错误')
-    feedbackError.value = cloneError.value
-  } finally {
-    cloning.value = false
+function revealSelectedPerson() {
+  if (pub.selectedPerson.value) {
+    revealPersonInCanvas(pub.selectedPerson.value.id, { center: true })
   }
+}
+
+function locateAndSelectPerson(personId: string) {
+  pub.selectedPersonId.value = personId
+  revealPersonInCanvas(personId, { center: true })
+}
+
+function updateSettings(patch: Partial<PublicationSettings>) {
+  // 范本数据只读，但版式设置只作用于本地预览与「以此建谱」的初始配置，不回写内置范本。
+  Object.assign(pub.settings, patch)
+  pub.invalidateLayout()
 }
 
 function goBack() {
   router.push({ name: 'publications' })
 }
 
-// Keyboard shortcuts: Escape to go back
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    goBack()
+function goSampleRoute(name: 'sample-stats' | 'sample-timeline' | 'sample-book-editor') {
+  router.push({ name, params: { sampleId: sampleId.value } })
+}
+
+function handleViewActivity() {
+  feedback.setStatus('范本为内置只读示例，没有协作动态记录')
+}
+
+function handleExportGedcom() {
+  feedback.setStatus('范本尚未入库，请先「以此建谱」再导出 GEDCOM')
+}
+
+// 统计、年表里点击人物后回到画布并居中显示该人物。
+function focusPersonFromQuery(personId: unknown) {
+  if (typeof personId !== 'string' || !personId) return
+  if (!pub.publication.people[personId]) return
+  pub.selectedPersonId.value = personId
+  revealPersonInCanvas(personId, { center: true })
+}
+
+watch(() => route.query.personId, focusPersonFromQuery, { immediate: true })
+
+async function handleClone() {
+  if (cloning.value || !sample.value) return
+  cloning.value = true
+
+  const baseTitle = sample.value.publication.title || sample.value.label
+  const newTitle = baseTitle + ' (副本)'
+
+  try {
+    const id = await createPublication(sample.value.publication, pub.settings, newTitle)
+    clonedId.value = id
+    feedback.setStatus(`已创建「${newTitle}」，正在跳转...`)
+    redirectTimer = setTimeout(() => {
+      router.push({ name: 'workbench', params: { id } })
+    }, 900)
+  } catch (err: unknown) {
+    feedback.setError('创建失败: ' + getUserErrorMessage(err, '未知错误'))
+  } finally {
+    cloning.value = false
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', handleKeydown)
-})
-
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown)
+  if (redirectTimer) {
+    clearTimeout(redirectTimer)
+    redirectTimer = null
+  }
 })
-
-// Canvas interaction
-const canvasRef = ref<InstanceType<typeof PublicationCanvas> | null>(null)
-const publicationLayout = computed(() => pub.layout.value)
-
-function handleSelectPerson(personId: string) {
-  pub.selectedPersonId.value = personId
-}
-
-function handleUpdateZoom(zoom: number) {
-  pub.settings.zoom = zoom
-}
 </script>
 
 <template>
-  <div class="sample-preview-root">
-    <!-- Top bar -->
-    <header class="preview-header">
-      <div class="header-left">
-        <button class="back-btn" title="返回谱系陈列馆" @click="goBack">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
-          <span>返回</span>
-        </button>
-        <div class="header-divider"></div>
-        <div class="header-info">
-          <BaseTag size="sm" variant="accent">示例</BaseTag>
-          <h2 class="sample-title">{{ sample?.publication.title || sample?.label || '未知示例' }}</h2>
-          <span v-if="sample?.publication.subtitle" class="sample-subtitle">{{ sample.publication.subtitle }}</span>
-        </div>
-      </div>
-      <div class="header-right">
-        <DarkModeToggle />
-        <button class="clone-btn" :disabled="cloning || !!clonedId" @click="handleClone">
-          <svg v-if="cloning" class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="32" /></svg>
-          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-          <span>{{ cloning ? '拓印中...' : clonedId ? '已拓印 ✓' : '拓印至我的典藏' }}</span>
-        </button>
-      </div>
-    </header>
+  <div class="app-shell relative flex h-screen w-screen min-w-0 flex-col overflow-hidden bg-background text-foreground">
+    <WorkbenchHeader
+      :currentUsername="currentUsername"
+      :syncStatus="context.syncStatus.value"
+      :readOnly="context.isReadOnly.value"
+      :exporting="fileOps.isExporting.value"
+      @download-png="fileOps.downloadPng"
+      @download-svg="fileOps.downloadSvg"
+      @export-json="fileOps.exportJson"
+      @export-share-html="fileOps.exportShareHtml"
+      @export-pdf="fileOps.exportPdf"
+      @export-gedcom="handleExportGedcom"
+      @logout="goBack"
+      @go-back="goBack"
+      @view-stats="goSampleRoute('sample-stats')"
+      @view-timeline="goSampleRoute('sample-timeline')"
+      @view-activity="handleViewActivity"
+    >
+      <template #actions>
+        <Button
+          type="button"
+          size="sm"
+          class="h-8 gap-1.5 text-xs"
+          :disabled="cloning || !!clonedId"
+          @click="handleClone"
+        >
+          <Loader2 v-if="cloning" class="size-3.5 animate-spin" />
+          <Check v-else-if="clonedId" class="size-3.5" />
+          <Copy v-else class="size-3.5" />
+          <span>{{ cloning ? '创建中...' : clonedId ? '已创建副本' : '以此建谱' }}</span>
+        </Button>
+      </template>
+    </WorkbenchHeader>
 
-    <!-- Feedback -->
     <FeedbackStrip
-      :statusMessage="feedbackMessage"
-      :errorMessage="feedbackError"
-      @dismiss="feedbackMessage = ''; feedbackError = ''"
+      floating
+      :autoDismissMs="3500"
+      :errorMessage="feedback.errorMessage.value"
+      :statusMessage="feedback.statusMessage.value"
+      @dismiss="feedback.dismiss"
     />
 
-    <!-- Canvas area -->
-    <div class="canvas-area">
-      <PublicationCanvas
-        ref="canvasRef"
-        :publication="pub.publication"
-        :settings="pub.settings"
-        :layout="publicationLayout"
-        :selectedPersonId="pub.selectedPersonId.value"
-        :panX="viewportPan.x"
-        :panY="viewportPan.y"
-        @select-person="handleSelectPerson"
-        @update-zoom="handleUpdateZoom"
-        @update:pan-x="viewportPan.x = $event"
-        @update:pan-y="viewportPan.y = $event"
-      />
-    </div>
+    <main class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <section class="relative min-h-0 flex-1 overflow-hidden bg-[var(--color-canvas-bg)]">
+        <WorkbenchPanels
+          :layoutPanelOpen="panels.layoutPanelOpen.value"
+          :historyOpen="panels.historyOpen.value"
+          :validationOpen="validationOpen"
+          :pubId="context.serverPublicationId.value"
+          :focusFamilyLabel="pub.focusFamilyLabel.value"
+          :canReturnToMainBranch="false"
+          :canUndo="context.history.canUndo.value"
+          :canRedo="context.history.canRedo.value"
+          :zoom="pub.settings.zoom"
+          :hasSelectedPerson="Boolean(pub.selectedPerson.value)"
+          :selectedPersonName="pub.selectedPerson.value?.name || ''"
+          :selectedPersonMeta="pub.selectedPersonMeta.value"
+          :relationshipToSelected="pub.relationshipToSelected.value"
+          :canFocusSelectedBranch="false"
+          :settings="pub.settings"
+          :historyPastCount="context.history.historyPast.value.length"
+          :historyFutureCount="context.history.historyFuture.value.length"
+          :readOnly="false"
+          :visibleHistoryEntries="context.history.visibleHistoryEntries.value"
+          @toggle-layout="panels.toggleLayoutPanel"
+          @toggle-history="panels.toggleHistoryPanel"
+          @toggle-validation="validationOpen = !validationOpen"
+          @return-main-branch="() => undefined"
+          @reset-canvas-view="resetCanvasView"
+          @undo="context.history.undoChange"
+          @redo="context.history.redoChange"
+          @adjust-zoom="adjustZoom"
+          @update-settings="updateSettings"
+          @open-editor="openEditor"
+          @reveal-selected-person="revealSelectedPerson"
+          @focus-selected-branch="() => undefined"
+          @close-layout="panels.layoutPanelOpen.value = false"
+          @open-kinship="showKinshipDialog = true"
+          @close-history="panels.historyOpen.value = false"
+          @close-validation="validationOpen = false"
+          @locate-person="locateAndSelectPerson"
+        />
 
-    <!-- Bottom hint -->
-    <div class="preview-hint">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
-      <span>预览模式 — 拖拽平移 · 滚轮缩放 · 点击人物查看详情 · 按 <kbd>ESC</kbd> 返回</span>
-    </div>
+        <PublicationCanvas
+          ref="canvasRef"
+          v-model:panX="viewportPan.x"
+          v-model:panY="viewportPan.y"
+          class="!min-h-0 h-full w-full"
+          :publication="pub.publication"
+          :settings="pub.settings"
+          :layout="publicationLayout"
+          :selectedPersonId="pub.selectedPersonId.value"
+          :hoveredPersonId="pub.hoveredPersonId.value"
+          :relationshipToSelected="pub.relationshipToSelected.value"
+          :kinshipNotes="pub.kinshipNotes?.value ?? null"
+          @update-zoom="pub.settings.zoom = $event"
+          @select-person="handleSelectPerson"
+          @hover-person="pub.setHoveredPerson"
+        />
+      </section>
+    </main>
+
+    <KinshipCalculatorDialog
+      v-if="showKinshipDialog"
+      :publication="pub.publication"
+      :egoPersonId="pub.selectedPersonId.value ?? undefined"
+      @close="showKinshipDialog = false"
+    />
   </div>
 </template>
-
-<style scoped>
-.sample-preview-root {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-neutral-1);
-  position: relative;
-}
-
-/* ── Header ── */
-.preview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08));
-  background: var(--color-panel-glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  flex-shrink: 0;
-  z-index: 10;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 1px solid var(--border-color, rgba(0,0,0,0.1));
-  border-radius: var(--radius-md);
-  padding: 6px 12px;
-  font-size: 11.9px;
-  font-weight: 500;
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition: all var(--duration-normal);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.back-btn:hover {
-  background: var(--color-neutral-10);
-  color: var(--color-neutral-1);
-  border-color: var(--color-neutral-9);
-}
-
-.header-divider {
-  width: 1px;
-  height: 28px;
-  background: var(--border-color, rgba(0,0,0,0.1));
-  flex-shrink: 0;
-}
-
-.header-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.sample-title {
-  font-family: var(--font-serif);
-  font-size: 16.1px;
-  font-weight: 500;
-  color: var(--color-neutral-10);
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sample-subtitle {
-  font-size: 11.2px;
-  color: var(--color-neutral-6);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ── Right side ── */
-.header-right {
-  flex-shrink: 0;
-}
-
-.clone-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--color-neutral-10);
-  color: var(--color-neutral-1);
-  border: none;
-  border-radius: var(--radius-md);
-  padding: 8px 16px;
-  font-size: 11.9px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--duration-normal);
-  white-space: nowrap;
-}
-.clone-btn:hover:not(:disabled) {
-  opacity: 0.85;
-  transform: translateY(-1px);
-}
-.clone-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-/* ── Canvas ── */
-.canvas-area {
-  flex: 1;
-  overflow: hidden;
-  position: relative;
-}
-
-/* ── Bottom hint ── */
-.preview-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  font-size: 10.92px;
-  color: var(--color-neutral-6);
-  border-top: 1px solid var(--border-color, rgba(0,0,0,0.06));
-  background: var(--color-panel-glass-bg);
-  flex-shrink: 0;
-}
-.preview-hint kbd {
-  display: inline-block;
-  padding: 1px 6px;
-  font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 500;
-  background: var(--color-panel-bg);
-  border: 1px solid var(--border-color, rgba(0,0,0,0.12));
-  border-radius: var(--radius-sm);
-  margin: 0 2px;
-}
-
-/* ── Dark theme overrides ── */
-</style>
-

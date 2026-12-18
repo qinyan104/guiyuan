@@ -55,8 +55,8 @@ public class ShareLinkService {
         String plaintextToken = generateToken();
         String tokenHash = HashUtils.sha256Hex(plaintextToken);
 
-        JsonNode profile = objectMapper.valueToTree(redactionProfile != null
-                ? redactionProfile : PublicationViewProjector.DEFAULT_REDACTION_PROFILE);
+        JsonNode profile = objectMapper.valueToTree(redactionProfile != null && !redactionProfile.isEmpty()
+                ? redactionProfile : PublicationViewProjector.DEFAULT_SHARE_REDACTION_PROFILE);
         String profileJson = serializeProfile(profile);
 
         PublicationShareLink link = new PublicationShareLink();

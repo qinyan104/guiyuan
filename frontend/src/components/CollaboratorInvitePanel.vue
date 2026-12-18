@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { Info, Loader2, Plus, Search, UserPlus, X } from 'lucide-vue-next'
 import AppSelect from './AppSelect.vue'
 import CollaboratorRoleGuide from './CollaboratorRoleGuide.vue'
 import type { UserSearchResult } from '../api/accessManage'
@@ -47,99 +48,104 @@ onUnmounted(() => window.removeEventListener('click', handleClickOutside))
 </script>
 
 <template>
-  <section class="invite-section">
-    <div class="invite-header">
-      <div class="invite-title-row">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="19" y1="8" x2="19" y2="14" /><line x1="22" y1="11" x2="16" y2="11" /></svg>
+  <section class="rounded-xl border border-border bg-card p-5">
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <UserPlus class="size-4 text-muted-foreground" />
         <span>邀请协作者</span>
       </div>
-      <button class="role-guide-toggle" @click="showRoleGuide = !showRoleGuide">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
-        权限说明
+      <button
+        type="button"
+        class="role-guide-toggle inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        @click="showRoleGuide = !showRoleGuide"
+      >
+        <Info class="size-3.5" />
+        <span>权限说明</span>
       </button>
     </div>
 
     <CollaboratorRoleGuide :visible="showRoleGuide" />
 
-    <div ref="searchContainer" class="search-area">
-      <div class="search-row">
-        <div class="search-wrapper" :class="{ 'has-selected': selectedUser }">
+    <div ref="searchContainer" class="relative">
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]">
+        <div
+          class="flex min-h-9 items-center gap-2 rounded-md border px-3 transition-colors"
+          :class="
+            selectedUser
+              ? 'border-border bg-muted/50'
+              : 'border-input bg-card hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15'
+          "
+        >
           <template v-if="selectedUser">
-            <div class="selected-user-chip">
-              <span class="chip-avatar">{{ avatarLetter(selectedUser.nickname) }}</span>
-              <span class="chip-name">{{ selectedUser.nickname }}</span>
-              <span class="chip-username">@{{ selectedUser.username }}</span>
-              <button class="chip-remove" title="取消选择" @click="$emit('clear-selected-user')">&times;</button>
+            <div class="flex flex-1 items-center gap-2 py-1">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+                {{ avatarLetter(selectedUser.nickname) }}
+              </span>
+              <span class="text-sm font-medium text-foreground">{{ selectedUser.nickname }}</span>
+              <span class="text-xs text-muted-foreground">@{{ selectedUser.username }}</span>
+              <button
+                type="button"
+                class="chip-remove ml-auto inline-flex size-5 cursor-pointer items-center justify-center rounded-md border-0 bg-background text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                title="取消选择"
+                aria-label="取消选择"
+                @click="$emit('clear-selected-user')"
+              >
+                <X class="size-3" />
+              </button>
             </div>
           </template>
           <template v-else>
-            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-            <input :value="searchQuery" type="text" class="search-input" placeholder="搜索用户名或昵称..." @input="handleQueryInput" />
-            <div v-if="searching" class="search-spinner-sm"></div>
+            <Search class="size-4 shrink-0 text-muted-foreground" />
+            <input
+              :value="searchQuery"
+              data-plain
+              type="text"
+              class="search-input flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              placeholder="搜索用户名或昵称..."
+              @input="handleQueryInput"
+            />
+            <Loader2 v-if="searching" class="size-4 shrink-0 animate-spin text-muted-foreground" />
           </template>
         </div>
 
-        <div class="role-select-group">
-          <AppSelect :modelValue="newRole" variant="inline" :options="[{value:'EDITOR',label:'编辑者'},{value:'VIEWER',label:'浏览者'}]" @update:model-value="$emit('update:newRole', $event as 'EDITOR' | 'VIEWER')" />
+        <div class="flex items-center justify-between gap-2 sm:justify-start">
+          <AppSelect
+            :modelValue="newRole"
+            variant="inline"
+            :options="[{ value: 'EDITOR', label: '编辑者' }, { value: 'VIEWER', label: '浏览者' }]"
+            @update:model-value="$emit('update:newRole', $event as 'EDITOR' | 'VIEWER')"
+          />
           <BaseButton
             variant="primary"
             size="sm"
             :disabled="!selectedUser || adding"
             @click="$emit('add')"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-            {{ adding ? '添加中' : '邀请' }}
+            <Plus class="size-3.5" />
+            <span>{{ adding ? '添加中' : '邀请' }}</span>
           </BaseButton>
         </div>
 
-        <Transition name="dropdown">
-          <div v-if="searchResults.length > 0 && !selectedUser" class="search-dropdown">
-            <div v-for="u in searchResults" :key="u.id" class="search-item" @click="$emit('select-user', u)">
-              <span class="search-item-avatar">{{ avatarLetter(u.nickname) }}</span>
-              <div class="search-item-detail">
-                <span class="search-item-name">{{ u.nickname }}</span>
-                <span class="search-item-username">@{{ u.username }}</span>
-              </div>
+        <div
+          v-if="searchResults.length > 0 && !selectedUser"
+          class="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md"
+        >
+          <div
+            v-for="u in searchResults"
+            :key="u.id"
+            class="search-item flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors hover:bg-accent"
+            @click="$emit('select-user', u)"
+          >
+            <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
+              {{ avatarLetter(u.nickname) }}
+            </span>
+            <div class="flex min-w-0 flex-col">
+              <span class="truncate text-sm font-medium text-foreground">{{ u.nickname }}</span>
+              <span class="truncate text-xs text-muted-foreground">@{{ u.username }}</span>
             </div>
           </div>
-        </Transition>
+        </div>
       </div>
     </div>
   </section>
 </template>
-
-<style scoped>
-.dropdown-enter-active, .dropdown-leave-active { transition: all var(--duration-fast) ease; }
-.dropdown-enter-from, .dropdown-leave-to { opacity: 0; transform: translateY(-4px); }
-.invite-section { background: var(--color-panel-bg); border: 1px solid var(--color-card-stroke); border-radius: var(--radius-xl); padding: 20px; box-shadow: var(--shadow-whisper); }
-.invite-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.invite-title-row { display: flex; align-items: center; gap: 8px; font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
-.search-area { position: relative; }
-.search-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; position: relative; }
-.search-wrapper { min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-lg); transition: border-color var(--duration-normal); }
-.search-wrapper:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-muted); }
-.search-wrapper.has-selected { border-color: var(--color-accent); background: var(--color-accent-muted); }
-.search-input { flex: 1; border: none; background: transparent; font-size: var(--text-copy-14); color: var(--color-neutral-9); outline: none; }
-.search-input::placeholder { color: var(--color-neutral-5); }
-.search-icon { color: var(--color-neutral-5); flex-shrink: 0; }
-.search-spinner-sm { width: 16px; height: 16px; border: 2px solid var(--color-neutral-3); border-top-color: var(--color-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-.selected-user-chip { display: flex; align-items: center; gap: 8px; flex: 1; }
-.chip-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--color-accent); color: var(--color-text-on-accent); display: flex; align-items: center; justify-content: center; font-size: var(--text-label-12); font-weight: 500; flex-shrink: 0; }
-.chip-name { font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
-.chip-username { font-size: var(--text-label-12); color: var(--color-neutral-6); }
-.chip-remove { margin-left: auto; width: 22px; height: 22px; border: none; background: var(--color-neutral-3); color: var(--color-neutral-7); border-radius: 50%; font-size: var(--text-copy-14); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--duration-fast); }
-.chip-remove:hover { background: var(--color-error); color: var(--color-text-on-accent); }
-.role-select-group { display: flex; align-items: center; gap: 8px; }
-.search-dropdown { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: var(--z-popover); background: var(--color-panel-bg); border: 1px solid var(--color-card-stroke); border-radius: var(--radius-lg); box-shadow: var(--shadow-whisper); overflow: hidden; max-height: 240px; overflow-y: auto; }
-.search-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; transition: background var(--duration-fast); }
-.search-item:hover { background: var(--color-neutral-1); }
-.search-item:not(:last-child) { border-bottom: 1px solid var(--color-neutral-4); }
-.search-item-avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-neutral-3); color: var(--color-neutral-7); display: flex; align-items: center; justify-content: center; font-size: var(--text-label-12); font-weight: 500; flex-shrink: 0; }
-.search-item-detail { display: flex; flex-direction: column; min-width: 0; }
-.search-item-name { font-size: var(--text-copy-13); font-weight: 500; color: var(--color-neutral-9); }
-.search-item-username { font-size: var(--text-label-12); color: var(--color-neutral-5); }
-.role-guide-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border: 1px solid var(--color-neutral-4); border-radius: 999px; background: var(--color-neutral-1); color: var(--color-neutral-6); font-size: var(--text-label-12); font-weight: 500; cursor: pointer; transition: all var(--duration-fast); }
-.role-guide-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (max-width: 640px) { .search-row { grid-template-columns: 1fr; } .role-select-group { justify-content: space-between; } }
-</style>

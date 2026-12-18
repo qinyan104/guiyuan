@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { RotateCcw, X } from 'lucide-vue-next'
 import type { PublicationSettings } from '../types/family'
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   settings: PublicationSettings
 }>()
@@ -13,6 +14,121 @@ const displayToggles = [
   ['showDeath', '卒年'],
   ['showAge', '年龄'],
   ['showStatus', '状态'],
+] as const
+
+interface LayoutPreset {
+  id: string
+  label: string
+  hint: string
+  patch: Partial<PublicationSettings>
+}
+
+const layoutPresets: LayoutPreset[] = [
+  {
+    id: 'standard',
+    label: '标准卡片',
+    hint: '均衡展示照片与生卒信息',
+    patch: {
+      showCard: true,
+      cardWidth: 158,
+      cardRadius: 24,
+      cardShadowOpacity: 18,
+      cardBackgroundColor: '#F3F1EB',
+      generationGap: 170,
+      siblingGap: 88,
+      partnerGap: 96,
+      fontScale: 1,
+      showBirth: true,
+      showDeath: true,
+      showAge: true,
+      showNote: true,
+      showStatus: true,
+      showLineage: true,
+      showPhoto: true,
+    },
+  },
+  {
+    id: 'dense',
+    label: '大族紧凑',
+    hint: '收窄卡片与间距，适合百人以上大谱',
+    patch: {
+      showCard: true,
+      cardWidth: 128,
+      cardRadius: 12,
+      cardShadowOpacity: 8,
+      cardBackgroundColor: '#FFFFFF',
+      generationGap: 110,
+      siblingGap: 48,
+      partnerGap: 56,
+      fontScale: 0.86,
+      showPhoto: false,
+      showNote: false,
+      showBirth: true,
+      showDeath: true,
+      showAge: false,
+      showStatus: false,
+      showLineage: true,
+    },
+  },
+  {
+    id: 'print',
+    label: '打印素雅',
+    hint: '纯白无阴影，适合导出高清图与 PDF',
+    patch: {
+      showCard: true,
+      cardWidth: 152,
+      cardRadius: 8,
+      cardShadowOpacity: 0,
+      cardBackgroundColor: '#FFFFFF',
+      generationGap: 140,
+      siblingGap: 72,
+      partnerGap: 80,
+      fontScale: 0.96,
+      showPhoto: true,
+      showNote: true,
+      showBirth: true,
+      showDeath: true,
+      showAge: true,
+      showStatus: true,
+      showLineage: true,
+    },
+  },
+  {
+    id: 'compact',
+    label: '纯文字竖排',
+    hint: '传统垂丝吊线，高密度纵览全谱',
+    patch: {
+      showCard: false,
+      generationGap: 130,
+      siblingGap: 60,
+      compactNameSize: 22,
+      compactNameColor: '#1D1D1F',
+      compactLineColor: '#B5A99A',
+      showLineage: true,
+    },
+  },
+]
+
+const cardBgSwatches = [
+  { color: '#FFFFFF', label: '纯白' },
+  { color: '#F3F1EB', label: '宣纸' },
+  { color: '#FAF6EF', label: '暖米' },
+  { color: '#F4F4F5', label: '素灰' },
+  { color: '#F1F5F4', label: '青灰' },
+] as const
+
+const compactNameSwatches = [
+  { color: '#1D1D1F', label: '墨黑' },
+  { color: '#3F3F46', label: '炭灰' },
+  { color: '#5C3A21', label: '古褐' },
+  { color: '#1E3A5F', label: '黛蓝' },
+] as const
+
+const compactLineSwatches = [
+  { color: '#B5A99A', label: '暖褐' },
+  { color: '#A1A1AA', label: '浅灰' },
+  { color: '#D4D4D8', label: '淡银' },
+  { color: '#71717A', label: '深灰' },
 ] as const
 
 const emit = defineEmits<{
@@ -28,7 +144,11 @@ function resetLayoutSettings() {
     cardBackgroundColor: '#F3F1EB',
     generationGap: 170,
     siblingGap: 88,
+    partnerGap: 96,
     fontScale: 1,
+    compactNameSize: 22,
+    compactNameColor: '#1D1D1F',
+    compactLineColor: '#B5A99A',
     showCard: true,
     showBirth: true,
     showDeath: true,
@@ -38,6 +158,28 @@ function resetLayoutSettings() {
     showLineage: true,
     showPhoto: true,
   })
+}
+
+function applyPreset(preset: LayoutPreset) {
+  emit('update-settings', { ...preset.patch })
+}
+
+function isPresetActive(preset: LayoutPreset): boolean {
+  const entries = Object.entries(preset.patch) as [
+    keyof PublicationSettings,
+    PublicationSettings[keyof PublicationSettings],
+  ][]
+  return entries.every(([key, value]) => {
+    const current = props.settings[key]
+    if (typeof current === 'string' && typeof value === 'string') {
+      return current.toUpperCase() === value.toUpperCase()
+    }
+    return current === value
+  })
+}
+
+function isColorActive(current: string, target: string): boolean {
+  return current.trim().toUpperCase() === target.toUpperCase()
 }
 
 function updateSetting<K extends keyof PublicationSettings>(key: K, value: PublicationSettings[K]) {
@@ -57,245 +199,529 @@ function readStringValue(event: Event): string {
 }
 
 function sliderFill(value: number, min: number, max: number): string {
-  const pct = ((value - min) / (max - min)) * 100
+  const clamped = Math.min(max, Math.max(min, value))
+  const pct = ((clamped - min) / (max - min)) * 100
   return `${Math.round(pct)}%`
 }
 </script>
 
 <template>
   <Transition name="float-panel">
-    <section v-if="open" class="layout-panel floating-panel--left" @mousedown.stop @wheel.stop>
-      <div class="floating-panel__header">
-        <h2 class="lp-panel-title">版式设置</h2>
-        <div class="lp-header-actions">
-          <button class="lp-reset-btn" type="button" title="恢复为推荐的标准版式参数" @click="resetLayoutSettings">
-            恢复默认
+    <section
+      v-if="open"
+      class="layout-panel absolute bottom-4 left-3 top-16 z-[24] flex w-[min(320px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur-md"
+      @mousedown.stop
+      @wheel.stop
+    >
+      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h2 class="m-0 text-sm font-semibold text-foreground">版式设置</h2>
+        <div class="flex items-center gap-1">
+          <button
+            class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            type="button"
+            title="恢复为推荐的标准版式参数"
+            @click="resetLayoutSettings"
+          >
+            <RotateCcw class="size-3" />
+            <span>恢复默认</span>
           </button>
-          <button class="floating-panel__close" type="button" aria-label="关闭" @click="$emit('close')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+          <button
+            class="floating-panel__close inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            type="button"
+            aria-label="关闭"
+            @click="$emit('close')"
+          >
+            <X class="size-4" />
           </button>
+        </div>
+      </header>
+
+      <!-- Top Mode Switch & One-Click Presets -->
+      <div class="shrink-0 space-y-3 border-b border-border bg-muted/20 px-4 py-3">
+        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="显示模式">
+          <button
+            type="button"
+            class="h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
+            :class="
+              settings.showCard
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'bg-transparent text-muted-foreground hover:text-foreground'
+            "
+            :aria-pressed="settings.showCard"
+            @click="updateSetting('showCard', true)"
+          >
+            卡片模式
+          </button>
+          <button
+            type="button"
+            class="h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
+            :class="
+              !settings.showCard
+                ? 'bg-card text-foreground shadow-2xs'
+                : 'bg-transparent text-muted-foreground hover:text-foreground'
+            "
+            :aria-pressed="!settings.showCard"
+            @click="updateSetting('showCard', false)"
+          >
+            纯文字竖排
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          <p class="m-0 text-[11px] font-medium text-muted-foreground">快捷预设</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              v-for="preset in layoutPresets"
+              :key="preset.id"
+              type="button"
+              class="h-7 cursor-pointer rounded-md border px-2 text-xs font-medium transition-colors"
+              :class="
+                isPresetActive(preset)
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-border bg-card text-foreground hover:bg-accent'
+              "
+              :title="preset.hint"
+              @click="applyPreset(preset)"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
         </div>
       </div>
 
-      <div class="lp-stack">
-        <div class="lp-section">
-          <div class="lp-section-head">
-            <div class="lp-section-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect width="18" height="18" x="3" y="3" rx="2" />
-                <path d="M9 3v18" />
-              </svg>
-            </div>
-            <div><p class="lp-section-title">尺寸与间距</p></div>
-          </div>
+      <!-- Mode-Aware Controls -->
+      <div class="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain px-4">
+        <template v-if="settings.showCard">
+          <!-- 尺寸与间距 -->
+          <div class="grid gap-3 py-3.5">
+            <p class="m-0 text-[11px] font-medium text-muted-foreground">尺寸与间距</p>
 
-          <div class="lp-surface">
-            <label class="lp-field">
-              <span class="lp-label">卡片宽度</span>
-              <span class="lp-value">{{ settings.cardWidth }}<small>px</small></span>
-              <input class="lp-slider" :value="settings.cardWidth" type="range" min="120" max="200" step="2" :style="{ '--lp-fill': sliderFill(settings.cardWidth, 120, 200) }" @input="updateSetting('cardWidth', readNumericValue($event))" />
-            </label>
-
-            <label class="lp-field">
-              <span class="lp-label">代际间距</span>
-              <span class="lp-value">{{ settings.generationGap }}<small>px</small></span>
-              <input class="lp-slider lp-slider--accent" :value="settings.generationGap" type="range" min="80" max="280" step="10" :style="{ '--lp-fill': sliderFill(settings.generationGap, 80, 280) }" @input="updateSetting('generationGap', readNumericValue($event))" />
-            </label>
-
-            <label class="lp-field">
-              <span class="lp-label">兄弟间距</span>
-              <span class="lp-value">{{ settings.siblingGap }}<small>px</small></span>
-              <input class="lp-slider lp-slider--warm" :value="settings.siblingGap" type="range" min="40" max="180" step="4" :style="{ '--lp-fill': sliderFill(settings.siblingGap, 40, 180) }" @input="updateSetting('siblingGap', readNumericValue($event))" />
-            </label>
-
-            <label class="lp-field">
-              <span class="lp-label">字体倍率</span>
-              <span class="lp-value">{{ settings.fontScale.toFixed(2) }}<small>x</small></span>
-              <input class="lp-slider" :value="settings.fontScale" type="range" min="0.72" max="1.40" step="0.02" :style="{ '--lp-fill': sliderFill(settings.fontScale, 0.72, 1.40) }" @input="updateSetting('fontScale', readNumericValue($event))" />
-            </label>
-          </div>
-        </div>
-
-        <div class="lp-section">
-          <div class="lp-section-head">
-            <div class="lp-section-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-              </svg>
-            </div>
-            <div><p class="lp-section-title">卡片外观</p></div>
-          </div>
-
-          <div class="lp-surface">
-            <label class="lp-field">
-              <span class="lp-label">卡片圆角</span>
-              <span class="lp-value">{{ settings.cardRadius }}<small>px</small></span>
-              <input class="lp-slider" :value="settings.cardRadius" type="range" min="0" max="32" step="2" :style="{ '--lp-fill': sliderFill(settings.cardRadius, 0, 32) }" @input="updateSetting('cardRadius', readNumericValue($event))" />
-            </label>
-
-            <label class="lp-field">
-              <span class="lp-label">卡片阴影</span>
-              <span class="lp-value">{{ settings.cardShadowOpacity }}<small>%</small></span>
-              <input class="lp-slider" :value="settings.cardShadowOpacity" type="range" min="0" max="40" step="2" :style="{ '--lp-fill': sliderFill(settings.cardShadowOpacity, 0, 40) }" @input="updateSetting('cardShadowOpacity', readNumericValue($event))" />
-            </label>
-
-            <label class="lp-field lp-field--color">
-              <span class="lp-label">卡片底色</span>
-              <div class="lp-color-row">
-                <span class="lp-value">{{ settings.cardBackgroundColor.toUpperCase() }}</span>
-                <input class="lp-color-dot" :value="settings.cardBackgroundColor" type="color" @input="updateSetting('cardBackgroundColor', readStringValue($event))" />
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div class="lp-section lp-section--last">
-          <div class="lp-section-head">
-            <div class="lp-section-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            </div>
-            <div><p class="lp-section-title">内容显示</p></div>
-          </div>
-
-          <div class="lp-surface lp-surface--toggle-grid">
-            <label class="lp-toggle lp-toggle--master">
-              <span class="lp-toggle-name">显示卡片框体</span>
-              <span class="lp-switch" :class="{ 'lp-switch--active': settings.showCard }">
-                <input :checked="settings.showCard" type="checkbox" @change="updateSetting('showCard', readCheckedValue($event))" />
-                <span class="lp-switch__track"><span class="lp-switch__thumb" /></span>
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">卡片宽度</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.cardWidth }}<small class="ml-0.5 text-[10px] font-normal">px</small>
               </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.cardWidth"
+                type="range"
+                min="120"
+                max="200"
+                step="2"
+                :style="{ '--lp-fill': sliderFill(settings.cardWidth, 120, 200) }"
+                @input="updateSetting('cardWidth', readNumericValue($event))"
+              />
             </label>
 
-            <div class="lp-toggles-grid" :class="{ 'lp-toggles-grid--disabled': !settings.showCard }">
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">代际间距</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.generationGap }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.generationGap"
+                type="range"
+                min="80"
+                max="280"
+                step="10"
+                :style="{ '--lp-fill': sliderFill(settings.generationGap, 80, 280) }"
+                @input="updateSetting('generationGap', readNumericValue($event))"
+              />
+            </label>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">兄弟间距</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.siblingGap }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.siblingGap"
+                type="range"
+                min="40"
+                max="180"
+                step="4"
+                :style="{ '--lp-fill': sliderFill(settings.siblingGap, 40, 180) }"
+                @input="updateSetting('siblingGap', readNumericValue($event))"
+              />
+            </label>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">配偶间距</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.partnerGap }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.partnerGap"
+                type="range"
+                min="32"
+                max="160"
+                step="4"
+                :style="{ '--lp-fill': sliderFill(settings.partnerGap, 32, 160) }"
+                @input="updateSetting('partnerGap', readNumericValue($event))"
+              />
+            </label>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">字体倍率</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.fontScale.toFixed(2) }}<small class="ml-0.5 text-[10px] font-normal">x</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.fontScale"
+                type="range"
+                min="0.72"
+                max="1.40"
+                step="0.02"
+                :style="{ '--lp-fill': sliderFill(settings.fontScale, 0.72, 1.4) }"
+                @input="updateSetting('fontScale', readNumericValue($event))"
+              />
+            </label>
+          </div>
+
+          <!-- 卡片外观 -->
+          <div class="grid gap-3 py-3.5">
+            <p class="m-0 text-[11px] font-medium text-muted-foreground">卡片外观</p>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">卡片圆角</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.cardRadius }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.cardRadius"
+                type="range"
+                min="0"
+                max="32"
+                step="2"
+                :style="{ '--lp-fill': sliderFill(settings.cardRadius, 0, 32) }"
+                @input="updateSetting('cardRadius', readNumericValue($event))"
+              />
+            </label>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">卡片阴影</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.cardShadowOpacity }}<small class="ml-0.5 text-[10px] font-normal">%</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.cardShadowOpacity"
+                type="range"
+                min="0"
+                max="40"
+                step="2"
+                :style="{ '--lp-fill': sliderFill(settings.cardShadowOpacity, 0, 40) }"
+                @input="updateSetting('cardShadowOpacity', readNumericValue($event))"
+              />
+            </label>
+
+            <div class="lp-field flex flex-col gap-2 pt-0.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-foreground">卡片底色</span>
+                <span class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {{ settings.cardBackgroundColor.toUpperCase() }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <button
+                    v-for="swatch in cardBgSwatches"
+                    :key="swatch.color"
+                    type="button"
+                    class="size-6 cursor-pointer rounded-full border border-border transition-transform hover:scale-105"
+                    :class="isColorActive(settings.cardBackgroundColor, swatch.color) ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card' : ''"
+                    :style="{ backgroundColor: swatch.color }"
+                    :title="`${swatch.label} (${swatch.color})`"
+                    :aria-label="`卡片底色：${swatch.label}`"
+                    @click="updateSetting('cardBackgroundColor', swatch.color)"
+                  />
+                </div>
+                <label
+                  class="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  title="自定义卡片底色"
+                >
+                  <input
+                    class="size-3.5 cursor-pointer rounded border-0 bg-transparent p-0"
+                    :value="settings.cardBackgroundColor"
+                    type="color"
+                    aria-label="自定义卡片底色"
+                    @input="updateSetting('cardBackgroundColor', readStringValue($event))"
+                  />
+                  <span>自选</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 内容显示 -->
+          <div class="grid gap-2 py-3.5">
+            <p class="m-0 text-[11px] font-medium text-muted-foreground">内容显示</p>
+
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1 py-0.5">
               <label
                 v-for="item in displayToggles"
                 :key="item[0]"
-                class="lp-toggle lp-toggle--chip"
+                class="flex cursor-pointer select-none items-center justify-between rounded-md px-1.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/60"
               >
                 <span>{{ item[1] }}</span>
-                <span class="lp-switch lp-switch--sm" :class="{ 'lp-switch--active': settings[item[0]] }">
-                  <input :checked="settings[item[0]]" type="checkbox" :disabled="!settings.showCard" @change="updateSetting(item[0], readCheckedValue($event))" />
-                  <span class="lp-switch__track"><span class="lp-switch__thumb" /></span>
+                <span class="relative inline-flex shrink-0 items-center">
+                  <input
+                    class="sr-only"
+                    :checked="settings[item[0]]"
+                    type="checkbox"
+                    @change="updateSetting(item[0], readCheckedValue($event))"
+                  />
+                  <span
+                    class="block h-4 w-7 rounded-full transition-colors"
+                    :class="settings[item[0]] ? 'bg-primary' : 'bg-muted-foreground/30'"
+                  >
+                    <span
+                      class="block size-3 translate-y-0.5 rounded-full bg-background shadow-xs transition-transform"
+                      :class="settings[item[0]] ? 'translate-x-3.5' : 'translate-x-0.5'"
+                    />
+                  </span>
                 </span>
               </label>
             </div>
 
-            <div class="lp-toggle-divider" aria-hidden="true" />
-
-            <label class="lp-toggle lp-toggle--standalone">
-              <span class="lp-toggle-name">显示世系标记</span>
-              <span class="lp-switch" :class="{ 'lp-switch--active': settings.showLineage }">
-                <input :checked="settings.showLineage" type="checkbox" @change="updateSetting('showLineage', readCheckedValue($event))" />
-                <span class="lp-switch__track"><span class="lp-switch__thumb" /></span>
+            <label class="flex cursor-pointer select-none items-center justify-between border-t border-border/70 pt-2.5 pb-0.5 text-xs font-medium text-foreground">
+              <span>显示世系标记</span>
+              <span class="relative inline-flex shrink-0 items-center">
+                <input
+                  class="sr-only"
+                  :checked="settings.showLineage"
+                  type="checkbox"
+                  @change="updateSetting('showLineage', readCheckedValue($event))"
+                />
+                <span
+                  class="block h-4.5 w-8 rounded-full transition-colors"
+                  :class="settings.showLineage ? 'bg-primary' : 'bg-muted-foreground/30'"
+                >
+                  <span
+                    class="block size-3.5 translate-y-0.5 rounded-full bg-background shadow-xs transition-transform"
+                    :class="settings.showLineage ? 'translate-x-4' : 'translate-x-0.5'"
+                  />
+                </span>
               </span>
             </label>
           </div>
-        </div>
+        </template>
+
+        <template v-else>
+          <!-- 纯文字竖排：字形与色彩 -->
+          <div class="grid gap-3 py-3.5">
+            <p class="m-0 text-[11px] font-medium text-muted-foreground">竖排字形与色彩</p>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">姓名字号</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.compactNameSize }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.compactNameSize"
+                type="range"
+                min="14"
+                max="32"
+                step="1"
+                :style="{ '--lp-fill': sliderFill(settings.compactNameSize, 14, 32) }"
+                @input="updateSetting('compactNameSize', readNumericValue($event))"
+              />
+            </label>
+
+            <div class="lp-field flex flex-col gap-2 pt-0.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-foreground">姓名颜色</span>
+                <span class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {{ settings.compactNameColor.toUpperCase() }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <button
+                    v-for="swatch in compactNameSwatches"
+                    :key="swatch.color"
+                    type="button"
+                    class="size-6 cursor-pointer rounded-full border border-border transition-transform hover:scale-105"
+                    :class="isColorActive(settings.compactNameColor, swatch.color) ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card' : ''"
+                    :style="{ backgroundColor: swatch.color }"
+                    :title="`${swatch.label} (${swatch.color})`"
+                    :aria-label="`姓名颜色：${swatch.label}`"
+                    @click="updateSetting('compactNameColor', swatch.color)"
+                  />
+                </div>
+                <label
+                  class="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  title="自定义姓名颜色"
+                >
+                  <input
+                    class="size-3.5 cursor-pointer rounded border-0 bg-transparent p-0"
+                    :value="settings.compactNameColor"
+                    type="color"
+                    aria-label="自定义姓名颜色"
+                    @input="updateSetting('compactNameColor', readStringValue($event))"
+                  />
+                  <span>自选</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="lp-field flex flex-col gap-2 pt-0.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-foreground">吊线颜色</span>
+                <span class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {{ settings.compactLineColor.toUpperCase() }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <button
+                    v-for="swatch in compactLineSwatches"
+                    :key="swatch.color"
+                    type="button"
+                    class="size-6 cursor-pointer rounded-full border border-border transition-transform hover:scale-105"
+                    :class="isColorActive(settings.compactLineColor, swatch.color) ? 'ring-2 ring-foreground ring-offset-2 ring-offset-card' : ''"
+                    :style="{ backgroundColor: swatch.color }"
+                    :title="`${swatch.label} (${swatch.color})`"
+                    :aria-label="`吊线颜色：${swatch.label}`"
+                    @click="updateSetting('compactLineColor', swatch.color)"
+                  />
+                </div>
+                <label
+                  class="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  title="自定义吊线颜色"
+                >
+                  <input
+                    class="size-3.5 cursor-pointer rounded border-0 bg-transparent p-0"
+                    :value="settings.compactLineColor"
+                    type="color"
+                    aria-label="自定义吊线颜色"
+                    @input="updateSetting('compactLineColor', readStringValue($event))"
+                  />
+                  <span>自选</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 纯文字竖排：间距与标记 -->
+          <div class="grid gap-3 py-3.5">
+            <p class="m-0 text-[11px] font-medium text-muted-foreground">间距与标记</p>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">代际间距</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.generationGap }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.generationGap"
+                type="range"
+                min="80"
+                max="280"
+                step="10"
+                :style="{ '--lp-fill': sliderFill(settings.generationGap, 80, 280) }"
+                @input="updateSetting('generationGap', readNumericValue($event))"
+              />
+            </label>
+
+            <label class="lp-field grid cursor-default grid-cols-[1fr_auto] gap-x-3 gap-y-1.5">
+              <span class="text-xs text-foreground">兄弟间距</span>
+              <span class="text-right text-xs font-medium tabular-nums text-muted-foreground">
+                {{ settings.siblingGap }}<small class="ml-0.5 text-[10px] font-normal">px</small>
+              </span>
+              <input
+                class="lp-slider col-span-2"
+                :value="settings.siblingGap"
+                type="range"
+                min="40"
+                max="180"
+                step="4"
+                :style="{ '--lp-fill': sliderFill(settings.siblingGap, 40, 180) }"
+                @input="updateSetting('siblingGap', readNumericValue($event))"
+              />
+            </label>
+
+            <label class="flex cursor-pointer select-none items-center justify-between pt-1 text-xs font-medium text-foreground">
+              <span>显示世系标记</span>
+              <span class="relative inline-flex shrink-0 items-center">
+                <input
+                  class="sr-only"
+                  :checked="settings.showLineage"
+                  type="checkbox"
+                  @change="updateSetting('showLineage', readCheckedValue($event))"
+                />
+                <span
+                  class="block h-4.5 w-8 rounded-full transition-colors"
+                  :class="settings.showLineage ? 'bg-primary' : 'bg-muted-foreground/30'"
+                >
+                  <span
+                    class="block size-3.5 translate-y-0.5 rounded-full bg-background shadow-xs transition-transform"
+                    :class="settings.showLineage ? 'translate-x-4' : 'translate-x-0.5'"
+                  />
+                </span>
+              </span>
+            </label>
+          </div>
+        </template>
       </div>
     </section>
   </Transition>
 </template>
 
 <style scoped>
-.layout-panel {
-  position: absolute;
-  top: 74px;
-  bottom: 16px;
-  left: 16px;
-  z-index: 24;
-  width: 336px;
-  box-sizing: border-box;
-  padding: 16px 16px 20px;
-  background: var(--color-panel-bg);
-  background-clip: padding-box;
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-whisper), var(--shadow-ring);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+.lp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--color-accent) 0%,
+    var(--color-accent) var(--lp-fill, 50%),
+    var(--color-neutral-3) var(--lp-fill, 50%),
+    var(--color-neutral-3) 100%
+  );
+  outline: none;
+  cursor: pointer;
 }
 
-.floating-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
+.lp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-neutral-1);
+  border: 2px solid var(--color-accent);
+  cursor: grab;
 }
 
-.lp-panel-title { margin: 0; font-size: var(--text-copy-16); font-weight: 600; color: var(--color-neutral-10); line-height: 1.3; }
-.lp-header-actions { display: flex; align-items: center; gap: 8px; }
-.lp-reset-btn { font-size: 11.5px; font-weight: 500; color: var(--color-accent); background: transparent; border: none; cursor: pointer; padding: 4px 8px; border-radius: var(--radius-md); transition: all var(--duration-fast); }
-.lp-reset-btn:hover { background: var(--color-accent-muted); }
-.floating-panel__close { padding: 6px; border-radius: var(--radius-md); background: transparent; border: none; color: var(--color-neutral-6); cursor: pointer; transition: background var(--duration-fast) var(--ease-breath), color var(--duration-fast) var(--ease-breath); }
-.floating-panel__close:hover { background: var(--color-neutral-3); color: var(--color-neutral-9); }
-.floating-panel__close:active { transform: scale(0.92); }
-.lp-stack { display: grid; gap: 12px; }
-.lp-section { display: grid; gap: 8px; }
-.lp-section--last { padding-bottom: 4px; }
-.lp-section-head { display: grid; grid-template-columns: 32px 1fr; gap: 8px; align-items: center; }
-.lp-section-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-lg); background: rgba(196, 58, 49, 0.08); color: var(--color-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
-.lp-section-icon svg { width: 16px; height: 16px; }
-.lp-section-title { font-family: var(--font-sans); font-size: var(--text-label-12); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-neutral-6); margin: 0; }
-.lp-surface { display: grid; gap: 12px; padding: 12px; border-radius: var(--radius-xl); background: rgba(250, 247, 242, 0.86); border: 1px solid var(--color-card-stroke); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
-.lp-surface--toggle-grid { gap: 8px; }
-.lp-field { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; margin-bottom: 0; cursor: default; }
-.lp-label { grid-column: 1; font-size: var(--text-copy-13); font-weight: 500; color: var(--color-neutral-8); line-height: 1; align-self: end; margin-bottom: 4px; }
-.lp-value { grid-column: 2; grid-row: 1; font-size: var(--text-label-12); font-weight: 700; color: var(--color-neutral-6); font-variant-numeric: tabular-nums; text-align: right; align-self: center; line-height: 1; }
-.lp-value small { font-weight: 500; font-size: var(--text-caption-10); margin-left: 1px; opacity: 0.7; }
-.lp-field--color { display: flex; align-items: center; justify-content: space-between; }
-.lp-color-row { display: flex; align-items: center; gap: 8px; }
-.lp-color-dot { width: 26px; height: 26px; padding: 1px; border-radius: var(--radius-md); border: 1px solid var(--color-card-stroke); cursor: pointer; background: transparent; }
-.lp-slider { grid-column: 1 / -1; -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) var(--lp-fill, 50%), var(--color-neutral-3) var(--lp-fill, 50%), var(--color-neutral-3) 100%); outline: none; margin: 0; cursor: pointer; transition: opacity var(--duration-fast) var(--ease-breath); }
-.lp-slider--accent { background: linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) var(--lp-fill, 50%), var(--color-neutral-3) var(--lp-fill, 50%), var(--color-neutral-3) 100%); }
-.lp-slider--warm { background: linear-gradient(to right, var(--color-warning) 0%, var(--color-warning) var(--lp-fill, 50%), var(--color-neutral-3) var(--lp-fill, 50%), var(--color-neutral-3) 100%); }
-.lp-slider:hover { opacity: 0.9; }
-.lp-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--color-neutral-1); border: 2px solid var(--color-accent); cursor: grab; transition: transform var(--duration-fast) var(--ease-breath), box-shadow var(--duration-fast) var(--ease-breath); }
-.lp-slider--warm::-webkit-slider-thumb { border-color: var(--color-warning); }
-.lp-slider::-webkit-slider-thumb:hover { transform: scale(1.25); box-shadow: 0 0 0 4px var(--color-accent-muted); }
-.lp-slider--warm::-webkit-slider-thumb:hover { box-shadow: 0 0 0 4px rgba(168, 122, 61, 0.15); }
-.lp-slider::-webkit-slider-thumb:active { cursor: grabbing; transform: scale(1.15); }
-.lp-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--color-neutral-1); border: 2px solid var(--color-accent); cursor: grab; }
-.lp-slider--warm::-moz-range-thumb { border-color: var(--color-warning); }
-.lp-slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--color-neutral-3); }
-.lp-slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--color-accent); }
-.lp-slider--warm::-moz-range-progress { background: var(--color-warning); }
-.lp-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; padding: 8px 10px; border-radius: var(--radius-lg); border: 1px solid var(--color-card-stroke); background: rgba(255, 255, 255, 0.62); font-size: var(--text-copy-13); color: var(--color-neutral-8); cursor: pointer; transition: background var(--duration-fast) var(--ease-breath), border-color var(--duration-fast) var(--ease-breath), transform var(--duration-fast) var(--ease-breath); user-select: none; }
-.lp-toggle:hover { background: rgba(255, 255, 255, 0.84); border-color: rgba(168, 122, 61, 0.24); transform: translateY(-1px); }
-.lp-toggle--master { padding-bottom: 8px; border-bottom: 1px dashed var(--color-card-stroke); font-weight: 600; font-size: 12.5px; color: var(--color-neutral-9); }
-.lp-toggles-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 8px; transition: opacity var(--duration-fast); }
-.lp-toggles-grid--disabled { opacity: 0.45; pointer-events: none; }
-.lp-toggle--chip { padding: 4px 8px; background: var(--color-panel-bg); border-radius: var(--radius-md); font-size: 11.5px; }
-.lp-switch--sm { transform: scale(0.85); transform-origin: right center; }
-.lp-toggle-divider { height: 1px; background: var(--color-card-stroke); margin: 4px 0; }
-.lp-toggle--standalone { font-weight: 600; font-size: 12.5px; color: var(--color-neutral-9); padding-top: 2px; }
-.lp-switch { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
-.lp-switch input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
-.lp-switch__track { display: block; width: 32px; height: 18px; border-radius: var(--radius-md); background: var(--color-neutral-4); transition: background var(--duration-fast) var(--ease-breath); position: relative; }
-.lp-switch--active .lp-switch__track { background: var(--color-accent); }
-.lp-switch__thumb { position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--color-neutral-1); box-shadow: var(--shadow-float); transition: transform var(--duration-fast) var(--ease-breath); }
-.lp-switch--active .lp-switch__thumb { transform: translateX(14px); }
-.layout-panel::-webkit-scrollbar { width: 5px; }
-.layout-panel::-webkit-scrollbar-track { background: transparent; }
-.layout-panel::-webkit-scrollbar-thumb { background: var(--color-neutral-4); border-radius: var(--radius-sm); }
-.layout-panel::-webkit-scrollbar-thumb:hover { background: var(--color-neutral-5); }
-.float-panel-enter-active, .float-panel-leave-active { transition: opacity var(--duration-panel) var(--ease-breath), transform var(--duration-panel) var(--ease-breath); }
-.float-panel-enter-from, .float-panel-leave-to { opacity: 0; transform: translateY(-12px) scale(0.97); }
-@media (max-width: 960px) { .layout-panel { top: 68px; bottom: 12px; left: 12px; width: min(336px, calc(100vw - 24px)); } }
-@media (max-width: 960px) { .lp-toggles-grid { grid-template-columns: 1fr; } }
-[data-theme="dark"] .layout-panel { background: var(--color-panel-bg); border-color: var(--color-card-stroke); }
-[data-theme="dark"] .lp-surface, [data-theme="dark"] .lp-toggle { background: var(--color-neutral-2); border-color: var(--color-card-stroke); box-shadow: inset 0 1px 0 var(--color-panel-glass-inset-shadow); }
-[data-theme="dark"] .lp-section-icon { background: var(--color-accent-muted); border-color: var(--color-accent-muted); }
-[data-theme="dark"] .lp-toggle:hover { background: var(--color-neutral-3); border-color: var(--color-neutral-5); }
-[data-theme="dark"] .lp-slider::-webkit-slider-thumb { background: var(--color-neutral-2); }
-[data-theme="dark"] .lp-switch__thumb { background: var(--color-neutral-3); box-shadow: var(--shadow-float); }
+.lp-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-neutral-1);
+  border: 2px solid var(--color-accent);
+  cursor: grab;
+}
+
+.float-panel-enter-active,
+.float-panel-leave-active {
+  transition:
+    opacity var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
+}
+
+.float-panel-enter-from,
+.float-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.98);
+}
 </style>

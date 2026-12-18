@@ -37,17 +37,17 @@ describe('AuditLogView', () => {
     vi.mocked(listLogs).mockResolvedValue([...mockLogs])
   })
 
-  it('loads and displays logs with classical action narrative tags', async () => {
+  it('loads and displays logs with modern readable action tags', async () => {
     const wrapper = mount(AuditLogView)
     await flushPromises()
 
     expect(listLogs).toHaveBeenCalledWith(0, 50)
 
     const text = wrapper.text()
-    // Should render classical action badges instead of raw English action names
-    expect(text).toContain('起草立谱')
-    expect(text).toContain('延纳编委')
-    expect(text).toContain('全阁归档')
+    // Should render modern action badges instead of raw English action names
+    expect(text).toContain('新建族谱')
+    expect(text).toContain('新增成员')
+    expect(text).toContain('数据备份')
     expect(text).not.toContain('ADMIN_CREATE_USER')
 
     // Should display usernames
@@ -67,25 +67,25 @@ describe('AuditLogView', () => {
     await searchInput.setValue('李氏宗谱')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('起草立谱')
-    expect(wrapper.text()).not.toContain('延纳编委')
-    expect(wrapper.text()).not.toContain('全阁归档')
+    expect(wrapper.text()).toContain('新建族谱')
+    expect(wrapper.text()).not.toContain('新增成员')
+    expect(wrapper.text()).not.toContain('数据备份')
   })
 
   it('filters logs by category tab', async () => {
     const wrapper = mount(AuditLogView)
     await flushPromises()
 
-    // Click on "编委职官" tab
+    // Click on "成员权限" tab
     const tabs = wrapper.findAll('.glass-tab')
-    const userTab = tabs.find(t => t.text().includes('编委职官'))
+    const userTab = tabs.find(t => t.text().includes('成员权限'))
     expect(userTab).toBeDefined()
     await userTab?.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('延纳编委')
-    expect(wrapper.text()).not.toContain('起草立谱')
-    expect(wrapper.text()).not.toContain('全阁归档')
+    expect(wrapper.text()).toContain('新增成员')
+    expect(wrapper.text()).not.toContain('新建族谱')
+    expect(wrapper.text()).not.toContain('数据备份')
   })
 
   it('groups logs by day with section headers', async () => {
@@ -94,7 +94,7 @@ describe('AuditLogView', () => {
 
     const dayHeaders = wrapper.findAll('.day-header')
     expect(dayHeaders.length).toBeGreaterThanOrEqual(2)
-    expect(dayHeaders[0].text()).toContain('今日')
+    expect(dayHeaders[0].text()).toContain('今天')
     expect(dayHeaders[1].text()).toContain('2026年5月1日')
   })
 

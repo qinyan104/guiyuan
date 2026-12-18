@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue'
-import { validatePublication, type ValidationFinding, type Severity } from './validationApi'
+import { CheckCircle2, Crosshair, Info, RefreshCw } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import BaseButton from '../../components/BaseButton.vue'
 import BaseEmptyState from '../../components/BaseEmptyState.vue'
 import BaseTag from '../../components/BaseTag.vue'
+import { type Severity, type ValidationFinding, validatePublication } from './validationApi'
 
 const props = defineProps<{
   pubId: number | null
@@ -30,6 +34,8 @@ const counts = computed(() => ({
   total: findings.value.length,
 }))
 
+const isServerBacked = computed(() => Boolean(props.pubId))
+
 const severityLabel: Record<Severity, string> = {
   ERROR: '错误',
   WARNING: '警告',
@@ -40,6 +46,18 @@ function severityVariant(severity: Severity): 'error' | 'warning' | 'info' {
   if (severity === 'ERROR') return 'error'
   if (severity === 'WARNING') return 'warning'
   return 'info'
+}
+
+function severityDotClass(severity: Severity): string {
+  if (severity === 'ERROR') return 'bg-destructive'
+  if (severity === 'WARNING') return 'bg-warning'
+  return 'bg-info'
+}
+
+function severityAccentBorder(severity: Severity): string {
+  if (severity === 'ERROR') return 'border-l-[3px] border-l-destructive'
+  if (severity === 'WARNING') return 'border-l-[3px] border-l-warning'
+  return 'border-l-[3px] border-l-info'
 }
 
 async function runValidation() {
@@ -65,91 +83,124 @@ watch(() => props.pubId, runValidation)
 </script>
 
 <template>
-  <div class="validation-panel">
+  <div class="validation-panel flex flex-col gap-4">
     <!-- 顶部工具条：分类筛选与刷新 -->
-    <div class="vp-toolbar">
-      <div class="vp-summary">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="inline-flex flex-wrap items-center rounded-lg bg-muted p-0.5">
         <button
-          class="vp-summary-chip"
-          :class="{ active: activeSeverity === 'ALL' }"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
+          :class="
+            activeSeverity === 'ALL'
+              ? 'bg-card font-medium text-foreground shadow-2xs'
+              : 'bg-transparent text-muted-foreground hover:text-foreground'
+          "
           type="button"
           @click="activeSeverity = 'ALL'"
         >
-          <span class="chip-label">全部</span>
-          <span class="chip-count">{{ counts.total }}</span>
+          <span>全部</span>
+          <span class="tabular-nums text-muted-foreground">{{ counts.total }}</span>
         </button>
+
         <button
           v-for="sev in (['ERROR', 'WARNING', 'INFO'] as Severity[])"
           :key="sev"
-          class="vp-summary-chip"
-          :class="[`chip--${sev.toLowerCase()}`, { active: activeSeverity === sev }]"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
+          :class="
+            activeSeverity === sev
+              ? 'bg-card font-medium text-foreground shadow-2xs'
+              : 'bg-transparent text-muted-foreground hover:text-foreground'
+          "
           type="button"
           @click="activeSeverity = activeSeverity === sev ? 'ALL' : sev"
         >
-          <span class="chip-dot" />
-          <span class="chip-label">{{ severityLabel[sev] }}</span>
-          <span class="chip-count">{{ counts[sev] }}</span>
+          <span class="size-1.5 rounded-full" :class="severityDotClass(sev)" />
+          <span>{{ severityLabel[sev] }}</span>
+          <span class="tabular-nums text-muted-foreground">{{ counts[sev] }}</span>
         </button>
       </div>
 
-      <button class="vp-refresh-btn" :disabled="loading" type="button" title="重新校验数据" @click="runValidation">
-        <svg :class="{ spinning: loading }" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-          <polyline points="21 3 21 9 15 9" />
-        </svg>
+      <Button
+        v-if="isServerBacked"
+        type="button"
+        size="sm"
+        variant="outline"
+        class="h-8 text-xs"
+        :disabled="loading"
+        title="重新校验数据"
+        @click="runValidation"
+      >
+        <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
         <span>{{ loading ? '校验中' : '重新校验' }}</span>
-      </button>
+      </Button>
     </div>
 
     <!-- 错误提示 -->
-    <div v-if="error" class="vp-error">{{ error }}</div>
+    <Alert v-if="error" variant="destructive" class="rounded-lg">
+      <AlertDescription>{{ error }}</AlertDescription>
+    </Alert>
 
     <!-- 空状态 -->
-    <div v-if="!loading && !error && counts.total === 0" class="vp-empty">
-      <div class="vp-empty-icon-wrap">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-          <polyline points="22 4 12 14.01 9 11.01" />
-        </svg>
+    <div
+      v-if="!loading && !error && counts.total === 0"
+      class="flex flex-col items-center justify-center rounded-xl border border-border bg-muted/30 px-4 py-10 text-center"
+    >
+      <div
+        class="mb-3 flex size-10 items-center justify-center rounded-lg border"
+        :class="isServerBacked ? 'border-success/25 bg-success/10 text-success' : 'border-border bg-muted text-muted-foreground'"
+      >
+        <Info v-if="!isServerBacked" class="size-5" />
+        <CheckCircle2 v-else class="size-5" />
       </div>
-      <p class="vp-empty-title">谱牒数据完整合规</p>
-      <span class="vp-empty-desc">未发现世系断层、生卒逆差或重名冲突等逻辑瑕疵</span>
+      <p class="m-0 mb-1 text-sm font-semibold text-foreground">
+        {{ isServerBacked ? '数据校验通过' : '范本本地预览' }}
+      </p>
+      <span class="text-xs text-muted-foreground">
+        {{ isServerBacked ? '未发现世系断层、生卒冲突或重名问题' : '范本为内置只读数据，暂不提供服务器端谱图校验' }}
+      </span>
     </div>
 
     <!-- 发现列表 -->
-    <ul v-if="filteredFindings.length > 0" class="vp-findings">
+    <ul
+      v-if="filteredFindings.length > 0"
+      class="vp-findings m-0 flex max-h-[420px] list-none flex-col gap-2 overflow-y-auto p-0 pr-1"
+    >
       <li
         v-for="(finding, i) in filteredFindings"
         :key="finding.ruleId + '-' + i"
-        class="vp-finding"
-        :class="[`finding--${finding.severity.toLowerCase()}`, { 'finding--clickable': finding.personId }]"
+        class="flex items-start gap-3 rounded-xl border border-border bg-card px-3.5 py-3 transition-colors"
+        :class="[
+          severityAccentBorder(finding.severity),
+          finding.personId ? 'cursor-pointer hover:bg-muted/40' : '',
+        ]"
         @click="locatePerson(finding.personId)"
       >
         <BaseTag size="sm" :variant="severityVariant(finding.severity)">
           {{ severityLabel[finding.severity] }}
         </BaseTag>
-        <div class="finding-body">
-          <p class="finding-message">{{ finding.message }}</p>
-          <p v-if="finding.suggestion" class="finding-suggestion">
+        <div class="min-w-0 flex-1">
+          <p class="m-0 text-xs font-medium leading-relaxed text-foreground">{{ finding.message }}</p>
+          <p
+            v-if="finding.suggestion"
+            class="m-0 mt-1.5 flex items-baseline gap-1.5 text-xs leading-relaxed text-muted-foreground"
+          >
             <BaseTag size="sm" variant="accent">建议</BaseTag>
-            {{ finding.suggestion }}
+            <span>{{ finding.suggestion }}</span>
           </p>
-          <span class="finding-rule">{{ finding.ruleId }}</span>
+          <span class="mt-1.5 inline-block font-mono text-[10px] text-muted-foreground">
+            {{ finding.ruleId }}
+          </span>
         </div>
-        <button
+        <BaseButton
           v-if="finding.personId"
-          class="finding-locate"
-          type="button"
+          size="sm"
+          variant="ghost"
           title="在画布中定位此人"
           aria-label="在画布中定位此人"
           @click.stop="locatePerson(finding.personId)"
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M3 12h3m12 0h3M12 3v3m0 12v3" />
-          </svg>
+          <Crosshair class="size-3.5" />
           <span>定位</span>
-        </button>
+        </BaseButton>
       </li>
     </ul>
 
@@ -161,275 +212,3 @@ watch(() => props.pubId, runValidation)
     />
   </div>
 </template>
-
-<style scoped>
-.validation-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 20px 24px 24px;
-}
-
-/* Toolbar */
-.vp-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.vp-summary {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.vp-summary-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: 999px;
-  background: var(--color-panel-bg);
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-breath);
-}
-
-.vp-summary-chip:hover {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-9);
-}
-
-.vp-summary-chip.active {
-  border-color: var(--color-neutral-8);
-  background: var(--color-neutral-9);
-  color: var(--color-neutral-1);
-}
-
-.chip-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.chip--error .chip-dot { background: var(--color-error); }
-.chip--error.active {
-  border-color: var(--color-error);
-  background: var(--color-error);
-  color: var(--color-neutral-1);
-}
-.chip--error:not(.active):hover {
-  color: var(--color-error-text);
-  border-color: var(--color-error-border);
-}
-
-.chip--warning .chip-dot { background: var(--color-warning); }
-.chip--warning.active {
-  border-color: var(--color-warning);
-  background: var(--color-warning);
-  color: var(--color-neutral-1);
-}
-.chip--warning:not(.active):hover {
-  color: var(--color-warning-text);
-  border-color: var(--color-warning-border);
-}
-
-.chip--info .chip-dot { background: var(--color-info); }
-.chip--info.active {
-  border-color: var(--color-info);
-  background: var(--color-info);
-  color: var(--color-neutral-1);
-}
-.chip--info:not(.active):hover {
-  color: var(--color-info);
-  border-color: var(--color-info-muted);
-}
-
-.chip-count {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  opacity: 0.85;
-}
-
-.vp-refresh-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition: all var(--duration-fast);
-}
-
-.vp-refresh-btn:hover:not(:disabled) {
-  background: var(--color-accent-muted);
-  border-color: color-mix(in srgb, var(--color-accent) 25%, transparent);
-  color: var(--color-accent);
-}
-
-.vp-refresh-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.spinning {
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* Error */
-.vp-error {
-  padding: 10px 14px;
-  background: var(--color-error-subtle);
-  border: 1px solid var(--color-error-border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-label-12);
-  color: var(--color-error-text);
-}
-
-/* Empty State */
-.vp-empty {
-  text-align: center;
-  padding: 40px 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.vp-empty-icon-wrap {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--color-success-bg);
-  color: var(--color-success-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-.vp-empty-title {
-  margin: 0 0 4px;
-  font-size: var(--text-copy-15);
-  font-weight: 600;
-  color: var(--color-neutral-9);
-}
-
-.vp-empty-desc {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-
-/* Findings list */
-.vp-findings {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 440px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-.vp-finding {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  transition: all var(--duration-fast);
-}
-
-.vp-finding.finding--clickable {
-  cursor: pointer;
-}
-
-.vp-finding.finding--clickable:hover {
-  background: var(--color-neutral-2);
-  border-color: var(--color-neutral-5);
-  box-shadow: var(--shadow-float);
-}
-
-.finding--error {
-  border-left: 3px solid var(--color-error);
-}
-
-.finding--warning {
-  border-left: 3px solid var(--color-warning);
-}
-
-.finding--info {
-  border-left: 3px solid var(--color-info);
-}
-
-
-.finding-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.finding-message {
-  margin: 0;
-  font-size: var(--text-copy-13);
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  line-height: 1.5;
-}
-
-.finding-suggestion {
-  margin: 4px 0 0;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-7);
-  line-height: 1.45;
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-
-.finding-rule {
-  display: inline-block;
-  margin-top: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--color-neutral-5);
-}
-
-.finding-locate {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  background: transparent;
-  font-size: 11.5px;
-  color: var(--color-neutral-7);
-  cursor: pointer;
-  transition: all var(--duration-fast);
-}
-
-.finding-locate:hover {
-  border-color: var(--color-accent);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-}
-</style>

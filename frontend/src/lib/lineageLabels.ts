@@ -8,7 +8,7 @@ interface LineageEntry {
 }
 
 interface FamilyIndexes {
-  adultToFamily: Map<string, string>
+  adultToFamilies: Map<string, string[]>
   childToFamily: Map<string, string>
 }
 
@@ -19,23 +19,25 @@ function isPersonId(value: string | undefined): value is string {
 }
 
 function buildFamilyIndexes(publication: PublicationData): FamilyIndexes {
-  const adultToFamily = new Map<string, string>()
+  const adultToFamilies = new Map<string, string[]>()
   const childToFamily = new Map<string, string>()
 
   for (const family of Object.values(publication.families)) {
     for (const adultId of family.adults) {
-      if (!adultToFamily.has(adultId)) adultToFamily.set(adultId, family.id)
+      const familyIds = adultToFamilies.get(adultId) ?? []
+      familyIds.push(family.id)
+      adultToFamilies.set(adultId, familyIds)
     }
     for (const childId of family.children) {
       if (!childToFamily.has(childId)) childToFamily.set(childId, family.id)
     }
   }
 
-  return { adultToFamily, childToFamily }
+  return { adultToFamilies, childToFamily }
 }
 
-function findAdultFamilyIdForPerson(indexes: FamilyIndexes, personId: string): string | undefined {
-  return indexes.adultToFamily.get(personId)
+function findAdultFamilyIdsForPerson(indexes: FamilyIndexes, personId: string): string[] {
+  return indexes.adultToFamilies.get(personId) ?? []
 }
 
 function findParentFamilyIdForPerson(indexes: FamilyIndexes, personId: string): string | undefined {
@@ -98,54 +100,39 @@ function getGenerationLabel(depth: number, gender: Gender, ordinal: string, exte
 
 function buildLineageEntries(publication: PublicationData, indexes: FamilyIndexes): LineageEntry[] {
   const focusFamily = publication.families[publication.focusFamilyId] ?? Object.values(publication.families)[0]
-  if (!focusFamily) {
-    return []
-  }
+  if (!focusFamily) return []
 
   const entries: LineageEntry[] = []
   const visitedPersonIds = new Set<string>()
-  const visitedFamilyIds = new Set<string>([focusFamily.id])
+  const visitedFamilyIds = new Set<string>()
 
-  function appendPerson(personId: string, depth: number, external: boolean) {
-    if (visitedPersonIds.has(personId) || !publication.people[personId]) {
-      return
-    }
-
+  function appendPerson(personId: string, depth: number, external: boolean): boolean {
+    if (visitedPersonIds.has(personId) || !publication.people[personId]) return false
     visitedPersonIds.add(personId)
     entries.push({ personId, depth, external })
+    return true
   }
 
   focusFamily.adults.filter(isPersonId).forEach(adultId => {
     appendPerson(adultId, 1, false)
   })
 
-  function visitChildren(familyId: string, childDepth: number, external: boolean) {
-    const family = publication.families[familyId]
-    if (!family) {
-      return
+  function visitChildren(personId: string, childDepth: number, external: boolean): void {
+    for (const familyId of findAdultFamilyIdsForPerson(indexes, personId)) {
+      if (visitedFamilyIds.has(familyId)) continue
+      visitedFamilyIds.add(familyId)
+      const family = publication.families[familyId]
+      if (!family) continue
+      const nextExternal = external || resolveFamilyBranchMode(publication, familyId) === 'married-out'
+      for (const childId of family.children) {
+        if (!appendPerson(childId, childDepth, nextExternal)) continue
+        visitChildren(childId, childDepth + 1, nextExternal)
+      }
     }
-
-    family.children.forEach(childId => {
-      const child = publication.people[childId]
-      if (!child) {
-        return
-      }
-
-      appendPerson(childId, childDepth, external)
-
-      const childFamilyId = findAdultFamilyIdForPerson(indexes, childId)
-      if (!childFamilyId || visitedFamilyIds.has(childFamilyId)) {
-        return
-      }
-
-      visitedFamilyIds.add(childFamilyId)
-
-      const nextExternal = external || resolveFamilyBranchMode(publication, childFamilyId) === 'married-out'
-      visitChildren(childFamilyId, childDepth + 1, nextExternal)
-    })
   }
 
-  visitChildren(focusFamily.id, 2, false)
+  const focalAdultId = focusFamily.adults.find(isPersonId)
+  if (focalAdultId) visitChildren(focalAdultId, 2, false)
   return entries
 }
 
@@ -172,7 +159,13 @@ function getFallbackChildSuggestion(publication: PublicationData, indexes: Famil
   }
 
   const family = publication.families[parentFamilyId]
-  const sameGenderChildren = family.children.filter(childId => publication.people[childId]?.gender === person.gender)
+  const parentId = family.adults.find(isPersonId)
+  const siblingIds = parentId
+    ? findAdultFamilyIdsForPerson(indexes, parentId).flatMap(id => publication.families[id]?.children ?? [])
+    : family.children
+  const sameGenderChildren = [...new Set(siblingIds)].filter(
+    childId => publication.people[childId]?.gender === person.gender,
+  )
   const index = sameGenderChildren.indexOf(personId)
   return getDirectChildLabel(person.gender, getOrdinalLabel(Math.max(0, index)))
 }

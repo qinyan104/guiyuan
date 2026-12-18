@@ -28,7 +28,7 @@ import {
   type PublicationData,
   type PublicationSettings,
 } from '../types/family'
-import { layoutPublication } from '../lib/layout'
+import { createLayoutWorkerClient } from '../lib/layoutWorkerClient'
 import BaseButton from '../components/BaseButton.vue'
 
 const route = useRoute()
@@ -143,36 +143,10 @@ async function handleOverwriteLocalPerson() {
 
 let baselineInitTimeout: ReturnType<typeof setTimeout> | null = null
 let baselineInitIdleCallback: number | null = null
-let activeLayoutWorker: Worker | null = null
+const layoutWorker = createLayoutWorkerClient()
 
 function stopLayoutWorker() {
-  activeLayoutWorker?.terminate()
-  activeLayoutWorker = null
-}
-
-function calculateLayoutInWorker(
-  publication: PublicationData,
-  settings: PublicationSettings,
-): Promise<ReturnType<typeof layoutPublication>> {
-  if (typeof Worker === 'undefined') return Promise.resolve(layoutPublication(publication, settings))
-
-  stopLayoutWorker()
-  const worker = new Worker(new URL('../workers/publicationLayout.worker.ts', import.meta.url), { type: 'module' })
-  activeLayoutWorker = worker
-
-  return new Promise(resolve => {
-    worker.onmessage = (event: MessageEvent<ReturnType<typeof layoutPublication>>) => {
-      worker.terminate()
-      if (activeLayoutWorker === worker) activeLayoutWorker = null
-      resolve(event.data)
-    }
-    worker.onerror = () => {
-      worker.terminate()
-      if (activeLayoutWorker === worker) activeLayoutWorker = null
-      resolve(layoutPublication(publication, settings))
-    }
-    worker.postMessage({ publication, settings })
-  })
+  layoutWorker.cancel()
 }
 
 let dirtyBeforeBaselineReady = false
@@ -460,7 +434,7 @@ async function load(force = false) {
     markOpenPerformance('snapshot-render-end')
 
     markOpenPerformance('layout-start')
-    const calculatedLayout = await calculateLayoutInWorker(result.publication, {
+    const calculatedLayout = await layoutWorker.calculate(result.publication, {
       ...defaultSettings,
       ...result.settings,
     })
@@ -662,83 +636,119 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
 </script>
 
 <template>
-  <div v-if="loadError" class="loading-overlay loading-overlay--error">
-    <strong>加载族谱失败</strong>
-    <span>{{ loadError }}</span>
-    <BaseButton
-      variant="primary"
-      @click="router.push({ name: 'publications' })"
-    >
+  <div
+    v-if="loadError"
+    class="loading-overlay fixed inset-0 z-[1000] flex flex-col items-center justify-center gap-3.5 bg-background px-6 text-center text-muted-foreground"
+  >
+    <strong class="text-xl font-semibold text-foreground">加载族谱失败</strong>
+    <span class="max-w-md text-sm text-muted-foreground">{{ loadError }}</span>
+    <BaseButton variant="primary" @click="router.push({ name: 'publications' })">
       返回族谱列表
     </BaseButton>
   </div>
   <router-view v-else />
 
-  <!-- 灵动全屏加载遮罩 (使用 Vue transition 实现离开时优雅淡出，不阻断路由挂载) -->
+  <!-- 全屏加载遮罩 -->
   <transition name="overlay-fade">
     <div
       v-if="loading && !loadError"
-      class="loading-overlay"
-      :class="{ 'loading-overlay--quiet': !isOverlayVisible }"
+      class="loading-overlay fixed inset-0 z-[1000] flex flex-col items-center justify-center bg-background/95 px-6 backdrop-blur-sm"
       aria-live="polite"
     >
-      <div v-if="isOverlayVisible" class="loading-card panel-glass">
-        <!-- 动态阶段文案 -->
-        <div class="loading-info">
-          <h3 class="loading-title">{{ loadingStageText }}</h3>
-          <p class="loading-subtitle">宗族源流 · 脉络考定</p>
+      <div
+        v-if="isOverlayVisible"
+        class="loading-card flex w-full max-w-[400px] flex-col items-center rounded-xl border border-border bg-card px-8 py-6 text-center shadow-lg"
+      >
+        <div class="mb-4">
+          <h3 class="loading-title m-0 mb-1.5 text-sm font-semibold text-foreground">{{ loadingStageText }}</h3>
+          <p class="m-0 text-xs tracking-wider text-muted-foreground">宗族源流 · 脉络考定</p>
         </div>
 
-        <!-- 灵动进度条 (Lively Fluid Progress Bar) -->
-        <div class="loading-bar-wrapper">
+        <div class="flex w-full items-center gap-3">
           <div
-            class="loading-bar-track"
+            class="loading-bar-track relative h-2 flex-1 overflow-hidden rounded-full bg-muted"
             role="progressbar"
             aria-valuemin="0"
             aria-valuemax="100"
             :aria-valuenow="isDownloadIndeterminate ? undefined : Math.round(loadingProgress)"
           >
             <div
-              class="loading-bar-fill"
+              class="loading-bar-fill h-full rounded-full bg-primary transition-[width] duration-150"
               :class="{ 'loading-bar-fill--indeterminate': isDownloadIndeterminate }"
               :style="{ width: `${loadingProgress}%` }"
-            >
-              <!-- 永不停歇的水波流光 (Continuous Liquid Stream) -->
-              <div class="loading-bar-liquid"></div>
-              <!-- 前端脉动水滴光晕 (Leading Head Droplet) -->
-              <div class="loading-bar-head"></div>
-            </div>
+            />
           </div>
-          <span class="loading-bar-percent">{{ loadingProgressLabel }}</span>
+          <span class="loading-bar-percent min-w-10 text-right font-mono text-xs font-semibold tabular-nums text-foreground">
+            {{ loadingProgressLabel }}
+          </span>
         </div>
 
-        <div v-if="isLargeDataDetected" class="loading-tip">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+        <div
+          v-if="isLargeDataDetected"
+          class="mt-4 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground"
+        >
           <span>当前族谱数据量较大，正按实际阶段装载与渲染</span>
         </div>
       </div>
     </div>
   </transition>
-  <div v-if="conflictDraft && syncStatus !== 'conflict'" class="conflict-draft-notice" data-testid="conflict-draft-notice">
-    <div class="conflict-draft-notice__text">
+
+  <div
+    v-if="conflictDraft && syncStatus !== 'conflict'"
+    class="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-3.5 border-b border-sky-500/25 bg-sky-500/10 px-4 py-2.5 text-xs font-medium text-sky-900 dark:text-sky-200"
+    data-testid="conflict-draft-notice"
+  >
+    <div class="flex flex-col gap-0.5">
       <span>检测到未恢复的本地草稿：{{ conflictDraft.publication.title || '未命名族谱' }}</span>
-      <small>保存于 {{ new Date(conflictDraft.savedAt).toLocaleString() }}</small>
+      <small class="text-[11px] opacity-80">保存于 {{ new Date(conflictDraft.savedAt).toLocaleString() }}</small>
     </div>
-    <div class="conflict-draft-notice__actions">
-      <button type="button" data-testid="restore-conflict-draft" @click="restoreConflictDraft">恢复本地草稿</button>
-      <button type="button" class="ghost" @click="dismissConflictDraft">忽略</button>
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        data-testid="restore-conflict-draft"
+        class="cursor-pointer rounded-full border border-sky-600/30 bg-background px-3 py-1 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-600 hover:text-white dark:text-sky-200"
+        @click="restoreConflictDraft"
+      >
+        恢复本地草稿
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer rounded-full border border-transparent bg-transparent px-3 py-1 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-500/15 dark:text-sky-200"
+        @click="dismissConflictDraft"
+      >
+        忽略
+      </button>
     </div>
   </div>
-  <div v-if="recoveryDraft && !conflictDraft && syncStatus !== 'conflict'" class="conflict-draft-notice">
-    <div class="conflict-draft-notice__text">
+
+  <div
+    v-if="recoveryDraft && !conflictDraft && syncStatus !== 'conflict'"
+    class="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-3.5 border-b border-sky-500/25 bg-sky-500/10 px-4 py-2.5 text-xs font-medium text-sky-900 dark:text-sky-200"
+  >
+    <div class="flex flex-col gap-0.5">
       <span>检测到未保存的本地修改：{{ recoveryDraft.publication.title || '未命名族谱' }}</span>
-      <small>{{ recoveryDraft.message }} · {{ new Date(recoveryDraft.savedAt).toLocaleString() }}</small>
+      <small class="text-[11px] opacity-80">
+        {{ recoveryDraft.message }} · {{ new Date(recoveryDraft.savedAt).toLocaleString() }}
+      </small>
     </div>
-    <div class="conflict-draft-notice__actions">
-      <button type="button" @click="restoreRecoveryDraft">恢复本地修改</button>
-      <button type="button" class="ghost" @click="dismissRecoveryDraft">使用服务器版本</button>
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="cursor-pointer rounded-full border border-sky-600/30 bg-background px-3 py-1 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-600 hover:text-white dark:text-sky-200"
+        @click="restoreRecoveryDraft"
+      >
+        恢复本地修改
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer rounded-full border border-transparent bg-transparent px-3 py-1 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-500/15 dark:text-sky-200"
+        @click="dismissRecoveryDraft"
+      >
+        使用服务器版本
+      </button>
     </div>
   </div>
+
   <PersonConflictDialog
     v-model:visible="personConflictDialogVisible"
     :conflict="personConflict"
@@ -746,35 +756,47 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
     @accept-server="handleAcceptServerPerson"
     @overwrite-local="handleOverwriteLocalPerson"
   />
-  <div v-if="syncStatus === 'conflict' && personConflict" class="sync-conflict-banner">
-    <div class="sync-conflict-banner__text">
+
+  <div
+    v-if="syncStatus === 'conflict' && personConflict"
+    class="sync-conflict-banner sticky top-0 z-40 flex flex-wrap items-center justify-center gap-3.5 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200"
+  >
+    <div class="flex flex-col gap-0.5">
       <span>该人物的资料存在冲突，自动保存已暂停。</span>
-      <small v-if="conflictDraftSaved">本地未同步副本已保留，可稍后继续处理。</small>
+      <small v-if="conflictDraftSaved" class="text-[11px] opacity-80">
+        本地未同步副本已保留，可稍后继续处理。
+      </small>
     </div>
-    <button type="button" @click="personConflictDialogVisible = true">对比并解决人物冲突</button>
+    <button
+      type="button"
+      class="cursor-pointer rounded-full border border-amber-600/35 bg-background px-3 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-600 hover:text-white dark:text-amber-200"
+      @click="personConflictDialogVisible = true"
+    >
+      对比并解决人物冲突
+    </button>
   </div>
-  <div v-if="syncStatus === 'conflict' && !personConflict" class="sync-conflict-banner">
-    <div class="sync-conflict-banner__text">
+
+  <div
+    v-if="syncStatus === 'conflict' && !personConflict"
+    class="sync-conflict-banner sticky top-0 z-40 flex flex-wrap items-center justify-center gap-3.5 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200"
+  >
+    <div class="flex flex-col gap-0.5">
       <span>{{ conflictMessage }}</span>
-      <small v-if="conflictDraftSaved">本地未同步副本已保留，刷新后可作为手动恢复参考。</small>
+      <small v-if="conflictDraftSaved" class="text-[11px] opacity-80">
+        本地未同步副本已保留，刷新后可作为手动恢复参考。
+      </small>
     </div>
-    <button type="button" @click="reloadFromServerAfterConflict">重新加载最新版本</button>
+    <button
+      type="button"
+      class="cursor-pointer rounded-full border border-amber-600/35 bg-background px-3 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-600 hover:text-white dark:text-amber-200"
+      @click="reloadFromServerAfterConflict"
+    >
+      重新加载最新版本
+    </button>
   </div>
 </template>
 
 <style scoped>
-.loading-overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-shell, var(--color-neutral-1));
-  z-index: var(--z-modal);
-  color: var(--text-soft, var(--color-neutral-6));
-}
-
 .overlay-fade-enter-active,
 .overlay-fade-leave-active {
   transition: opacity var(--duration-fast) ease;
@@ -786,259 +808,17 @@ defineExpose({ pub, saveToServer, reloadFromServerAfterConflict, restoreConflict
   pointer-events: none;
 }
 
-.loading-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 32px;
-  background: var(--bg-paper, var(--color-neutral-1));
-  border: 1px solid var(--border-color, rgba(122, 95, 65, 0.16));
-  border-radius: var(--radius-xl);
-  box-shadow: 0 14px 36px rgba(70, 48, 24, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
-  min-width: 300px;
-  max-width: 420px;
-  width: 90%;
-  text-align: center;
-  position: relative;
-  backdrop-filter: blur(14px);
-}
-
-/* 阶段文本 */
-.loading-info {
-  margin-bottom: 16px;
-}
-
-.loading-title {
-  font-family: var(--font-serif);
-  font-size: 15.5px;
-  font-weight: 600;
-  color: var(--text-main, var(--color-neutral-9));
-  margin: 0 0 6px;
-  letter-spacing: 0.03em;
-  transition: all var(--duration-normal) ease;
-}
-
-.loading-subtitle {
-  font-size: 12px;
-  color: var(--text-soft, var(--color-neutral-6));
-  margin: 0;
-  letter-spacing: 0.1em;
-}
-
-/* 灵动进度条 (Lively Progress Bar) */
-.loading-bar-wrapper {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.loading-bar-track {
-  flex: 1;
-  height: 7px;
-  background: var(--line-soft, rgba(122, 95, 65, 0.12));
-  border-radius: 999px;
-  overflow: hidden;
-  position: relative;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-.loading-bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--color-accent-deep), var(--color-accent), var(--color-accent-light));
-  border-radius: 999px;
-  transition: width var(--duration-fast) cubic-bezier(0.2, 0.8, 0.4, 1);
-  position: relative;
-  overflow: visible;
-}
-
 .loading-bar-fill--indeterminate {
   width: 36% !important;
   animation: loading-bar-indeterminate 1.2s ease-in-out infinite;
 }
 
 @keyframes loading-bar-indeterminate {
-  from { transform: translateX(-120%); }
-  to { transform: translateX(320%); }
-}
-
-/* 永不停歇的水波流光 (Continuous Liquid Stream) */
-.loading-bar-liquid {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.4) 45%,
-    rgba(255, 255, 255, 0.85) 50%,
-    rgba(255, 255, 255, 0.4) 55%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: liquid-sweep 1.6s infinite linear;
-}
-
-@keyframes liquid-sweep {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
-}
-
-/* 前端脉动水滴光晕 (Leading Head Droplet) */
-.loading-bar-head {
-  position: absolute;
-  right: -3px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--color-neutral-1);
-  box-shadow: 0 0 8px var(--color-accent), 0 0 12px rgba(255, 255, 255, 0.8);
-  animation: head-pulse 1.2s infinite alternate ease-in-out;
-}
-
-@keyframes head-pulse {
-  0% { transform: translateY(-50%) scale(0.85); opacity: 0.7; }
-  100% { transform: translateY(-50%) scale(1.25); opacity: 1; }
-}
-
-.loading-bar-percent {
-  font-size: 12.5px;
-  font-family: monospace;
-  font-weight: 700;
-  color: var(--text-main, var(--color-neutral-9));
-  min-width: 36px;
-  text-align: right;
-  letter-spacing: 0.02em;
-}
-
-.loading-tip {
-  margin-top: 16px;
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
-  background: rgba(198, 60, 46, 0.08);
-  color: var(--color-accent);
-  font-size: 11.5px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  animation: tip-fade-in var(--duration-slow) ease-out;
-}
-
-@keyframes ring-rotate-clockwise {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes tip-fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.loading-overlay--error {
-  background: var(--color-neutral-1);
-  text-align: center;
-  gap: 14px;
-}
-
-.loading-overlay--error strong {
-  color: var(--color-neutral-10);
-  font-family: var(--font-serif);
-  font-size: var(--text-title-24);
-  font-weight: 500;
-}
-
-.sync-conflict-banner {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-popover);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 10.5px 14px;
-  background: var(--color-warning-bg);
-  border-bottom: 1px solid var(--color-warning-border);
-  color: var(--color-warning-text);
-  font-weight: 500;
-}
-
-.conflict-draft-notice {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-popover);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 10.5px 14px;
-  background: var(--color-info-muted);
-  border-bottom: 1px solid var(--color-info);
-  color: var(--color-info);
-  font-weight: 500;
-}
-
-.conflict-draft-notice__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2.8px;
-}
-
-.conflict-draft-notice__text small {
-  color: var(--color-info);
-  font-size: 10.92px;
-  font-weight: 500;
-}
-
-.conflict-draft-notice__actions {
-  display: flex;
-  gap: 8px;
-}
-
-.conflict-draft-notice button {
-  padding: 3.5px 10.5px;
-  border: 1px solid var(--color-info);
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-1);
-  color: var(--color-info);
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.conflict-draft-notice button:hover {
-  background: var(--color-info);
-  color: var(--color-text-on-accent);
-}
-
-.conflict-draft-notice button.ghost {
-  border-color: var(--color-info-muted);
-  color: var(--color-info);
-}
-
-.sync-conflict-banner__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2.8px;
-}
-
-.sync-conflict-banner__text small {
-  color: var(--color-warning-text);
-  font-size: 10.92px;
-  font-weight: 500;
-}
-
-.sync-conflict-banner button {
-  padding: 3.5px 10.5px;
-  border: 1px solid var(--color-warning-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-1);
-  color: var(--color-warning-text);
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.sync-conflict-banner button:hover {
-  background: var(--color-warning);
-  color: var(--color-text-on-accent);
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
 }
 </style>

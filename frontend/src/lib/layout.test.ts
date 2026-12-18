@@ -1,3 +1,4 @@
+import { computed, reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 
 // Vitest collects src/**/*.test.ts; include the standalone performance gate here.
@@ -10,7 +11,27 @@ function clonePublication() {
   return JSON.parse(JSON.stringify(samplePublication))
 }
 
+function singleChildPublication() {
+  const publication = clonePublication()
+  publication.families = { f1: { ...publication.families.f1, children: ['p5'] } }
+  return publication
+}
+
 describe('layoutPublication', () => {
+  it('does not rebuild geometry when only zoom or shadow settings change', () => {
+    const settings = reactive({ ...defaultSettings })
+    const computedLayout = computed(() => layoutPublication(samplePublication, settings))
+    const first = computedLayout.value
+
+    settings.zoom = 0.4
+    settings.cardShadowOpacity = 30
+    expect(computedLayout.value).toBe(first)
+
+    settings.cardWidth += 10
+    expect(computedLayout.value).not.toBe(first)
+    expect(computedLayout.value.cards[0].width).toBe(first.cards[0].width + 10)
+  })
+
   it('keeps the parent connector anchored on the bloodline child card after adding a spouse', () => {
     const result = applyRelationshipAction(clonePublication(), { type: 'add-spouse', personId: 'p5' })
     expect(result.ok).toBe(true)
@@ -41,8 +62,7 @@ describe('layoutPublication', () => {
   })
 
   it('keeps a single child branch directly under the parent center', () => {
-    const publication = clonePublication()
-    publication.families.f1.children = ['p5']
+    const publication = singleChildPublication()
 
     const result = applyRelationshipAction(publication, { type: 'add-spouse', personId: 'p5' })
     expect(result.ok).toBe(true)
@@ -81,8 +101,7 @@ describe('layoutPublication', () => {
   })
 
   it('centers two child branches under the couple center after adding a spouse', () => {
-    const publication = clonePublication()
-    publication.families.f1.children = ['p5']
+    const publication = singleChildPublication()
     publication.people.p5.gender = 'male'
 
     const spouseResult = applyRelationshipAction(publication, { type: 'add-spouse', personId: 'p5' })

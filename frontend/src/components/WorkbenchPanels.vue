@@ -99,7 +99,6 @@ watch(
     :canRedo="canRedo && !readOnly"
     @undo="$emit('undo')"
     @redo="$emit('redo')"
-    @reset-canvas-view="$emit('reset-canvas-view')"
     @return-main-branch="$emit('return-main-branch')"
     @toggle-layout="$emit('toggle-layout')"
     @toggle-history="$emit('toggle-history')"
@@ -119,6 +118,7 @@ watch(
     @reveal-selected-person="$emit('reveal-selected-person')"
     @focus-selected-branch="$emit('focus-selected-branch')"
     @adjust-zoom="$emit('adjust-zoom', $event)"
+    @reset-canvas-view="$emit('reset-canvas-view')"
   />
 
   <LayoutSettingsPanel

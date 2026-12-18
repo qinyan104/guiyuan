@@ -61,8 +61,18 @@ tmp_*.cjs
 
 # Temp files
 backend/tmp-*.json
+.verify-guiyuan/
 index.html
 !frontend/share-viewer/index.html
+!frontend/gallery/index.html
+
+# 组件画廊构建产物 / 验收产物（可重新生成，不入库）
+frontend/gallery/dist/
+frontend/gallery/audit/
 
 # Local debug output
 debug.log
+
+# Mutation testing reports
+frontend/reports/
+frontend/.stryker-tmp/

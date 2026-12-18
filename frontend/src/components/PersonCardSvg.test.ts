@@ -61,6 +61,36 @@ describe('PersonCardSvg', () => {
     expect(wrapper.get('.person-card__panel').attributes('ry')).toBe('8')
   })
 
+  it('places the default portrait below the name', () => {
+    const wrapper = mount(PersonCardSvg, {
+      props: {
+        person,
+        card,
+        settings: { ...defaultSettings, showCard: true, showPhoto: true },
+        selected: false,
+      },
+    })
+
+    const seal = wrapper.get('.person-card__seal')
+    const centerY = Number(seal.attributes('cy'))
+    const radius = Number(seal.attributes('r'))
+    expect(centerY - radius).toBeGreaterThan(96)
+  })
+
+  it('hides the default portrait when photos are switched off', () => {
+    const wrapper = mount(PersonCardSvg, {
+      props: {
+        person,
+        card,
+        settings: { ...defaultSettings, showCard: true, showPhoto: false },
+        selected: false,
+      },
+    })
+
+    expect(wrapper.find('.person-card__seal').exists()).toBe(false)
+    expect(wrapper.find('.person-card__seal-mark').exists()).toBe(false)
+  })
+
   it('uses compact mode typography settings when cards are hidden', () => {
     const settings: PublicationSettings = {
       ...defaultSettings,
@@ -84,6 +114,21 @@ describe('PersonCardSvg', () => {
     const nameStyle = wrapper.get('.person-card__name--compact').attributes('style')
     expect(nameStyle).toContain('font-size: 30px;')
     expect(nameStyle).toContain('fill: rgb(34, 68, 102);')
+  })
+
+  it('keeps a supplementary-plane Han character intact when compact names wrap vertically', () => {
+    const wrapper = mount(PersonCardSvg, {
+      props: {
+        person: { ...person, name: '朱志𡐤' },
+        card,
+        settings: { ...defaultSettings, showCard: false },
+        selected: false,
+      },
+    })
+
+    const glyphs = wrapper.findAll('.person-card__name--compact tspan')
+    expect(glyphs).toHaveLength(3)
+    expect(glyphs.map(glyph => glyph.text())).toEqual(['朱', '志', '𡐤'])
   })
 
   it('uses a theme-aware compact name color for the default compact setting', () => {

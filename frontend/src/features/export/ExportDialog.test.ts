@@ -20,13 +20,13 @@ describe('ExportDialog', () => {
     expect(text).not.toContain('谱书 PDF')
 
     await wrapper.get('.base-btn--primary').trigger('click')
-    expect(wrapper.emitted('export-png')).toEqual([[{ theme: 'paper', quality: 'hd' }]])
+    expect(wrapper.emitted('export-png')).toEqual([[{ theme: 'pure', quality: 'hd' }]])
 
     // Switch to standard quality
     const standardBtn = wrapper.findAll('.quality-card').find(b => b.text().includes('便携传输'))
     await standardBtn?.trigger('click')
     await wrapper.get('.base-btn--primary').trigger('click')
-    expect(wrapper.emitted('export-png')?.[1]).toEqual([{ theme: 'paper', quality: 'standard' }])
+    expect(wrapper.emitted('export-png')?.[1]).toEqual([{ theme: 'pure', quality: 'standard' }])
 
     await wrapper.get('.tab-btn:nth-child(2)').trigger('click')
     // Select pine theme in svg tab

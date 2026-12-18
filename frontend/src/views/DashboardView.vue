@@ -1,22 +1,85 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import {
+  AlertCircle,
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  CheckCircle2,
+  ChevronRight,
+  Download,
+  GitBranch,
+  History,
+  KeyRound,
+  Loader2,
+  Plus,
+  Settings,
+  ShieldCheck,
+  Upload,
+  UserCheck,
+  Users,
+} from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useLexiconStore } from '../stores/lexicon'
-import { listPublications, createPublication, type PublicationSummary } from '../api/publication'
-import { blankPublication, defaultSettings } from '../data/sampleFamily'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
+import {
+  adminBackupDatabase,
+  adminCheckConsistency,
+  adminListUsers,
+  type AdminUser,
+  type ConsistencyReport,
+} from '../api/admin'
+import { listLogs, type AuditLogEntry } from '../api/audit'
 import { isAdmin, isSuperAdmin } from '../api/auth'
-import PoeticHeader from '../components/PoeticHeader.vue'
-import FeedbackStrip from '../components/FeedbackStrip.vue'
-import { useFeedback } from '../composables/useFeedback'
-import UserAvatar from '../components/UserAvatar.vue'
-import BaseEmptyState from '../components/BaseEmptyState.vue'
-import { adminListUsers, adminBackupDatabase, type AdminUser } from '../api/admin'
+import { listBranchSyncRequests } from '../api/branchStewardship'
+import { listClaims, redeemClaimInvite } from '../api/claim'
 import { getUserErrorMessage } from '../api/http'
+import {
+  createPublication,
+  getPublicationActivity,
+  listPublications,
+  type PublicationSummary,
+} from '../api/publication'
+import { listReviews } from '../api/review'
 import BaseButton from '../components/BaseButton.vue'
+import BaseDialog from '../components/BaseDialog.vue'
+import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseTag from '../components/BaseTag.vue'
+import FeedbackStrip from '../components/FeedbackStrip.vue'
+import PoeticHeader from '../components/PoeticHeader.vue'
+import UserAvatar from '../components/UserAvatar.vue'
+import { useFeedback } from '../composables/useFeedback'
+import { blankPublication, defaultSettings } from '../data/sampleFamily'
+import { useLexiconStore } from '../stores/lexicon'
+import { useUiStore } from '../stores/ui'
+import { auditToneToTagVariant, formatAuditLogDetail, getAuditActionMeta } from '../utils/auditFormat'
+
+interface DashboardInboxItem {
+  id: string
+  kind: 'review' | 'sync' | 'claim'
+  kindLabel: string
+  pubId: number
+  pubTitle: string
+  summary: string
+  createdAt: string
+}
+
+interface DailyActivityBucket {
+  key: string
+  shortLabel: string
+  fullLabel: string
+  total: number
+  edits: number
+  isToday: boolean
+}
 
 const router = useRouter()
 const lexiconStore = useLexiconStore()
+const uiStore = useUiStore()
 const lexicon = computed(() => lexiconStore.lexicon)
 const feedback = useFeedback()
 
@@ -24,8 +87,148 @@ const pubCount = ref(0)
 const userCount = ref(0)
 const users = ref<AdminUser[]>([])
 const recentPubs = ref<PublicationSummary[]>([])
+const activityLogs = ref<AuditLogEntry[]>([])
+const inboxItems = ref<DashboardInboxItem[]>([])
 const loading = ref(true)
+const secondaryLoading = ref(false)
 const pageError = ref<string | null>(null)
+
+const activityFilter = ref<'edits' | 'all'>('edits')
+const hoveredDayKey = ref<string | null>(null)
+
+const checkingConsistency = ref(false)
+const consistencyReport = ref<ConsistencyReport | null>(null)
+
+const showRedeemDialog = ref(false)
+const redeemCode = ref('')
+const redeeming = ref(false)
+
+async function loadSecondaryData(pubs: PublicationSummary[]) {
+  secondaryLoading.value = true
+  try {
+    const tasks: Promise<void>[] = []
+
+    // 1. 协同成员概览（管理员）
+    if (isAdmin()) {
+      tasks.push(
+        adminListUsers(0, 5)
+          .then(res => {
+            userCount.value = res.total
+            users.value = res.items
+          })
+          .catch(() => {
+            userCount.value = 0
+            users.value = []
+          }),
+      )
+
+      // 2. 全站真实操作日志（驱动 14 天活跃图 + 近期动态流）
+      tasks.push(
+        listLogs(0, 80)
+          .then(entries => {
+            activityLogs.value = Array.isArray(entries) ? entries : []
+            const hasEdits = activityLogs.value.some(e => getAuditActionMeta(e.action).category === 'publication')
+            activityFilter.value = hasEdits ? 'edits' : 'all'
+          })
+          .catch(() => {
+            activityLogs.value = []
+          }),
+      )
+    } else if (pubs.length > 0) {
+      // 普通成员拉取最近一部族谱的真实编修历程
+      tasks.push(
+        getPublicationActivity(pubs[0].id)
+          .then(entries => {
+            activityLogs.value = (entries || []).map((entry, idx) => ({
+              id: entry.id ?? idx,
+              username: entry.username,
+              action: entry.action,
+              detail: entry.detail,
+              createdAt: entry.createdAt,
+            }))
+            activityFilter.value = 'all'
+          })
+          .catch(() => {
+            activityLogs.value = []
+          }),
+      )
+    }
+
+    // 3. 待处理收件箱（取最近活跃且具备管理/所有权的最多 4 部族谱并行汇总）
+    const manageablePubs = pubs.filter(p => isAdmin() || p.accessRole === 'OWNER').slice(0, 4)
+    if (manageablePubs.length > 0) {
+      tasks.push(
+        Promise.allSettled(
+          manageablePubs.map(async pub => {
+            const collected: DashboardInboxItem[] = []
+            const [reviewsRes, syncRes, claimsRes] = await Promise.allSettled([
+              isAdmin() ? listReviews(pub.id, 'PENDING') : Promise.resolve([]),
+              listBranchSyncRequests(pub.id),
+              listClaims(pub.id),
+            ])
+
+            if (reviewsRes.status === 'fulfilled' && Array.isArray(reviewsRes.value)) {
+              for (const r of reviewsRes.value.slice(0, 3)) {
+                collected.push({
+                  id: `review-${pub.id}-${r.id}`,
+                  kind: 'review',
+                  kindLabel: '资料审核',
+                  pubId: pub.id,
+                  pubTitle: pub.title || '未命名族谱',
+                  summary: `${r.submitterName || '成员'} 提交了「${r.personName}」的资料修改`,
+                  createdAt: r.createdAt,
+                })
+              }
+            }
+
+            if (syncRes.status === 'fulfilled' && Array.isArray(syncRes.value)) {
+              for (const s of syncRes.value.filter(item => item.status === 'PENDING').slice(0, 2)) {
+                collected.push({
+                  id: `sync-${pub.id}-${s.id}`,
+                  kind: 'sync',
+                  kindLabel: '分支同步',
+                  pubId: pub.id,
+                  pubTitle: pub.title || '未命名族谱',
+                  summary: s.summary || `分支族谱 #${s.branchPublicationId} 请求同步回主谱（v${s.targetRevision}）`,
+                  createdAt: s.createdAt,
+                })
+              }
+            }
+
+            if (claimsRes.status === 'fulfilled' && Array.isArray(claimsRes.value)) {
+              for (const c of claimsRes.value.filter(item => item.status === 'PENDING').slice(0, 2)) {
+                collected.push({
+                  id: `claim-${pub.id}-${c.id}`,
+                  kind: 'claim',
+                  kindLabel: '人物认领',
+                  pubId: pub.id,
+                  pubTitle: pub.title || '未命名族谱',
+                  summary: `${c.nickname || c.username || '成员'} 申请认领「${c.personName}」`,
+                  createdAt: c.createdAt,
+                })
+              }
+            }
+
+            return collected
+          }),
+        ).then(results => {
+          const merged: DashboardInboxItem[] = []
+          for (const res of results) {
+            if (res.status === 'fulfilled') merged.push(...res.value)
+          }
+          merged.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          inboxItems.value = merged.slice(0, 8)
+        }),
+      )
+    } else {
+      inboxItems.value = []
+    }
+
+    await Promise.allSettled(tasks)
+  } finally {
+    secondaryLoading.value = false
+  }
+}
 
 async function loadDashboard() {
   loading.value = true
@@ -33,18 +236,8 @@ async function loadDashboard() {
   try {
     const pubs = await listPublications()
     pubCount.value = pubs.length
-    recentPubs.value = pubs.slice(0, 5)
-
-    if (isAdmin()) {
-      try {
-        const adminUsers = await adminListUsers(0, 5)
-        userCount.value = adminUsers.total
-        users.value = adminUsers.items
-      } catch {
-        userCount.value = 0
-        users.value = []
-      }
-    }
+    recentPubs.value = pubs.slice(0, 6)
+    await loadSecondaryData(pubs)
   } catch (e: unknown) {
     pageError.value = getUserErrorMessage(e, '加载失败，请检查后端服务是否正常运行')
     pubCount.value = 0
@@ -59,16 +252,66 @@ function openPublication(id: number) {
   router.push({ name: 'workbench', params: { id } })
 }
 
+function openInboxItem(item: DashboardInboxItem) {
+  if (item.kind === 'review') {
+    router.push({ name: 'admin-reviews', params: { pubId: item.pubId } })
+    return
+  }
+  router.push({ name: 'workbench', params: { id: item.pubId } })
+}
+
 const backupLoading = ref(false)
 async function handleBackup() {
   backupLoading.value = true
   try {
     await adminBackupDatabase()
+    feedback.setStatus('数据库备份文件已开始下载。')
   } catch (err: unknown) {
     feedback.setError('备份失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
     backupLoading.value = false
   }
+}
+
+async function handleConsistencyCheck() {
+  if (checkingConsistency.value) return
+  checkingConsistency.value = true
+  try {
+    consistencyReport.value = await adminCheckConsistency()
+    if (consistencyReport.value.totalIssues === 0) {
+      feedback.setStatus('数据一致性体检通过，未发现孤立记录或关系冲突。')
+    } else {
+      feedback.setError(`体检发现 ${consistencyReport.value.totalIssues} 项数据异常，建议进入对应族谱核查。`)
+    }
+  } catch (err: unknown) {
+    feedback.setError('一致性检查失败: ' + getUserErrorMessage(err, '未知错误'))
+  } finally {
+    checkingConsistency.value = false
+  }
+}
+
+async function handleRedeemClaimCode() {
+  const code = redeemCode.value.trim()
+  if (!code || redeeming.value) return
+  redeeming.value = true
+  try {
+    const res = await redeemClaimInvite(code)
+    redeemCode.value = ''
+    showRedeemDialog.value = false
+    feedback.setStatus(`已成功认领「${res.personName}」，正在刷新档案列表。`)
+    await loadDashboard()
+  } catch (err: unknown) {
+    feedback.setError('认领码兑换失败: ' + getUserErrorMessage(err, '请检查认领码是否有效'))
+  } finally {
+    redeeming.value = false
+  }
+}
+
+function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
 }
 
 function formatRelativeTime(dateStr?: string | null): string {
@@ -96,9 +339,72 @@ function formatDate(dateStr: string) {
 }
 
 const latestPub = computed(() => (recentPubs.value.length > 0 ? recentPubs.value[0] : null))
-const otherRecentPubs = computed(() => recentPubs.value.slice(1))
-const visibleUsers = computed(() => users.value.slice(0, 3))
+const quickJumpPubs = computed(() => recentPubs.value.slice(0, 5))
+const visibleUsers = computed(() => users.value.slice(0, 4))
 const hasMoreUsers = computed(() => users.value.length > visibleUsers.value.length)
+
+/** 基于真实操作日志构建近 14 天活跃柱状图数据 */
+const dailyActivity = computed<DailyActivityBucket[]>(() => {
+  const now = new Date()
+  const buckets: DailyActivityBucket[] = []
+  const map = new Map<string, DailyActivityBucket>()
+
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+    const key = toLocalDateKey(d)
+    const bucket: DailyActivityBucket = {
+      key,
+      shortLabel: `${d.getMonth() + 1}/${d.getDate()}`,
+      fullLabel: `${d.getMonth() + 1}月${d.getDate()}日`,
+      total: 0,
+      edits: 0,
+      isToday: i === 0,
+    }
+    buckets.push(bucket)
+    map.set(key, bucket)
+  }
+
+  for (const entry of activityLogs.value) {
+    if (!entry.createdAt) continue
+    const parsed = new Date(entry.createdAt)
+    if (Number.isNaN(parsed.getTime())) continue
+    const bucket = map.get(toLocalDateKey(parsed))
+    if (!bucket) continue
+    bucket.total += 1
+    if (getAuditActionMeta(entry.action).category === 'publication') {
+      bucket.edits += 1
+    }
+  }
+
+  return buckets
+})
+
+const maxDailyTotal = computed(() => Math.max(1, ...dailyActivity.value.map(b => b.total)))
+const total14dActions = computed(() => dailyActivity.value.reduce((sum, b) => sum + b.total, 0))
+const total14dEdits = computed(() => dailyActivity.value.reduce((sum, b) => sum + b.edits, 0))
+const activeBucket = computed(() => dailyActivity.value.find(b => b.key === hoveredDayKey.value) ?? null)
+
+const visibleActivityLogs = computed(() => {
+  const source =
+    activityFilter.value === 'edits'
+      ? activityLogs.value.filter(entry => getAuditActionMeta(entry.action).category === 'publication')
+      : activityLogs.value
+  return source.slice(0, 8)
+})
+
+function getBarHeightStyle(count: number): Record<string, string> {
+  if (count <= 0) return { height: '4px' }
+  const pct = Math.max(14, Math.round((count / maxDailyTotal.value) * 100))
+  return { height: `${pct}%` }
+}
+
+function getTitleInitial(title?: string | null): string {
+  const cleaned = (title || '').trim()
+  if (!cleaned) return '谱'
+  const shiIndex = cleaned.indexOf('氏')
+  if (shiIndex > 0) return cleaned.charAt(shiIndex - 1)
+  return cleaned[0]
+}
 
 const showCreateDialog = ref(false)
 const newTitle = ref('')
@@ -120,880 +426,562 @@ async function handleCreateFromDashboard() {
 </script>
 
 <template>
-  <div class="dashboard-view-root">
-    <div class="dashboard-stage">
-      <FeedbackStrip :statusMessage="feedback.statusMessage.value" :errorMessage="feedback.errorMessage.value" @dismiss="feedback.dismiss" />
-      <PoeticHeader
-        :eyebrow="lexicon.dashboard.headerEyebrow"
-        :title="lexicon.dashboard.headerTitle"
-        :titleItalic="lexicon.dashboard.headerTitleItalic"
+  <div class="w-full">
+    <FeedbackStrip :statusMessage="feedback.statusMessage.value" :errorMessage="feedback.errorMessage.value" @dismiss="feedback.dismiss" />
+
+    <PoeticHeader
+      :eyebrow="lexicon.dashboard.headerEyebrow"
+      :title="lexicon.dashboard.headerTitle"
+      description="实时掌握家族档案编修动态、待处理事项与快捷工作入口。"
+    >
+      <template #extra>
+        <BaseButton variant="secondary" @click="showRedeemDialog = true">
+          <KeyRound class="size-4" />
+          输入认领码
+        </BaseButton>
+        <BaseButton variant="primary" @click="showCreateDialog = true">
+          <Plus class="size-4" />
+          {{ lexicon.dashboard.quickActionTitle }}
+        </BaseButton>
+      </template>
+    </PoeticHeader>
+
+    <div v-if="loading" class="flex flex-col items-center justify-center gap-3 py-20 text-sm text-muted-foreground">
+      <Loader2 class="size-5 animate-spin text-primary" />
+      <p class="m-0">正在读取工作台动态...</p>
+    </div>
+
+    <div v-else-if="pageError" class="mx-auto max-w-md py-12">
+      <Card>
+        <CardContent class="flex flex-col items-center gap-3 py-6 text-center">
+          <AlertCircle class="size-9 text-destructive" />
+          <h2 class="m-0 text-lg font-semibold text-foreground">加载失败</h2>
+          <p class="m-0 text-sm text-muted-foreground">{{ pageError }}</p>
+          <BaseButton variant="primary" class="mt-2" @click="loadDashboard">重试</BaseButton>
+        </CardContent>
+      </Card>
+    </div>
+
+    <div v-else-if="pubCount > 0" class="flex flex-col gap-5">
+      <!-- 顶部单行「继续上次编撰」工作横条（零留白、4 个高频子视图直达） -->
+      <div
+        v-if="latestPub"
+        class="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3.5 lg:flex-row lg:items-center"
       >
-        <template #extra>
-          <p class="poetic-quote">{{ lexicon.dashboard.quote.replace(/\\n/g, '\n') }}</p>
-        </template>
-      </PoeticHeader>
+        <div class="flex min-w-0 items-center gap-3">
+          <div
+            class="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 font-serif text-sm font-semibold text-foreground"
+            aria-hidden="true"
+          >
+            {{ getTitleInitial(latestPub.title) }}
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary" size="sm">{{ lexicon.dashboard.heroLabel }}</Badge>
+              <span class="truncate font-serif text-base font-semibold text-foreground">
+                {{ latestPub.title || '未命名族谱' }}
+              </span>
+              <span class="font-mono text-xs tabular-nums text-muted-foreground">v{{ latestPub.revision }}</span>
+            </div>
+            <p class="mt-0.5 mb-0 truncate text-xs text-muted-foreground">
+              {{ formatRelativeTime(latestPub.updatedAt) }}更新
+              <span v-if="latestPub.lastUpdatedBy">· 由 {{ latestPub.lastUpdatedBy }} 修订</span>
+              <span v-if="latestPub.subtitle">· {{ latestPub.subtitle }}</span>
+            </p>
+          </div>
+        </div>
 
-      <div v-if="loading" class="loading-state">
-        <div class="spinner"></div>
-        <p>正在读取典藏记录...</p>
+        <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            @click="router.push({ name: 'book-editor-publication', params: { publicationId: latestPub.id } })"
+          >
+            <BookOpen class="size-3.5" />
+            出版导出
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            @click="router.push({ name: 'publication-stats', params: { id: latestPub.id } })"
+          >
+            <BarChart3 class="size-3.5" />
+            世系统计
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            @click="router.push({ name: 'publication-activity', params: { id: latestPub.id } })"
+          >
+            <History class="size-3.5" />
+            编修历程
+          </Button>
+          <span class="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
+          <Button variant="outline" size="sm" class="font-medium" @click="openPublication(latestPub.id)">
+            继续编撰
+            <ArrowRight class="size-3.5" />
+          </Button>
+        </div>
       </div>
 
-      <div v-else-if="pageError" class="error-stage">
-        <div class="error-card">
-          <div class="error-icon">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-          </div>
-          <h2 class="error-title">加载失败</h2>
-          <p class="error-desc">{{ pageError }}</p>
-          <div class="error-actions">
-            <BaseButton
-              variant="primary"
-              @click="loadDashboard"
-            >
-              重试
-            </BaseButton>
-          </div>
-        </div>
-      </div>
-
-      <div v-else-if="pubCount > 0" class="bento-grid">
-        <!-- Box A: Latest Publication (Hero) -->
-        <div v-if="latestPub" class="bento-card panel-glass card-hero" tabindex="0" role="button" aria-label="继续编撰最新族谱" @click="openPublication(latestPub.id)" @keydown.enter.self="openPublication(latestPub.id)">
-          <div class="hero-bg-layer"></div>
-          <div class="hero-accent-line"></div>
-          <div class="card-glass-panel">
-            <span class="card-eyebrow">{{ lexicon.dashboard.heroLabel }}</span>
-            <h2 class="hero-pub-title">{{ latestPub.title || '未命名族谱' }}</h2>
-            <p class="hero-pub-subtitle">{{ latestPub.subtitle || '暂无副标题' }}</p>
-            <div class="hero-footer">
-              <span class="hero-date">{{ formatRelativeTime(latestPub.updatedAt) }} 更新</span>
-              <BaseButton
-                variant="primary"
-                @click.stop="openPublication(latestPub.id)"
-              >
-                继续编撰 
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-              </BaseButton>
-            </div>
-          </div>
-        </div>
-        <div v-else class="bento-card panel-glass card-hero empty-hero" tabindex="0" role="button" @click="router.push({ name: 'publications' })" @keydown.enter.self="router.push({ name: 'publications' })">
-          <div class="hero-bg-layer"></div>
-          <div class="hero-accent-line"></div>
-          <div class="card-glass-panel">
-            <span class="card-eyebrow">起步</span>
-            <h2 class="hero-pub-title">尚未创建族谱</h2>
-            <div class="hero-footer">
-              <BaseButton
-                variant="primary"
-                @click.stop="router.push({ name: 'publications' })"
-              >
-                立即创建
-              </BaseButton>
-            </div>
-          </div>
-        </div>
-
-        <!-- Box B: Total Stats -->
-        <div class="bento-card panel-glass card-stat card-dark" tabindex="0" role="button" aria-label="查看全部族谱" @click="router.push({ name: 'publications' })" @keydown.enter.self="router.push({ name: 'publications' })">
-          <div class="stat-content">
-            <span class="stat-value">{{ pubCount }}</span>
-            <span class="stat-label">{{ lexicon.dashboard.statPubsLabel }}</span>
-          </div>
-          <svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg>
-        </div>
-
-        <!-- Box C: Action (Quick Create) -->
-        <div class="bento-card panel-glass card-action" tabindex="0" role="button" aria-label="创建新族谱" @click="showCreateDialog = true" @keydown.enter.self="showCreateDialog = true">
-          <div class="action-shimmer"></div>
-          <div class="action-content">
-            <svg class="action-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-              <line x1="12" y1="8" x2="12" y2="14" />
-              <line x1="9" y1="11" x2="15" y2="11" />
-            </svg>
-            <span class="action-title">{{ lexicon.dashboard.quickActionTitle }}</span>
-          </div>
-        </div>
-
-        <!-- Box D: Recent History (Flexibly spans 12, 8, or 6 based on permissions) -->
-        <div
-          class="bento-card panel-glass card-history"
-          :class="{
-            'span-full': !isAdmin(),
-            'span-major': isAdmin() && !isSuperAdmin(),
-            'span-standard': isAdmin() && isSuperAdmin()
-          }"
-        >
-          <div class="history-header">
-            <span class="card-eyebrow">{{ lexicon.dashboard.recentActivityTitle }}</span>
-            <button class="link-btn" @click="router.push({ name: 'publications' })">查看全部</button>
-          </div>
-        
-          <div class="history-list">
-            <div v-for="pub in otherRecentPubs" :key="pub.id" class="history-item" tabindex="0" role="button" @click="openPublication(pub.id)" @keydown.enter.self="openPublication(pub.id)">
-              <div class="history-thread"></div>
-              <div class="history-time">{{ formatRelativeTime(pub.updatedAt) }}</div>
-              <div class="history-detail">
-                <div class="history-title">{{ pub.title || '未命名' }}</div>
-                <BaseTag v-if="pub.subtitle" size="sm">{{ pub.subtitle }}</BaseTag>
+      <!-- 主工作区：左 8 列（14 天活跃图 + 真实动态流），右 4 列（待办收件箱 + 最近族谱 + 运维/工具） -->
+      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <!-- 左侧：编修节奏与真实动态 -->
+        <div class="flex flex-col gap-5 lg:col-span-8">
+          <!-- 近 14 天编修活跃图（真实日志聚合，原生黑白灰柱状图） -->
+          <Card class="gap-0 py-0">
+            <CardHeader class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border py-3.5">
+              <div>
+                <CardTitle class="font-sans text-sm font-semibold text-foreground">近 14 天活跃趋势</CardTitle>
+                <p class="mt-0.5 mb-0 text-xs text-muted-foreground tabular-nums">
+                  <template v-if="activeBucket">
+                    {{ activeBucket.fullLabel }}：共 {{ activeBucket.total }} 次操作（含 {{ activeBucket.edits }} 次谱牒修订）
+                  </template>
+                  <template v-else>
+                    14 天共 {{ total14dActions }} 次记录 · 其中谱牒修订 {{ total14dEdits }} 次
+                  </template>
+                </p>
               </div>
-              <svg class="history-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
-            </div>
-            <BaseEmptyState v-if="otherRecentPubs.length === 0" size="sm" title="暂无更多记录" />
-          </div>
-        </div>
+              <div class="flex items-center gap-3 text-xs text-muted-foreground">
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="size-2 rounded-xs bg-foreground" />
+                  操作频次
+                </span>
+              </div>
+            </CardHeader>
 
-        <!-- Box E: Users (If Admin) -->
-        <div
-          v-if="isAdmin()"
-          class="bento-card panel-glass card-users"
-          :class="{ 'span-wide': !isSuperAdmin() }"
-          tabindex="0"
-          role="button"
-          aria-label="查看系统成员"
-          @click="router.push({ name: 'admin-users' })"
-          @keydown.enter.self="router.push({ name: 'admin-users' })"
-        >
-          <div class="stat-content">
-            <span class="stat-value small">{{ userCount }}</span>
-            <span class="stat-label">{{ lexicon.dashboard.statUsersLabel }}</span>
-          </div>
-          <div class="users-avatars">
-            <UserAvatar
-              v-for="user in visibleUsers"
-              :key="user.id"
-              class="avatar-circle"
-              :src="user.avatarUrl"
-              :name="user.nickname || user.username"
-              :tone="user.role.toLowerCase()"
-              size="sm"
-            />
-            <div v-if="hasMoreUsers" class="avatar-circle more">+</div>
-          </div>
-        </div>
-
-        <!-- Box F: Backup (If SuperAdmin) -->
-        <div v-if="isSuperAdmin()" class="bento-card panel-glass card-backup" tabindex="0" role="button" aria-label="数据备份归档" @click="handleBackup" @keydown.enter.self="handleBackup">
-          <div class="action-content">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-            <span class="action-title">{{ backupLoading ? '正在备份...' : lexicon.dashboard.backupTitle }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Welcome empty state -->
-      <div v-else class="welcome-stage">
-        <div class="welcome-card">
-          <div class="welcome-glow"></div>
-          <div class="welcome-content">
-            <div class="welcome-seal">{{ lexicon.logo.seal }}</div>
-            <h2 class="welcome-title">{{ lexicon.dashboard.welcomeTitle }}</h2>
-            <p class="welcome-desc">{{ lexicon.dashboard.welcomeDesc }}</p>
-            <div class="welcome-actions">
-              <BaseButton
-                variant="primary"
-                @click="showCreateDialog = true"
+            <CardContent class="py-4">
+              <div
+                class="flex h-28 items-end gap-1.5 sm:gap-2"
+                role="img"
+                aria-label="近 14 天系统编修活跃柱状图"
+                @mouseleave="hoveredDayKey = null"
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                创建第一个族谱
-              </BaseButton>
-              <BaseButton
-                @click="router.push({ name: 'publications' })"
-              >
-                浏览示例模板
-              </BaseButton>
-              <BaseButton
+                <div
+                  v-for="bucket in dailyActivity"
+                  :key="bucket.key"
+                  class="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+                  :title="`${bucket.fullLabel}：${bucket.total} 次操作（含 ${bucket.edits} 次谱牒修订）`"
+                  @mouseenter="hoveredDayKey = bucket.key"
+                >
+                  <div
+                    :class="cn(
+                      'w-full rounded-t-[3px] transition-colors duration-150',
+                      bucket.total > 0
+                        ? hoveredDayKey === bucket.key || bucket.isToday
+                          ? 'bg-foreground'
+                          : 'bg-foreground/75 group-hover:bg-foreground'
+                        : 'bg-muted',
+                    )"
+                    :style="getBarHeightStyle(bucket.total)"
+                  />
+                </div>
+              </div>
+              <div class="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+                <span>{{ dailyActivity[0]?.shortLabel }}</span>
+                <span>{{ dailyActivity[6]?.shortLabel }}</span>
+                <span>今天</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <!-- 最新编修动态流（零卡片嵌套、紧凑可读） -->
+          <Card class="gap-0 py-0">
+            <CardHeader class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border py-3.5">
+              <div class="flex items-center gap-2">
+                <CardTitle class="font-sans text-sm font-semibold text-foreground">近期编修动态</CardTitle>
+                <span v-if="secondaryLoading" class="text-xs text-muted-foreground">同步中...</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <div
+                  v-if="isAdmin()"
+                  class="inline-flex items-center rounded-md border border-border bg-muted/60 p-0.5 text-xs"
+                  role="tablist"
+                  aria-label="动态筛选"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="activityFilter === 'edits'"
+                    :class="cn(
+                      'cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors',
+                      activityFilter === 'edits'
+                        ? 'bg-card text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )"
+                    @click="activityFilter = 'edits'"
+                  >
+                    仅看编修
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="activityFilter === 'all'"
+                    :class="cn(
+                      'cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors',
+                      activityFilter === 'all'
+                        ? 'bg-card text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )"
+                    @click="activityFilter = 'all'"
+                  >
+                    全部记录
+                  </button>
+                </div>
+
+                <Button
+                  v-if="isAdmin()"
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 px-2 text-xs"
+                  @click="router.push({ name: 'admin-logs' })"
+                >
+                  完整日志
+                  <ChevronRight class="size-3.5" />
+                </Button>
+                <Button
+                  v-else-if="latestPub"
+                  variant="ghost"
+                  size="sm"
+                  class="h-7 px-2 text-xs"
+                  @click="router.push({ name: 'publication-activity', params: { id: latestPub.id } })"
+                >
+                  全部历程
+                  <ChevronRight class="size-3.5" />
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent class="px-0">
+              <div v-if="visibleActivityLogs.length > 0" class="divide-y divide-border">
+                <div
+                  v-for="entry in visibleActivityLogs"
+                  :key="entry.id"
+                  class="flex items-start justify-between gap-3 px-5 py-3 transition-colors hover:bg-accent/30"
+                >
+                  <div class="flex min-w-0 flex-1 items-start gap-3">
+                    <UserAvatar :name="entry.username || '成员'" size="sm" class="mt-0.5 shrink-0" />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-1.5 text-sm">
+                        <span class="font-medium text-foreground">{{ entry.username || '系统' }}</span>
+                        <span class="text-muted-foreground">{{ getAuditActionMeta(entry.action).narrative }}</span>
+                        <BaseTag size="sm" :variant="auditToneToTagVariant(getAuditActionMeta(entry.action).tone)">
+                          {{ getAuditActionMeta(entry.action).label }}
+                        </BaseTag>
+                      </div>
+                      <p
+                        v-if="entry.detail"
+                        class="mt-1 mb-0 truncate text-xs text-muted-foreground"
+                        :title="formatAuditLogDetail(entry.detail)"
+                      >
+                        {{ formatAuditLogDetail(entry.detail) }}
+                      </p>
+                    </div>
+                  </div>
+                  <span class="shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground whitespace-nowrap">
+                    {{ formatRelativeTime(entry.createdAt) }}
+                  </span>
+                </div>
+              </div>
+              <div v-else class="px-5 py-8">
+                <BaseEmptyState
+                  size="sm"
+                  title="暂无符合条件的动态记录"
+                  description="在世系画布中保存修订或新增族谱后，这里会实时记录最新动态。"
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <!-- 右侧：待办收件箱 + 最近访问 + 系统运维工具 -->
+        <div class="flex flex-col gap-5 lg:col-span-4">
+          <!-- 待处理事项（行动收件箱） -->
+          <Card class="gap-0 py-0">
+            <CardHeader class="flex-row items-center justify-between border-b border-border py-3.5">
+              <div class="flex items-center gap-2">
+                <CardTitle class="font-sans text-sm font-semibold text-foreground">待处理事项</CardTitle>
+                <Badge :variant="inboxItems.length > 0 ? 'warning' : 'secondary'" size="sm">
+                  {{ inboxItems.length }}
+                </Badge>
+              </div>
+              <Button
+                v-if="isAdmin() && latestPub"
                 variant="ghost"
-                @click="router.push({ name: 'publications' })"
+                size="sm"
+                class="h-7 px-2 text-xs"
+                @click="router.push({ name: 'admin-reviews', params: { pubId: latestPub.id } })"
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-                导入族谱数据
-              </BaseButton>
-            </div>
-          </div>
+                审核中心
+                <ChevronRight class="size-3.5" />
+              </Button>
+            </CardHeader>
+
+            <CardContent class="px-0">
+              <div v-if="inboxItems.length > 0" class="divide-y divide-border">
+                <button
+                  v-for="item in inboxItems"
+                  :key="item.id"
+                  type="button"
+                  class="group flex w-full cursor-pointer items-start justify-between gap-2.5 px-5 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30"
+                  @click="openInboxItem(item)"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                      <GitBranch v-if="item.kind === 'sync'" class="size-3.5 shrink-0 text-muted-foreground" />
+                      <UserCheck v-else-if="item.kind === 'claim'" class="size-3.5 shrink-0 text-muted-foreground" />
+                      <ShieldCheck v-else class="size-3.5 shrink-0 text-muted-foreground" />
+                      <span class="text-xs font-medium text-foreground">{{ item.kindLabel }}</span>
+                      <span class="truncate text-xs text-muted-foreground">· {{ item.pubTitle }}</span>
+                    </div>
+                    <p class="mt-1 mb-0 line-clamp-1 text-xs text-muted-foreground">{{ item.summary }}</p>
+                  </div>
+                  <ChevronRight class="mt-0.5 size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                </button>
+              </div>
+
+              <div v-else class="flex items-center gap-3 px-5 py-4 text-xs text-muted-foreground">
+                <CheckCircle2 class="size-4 shrink-0 text-success" />
+                <span>当前无待审核资料、分支同步或认领申请。</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <!-- 最近访问的族谱（紧凑单行直达） -->
+          <Card class="gap-0 py-0">
+            <CardHeader class="flex-row items-center justify-between border-b border-border py-3.5">
+              <div class="flex items-center gap-2">
+                <CardTitle class="font-sans text-sm font-semibold text-foreground">最近访问</CardTitle>
+                <span class="text-xs tabular-nums text-muted-foreground">
+                  {{ lexicon.dashboard.statPubsLabel }} {{ pubCount }}
+                </span>
+              </div>
+              <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" @click="router.push({ name: 'publications' })">
+                全部
+                <ChevronRight class="size-3.5" />
+              </Button>
+            </CardHeader>
+
+            <CardContent class="px-0">
+              <div class="divide-y divide-border">
+                <button
+                  v-for="pub in quickJumpPubs"
+                  :key="pub.id"
+                  type="button"
+                  class="group flex w-full cursor-pointer items-center justify-between gap-2.5 px-5 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/30"
+                  @click="openPublication(pub.id)"
+                >
+                  <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span
+                      class="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 font-serif text-xs font-semibold text-foreground"
+                      aria-hidden="true"
+                    >
+                      {{ getTitleInitial(pub.title) }}
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="truncate text-sm font-medium text-foreground group-hover:text-primary">
+                        {{ pub.title || '未命名族谱' }}
+                      </div>
+                      <div class="flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground">
+                        <span class="font-mono">v{{ pub.revision }}</span>
+                        <span>·</span>
+                        <span>{{ formatRelativeTime(pub.updatedAt) }}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                </button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <!-- 系统健康与快捷工具 -->
+          <Card class="gap-0 py-0">
+            <CardHeader class="border-b border-border py-3.5">
+              <CardTitle class="font-sans text-sm font-semibold text-foreground">
+                {{ isAdmin() ? '团队与运维工具' : '常用工具' }}
+              </CardTitle>
+            </CardHeader>
+
+            <CardContent class="divide-y divide-border px-0">
+              <template v-if="isAdmin()">
+                <!-- 协同成员 -->
+                <button
+                  type="button"
+                  class="group flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-accent/40"
+                  @click="router.push({ name: 'admin-users' })"
+                >
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <Users class="size-4 shrink-0 text-muted-foreground" />
+                    <div>
+                      <div class="text-sm font-medium text-foreground">{{ lexicon.dashboard.statUsersLabel }}</div>
+                      <div class="text-xs tabular-nums text-muted-foreground">共 {{ userCount }} 位系统成员</div>
+                    </div>
+                  </div>
+                  <div v-if="visibleUsers.length > 0" class="flex shrink-0 items-center -space-x-1.5">
+                    <UserAvatar
+                      v-for="user in visibleUsers"
+                      :key="user.id"
+                      class="ring-2 ring-card"
+                      :src="user.avatarUrl"
+                      :name="user.nickname || user.username"
+                      :seed="user.username"
+                      size="sm"
+                    />
+                    <span
+                      v-if="hasMoreUsers"
+                      class="flex size-6 items-center justify-center rounded-full border border-border bg-muted text-[11px] text-muted-foreground ring-2 ring-card"
+                    >
+                      +
+                    </span>
+                  </div>
+                  <ChevronRight v-else class="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+
+                <!-- 数据一致性体检 -->
+                <div class="flex items-center justify-between gap-3 px-5 py-3">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <ShieldCheck class="size-4 shrink-0 text-muted-foreground" />
+                    <div class="min-w-0">
+                      <div class="text-sm font-medium text-foreground">数据一致性体检</div>
+                      <div class="truncate text-xs text-muted-foreground">
+                        <template v-if="consistencyReport">
+                          {{ consistencyReport.totalIssues === 0 ? '通过 · 未发现异常' : `发现 ${consistencyReport.totalIssues} 项异常` }}
+                        </template>
+                        <template v-else>核查人物与关系完整性</template>
+                      </div>
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" :disabled="checkingConsistency" @click="handleConsistencyCheck">
+                    {{ checkingConsistency ? '检查中...' : '立即体检' }}
+                  </Button>
+                </div>
+
+                <!-- 数据库备份（仅超管） -->
+                <div v-if="isSuperAdmin()" class="flex items-center justify-between gap-3 px-5 py-3">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <Download class="size-4 shrink-0 text-muted-foreground" />
+                    <div class="min-w-0">
+                      <div class="text-sm font-medium text-foreground">{{ lexicon.dashboard.backupTitle }}</div>
+                      <div class="truncate text-xs text-muted-foreground">导出完整 SQL 归档备份</div>
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" :disabled="backupLoading" @click="handleBackup">
+                    {{ backupLoading ? '备份中...' : '下载备份' }}
+                  </Button>
+                </div>
+              </template>
+
+              <template v-else>
+                <button
+                  type="button"
+                  class="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-accent/40"
+                  @click="router.push({ name: 'publications' })"
+                >
+                  <div class="flex items-center gap-2.5">
+                    <BookOpen class="size-4 shrink-0 text-muted-foreground" />
+                    <div>
+                      <div class="text-sm font-medium text-foreground">浏览经典世系范本</div>
+                      <div class="text-xs text-muted-foreground">从内置朝代世系一键拓印建谱</div>
+                    </div>
+                  </div>
+                  <ChevronRight class="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+                <button
+                  type="button"
+                  class="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-accent/40"
+                  @click="uiStore.openSettingsDialog()"
+                >
+                  <div class="flex items-center gap-2.5">
+                    <Settings class="size-4 shrink-0 text-muted-foreground" />
+                    <div>
+                      <div class="text-sm font-medium text-foreground">账户设置</div>
+                      <div class="text-xs text-muted-foreground">修改头像、昵称与登录密码</div>
+                    </div>
+                  </div>
+                  <ChevronRight class="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+              </template>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>
 
-    <!-- Create dialog -->
-    <Teleport to="body">
-      <Transition name="base-dialog">
-        <div v-if="showCreateDialog" class="dialog-overlay" role="dialog" aria-modal="true" aria-label="创建新族谱" @click.self="showCreateDialog = false" @keydown.escape="showCreateDialog = false">
-          <div class="dialog-panel" tabindex="-1">
-            <h3>创建新族谱</h3>
-            <p style="color: var(--color-neutral-6); margin: 8px 0 20px;">输入族谱名称后即可开始编撰。</p>
-            <input v-model="newTitle" placeholder="族谱名称..." class="glass-input" @keyup.enter="handleCreateFromDashboard" />
-            <input v-model="newSubtitle" placeholder="副标题（可选）..." class="glass-input" style="margin-top: 12px;" />
-            <div style="margin-top: 20px; display: flex; gap: 12px; justify-content: flex-end;">
-              <BaseButton
-                variant="ghost"
-                @click="showCreateDialog = false"
-              >
-                取消
-              </BaseButton>
-              <BaseButton
-                variant="primary"
-                @click="handleCreateFromDashboard"
-              >
-                创建
-              </BaseButton>
-            </div>
+    <!-- 空状态欢迎页 -->
+    <div v-else class="mx-auto max-w-xl py-10">
+      <Card>
+        <CardContent class="flex flex-col items-center gap-4 py-10 text-center">
+          <div class="flex size-12 items-center justify-center rounded-lg bg-primary font-serif text-xl font-semibold text-primary-foreground">
+            {{ lexicon.logo.seal }}
           </div>
+          <h2 class="m-0 text-xl font-semibold text-foreground">{{ lexicon.dashboard.welcomeTitle }}</h2>
+          <p class="m-0 max-w-md text-sm leading-relaxed text-muted-foreground">{{ lexicon.dashboard.welcomeDesc }}</p>
+          <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+            <BaseButton variant="primary" @click="showCreateDialog = true">
+              <Plus class="size-4" />
+              创建第一个族谱
+            </BaseButton>
+            <BaseButton @click="router.push({ name: 'publications' })">
+              浏览示例模板
+            </BaseButton>
+            <BaseButton variant="ghost" @click="router.push({ name: 'publications' })">
+              <Upload class="size-4" />
+              导入族谱数据
+            </BaseButton>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+
+    <!-- 创建新族谱弹窗 -->
+    <BaseDialog :visible="showCreateDialog" title="创建新族谱" maxWidth="440px" @update:visible="showCreateDialog = $event">
+      <p class="m-0 mb-4 text-sm text-muted-foreground">输入族谱名称后即可进入世系画布开始编撰。</p>
+      <div class="flex flex-col gap-3.5">
+        <div class="flex flex-col gap-1.5">
+          <Label for="dashboard-pub-title">族谱名称</Label>
+          <Input
+            id="dashboard-pub-title"
+            v-model="newTitle"
+            placeholder="例如：史氏族谱"
+            @keyup.enter="handleCreateFromDashboard"
+          />
         </div>
-      </Transition>
-    </Teleport>
+        <div class="flex flex-col gap-1.5">
+          <Label for="dashboard-pub-subtitle">副标题（可选）</Label>
+          <Input
+            id="dashboard-pub-subtitle"
+            v-model="newSubtitle"
+            placeholder="例如：卷一 · 世系总图"
+            @keyup.enter="handleCreateFromDashboard"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <BaseButton variant="ghost" @click="showCreateDialog = false">取消</BaseButton>
+        <BaseButton variant="primary" @click="handleCreateFromDashboard">创建</BaseButton>
+      </template>
+    </BaseDialog>
+
+    <!-- 认领码兑换弹窗 -->
+    <BaseDialog :visible="showRedeemDialog" title="输入人物认领码" maxWidth="420px" @update:visible="showRedeemDialog = $event">
+      <p class="m-0 mb-4 text-sm text-muted-foreground">输入族谱管理者提供的 8 位认领码，关联对应人物档案并获得协同权限。</p>
+      <div class="flex flex-col gap-1.5">
+        <Label for="dashboard-redeem-code">认领码</Label>
+        <Input
+          id="dashboard-redeem-code"
+          v-model="redeemCode"
+          placeholder="请输入 8 位认领码"
+          @keyup.enter="handleRedeemClaimCode"
+        />
+      </div>
+      <template #footer>
+        <BaseButton variant="ghost" @click="showRedeemDialog = false">取消</BaseButton>
+        <BaseButton variant="primary" :disabled="redeeming || !redeemCode.trim()" @click="handleRedeemClaimCode">
+          {{ redeeming ? '兑换中...' : '确认认领' }}
+        </BaseButton>
+      </template>
+    </BaseDialog>
   </div>
 </template>
-
-<style scoped>
-.dashboard-stage {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.dashboard-header {
-  margin-bottom: 28px;
-  padding: 0 8px;
-}
-
-.header-meta {
-  font-family: monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.2em;
-  color: var(--color-neutral-6);
-  margin-bottom: 8px;
-}
-
-.header-title {
-  font-size: 30.8px;
-  font-family: var(--font-serif);
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  margin: 0;
-  letter-spacing: 0.05em;
-}
-
-.bento-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  grid-auto-rows: minmax(150px, auto);
-  gap: 24px;
-}
-
-.bento-card {
-  border-radius: var(--radius-2xl);
-  overflow: hidden;
-  position: relative;
-  transition: transform var(--duration-slow) cubic-bezier(0.16, 1, 0.3, 1), box-shadow var(--duration-slow) ease;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-}
-
-
-.bento-card:hover {
-  transform: translateY(-4px);
-}
-
-
-/* Grid Spanning - Adaptive based on user permissions to eliminate holes */
-.card-hero {
-  grid-column: span 8;
-  grid-row: span 2;
-  border: none;
-}
-.card-stat {
-  grid-column: span 4;
-  grid-row: span 1;
-}
-.card-action {
-  grid-column: span 4;
-  grid-row: span 1;
-}
-.card-history {
-  grid-column: span 6;
-  grid-row: span 2;
-  cursor: default;
-}
-.card-history.span-major {
-  grid-column: span 8;
-}
-.card-history.span-full {
-  grid-column: span 12;
-}
-.card-users {
-  grid-column: span 3;
-  grid-row: span 1;
-}
-.card-users.span-wide {
-  grid-column: span 4;
-}
-.card-backup {
-  grid-column: span 3;
-  grid-row: span 1;
-}
-
-@media (max-width: 960px) {
-  .bento-grid {
-    grid-template-columns: 1fr;
-  }
-  .card-hero,
-  .card-stat,
-  .card-action,
-  .card-history,
-  .card-history.span-major,
-  .card-history.span-full,
-  .card-users,
-  .card-users.span-wide,
-  .card-backup {
-    grid-column: span 1 !important;
-    grid-row: auto !important;
-  }
-}
-
-/* ── Specific Card Styles ── */
-.card-eyebrow {
-  font-size: 9.8px;
-  letter-spacing: 0.25em;
-  color: var(--color-accent);
-  font-weight: 500;
-  text-transform: uppercase;
-}
-
-.card-hero {
-  position: relative;
-}
-.hero-bg-layer {
-  position: absolute;
-  inset: 0;
-  background: var(--color-card-fill);
-  border-radius: inherit;
-}
-
-.card-glass-panel {
-  position: relative;
-  z-index: 1;
-  background: var(--color-glass-bg);
-  backdrop-filter: blur(12px) saturate(120%);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
-  border: 1px solid var(--color-glass-border-highlight);
-  border-radius: var(--radius-xl);
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-[data-theme="dark"] .card-glass-panel {
-  background: var(--color-glass-bg);
-  border-color: var(--color-glass-border-highlight);
-}
-
-.hero-accent-line {
-  position: absolute;
-  left: 0;
-  top: 8%;
-  bottom: 8%;
-  width: 4px;
-  background: var(--color-accent-gradient);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  opacity: 0.8;
-}
-[data-theme="dark"] .hero-bg-layer {
-  background: var(--color-neutral-2);
-}
-
-
-
-
-
-
-
-
-.hero-pub-title {
-  font-family: var(--font-serif);
-  font-size: 42px;
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  margin: 14px 0 8px;
-}
-
-.hero-pub-subtitle {
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-6);
-  margin: 0 0 28px;
-}
-
-.hero-footer {
-  margin-top: auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-}
-
-.hero-date {
-  font-family: monospace;
-  color: var(--color-neutral-6);
-  font-size: 11.9px;
-  letter-spacing: 0.05em;
-  padding-bottom: 8px;
-}
-
-
-
-/* Stat Box */
-.card-dark {
-  background: var(--card-dark-bg, var(--color-neutral-8));
-  color: var(--card-dark-color, var(--color-card-fill));
-  padding: 28px;
-  justify-content: space-between;
-  border: none;
-}
-
-[data-theme="dark"] .card-dark {
-  border: 1px solid var(--color-card-stroke);
-}
-.stat-content {
-  display: flex;
-  flex-direction: column;
-}
-.stat-value {
-  font-family: var(--font-serif);
-  font-size: 63px;
-  line-height: 1;
-  font-weight: 400;
-  color: var(--color-accent);
-  background: none;
-  -webkit-text-fill-color: initial;
-}
-.card-users .stat-value {
-  background: linear-gradient(135deg, var(--color-neutral-10), var(--color-neutral-8));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  text-shadow: none;
-}
-[data-theme="dark"] .card-users .stat-value {
-  background: linear-gradient(135deg, var(--color-text-on-accent), var(--color-neutral-6));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.stat-value.small {
-  font-size: 49px;
-}
-.stat-label {
-  font-size: 11.9px;
-  letter-spacing: 0.1em;
-  opacity: 0.6;
-  margin-top: 8px;
-}
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  opacity: 0.1;
-  position: absolute;
-  bottom: -10px;
-  right: -10px;
-}
-
-/* Action Box */
-.card-action {
-  background: var(--color-accent-gradient);
-  color: var(--color-text-on-accent);
-  border: none;
-  box-shadow: var(--shadow-accent);
-  justify-content: center;
-  align-items: center;
-}
-.action-shimmer {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to right, transparent, rgba(255,255,255,0.2), transparent);
-  transform: skewX(-20deg) translateX(-150%);
-  animation: shimmer 4s infinite;
-}
-@keyframes shimmer {
-  0% { transform: skewX(-20deg) translateX(-150%); }
-  50%, 100% { transform: skewX(-20deg) translateX(150%); }
-}
-.action-content {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10.5px;
-}
-.action-title {
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  font-size: var(--text-copy-14);
-}
-
-/* History Box */
-.card-history {
-  padding: 20px;
-}
-.history-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 14px;
-}
-.link-btn {
-  background: none;
-  border: none;
-  color: var(--color-neutral-6);
-  font-size: 11.2px;
-  cursor: pointer;
-  transition: color var(--duration-normal);
-  padding: 0;
-}
-.link-btn:hover {
-  color: var(--color-neutral-9);
-  text-decoration: underline;
-}
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  position: relative;
-  flex: 1;
-  overflow-y: auto;
-  padding-left: 8px;
-}
-.history-list::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 17px;
-  width: 1px;
-  background: var(--color-neutral-5);
-  z-index: 0;
-}
-[data-theme="dark"] .history-list::before {
-  background: var(--color-card-stroke);
-}
-
-.history-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 16.8px;
-  padding: 11.9px 14px;
-  border-radius: var(--radius-md);
-  transition: all var(--duration-normal) cubic-bezier(0.16, 1, 0.3, 1);
-  cursor: pointer;
-  z-index: 1;
-}
-.history-thread {
-  position: absolute;
-  left: 7px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 4px var(--color-card-fill);
-  transition: transform var(--duration-normal);
-}
-[data-theme="dark"] .history-thread {
-  box-shadow: 0 0 0 4px var(--color-card-fill);
-}
-
-
-.history-arrow {
-  margin-left: auto;
-  color: var(--color-neutral-5);
-  transition: transform var(--duration-fast) var(--ease-breath), color var(--duration-fast) var(--ease-breath);
-}
-.history-item:hover .history-arrow {
-  transform: translateX(3px);
-  color: var(--color-accent);
-}
-.history-tag {
-  margin-top: 2px;
-}
-.bento-card:focus-visible,
-.history-item:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.history-item:hover {
-  background: var(--color-neutral-3);
-  transform: translateX(4px);
-}
-.history-item:hover .history-thread {
-  transform: translateY(-50%) scale(1.5);
-}
-
-.history-time {
-  font-family: monospace;
-  font-weight: 400;
-  color: var(--color-neutral-6);
-  width: 45px;
-  flex-shrink: 0;
-  text-align: right;
-}
-.history-detail {
-  flex: 1;
-  min-width: 0;
-}
-.history-title {
-  font-weight: 500;
-  font-size: 13.3px;
-  color: var(--color-neutral-9);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-
-/* Users Box */
-.card-users {
-  padding: 20px;
-  justify-content: space-between;
-}
-.users-avatars {
-  display: flex;
-  margin-left: 8px;
-}
-.avatar-circle {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(135deg, var(--color-neutral-4), var(--color-card-stroke));
-  margin-left: -8px;
-}
-.avatar-circle.more {
-  background: var(--color-neutral-9);
-  color: var(--color-card-fill);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11.2px;
-  font-weight: bold;
-}
-
-/* Backup Box */
-.card-backup {
-  background: transparent;
-  border: 1px dashed var(--color-neutral-5);
-  justify-content: center;
-  align-items: center;
-  color: var(--color-neutral-9);
-  box-shadow: none;
-}
-.card-backup:hover {
-  background: rgba(0,0,0,0.02);
-  border-style: solid;
-}
-[data-theme="dark"] .card-backup {
-  border-color: var(--color-card-stroke);
-}
-[data-theme="dark"] .card-backup:hover {
-  background: var(--color-neutral-3);
-}
-
-/* Loading State */
-.loading-state {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-neutral-6);
-  gap: 20px;
-}
-.spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(0,0,0,0.1);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-[data-theme="dark"] .spinner {
-  border-color: rgba(255,255,255,0.1);
-  border-top-color: var(--color-accent);
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* Responsive Grid */
-@media (max-width: 1280px) {
-  .card-history { grid-column: span 12; grid-row: span 2; }
-  .card-users { grid-column: span 6; }
-  .card-backup { grid-column: span 6; }
-}
-
-@media (max-width: 960px) {
-  .card-hero { grid-column: span 12; grid-row: span 2; }
-  .card-stat { grid-column: span 6; }
-  .card-action { grid-column: span 6; }
-}
-
-@media (max-width: 640px) {
-  .bento-grid { display: flex; flex-direction: column; }
-  .card-hero, .card-history { min-height: 280px; }
-  .card-stat, .card-action, .card-users, .card-backup { min-height: 140px; }
-}
-/* ── Error State ── */
-.error-stage {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-}
-.error-card {
-  max-width: 420px;
-  width: 100%;
-  background: var(--color-card-fill);
-  backdrop-filter: blur(40px) saturate(180%);
-  border-radius: var(--radius-2xl);
-  border: 1px solid var(--color-error-ghost);
-  box-shadow: var(--shadow-modal);
-  padding: 48px 40px;
-  text-align: center;
-}
-[data-theme="dark"] .error-card {
-  background: var(--color-panel-bg);
-  border-color: var(--color-error-ghost);
-}
-.error-icon {
-  color: var(--color-error);
-  margin-bottom: 16px;
-  opacity: 0.7;
-}
-.error-title {
-  font-family: var(--font-serif);
-  font-size: 21px;
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  margin: 0 0 8px;
-}
-.error-desc {
-  color: var(--color-neutral-6);
-  font-size: 13.3px;
-  margin: 0 0 24px;
-  line-height: 1.6;
-}
-.error-actions {
-  display: flex;
-  justify-content: center;
-}
-
-/* ── Welcome Empty State ── */
-.welcome-stage {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-}
-.welcome-card {
-  position: relative;
-  max-width: 520px;
-  width: 100%;
-  background: var(--color-card-fill);
-  backdrop-filter: blur(40px) saturate(180%);
-  border-radius: var(--radius-2xl);
-  border: 1px solid var(--color-neutral-2);
-  box-shadow: var(--shadow-modal);
-  overflow: hidden;
-  text-align: center;
-}
-.welcome-glow {
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at center, var(--color-accent) 0%, transparent 40%);
-  opacity: 0.06;
-  pointer-events: none;
-}
-.welcome-content {
-  position: relative;
-  padding: 64px 40px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.welcome-seal {
-  width: 72px;
-  height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-accent-gradient);
-  border-radius: var(--radius-xl);
-  font-family: var(--font-serif);
-  font-size: var(--text-title-28);
-  color: var(--color-text-on-accent);
-  margin-bottom: 24px;
-  box-shadow: var(--shadow-whisper);
-}
-.welcome-title {
-  font-family: var(--font-serif);
-  font-size: 25.2px;
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  margin: 0 0 12px;
-}
-.welcome-desc {
-  color: var(--color-neutral-6);
-  font-size: var(--text-copy-14);
-  margin: 0 0 32px;
-  line-height: 1.6;
-}
-.welcome-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-width: 320px;
-}
-
-
-/* Create dialog */
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay-scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-modal);
-  backdrop-filter: blur(var(--overlay-blur));
-}
-
-.dialog-panel {
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-2xl);
-  padding: 32px;
-  box-shadow: var(--shadow-whisper);
-  max-width: 420px;
-  width: 90%;
-  outline: none;
-}
-
-.dialog-panel h3 {
-  margin: 0 0 8px;
-  font-family: var(--font-serif);
-  font-size: var(--text-title-20);
-  font-weight: 500;
-  color: var(--color-neutral-10);
-}
-</style>
-
-

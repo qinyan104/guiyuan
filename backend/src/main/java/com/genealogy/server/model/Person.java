@@ -77,20 +77,18 @@ public class Person {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
-    /** 行级乐观锁版本号：单人编辑以它做 CAS 判定，避免整谱 revision 的误冲突。 */
+    /**
+     * 行级乐观锁版本号：JPA {@code @Version}，任何 UPDATE 都会带 {@code WHERE row_version = ?}，
+     * 陈旧实体写入会抛 {@code ObjectOptimisticLockingFailureException}（全局处理器映射 409），
+     * 不再依赖 {@code @PreUpdate} 内存自增（那只能让双方拿到相同的新版本号，静默丢更新）。
+     */
+    @Version
     @Column(name = "row_version", nullable = false)
-    private Long rowVersion = 0L;
+    private Long rowVersion;
 
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
-        if (rowVersion == null) rowVersion = 0L;
-    }
-
-    /** 任何经由 ORM 的人物行更新都会推进自身版本号，与写入通道无关。 */
-    @PreUpdate
-    protected void onUpdate() {
-        rowVersion = (rowVersion == null ? 0L : rowVersion) + 1;
     }
 
     public Long getId() { return id; }

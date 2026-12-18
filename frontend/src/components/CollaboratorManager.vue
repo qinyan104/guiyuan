@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
+import { AlertCircle, X } from 'lucide-vue-next'
 import ConfirmDialog from './ConfirmDialog.vue'
 import CollaboratorInvitePanel from './CollaboratorInvitePanel.vue'
 import CollaboratorList from './CollaboratorList.vue'
 import PersonClaimManager from './PersonClaimManager.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useCollaborators } from '../features/collaboration/useCollaborators'
 
 const props = defineProps<{
@@ -47,15 +49,22 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="collab-manager">
+  <div class="flex flex-col gap-6">
     <!-- Error strip -->
-    <Transition name="slide">
-      <div v-if="error" class="error-strip">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-        <span>{{ error }}</span>
-        <button class="error-dismiss" @click="error = null">&times;</button>
+    <Alert v-if="error" variant="destructive" class="flex items-center justify-between gap-2 rounded-lg">
+      <div class="flex items-center gap-2">
+        <AlertCircle class="size-4 shrink-0" />
+        <AlertDescription>{{ error }}</AlertDescription>
       </div>
-    </Transition>
+      <button
+        type="button"
+        class="inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-current transition-colors hover:bg-destructive/10"
+        aria-label="关闭错误提示"
+        @click="error = null"
+      >
+        <X class="size-3.5" />
+      </button>
+    </Alert>
 
     <CollaboratorInvitePanel
       v-model:searchQuery="searchQuery"
@@ -106,62 +115,3 @@ onUnmounted(() => {
     />
   </div>
 </template>
-
-<style scoped>
-.collab-manager {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.slide-enter-active,
-.slide-leave-active {
-  transition: all var(--duration-normal) ease;
-  overflow: hidden;
-}
-
-.slide-enter-from,
-.slide-leave-to {
-  opacity: 0;
-  max-height: 0;
-  margin-bottom: 0;
-}
-
-.slide-enter-to,
-.slide-leave-from {
-  opacity: 1;
-  max-height: 200px;
-}
-
-.error-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-error-muted);
-  border-radius: var(--radius-md);
-  background: var(--color-error-muted);
-  color: var(--color-error);
-  font-size: var(--text-copy-13);
-}
-
-.error-strip span {
-  flex: 1;
-}
-
-.error-dismiss {
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: currentColor;
-  cursor: pointer;
-  font-size: var(--text-copy-16);
-  line-height: 1;
-}
-
-.error-dismiss:hover {
-  background: rgba(0, 0, 0, 0.08);
-}
-</style>

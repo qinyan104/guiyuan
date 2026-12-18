@@ -168,7 +168,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
       const attr = document.documentElement.getAttribute('data-theme') as ThemeMode
       if (attr) return attr
     }
-    return 'paper'
+    return 'pure'
   }
 
   async function createCurrentStandaloneSvg(

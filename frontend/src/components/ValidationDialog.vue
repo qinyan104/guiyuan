@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, toRef } from 'vue'
+import { X } from 'lucide-vue-next'
 
 import { useFocusTrap } from '../composables/useFocusTrap'
 import ValidationPanel from '../features/validation/ValidationPanel.vue'
@@ -32,10 +33,14 @@ useFocusTrap(dialogRef, openRef, closeDialog)
 <template>
   <Teleport to="body">
     <Transition name="validation-dialog">
-      <div v-if="open" class="validation-dialog-overlay" @click.self="closeDialog">
+      <div
+        v-if="open"
+        class="validation-dialog-overlay fixed inset-0 z-[1000] grid place-items-center bg-black/40 p-3 backdrop-blur-[2px] sm:p-6"
+        @click.self="closeDialog"
+      >
         <section
           ref="dialogRef"
-          class="validation-dialog-window"
+          class="validation-dialog-window flex max-h-[min(720px,calc(100dvh-32px))] w-[min(640px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="validation-dialog-title"
@@ -43,28 +48,25 @@ useFocusTrap(dialogRef, openRef, closeDialog)
           @click.stop
           @mousedown.stop
         >
-          <div class="validation-dialog-header">
-            <div class="validation-dialog-header__title">
-              <h2 id="validation-dialog-title">数据质量校验</h2>
-              <p class="validation-dialog-subtitle">排查世系断层、生卒逻辑冲突或重名问题</p>
+          <div class="flex shrink-0 items-center justify-between gap-4 border-b border-border px-6 py-4">
+            <div class="flex flex-col gap-0.5">
+              <h2 id="validation-dialog-title" class="m-0 text-base font-semibold leading-snug tracking-tight text-foreground">
+                数据质量校验
+              </h2>
+              <p class="m-0 text-xs text-muted-foreground">
+                排查世系断层、生卒逻辑冲突或重名问题
+              </p>
             </div>
-            <button class="validation-dialog-close" type="button" aria-label="关闭" @click="closeDialog">
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+            <button
+              class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              type="button"
+              aria-label="关闭"
+              @click="closeDialog"
+            >
+              <X class="size-4" />
             </button>
           </div>
-          <div class="validation-dialog-body">
+          <div class="min-h-0 overflow-y-auto p-5">
             <ValidationPanel :pubId="pubId" @locate-person="handleLocatePerson" />
           </div>
         </section>
@@ -74,151 +76,13 @@ useFocusTrap(dialogRef, openRef, closeDialog)
 </template>
 
 <style scoped>
-.validation-dialog-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(var(--overlay-blur));
-  -webkit-backdrop-filter: blur(var(--overlay-blur));
-}
-
-.validation-dialog-window {
-  width: min(640px, calc(100vw - 32px));
-  max-height: min(720px, calc(100dvh - 32px));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-2xl);
-  background: var(--color-panel-bg);
-  box-shadow: var(--shadow-whisper), var(--shadow-ring);
-  outline: none;
-}
-
-.validation-dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--color-card-stroke);
-  flex-shrink: 0;
-}
-
-.validation-dialog-header__title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.validation-dialog-header h2 {
-  margin: 0;
-  color: var(--color-neutral-10);
-  font-family: var(--font-sans);
-  font-size: var(--text-copy-16);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.validation-dialog-subtitle {
-  margin: 0;
-  color: var(--color-neutral-6);
-  font-size: var(--text-label-12);
-  line-height: 1.4;
-}
-
-.validation-dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-neutral-6);
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) var(--ease-breath),
-    color var(--duration-fast) var(--ease-breath),
-    transform var(--duration-fast) var(--ease-breath);
-}
-
-.validation-dialog-close:hover {
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-9);
-}
-
-.validation-dialog-close:active {
-  transform: scale(0.94);
-}
-
-.validation-dialog-body {
-  min-height: 0;
-  overflow: auto;
-}
-
-.validation-dialog-body :deep(.validation-panel) {
-  padding: 20px 20px 20px;
-}
-
-.validation-dialog-body :deep(.vp-findings) {
-  max-height: min(52vh, 420px);
-  padding-right: 4px;
-}
-
 .validation-dialog-enter-active,
 .validation-dialog-leave-active {
-  transition: opacity var(--duration-panel) var(--ease-breath);
-}
-
-.validation-dialog-enter-active .validation-dialog-window,
-.validation-dialog-leave-active .validation-dialog-window {
-  transition:
-    opacity var(--duration-panel) var(--ease-breath),
-    transform var(--duration-panel) var(--ease-breath);
+  transition: opacity var(--duration-fast) ease;
 }
 
 .validation-dialog-enter-from,
 .validation-dialog-leave-to {
   opacity: 0;
-}
-
-.validation-dialog-enter-from .validation-dialog-window,
-.validation-dialog-leave-to .validation-dialog-window {
-  opacity: 0;
-  transform: translateY(8px);
-}
-
-@media (max-width: 640px) {
-  .validation-dialog-overlay {
-    padding: 12px;
-  }
-
-  .validation-dialog-window {
-    width: calc(100vw - 24px);
-    max-height: calc(100dvh - 24px);
-  }
-
-  .validation-dialog-header {
-    padding: 20px 20px 12px;
-  }
-
-  .validation-dialog-body :deep(.validation-panel) {
-    padding: 16px 20px 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .validation-dialog-enter-active,
-  .validation-dialog-leave-active,
-  .validation-dialog-enter-active .validation-dialog-window,
-  .validation-dialog-leave-active .validation-dialog-window {
-    transition: none;
-  }
 }
 </style>

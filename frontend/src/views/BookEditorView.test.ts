@@ -1,9 +1,10 @@
 import { enableAutoUnmount, flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import AppSelect from '../components/AppSelect.vue'
 import { buildPublicationBookModel } from '../features/book-editor/bookModel'
 import { buildPublicationMarkdown } from '../features/book-editor/bookPublicationExport'
-import type { PublicationData } from '../types/family'
+import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 
 const mocks = vi.hoisted(() => ({
   getPublication: vi.fn(),
@@ -460,11 +461,48 @@ describe('BookEditorView', () => {
     expect(wrapper.get('[data-testid="guji-preview-frame"]').attributes('srcdoc')).toContain('外嫁支录')
   })
 
+  it('copies complete Markdown content from the preview header bar', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = shallowMount(BookEditorView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="copy-markdown"]').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith(buildPublicationMarkdown(publication()))
+    expect(wrapper.get('[role="status"]').text()).toBe('Markdown 全文已复制')
+  })
+
   it('returns to the current publication', async () => {
     const wrapper = shallowMount(BookEditorView)
     await flushPromises()
     await wrapper.get('[data-testid="back-publication"]').trigger('click')
 
     expect(mocks.routerPush).toHaveBeenCalledWith('/publication/7')
+  })
+
+  it('renders a builtin sample without calling the publication API and returns to the sample canvas', async () => {
+    const sample = publication()
+    sample.title = '唐朝帝王世系图'
+
+    const wrapper = shallowMount(BookEditorView, {
+      global: {
+        provide: {
+          [PUBLICATION_CONTEXT_KEY as symbol]: {
+            pub: { publication: sample },
+            sampleId: ref('tang'),
+          },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(mocks.getPublication).not.toHaveBeenCalled()
+    expect(wrapper.get('.markdown-preview').text()).toContain('唐朝帝王世系图')
+
+    await wrapper.get('[data-testid="back-publication"]').trigger('click')
+
+    expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'sample-preview', params: { sampleId: 'tang' } })
   })
 })

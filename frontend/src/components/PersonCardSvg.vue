@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { usePersonPhoto } from '../composables/usePersonPhoto'
-
-import { getPersonStatusLabel, isPersonDeceased } from '../lib/personStatus'
 import { resolvePersonYear } from '../lib/dateUtils'
+import { getPersonStatusLabel, isPersonDeceased } from '../lib/personStatus'
 import type { Person, PositionedCard, PublicationSettings } from '../types/family'
 
 const props = defineProps<{
@@ -17,7 +16,7 @@ const props = defineProps<{
   hasShadow?: boolean
 }>()
 
-const photoUrl = usePersonPhoto(
+const { photoUrl, failed: photoFailed } = usePersonPhoto(
   () => props.person.avatarUrl,
   () => props.settings.showCard && props.settings.showPhoto,
 )
@@ -120,8 +119,13 @@ const detailRows = computed(() => {
   return rows.slice(0, 3)
 })
 
+const nameChars = computed(() => Array.from(props.person.name))
+const sealName = computed(() => nameChars.value.slice(0, 2).join(''))
+const lineageBadgeChars = computed(() => Array.from(lineageBadge.value))
+const imperialBadgeChars = computed(() => (imperialBadge.value ? Array.from(imperialBadge.value.label) : []))
+
 const nameFontSize = computed(() => {
-  const count = props.person.name.length
+  const count = nameChars.value.length
   if (count >= 7) return 21 * props.settings.fontScale
   if (count >= 5) return 24 * props.settings.fontScale
   return 28 * props.settings.fontScale
@@ -152,8 +156,8 @@ const compactLineColor = computed(() => {
 const compactNameStartY = computed(() => compactNameFontSize.value + 10)
 const compactNameStep = computed(() => {
   const size = compactNameFontSize.value
-  if (props.person.name.length === 2) return size * 1.9
-  if (props.person.name.length === 3) return size * 1.55
+  if (nameChars.value.length === 2) return size * 1.9
+  if (nameChars.value.length === 3) return size * 1.55
   return size * 1.28
 })
 
@@ -387,7 +391,7 @@ function handleMouseLeave() {
         }"
       >
         <tspan
-          v-for="(char, index) in person.name"
+          v-for="(char, index) in nameChars"
           :key="index"
           :x="card.width / 2"
           :dy="index === 0 ? 0 : compactNameStep"
@@ -429,7 +433,7 @@ function handleMouseLeave() {
         }"
       >
         <tspan
-          v-for="(char, index) in lineageBadge.split('')"
+          v-for="(char, index) in lineageBadgeChars"
           :key="index"
           :x="card.width / 2 + 23 * settings.fontScale"
           :dy="index === 0 ? 0 : 12 * settings.fontScale"
@@ -444,7 +448,7 @@ function handleMouseLeave() {
           :x="card.width / 2 - 30 * settings.fontScale"
           :y="12 * settings.fontScale"
           :width="14 * settings.fontScale"
-          :height="imperialBadge.label.length * 12 * settings.fontScale + 8"
+          :height="imperialBadgeChars.length * 12 * settings.fontScale + 8"
           fill="var(--bg-panel, #ffffff)"
           stroke="var(--accent-amber, #0071e3)"
           stroke-width="0.8"
@@ -462,7 +466,7 @@ function handleMouseLeave() {
           }"
         >
           <tspan
-            v-for="(char, index) in imperialBadge.label.split('')"
+            v-for="(char, index) in imperialBadgeChars"
             :key="index"
             :x="card.width / 2 - 23 * settings.fontScale"
             :dy="index === 0 ? 0 : 12 * settings.fontScale"
@@ -490,7 +494,7 @@ function handleMouseLeave() {
     <g v-if="settings.showCard && isSu" class="card-seal">
       <rect :x="card.width - 42" :y="85" width="24" height="24" fill="none" stroke="var(--accent-amber)" stroke-width="1.5" />
       <text :x="card.width - 30" :y="102" font-size="8" text-anchor="middle" fill="var(--accent-amber)" font-family="KaiTi, serif">
-        {{ person.name.slice(0, 2) }}
+        {{ sealName }}
       </text>
     </g>
 
@@ -517,6 +521,7 @@ function handleMouseLeave() {
         :ry="isOu ? 0 : 4"
       />
       <image
+        v-if="!photoFailed"
         :href="photoUrl"
         :data-original-photo-url="person.avatarUrl"
         :x="card.width / 2 - photoWidth / 2"
@@ -526,6 +531,16 @@ function handleMouseLeave() {
         preserveAspectRatio="xMidYMid meet"
         :clip-path="isSu ? `url(#avatar-clip-su-${person.id})` : undefined"
       />
+      <g v-else class="person-card__photo-failed" data-photo-failed="true">
+        <path
+          class="person-card__photo-failed-mark"
+          :d="`M ${card.width / 2 - 10} ${photoY + photoHeight / 2 - 10} L ${card.width / 2 + 10} ${photoY + photoHeight / 2 + 10} M ${card.width / 2 + 10} ${photoY + photoHeight / 2 - 10} L ${card.width / 2 - 10} ${photoY + photoHeight / 2 + 10}`"
+          fill="none"
+          stroke="var(--border-color)"
+          stroke-width="1.5"
+          stroke-linecap="round"
+        />
+      </g>
       <rect
         :x="card.width / 2 - photoWidth / 2"
         :y="photoY"
@@ -538,11 +553,11 @@ function handleMouseLeave() {
         :ry="isOu ? 0 : (isSu ? photoWidth / 2 : 4)"
       />
     </g>
-    <g v-else-if="settings.showCard">
-      <circle class="person-card__seal" :cx="card.width / 2" :cy="card.height * 0.42" :r="card.width * 0.18" />
+    <g v-else-if="settings.showCard && settings.showPhoto">
+      <circle class="person-card__seal" :cx="card.width / 2" :cy="photoY + photoHeight / 2" :r="card.width * 0.18" />
       <path
         class="person-card__seal-mark"
-        :d="`M ${card.width / 2 - 10} ${card.height * 0.42} Q ${card.width / 2} ${card.height * 0.42 - 16} ${card.width / 2 + 10} ${card.height * 0.42}`"
+        :d="`M ${card.width / 2 - 10} ${photoY + photoHeight / 2} Q ${card.width / 2} ${photoY + photoHeight / 2 - 16} ${card.width / 2 + 10} ${photoY + photoHeight / 2}`"
       />
     </g>
 

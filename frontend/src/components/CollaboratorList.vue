@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { Loader2, Lock, Star, Trash2 } from 'lucide-vue-next'
 import AppSelect from './AppSelect.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
 import type { AccessRecord } from '../api/accessManage'
-import { FALLBACK_REDACTION_PROFILE } from '../features/collaboration/useCollaborators'
+import { parseRedactionProfile } from '../features/collaboration/useCollaborators'
 import BaseButton from './BaseButton.vue'
 import BaseTag from './BaseTag.vue'
 
@@ -21,24 +22,25 @@ function avatarLetter(name: string | undefined): string {
   return name && name.length > 0 ? name.charAt(0).toUpperCase() : '?'
 }
 
+function avatarClass(role: string): string {
+  if (role === 'OWNER') return 'bg-primary text-primary-foreground'
+  if (role === 'EDITOR') return 'bg-foreground/85 text-background'
+  return 'bg-muted text-foreground'
+}
+
 function parseProfile(profileStr?: string) {
-  // 缺失/损坏时回退到后端真正会用的默认值，避免界面谎报脱敏状态。
-  try {
-    return profileStr ? JSON.parse(profileStr) : { ...FALLBACK_REDACTION_PROFILE }
-  } catch {
-    return { ...FALLBACK_REDACTION_PROFILE }
-  }
+  return parseRedactionProfile(profileStr)
 }
 </script>
 
 <template>
-  <section class="list-section">
-    <div class="section-header-row">
-      <h4 class="section-title">协作者 ({{ records.length }})</h4>
+  <section class="flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+      <h4 class="m-0 text-sm font-semibold text-foreground">协作者 ({{ records.length }})</h4>
     </div>
 
-    <div v-if="loading" class="loading-state">
-      <div class="spinner"></div>
+    <div v-if="loading" class="flex flex-col items-center justify-center gap-2.5 py-8 text-xs text-muted-foreground">
+      <Loader2 class="size-5 animate-spin text-primary" />
       <span>加载中...</span>
     </div>
 
@@ -50,23 +52,30 @@ function parseProfile(profileStr?: string) {
       description="在上方搜索并邀请他人。"
     />
 
-    <div v-else class="user-list">
-      <div v-for="record in records" :key="record.id" class="user-card">
-        <div class="user-card-main">
-          <div class="user-card-left">
-            <span :class="['user-avatar', record.role.toLowerCase()]">
+    <div v-else class="flex flex-col gap-2">
+      <div
+        v-for="record in records"
+        :key="record.id"
+        class="user-card rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-foreground/20"
+      >
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex min-w-0 items-center gap-3">
+            <span
+              class="flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+              :class="avatarClass(record.role)"
+            >
               {{ avatarLetter(record.nickname) }}
             </span>
-            <div class="user-meta">
-              <span class="user-name">{{ record.nickname }}</span>
-              <span class="user-username">@{{ record.username }}</span>
+            <div class="flex min-w-0 flex-col">
+              <span class="truncate text-sm font-medium text-foreground">{{ record.nickname }}</span>
+              <span class="truncate text-xs text-muted-foreground">@{{ record.username }}</span>
             </div>
           </div>
 
-          <div class="user-card-right">
+          <div class="flex shrink-0 items-center gap-2">
             <template v-if="record.role === 'OWNER'">
               <BaseTag variant="accent" size="lg" pill>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+                <Star class="mr-1 size-3 fill-current" />
                 所有者
               </BaseTag>
             </template>
@@ -74,77 +83,98 @@ function parseProfile(profileStr?: string) {
               <AppSelect
                 variant="inline"
                 :modelValue="record.role"
-                :options="[{value:'EDITOR',label:'编辑者'},{value:'VIEWER',label:'浏览者'}]"
+                :options="[{ value: 'EDITOR', label: '编辑者' }, { value: 'VIEWER', label: '浏览者' }]"
                 @change="(v: string) => $emit('role-change', record, v as 'EDITOR' | 'VIEWER')"
               />
               <BaseButton
                 variant="ghost"
                 size="sm"
-                class="remove-btn"
+                class="remove-btn text-destructive hover:bg-destructive/10 hover:text-destructive"
                 title="移除协作者"
                 aria-label="移除协作者"
                 @click="$emit('remove', record)"
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
+                <Trash2 class="size-4" />
               </BaseButton>
             </template>
           </div>
         </div>
 
-        <Transition name="expand">
-          <div v-if="record.role === 'VIEWER'" class="privacy-section">
-            <div class="privacy-header">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-              隐私脱敏
-            </div>
-            <div class="privacy-grid">
-              <label class="privacy-field">
-                <span>生卒日期</span>
-                <AppSelect variant="privacy" :modelValue="parseProfile(record.redactionProfile).dates" :options="[{value:'NONE',label:'公开'},{value:'LIVING',label:'隐藏在世'},{value:'ALL',label:'全部隐藏'}]" @change="(v: string) => $emit('profile-change', record, 'dates', v)" />
-              </label>
-              <label class="privacy-field">
-                <span>个人简介</span>
-                <AppSelect variant="privacy" :modelValue="parseProfile(record.redactionProfile).note" :options="[{value:'NONE',label:'公开'},{value:'LIVING',label:'隐藏在世'},{value:'ALL',label:'全部隐藏'}]" @change="(v: string) => $emit('profile-change', record, 'note', v)" />
-              </label>
-              <label class="privacy-field">
-                <span>照片</span>
-                <AppSelect variant="privacy" :modelValue="parseProfile(record.redactionProfile).photo" :options="[{value:'NONE',label:'公开'},{value:'LIVING',label:'隐藏在世'},{value:'ALL',label:'全部隐藏'}]" @change="(v: string) => $emit('profile-change', record, 'photo', v)" />
-              </label>
-            </div>
+        <div
+          v-if="record.role === 'VIEWER'"
+          class="mt-3.5 rounded-xl border border-border bg-muted/40 p-3.5"
+        >
+          <div class="mb-2.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <Lock class="size-3 text-muted-foreground" />
+            <span>隐私脱敏</span>
           </div>
-        </Transition>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">生卒日期</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).dates"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'dates', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">个人简介</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).note"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'note', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">照片</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).photo"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'photo', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">姓名</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).name"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'MASK', label: '在世打码' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'name', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">性别</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).gender"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'gender', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">宗族</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).clan"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'clan', v)"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-medium text-muted-foreground">字辈</span>
+              <AppSelect
+                variant="privacy"
+                :modelValue="parseProfile(record.redactionProfile).titleName"
+                :options="[{ value: 'NONE', label: '公开' }, { value: 'LIVING', label: '隐藏在世' }, { value: 'ALL', label: '全部隐藏' }]"
+                @change="(v: string) => $emit('profile-change', record, 'titleName', v)"
+              />
+            </label>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 </template>
-
-<style scoped>
-.expand-enter-active, .expand-leave-active { transition: all var(--duration-normal) ease; overflow: hidden; }
-.expand-enter-from, .expand-leave-to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
-.section-header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.section-title { margin: 0; font-size: var(--text-copy-14); font-weight: 600; color: var(--color-neutral-9); }
-.loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 20px; color: var(--color-neutral-6); font-size: var(--text-copy-13); }
-.spinner { width: 24px; height: 24px; border: 2px solid var(--color-neutral-3); border-top-color: var(--color-accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.user-list { display: flex; flex-direction: column; gap: 6px; }
-.user-card { background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-lg); padding: 14px 20px; transition: all var(--duration-normal) ease; }
-.user-card:hover { border-color: var(--color-neutral-5); box-shadow: var(--shadow-float); transform: translateY(-1px); }
-.user-card-main { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.user-card-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.user-avatar { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--text-copy-16); font-weight: 500; flex-shrink: 0; color: var(--color-neutral-1); }
-.user-avatar.owner { background: var(--color-accent-gradient); box-shadow: var(--shadow-whisper); }
-.user-avatar.editor { background: var(--color-info); box-shadow: var(--shadow-whisper); }
-.user-avatar.viewer { background: var(--color-neutral-6); box-shadow: var(--shadow-whisper); }
-.user-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.user-name { font-size: var(--text-copy-14); font-weight: 500; color: var(--color-neutral-9); }
-.user-username { font-size: var(--text-label-12); color: var(--color-neutral-6); }
-.user-card-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.remove-btn { padding: 4px 8px; color: var(--color-error); }
-.remove-btn:hover { background: var(--color-error-muted); color: var(--color-error); }
-.privacy-section { margin-top: 14px; padding: 14px 16px; background: var(--color-neutral-1); border: 1px solid var(--color-neutral-4); border-radius: var(--radius-md); }
-.privacy-header { display: flex; align-items: center; gap: 6px; font-size: var(--text-label-12); font-weight: 500; color: var(--color-neutral-7); margin-bottom: 12px; }
-.privacy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.privacy-field { display: flex; flex-direction: column; gap: 6px; }
-.privacy-field > span { font-size: 11px; font-weight: 500; color: var(--color-neutral-6); }
-@media (max-width: 640px) { .user-card-main, .user-card-right { align-items: flex-start; flex-direction: column; } .privacy-grid { grid-template-columns: 1fr; } }
-</style>

@@ -99,7 +99,7 @@ textarea {
    系统级按钮微压感触感与路由 View Transition 动效
    ═══════════════════════════════════════════════════════════════════════════ */
 
-button,
+button:not([data-slot]),
 .btn,
 .action-btn,
 .action-icon-btn,
@@ -110,7 +110,7 @@ button,
     background-color var(--duration-fast) var(--ease-breath);
 }
 
-button:active,
+button:not([data-slot]):active,
 .btn:active,
 .action-btn:active,
 .action-icon-btn:active,

@@ -86,7 +86,7 @@ function revealPersonInCanvas(personId: string, options: { center?: boolean } = 
       padding: 40,
       leftInset,
       rightInset,
-      topInset: 84,
+      topInset: 72,
       bottomInset: 48,
       center: options.center,
     })
@@ -232,7 +232,7 @@ function goBackToList() {
   router.push({ name: 'publications' })
 }
 
-function goPublicationRoute(name: 'publication-stats' | 'publication-timeline') {
+function goPublicationRoute(name: 'publication-stats' | 'publication-timeline' | 'publication-activity') {
   router.push({ name, params: { id: props.publicationId } })
 }
 
@@ -270,7 +270,7 @@ watch(
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell relative flex h-screen w-screen min-w-0 flex-col overflow-hidden bg-background text-foreground">
     <WorkbenchHeader
       :fileName="fileOps.draftFileName.value"
       :dirty="fileOps.hasUnsavedFileChanges.value"
@@ -294,16 +294,19 @@ watch(
       @go-back="goBackToList"
       @view-stats="goPublicationRoute('publication-stats')"
       @view-timeline="goPublicationRoute('publication-timeline')"
+      @view-activity="goPublicationRoute('publication-activity')"
     />
 
     <FeedbackStrip
+      floating
+      :autoDismissMs="3500"
       :errorMessage="feedback.errorMessage.value"
       :statusMessage="feedback.statusMessage.value"
       @dismiss="feedback.dismiss"
     />
 
-    <main class="workspace">
-      <section class="editor-workspace">
+    <main class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <section class="relative min-h-0 flex-1 overflow-hidden bg-[var(--color-canvas-bg)]">
         <WorkbenchPanels
           :layoutPanelOpen="panels.layoutPanelOpen.value"
           :historyOpen="panels.historyOpen.value"
@@ -336,7 +339,8 @@ watch(
           @open-editor="openEditor"
           @reveal-selected-person="revealSelectedPerson"
           @focus-selected-branch="() => { if (!context.isReadOnly.value) relActions.focusSelectedBranch() }"
-          @close-layout="panels.layoutPanelOpen.value = false" @open-kinship="showKinshipDialog = true"
+          @close-layout="panels.layoutPanelOpen.value = false"
+          @open-kinship="showKinshipDialog = true"
           @close-history="panels.historyOpen.value = false"
           @close-validation="validationOpen = false"
           @locate-person="locateAndSelectPerson"
@@ -346,6 +350,7 @@ watch(
           ref="canvasRef"
           v-model:panX="context.viewportPan.value.x"
           v-model:panY="context.viewportPan.value.y"
+          class="!min-h-0 h-full w-full"
           :publication="context.pub.publication"
           :settings="context.pub.settings"
           :layout="context.pub.layout.value"
@@ -408,27 +413,32 @@ watch(
 
         <div
           v-if="!context.isReadOnly.value && unreachedPeopleList.length > 0"
-          class="unreached-dock"
+          class="absolute bottom-4 left-4 z-30 flex flex-col-reverse items-start gap-2"
         >
           <button
             type="button"
-            class="unreached-pill"
+            class="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-border bg-card/95 px-3 text-xs font-medium text-foreground shadow-xs backdrop-blur-md transition-colors hover:bg-accent"
             @click="unreachedPanelOpen = !unreachedPanelOpen"
           >
-            未接入主图 · {{ unreachedPeopleList.length }} 人
+            <span>未接入主图 · {{ unreachedPeopleList.length }} 人</span>
           </button>
-          <div v-if="unreachedPanelOpen" class="unreached-popover">
-            <div class="unreached-popover__head">点击人物可在右侧抽屉「改挂父母」或「关联已有配偶」接入主树</div>
-            <div class="unreached-popover__list">
+          <div
+            v-if="unreachedPanelOpen"
+            class="max-h-60 w-64 overflow-y-auto rounded-xl border border-border bg-card/95 p-2 shadow-lg backdrop-blur-md"
+          >
+            <div class="mb-1.5 border-b border-dashed border-border px-1.5 pb-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              点击人物可在右侧抽屉「改挂父母」或「关联已有配偶」接入主树
+            </div>
+            <div class="flex flex-col gap-0.5">
               <button
                 v-for="p in unreachedPeopleList"
                 :key="p.id"
                 type="button"
-                class="unreached-item"
+                class="flex w-full cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
                 @click="handleSelectPerson(p.id)"
               >
-                <span>{{ p.name }}</span>
-                <span v-if="p.birth" class="unreached-item__meta">{{ p.birth }}</span>
+                <span class="font-medium">{{ p.name }}</span>
+                <span v-if="p.birth" class="text-[11px] text-muted-foreground">{{ p.birth }}</span>
               </button>
             </div>
           </div>
@@ -455,144 +465,3 @@ watch(
     />
   </div>
 </template>
-
-<style scoped>
-.app-shell {
-  --workbench-header-bg: var(--color-panel-bg);
-  --workbench-header-border: var(--color-card-stroke);
-  --workbench-header-shadow: var(--shadow-whisper);
-  --workbench-panel-bg: var(--color-panel-bg);
-  --workbench-panel-strong: var(--color-card-fill);
-  --workbench-panel-muted: var(--color-neutral-3);
-  --workbench-line-soft: var(--color-card-stroke);
-  --workbench-text-main: var(--color-neutral-10);
-  --workbench-text-sub: var(--color-neutral-8);
-  --workbench-text-soft: var(--color-neutral-7);
-  --workbench-accent-strong: var(--color-accent);
-  --workbench-accent-bg: var(--color-accent-gradient);
-  --workbench-accent-text: var(--color-text-on-accent);
-  --bg-panel: var(--workbench-panel-bg);
-  --bg-panel-strong: var(--workbench-panel-strong);
-  --bg-paper: var(--color-card-fill);
-  --line-soft: var(--workbench-line-soft);
-  --text-main: var(--workbench-text-main);
-  --text-sub: var(--workbench-text-sub);
-  --text-soft: var(--workbench-text-soft);
-  --accent-earth: var(--workbench-accent-strong);
-  --accent-btn-bg: var(--workbench-accent-bg);
-  --accent-btn-color: var(--workbench-accent-text);
-  --glass-border-highlight: var(--color-glass-border-highlight);
-  --glass-border-shadow: var(--color-glass-border-shadow);
-  min-width: 0;
-  min-height: 100vh;
-  padding: 12px 12px 24px;
-  background: var(--color-neutral-1);
-  color: var(--workbench-text-main);
-  position: relative;
-}
-
-.workspace {
-  display: block;
-  position: relative;
-}
-
-.editor-workspace {
-  position: relative;
-  min-height: calc(100vh - 140px);
-  border-radius: var(--radius-2xl);
-  overflow: hidden;
-  background: var(--color-canvas-bg);
-  border: 1px solid var(--color-card-stroke);
-}
-
-.unreached-dock {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  z-index: var(--z-popover);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.unreached-pill {
-  padding: 6px 12px;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-9);
-  font-size: var(--text-label-12);
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: var(--shadow-whisper);
-  transition: all var(--duration-fast);
-}
-
-.unreached-pill:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.unreached-popover {
-  width: 260px;
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 8px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  box-shadow: var(--shadow-whisper);
-}
-
-.unreached-popover__head {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-  padding: 2px 4px 6px;
-  border-bottom: 1px dashed var(--color-card-stroke);
-  margin-bottom: 6px;
-}
-
-.unreached-popover__list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.unreached-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  padding: 6px 8px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-neutral-9);
-  font-size: var(--text-label-12);
-  cursor: pointer;
-  text-align: left;
-  transition: background var(--duration-fast);
-}
-
-.unreached-item:hover {
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-}
-
-.unreached-item__meta {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-
-@media (max-width: 960px) {
-  .app-shell {
-    padding: 8px 8px 20px;
-  }
-
-  .editor-workspace {
-    min-height: calc(100vh - 128px);
-    border-radius: var(--radius-2xl);
-  }
-}
-</style>

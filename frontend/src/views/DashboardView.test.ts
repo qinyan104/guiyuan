@@ -18,13 +18,32 @@ vi.mock('../api/auth', () => ({
 }))
 
 vi.mock('../api/admin', () => ({
-  adminListUsers: vi.fn(),
+  adminListUsers: vi.fn().mockResolvedValue({ items: [], page: 0, size: 5, total: 0, totalPages: 0 }),
   adminBackupDatabase: vi.fn(),
+  adminCheckConsistency: vi.fn().mockResolvedValue({ totalIssues: 0, issues: [] }),
+}))
+
+vi.mock('../api/audit', () => ({
+  listLogs: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('../api/review', () => ({
+  listReviews: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('../api/branchStewardship', () => ({
+  listBranchSyncRequests: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('../api/claim', () => ({
+  listClaims: vi.fn().mockResolvedValue([]),
+  redeemClaimInvite: vi.fn(),
 }))
 
 vi.mock('../api/publication', () => ({
   listPublications: vi.fn(),
   createPublication: vi.fn(),
+  getPublicationActivity: vi.fn().mockResolvedValue([]),
 }))
 
 describe('DashboardView', () => {
@@ -116,5 +135,25 @@ describe('DashboardView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('族谱总数')
     expect(wrapper.text()).toContain('新建族谱')
+  })
+
+  it('renders activity chart, recent feed, and inbox modules', async () => {
+    const wrapper = mount(DashboardView, {
+      global: {
+        stubs: {
+          Teleport: {
+            template: '<div><slot /></div>',
+          },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('近 14 天活跃趋势')
+    expect(wrapper.text()).toContain('近期编修动态')
+    expect(wrapper.text()).toContain('待处理事项')
+    expect(wrapper.text()).toContain('出版导出')
+    expect(wrapper.text()).toContain('世系统计')
   })
 })

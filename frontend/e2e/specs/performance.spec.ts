@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { authenticatedRequest, loginPage, loginViaApi, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
+import { canvasSelectors } from '../pages/canvas.page'
+import { clickVisiblePersonCard, workbenchSelectors } from '../pages/workbench.page'
 const PEOPLE_COUNT = Number(process.env.PERF_PEOPLE ?? 1000)
 const SETTINGS = {
   paper: 'A3',
@@ -159,6 +161,8 @@ test.describe('Publication browser performance', () => {
     })
 
     await loginPage(page, TEST_USERNAME, TEST_PASSWORD)
+    const canvasUi = canvasSelectors(page)
+    const workbenchUi = workbenchSelectors(page)
     const profiler = process.env.E2E_CPU_PROFILE ? await context.newCDPSession(page) : null
     if (profiler) {
       await profiler.send('Profiler.enable')
@@ -178,7 +182,7 @@ test.describe('Publication browser performance', () => {
     const navigationToResponseMs = Date.now() - apiStartedAt
     expect(publicationResponse.ok()).toBeTruthy()
 
-    const firstCard = page.locator('.person-card').first()
+    const firstCard = canvasUi.visiblePersonCards.first()
     await expect(firstCard).toBeVisible({ timeout: 30_000 })
     const firstCardMs = Date.now() - navigationStartedAt
 
@@ -203,7 +207,7 @@ test.describe('Publication browser performance', () => {
     }))
     const apiMs = browserTimings.resources.find((resource) => resource.name.endsWith(`/api/publications/${publicationId}`))?.duration ?? navigationToResponseMs
 
-    const viewport = page.locator('.canvas-viewport')
+    const viewport = canvasUi.viewport
     const box = await viewport.boundingBox()
     const framePromise = sampleFrames(page, 1000)
     const dragStartedAt = Date.now()
@@ -227,26 +231,24 @@ test.describe('Publication browser performance', () => {
     const zoomMs = Date.now() - zoomStartedAt
 
     const editorStartedAt = Date.now()
-    const visibleCard = page.locator('.person-card').first()
-    await visibleCard.click()
-    await expect(page.locator('.ped-overlay')).toBeVisible()
+    await clickVisiblePersonCard(page)
+    await expect(workbenchUi.editor).toBeVisible()
     const editorOpenMs = Date.now() - editorStartedAt
 
-    const editorNameInput = page.locator('.ped-inp--hero')
+    const editorNameInput = workbenchUi.editorNameInput
     const originalName = await editorNameInput.inputValue()
     const editStartedAt = Date.now()
     await editorNameInput.fill(`${originalName}x`)
     await editorNameInput.fill(originalName)
     const editInputMs = Date.now() - editStartedAt
-    await page.locator('.ped-close-btn').click()
-    await expect(page.locator('.ped-overlay')).toBeHidden()
+    await workbenchUi.editor.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(workbenchUi.editor).not.toBeVisible()
 
     const panelStartedAt = Date.now()
-    const layoutToggle = page.locator('.tool-btn--panel').first()
-    await layoutToggle.click()
-    await expect(page.locator('.layout-panel')).toBeVisible()
-    await page.locator('.layout-panel .floating-panel__close').click()
-    await expect(page.locator('.layout-panel')).toBeHidden()
+    await canvasUi.toolPanelButton.click()
+    await expect(canvasUi.layoutPanel).toBeVisible()
+    await canvasUi.layoutPanelClose.click()
+    await expect(canvasUi.layoutPanel).toBeHidden()
     const layoutPanelMs = Date.now() - panelStartedAt
 
     const metrics: PerfMetrics = {
@@ -261,8 +263,8 @@ test.describe('Publication browser performance', () => {
       editorOpenMs,
       editInputMs,
       layoutPanelMs,
-      cardNodes: await page.locator('.person-card').count(),
-      lineNodes: await page.locator('.tree-lines path, .tree-lines circle').count(),
+      cardNodes: await canvasUi.visiblePersonCards.count(),
+      lineNodes: await canvasUi.treeLines.count(),
       longTasks: await page.evaluate(() => window.__publicationPerf?.longTasks ?? []),
       marks: browserTimings.marks,
       audit: browserTimings.audit,

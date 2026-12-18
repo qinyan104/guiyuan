@@ -81,10 +81,8 @@ class GedcomAdversarialRoundTripTest {
             Person actual = imported.people().values().stream()
                     .filter(p -> p.name().equals(expected.name())).findFirst().orElseThrow();
             personIds.put(expected.id(), actual.id());
-            assertEquals(expected.birth() != null ? expected.birth() :
-                    expected.birthYear() == null ? null : expected.birthYear().toString(), actual.birth(), expected.name());
-            assertEquals(expected.death() != null ? expected.death() :
-                    expected.deathYear() == null ? null : expected.deathYear().toString(), actual.death(), expected.name());
+            assertEquals(expected.birth(), actual.birth(), expected.name());
+            assertEquals(expected.death(), actual.death(), expected.name());
             assertEquals(expected.birthYear(), actual.birthYear(), expected.name());
             assertEquals(expected.deathYear(), actual.deathYear(), expected.name());
             assertEquals(expected.birthCalendar(), actual.birthCalendar(), expected.name());

@@ -55,7 +55,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String username = jwtService.extractUsername(jwt);
         Integer tokenVersion = jwtService.extractTokenVersion(jwt);
         userRepository.findByUsername(username).ifPresent(user -> {
-            if (tokenVersion != null && tokenVersion != user.getTokenVersion()) {
+            // Tokens issued before the tokenVersion claim existed must not bypass
+            // password-change revocation: a missing tv claim is treated as invalid.
+            if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
                 return;
             }
             // The role claim is historical client data; authorization must use the

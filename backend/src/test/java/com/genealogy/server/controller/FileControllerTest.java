@@ -273,14 +273,27 @@ public class FileControllerTest {
     }
 
     @Test
-    void publicationFileDownloadRequiresReadPermission() throws Exception {
+    void publicationFileDownloadRequiresEditPermission() throws Exception {
         UploadedFile file = storedFile("publication.jpg");
         file.setPublicationId(42L);
         when(uploadedFileRepository.findById(10L)).thenReturn(Optional.of(file));
         binaryStorage.put(file.getStorageKey(), new byte[]{4, 5});
 
         mockMvc.perform(get("/api/files/10")).andExpect(status().isOk());
-        verify(authorizationService).require(any(), eq(42L), eq(AccessPermission.READ_FULL));
+        verify(authorizationService).require(any(), eq(42L), eq(AccessPermission.EDIT));
+    }
+
+    @Test
+    void viewerCannotDownloadRawPublicationAttachment() throws Exception {
+        UploadedFile file = storedFile("publication-scan.pdf");
+        file.setPublicationId(42L);
+        when(uploadedFileRepository.findById(10L)).thenReturn(Optional.of(file));
+        doThrow(new ForbiddenException("权限不足，无法执行此操作"))
+                .when(authorizationService).require(any(), eq(42L), eq(AccessPermission.EDIT));
+
+        mockMvc.perform(get("/api/files/10")).andExpect(status().isForbidden());
+        verify(binaryStorage, never()).exists(any());
+        verify(binaryStorage, never()).get(any());
     }
 
     @Test

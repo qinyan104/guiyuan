@@ -56,7 +56,7 @@ class BranchStewardshipSyncIntegrationTest {
         Person mount = personRepository.saveAndFlush(person(master.getId(), "mount", "根人物"));
         mount.setBirth("总谱原有生年");
         mount.setNote("总谱原有备注");
-        personRepository.saveAndFlush(mount);
+        mount = personRepository.saveAndFlush(mount);
         Person masterOther = personRepository.saveAndFlush(person(master.getId(), "other", "总谱其他人物"));
         Family unrelatedFamily = familyRepository.saveAndFlush(family(master.getId(), "master-family"));
 
@@ -70,7 +70,7 @@ class BranchStewardshipSyncIntegrationTest {
         sourcePhoto.setMimeType("image/png");
         sourcePhoto.setData(new byte[]{1, 2, 3});
         root.setPhotoId(photoRepository.saveAndFlush(sourcePhoto).getId());
-        personRepository.saveAndFlush(root);
+        root = personRepository.saveAndFlush(root);
         Person child = personRepository.saveAndFlush(person(branch.getId(), "child", "支谱子女"));
         Family sourceFamily = familyRepository.saveAndFlush(family(branch.getId(), "branch-family"));
         familyMemberRepository.saveAndFlush(member(sourceFamily.getId(), root.getId(), "adult"));
@@ -78,7 +78,14 @@ class BranchStewardshipSyncIntegrationTest {
         mount.setIsMountPoint(true);
         mount.setTargetPublicationId(branch.getId());
         mount.setTargetRootPersonId(root.getId());
-        personRepository.saveAndFlush(mount);
+        mount = personRepository.saveAndFlush(mount);
+        branch.setBranchBaseJson("""
+                {"root":{"name":"根人物","gender":"unknown","birth":"总谱原有生年","death":null,
+                "birthYear":null,"deathYear":null,"birthCalendar":null,"deathCalendar":null,
+                "deceased":"false","age":null,"titleName":null,"clan":null,
+                "note":"总谱原有备注","highlightRole":null}}
+                """);
+        branch = publicationRepository.saveAndFlush(branch);
 
         Map<String, Object> submitted = service.submitSyncRequest(branch.getId(), master.getId(), "mount", "校订根资料并新增子女", owner);
         long requestId = ((Number) submitted.get("id")).longValue();
@@ -132,7 +139,7 @@ class BranchStewardshipSyncIntegrationTest {
         mount.setIsMountPoint(true);
         mount.setTargetPublicationId(branch.getId());
         mount.setTargetRootPersonId(root.getId());
-        personRepository.saveAndFlush(mount);
+        mount = personRepository.saveAndFlush(mount);
         Map<String, Object> submitted = service.submitSyncRequest(branch.getId(), master.getId(), "mount", null, owner);
         branch.setTitle("申请后继续编辑");
         publicationRepository.saveAndFlush(branch);

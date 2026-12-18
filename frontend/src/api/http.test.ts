@@ -147,7 +147,25 @@ describe('shouldRetryAuthRefresh', () => {
     expect(shouldRetryAuthRefresh({ url: '/auth/refresh' })).toBe(false)
     expect(shouldRetryAuthRefresh({ url: '/auth/login' })).toBe(false)
     expect(shouldRetryAuthRefresh({ url: '/auth/register' })).toBe(false)
+    expect(shouldRetryAuthRefresh({ url: '/auth/logout' })).toBe(false)
+    expect(shouldRetryAuthRefresh({ url: '/auth/refresh?redirect=/home' })).toBe(false)
     expect(shouldRetryAuthRefresh({ url: '/publications' })).toBe(true)
+  })
+
+  it('still refreshes and retries /auth/me when the access token expires', () => {
+    expect(shouldRetryAuthRefresh({ url: '/auth/me' })).toBe(true)
+    expect(shouldRetryAuthRefresh({ url: '/auth/me?fresh=1' })).toBe(true)
+  })
+})
+
+describe('isPrivatePersonPhotoUrl', () => {
+  it('recognizes same-origin photo paths with query or hash suffixes', async () => {
+    const { isPrivatePersonPhotoUrl } = await import('./http')
+    expect(isPrivatePersonPhotoUrl('/api/photos/42')).toBe(true)
+    expect(isPrivatePersonPhotoUrl('/api/photos/42?v=2')).toBe(true)
+    expect(isPrivatePersonPhotoUrl(`${window.location.origin}/api/photos/42?v=2#top`)).toBe(true)
+    expect(isPrivatePersonPhotoUrl('https://cdn.example.com/api/photos/42')).toBe(false)
+    expect(isPrivatePersonPhotoUrl('/api/shares/tok/photos/42')).toBe(false)
   })
 })
 

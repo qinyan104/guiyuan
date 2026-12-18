@@ -62,14 +62,21 @@ describe('useCollaborators', () => {
   })
 
   it('keeps the display fallback in sync with the backend default redaction profile', () => {
-    // 后端 PublicationViewProjector.DEFAULT_REDACTION_PROFILE：dates LIVING / note LIVING / photo NONE。
-    // 缺失 profile 时界面必须显示这份值，否则会谎报“照片已隐藏”。
-    expect(FALLBACK_REDACTION_PROFILE).toEqual({ dates: 'LIVING', note: 'LIVING', photo: 'NONE' })
-    expect(parseRedactionProfile(undefined).photo).toBe('NONE')
-    expect(parseRedactionProfile('not-json').photo).toBe('NONE')
+    // 后端 PublicationViewProjector.DEFAULT_REDACTION_PROFILE：
+    // dates/note/photo/gender/clan/titleName=LIVING，name=NONE。
+    expect(FALLBACK_REDACTION_PROFILE).toEqual({
+      dates: 'LIVING',
+      note: 'LIVING',
+      photo: 'LIVING',
+      name: 'NONE',
+      gender: 'LIVING',
+      clan: 'LIVING',
+      titleName: 'LIVING',
+    })
+    expect(parseRedactionProfile(undefined).photo).toBe('LIVING')
+    expect(parseRedactionProfile('not-json').photo).toBe('LIVING')
     expect(parseRedactionProfile('{"photo":"ALL"}').photo).toBe('ALL')
-
-    // 新建 VIEWER 时下发的仍然是更保守的默认值（隐藏在世者照片），不受展示回退影响。
+    expect(parseRedactionProfile('{"photo":"ALL"}').gender).toBe('LIVING')
     expect(DEFAULT_REDACTION_PROFILE.photo).toBe('LIVING')
   })
 
@@ -97,7 +104,7 @@ describe('useCollaborators', () => {
 
     await collaborators.handleAdd()
 
-    expect(addAccessRecord).toHaveBeenCalledWith(7, 12, 'VIEWER', '{"dates":"LIVING","note":"LIVING","photo":"LIVING"}')
+    expect(addAccessRecord).toHaveBeenCalledWith(7, 12, 'VIEWER', JSON.stringify(DEFAULT_REDACTION_PROFILE))
     expect(collaborators.selectedUser.value).toBeNull()
     expect(listAccessRecords).toHaveBeenCalledWith(7)
   })
@@ -107,19 +114,14 @@ describe('useCollaborators', () => {
 
     collaborators.requestInlineRoleChange(records[1], 'VIEWER')
     await collaborators.confirmRoleChange()
-    expect(updateAccessRole).toHaveBeenCalledWith(
-      7,
-      11,
-      'VIEWER',
-      '{"dates":"LIVING","note":"LIVING","photo":"LIVING"}',
-    )
+    expect(updateAccessRole).toHaveBeenCalledWith(7, 11, 'VIEWER', JSON.stringify(DEFAULT_REDACTION_PROFILE))
 
     await collaborators.handleProfileChange(records[1], 'photo', 'ALL')
     expect(updateAccessRole).toHaveBeenLastCalledWith(
       7,
       11,
       'EDITOR',
-      '{"dates":"LIVING","note":"LIVING","photo":"ALL"}',
+      JSON.stringify({ ...FALLBACK_REDACTION_PROFILE, photo: 'ALL' }),
     )
 
     collaborators.handleRemove(records[1])

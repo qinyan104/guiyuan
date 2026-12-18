@@ -4,7 +4,9 @@ import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.auth.CurrentUserResolver;
 import com.genealogy.server.auth.UserSubject;
 import com.genealogy.server.dto.ApiResponse;
+import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.service.PublicationAuthorizationService;
+import com.genealogy.server.service.PublicationViewProjector;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 智能校验 REST 端点
@@ -25,13 +28,16 @@ public class GenealogyValidationController {
     private final GenealogyValidationEngine engine;
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAuthorizationService authorizationService;
+    private final PublicationViewProjector viewProjector;
 
     public GenealogyValidationController(GenealogyValidationEngine engine,
                                           CurrentUserResolver currentUserResolver,
-                                          PublicationAuthorizationService authorizationService) {
+                                          PublicationAuthorizationService authorizationService,
+                                          PublicationViewProjector viewProjector) {
         this.engine = engine;
         this.currentUserResolver = currentUserResolver;
         this.authorizationService = authorizationService;
+        this.viewProjector = viewProjector;
     }
 
     /**
@@ -45,7 +51,7 @@ public class GenealogyValidationController {
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
-        return ApiResponse.success(engine.validate(pubId));
+        return ApiResponse.success(visibleFindings(subject, pubId, engine.validate(pubId)));
     }
 
     /**
@@ -74,7 +80,7 @@ public class GenealogyValidationController {
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
-        return ApiResponse.success(engine.validatePerson(pubId, personId));
+        return ApiResponse.success(visibleFindings(subject, pubId, engine.validatePerson(pubId, personId)));
     }
 
     /**
@@ -89,5 +95,24 @@ public class GenealogyValidationController {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
         return ApiResponse.success(engine.listRules());
+    }
+
+    /**
+     * 校验消息是自然语言（如「2027-05-01 出生，日期晚于当前时间」），会内嵌在世者的
+     * 生卒年与亲属姓名；VIEWER 查看族谱详情时走同一份脱敏配置，这里不能绕过。
+     * 只要该只读成员的配置对在世者隐藏 dates 或 note，就把消息换成不含数据的通用描述，
+     * 保留 ruleId / severity / personId 以便前端仍能定位问题人物。
+     */
+    private List<ValidationFinding> visibleFindings(UserSubject subject, Long pubId, List<ValidationFinding> findings) {
+        Optional<PublicationAccess> access = authorizationService.getAccess(subject.getUserId(), pubId);
+        if (access.isEmpty() || !"VIEWER".equals(access.get().getRole())
+                || !viewProjector.hidesLivingDetails(access.get().getRedactionProfile())) {
+            return findings;
+        }
+        return findings.stream()
+                .map(finding -> new ValidationFinding(finding.severity(), finding.ruleId(),
+                        finding.personId(), finding.familyId(),
+                        "校验规则 " + finding.ruleId() + " 未通过（详细描述对只读成员隐藏）", null))
+                .toList();
     }
 }

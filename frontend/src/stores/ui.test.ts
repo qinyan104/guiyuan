@@ -28,6 +28,11 @@ describe('theme preferences', () => {
     expect(useUiStore().currentTheme).toBe('dark')
   })
 
+  it('defaults to pure light theme when no preference is stored', () => {
+    expect(useUiStore().currentTheme).toBe('pure')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('pure')
+  })
+
   it('ensures all theme preset names follow the unified dot notation', () => {
     for (const preset of THEME_PRESETS) {
       expect(preset.name).toMatch(/^.+ · .+$/)

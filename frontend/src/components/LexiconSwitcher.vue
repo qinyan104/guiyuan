@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { BookOpen, Check } from 'lucide-vue-next'
 import { useLexiconStore, type LexiconId } from '../stores/lexicon'
 
 const lexiconStore = useLexiconStore()
@@ -34,35 +35,62 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="theme-switcher">
-    <button class="action-btn" type="button" title="切换语境风格" aria-label="切换语境风格" @click="toggle">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-      </svg>
+  <div ref="root" class="relative inline-block">
+    <button
+      class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      type="button"
+      title="切换语境风格"
+      aria-label="切换语境风格"
+      @click="toggle"
+    >
+      <BookOpen class="size-4.5" />
     </button>
 
-    <Transition name="glass-pop">
-      <div v-if="open" class="theme-dropdown">
-        <div class="dropdown-header">
-          <span class="dropdown-title">切换语境</span>
+    <Transition name="popover-fade">
+      <div
+        v-if="open"
+        class="absolute right-0 top-[calc(100%+10px)] z-50 w-64 origin-top-right rounded-xl border border-border bg-card p-1.5 shadow-lg"
+      >
+        <div class="px-2.5 py-1.5">
+          <span class="text-xs font-semibold text-muted-foreground">切换语境</span>
         </div>
-        <div class="theme-list">
+        <div class="flex flex-col gap-0.5">
           <button
             v-for="l in lexicons"
             :key="l.id"
-            class="theme-item"
-            :class="{ 'is-active': currentLexiconId === l.id }"
+            class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors"
+            :class="
+              currentLexiconId === l.id
+                ? 'border-primary/30 bg-muted'
+                : 'border-transparent bg-transparent hover:bg-muted/60'
+            "
             type="button"
             @click="selectLexicon(l.id)"
           >
-            <div class="theme-info">
-              <div class="theme-title-group">
-                <span class="seal-tag">{{ l.logo.seal }}</span>
-                <span class="theme-name">{{ l.name }}</span>
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <div class="flex items-center gap-2">
+                <span
+                  class="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold"
+                  :class="
+                    currentLexiconId === l.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-foreground'
+                  "
+                >
+                  {{ l.logo.seal }}
+                </span>
+                <span
+                  class="text-xs"
+                  :class="currentLexiconId === l.id ? 'font-semibold text-foreground' : 'font-medium text-foreground'"
+                >
+                  {{ l.name }}
+                </span>
               </div>
-              <span class="theme-desc">{{ l.dashboard.label }} · {{ l.publications.label }} · {{ l.users.label }} · {{ l.logs.label }}</span>
+              <span class="truncate text-[11px] text-muted-foreground">
+                {{ l.dashboard.label }} · {{ l.publications.label }} · {{ l.users.label }} · {{ l.logs.label }}
+              </span>
             </div>
-            <span v-if="currentLexiconId === l.id" class="check-icon">✓</span>
+            <Check v-if="currentLexiconId === l.id" class="size-3.5 shrink-0 text-primary" />
           </button>
         </div>
       </div>
@@ -71,184 +99,16 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.theme-switcher {
-  position: relative;
-  display: inline-block;
+.popover-fade-enter-active,
+.popover-fade-leave-active {
+  transition:
+    opacity var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
 }
 
-.action-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  color: var(--color-neutral-7);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-breath);
-}
-
-.action-btn:hover {
-  color: var(--color-neutral-9);
-  background: var(--color-neutral-3);
-}
-
-.action-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-.action-btn svg {
-  transition: transform var(--duration-normal) var(--ease-breath);
-}
-
-.action-btn:hover svg {
-  transform: scale(1.08);
-}
-
-.theme-dropdown {
-  position: absolute;
-  top: calc(100% + 12px);
-  right: 0;
-  width: 260px;
-  padding: 8px;
-  border-radius: var(--radius-xl);
-  background: var(--color-panel-glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--glass-border-highlight, rgba(255, 255, 255, 0.8));
-  box-shadow: var(--shadow-whisper), var(--shadow-ring);
-  z-index: var(--z-critical);
-  transform-origin: top right;
-}
-
-[data-theme="dark"] .theme-dropdown {
-  background: var(--color-panel-glass-bg);
-  border-color: var(--color-panel-glass-border);
-  box-shadow: var(--shadow-whisper), var(--shadow-ring);
-}
-
-.dropdown-header {
-  padding: 6px 12px 6px;
-}
-
-.dropdown-title {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-  font-weight: 600;
-}
-
-.theme-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.theme-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  transition: all var(--duration-fast) var(--ease-breath);
-}
-
-.theme-item:hover {
-  background: var(--color-neutral-3);
-}
-
-.theme-item:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -1px;
-}
-
-.theme-item.is-active {
-  background: var(--color-accent-muted);
-  border-color: var(--color-accent);
-}
-
-.theme-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.theme-title-group {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.seal-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--color-neutral-3);
-  color: var(--color-neutral-8);
-  font-family: var(--font-serif);
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.theme-item.is-active .seal-tag {
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-}
-
-.theme-name {
-  font-size: var(--text-copy-13);
-  font-weight: 500;
-  color: var(--color-neutral-9);
-  line-height: 1.4;
-}
-
-.theme-item.is-active .theme-name {
-  font-weight: 600;
-  color: var(--color-accent);
-}
-
-.theme-desc {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-  line-height: 1.4;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.theme-item.is-active .theme-desc {
-  color: var(--color-neutral-7);
-}
-
-.check-icon {
-  font-size: var(--text-copy-13);
-  font-weight: 700;
-  color: var(--color-accent);
-  margin-left: 8px;
-  flex-shrink: 0;
-}
-
-.glass-pop-enter-active,
-.glass-pop-leave-active {
-  transition: opacity var(--duration-fast) var(--ease-breath), transform var(--duration-fast) var(--ease-breath);
-}
-
-.glass-pop-enter-from,
-.glass-pop-leave-to {
+.popover-fade-enter-from,
+.popover-fade-leave-to {
   opacity: 0;
-  transform: translateY(-4px) scale(0.96);
+  transform: translateY(-4px) scale(0.97);
 }
 </style>

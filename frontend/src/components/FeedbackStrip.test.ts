@@ -45,4 +45,30 @@ describe('FeedbackStrip', () => {
     await wrapper.find('button').trigger('click')
     expect(onDismiss).toHaveBeenCalledTimes(1)
   })
+
+  it('shows in-progress label without auto-dismissing while working, and auto-dismisses finished status', async () => {
+    vi.useFakeTimers()
+    try {
+      const onDismiss = vi.fn()
+      const wrapper = mount(FeedbackStrip, {
+        props: {
+          statusMessage: '正在生成无损矢量 PDF...',
+          floating: true,
+          autoDismissMs: 3000,
+          onDismiss,
+        },
+      })
+      expect(wrapper.text()).toContain('处理中')
+      expect(wrapper.text()).not.toContain('操作完成')
+      vi.advanceTimersByTime(5000)
+      expect(onDismiss).not.toHaveBeenCalled()
+
+      await wrapper.setProps({ statusMessage: '无损矢量 PDF 已生成并下载。' })
+      expect(wrapper.text()).toContain('操作完成')
+      vi.advanceTimersByTime(3000)
+      expect(onDismiss).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

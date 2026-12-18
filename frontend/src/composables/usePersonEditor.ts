@@ -130,13 +130,17 @@ export function usePersonEditor(pub: PublicationStateReturn, onMutate?: () => vo
     | 'deathYear'
     | 'birthCalendar'
     | 'deathCalendar'
+    | 'deceased'
     | 'age'
     | 'titleName'
     | 'clan'
     | 'note'
     | 'avatarUrl'
 
-  function updateSelectedPersonField(payload: { field: EditablePersonField; value: string | number | undefined }) {
+  function updateSelectedPersonField(payload: {
+    field: EditablePersonField
+    value: string | number | boolean | undefined
+  }) {
     const person = selectedPerson.value
     if (person) {
       publication.people[person.id] = markRaw({ ...person, [payload.field]: payload.value })

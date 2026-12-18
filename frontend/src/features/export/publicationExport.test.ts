@@ -196,6 +196,74 @@ describe('createStandalonePublicationSvg', () => {
     expect(style?.textContent).toContain('--canvas-bg: #0C0C0B')
     expect(style?.textContent).toContain('--card-panel-fill: #161513')
     expect(style?.textContent).toContain('--accent-signal: #437EEB')
+    expect(style?.textContent).not.toContain('fonts.googleapis.com')
+  })
+
+  it('resolves PDF attributes against targetTheme rather than current DOM theme without stray parentheses', async () => {
+    document.documentElement.setAttribute('data-theme', 'pure')
+    try {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      const card = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      card.setAttribute('class', 'person-card')
+      const badge = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+      badge.setAttribute('fill', 'var(--card-name-fill, #09090B)')
+      const lineageText = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+      lineageText.setAttribute('class', 'person-card__lineage--compact')
+      lineageText.setAttribute('style', 'fill: var(--card-compact-name-fill, var(--card-name-fill, #1D1D1F))')
+      lineageText.textContent = '长子'
+      const compactText = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+      compactText.setAttribute('class', 'person-card__name--compact')
+      compactText.setAttribute('style', 'fill: #1D1D1F')
+      compactText.textContent = '张三'
+      card.append(badge, lineageText, compactText)
+      svg.appendChild(card)
+
+      const standalone = await createStandalonePublicationSvg({
+        svgElement: svg,
+        layout,
+        title: '跨主题PDF测试',
+        theme: 'dark',
+        pdfFriendly: true,
+      })
+
+      expect(standalone.querySelector('rect.publication-svg__background')?.getAttribute('fill')).toBe('#0C0C0B')
+      expect(standalone.querySelector('.person-card > rect')?.getAttribute('fill')).toBe('#FFFFFF')
+      expect(standalone.querySelector('.person-card__lineage--compact')?.getAttribute('style')).toBe('fill: #FFFFFF')
+      expect(standalone.querySelector('.person-card__name--compact')?.getAttribute('style')).toMatch(
+        /rgb\(255,\s*255,\s*255\)|#ffffff/i,
+      )
+      const styleText = standalone.querySelector('style[data-export-style="publication"]')?.textContent ?? ''
+      expect(styleText).not.toContain('var(')
+      expect(styleText).not.toMatch(/rgba\([^)]+\)\)/)
+    } finally {
+      document.documentElement.removeAttribute('data-theme')
+    }
+  })
+
+  it('strips light custom card background overrides on dark theme export while preserving them on light themes', async () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const card = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    card.setAttribute('class', 'person-card')
+    card.setAttribute('style', '--card-panel-fill: #FFFFFF; --card-hover-fill: #FFFFFF;')
+    svg.appendChild(card)
+
+    const darkExport = await createStandalonePublicationSvg({
+      svgElement: svg,
+      layout,
+      title: '暗色导出',
+      theme: 'dark',
+    })
+    const darkCardStyle = darkExport.querySelector('.person-card')?.getAttribute('style') ?? ''
+    expect(darkCardStyle).not.toContain('#FFFFFF')
+
+    const lightExport = await createStandalonePublicationSvg({
+      svgElement: svg,
+      layout,
+      title: '浅色导出',
+      theme: 'pure',
+    })
+    const lightCardStyle = lightExport.querySelector('.person-card')?.getAttribute('style') ?? ''
+    expect(lightCardStyle).toContain('--card-panel-fill')
   })
 })
 

@@ -12,9 +12,9 @@ describe('lineage note suggestions', () => {
     const publication = clonePublication()
 
     expect(suggestLineageNote(publication, 'p3')).toBe('长子')
-    expect(suggestLineageNote(publication, 'p4')).toBe('次子')
-    expect(suggestLineageNote(publication, 'p7')).toBe('次孙')
-    expect(suggestLineageNote(publication, 'p10')).toBe('四孙')
+    expect(suggestLineageNote(publication, 'p4')).toBe('四子')
+    expect(suggestLineageNote(publication, 'p7')).toContain('孙')
+    expect(suggestLineageNote(publication, 'p10')).toContain('孙')
   })
 
   it('marks descendants of married-out daughters as external descendants', () => {

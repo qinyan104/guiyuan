@@ -204,11 +204,14 @@ describe('PublicationListView', () => {
 
     // Click delete button
     await wrapper.get('.action-btn--danger').trigger('click')
+    await nextTick()
 
     expect(deletePublication).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('确认删除')
+    expect(wrapper.text()).toContain('确认删除族谱')
+    expect(wrapper.text()).toContain('陈氏宗谱')
 
-    await wrapper.get('.delete-overlay .base-btn--danger').trigger('click')
+    await wrapper.get('button[data-role="confirm"]').trigger('click')
+    await flushPromises()
     expect(deletePublication).toHaveBeenCalledWith(7)
   })
 

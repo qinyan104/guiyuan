@@ -1,79 +1,109 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { User } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { cn } from '@/lib/utils'
+import { getAvatarLabel, getAvatarPaletteClass } from '../utils/avatar'
 
 const props = withDefaults(
   defineProps<{
     src?: string
     name?: string
-    size?: 'sm' | 'md' | 'lg'
+    /** 颜色哈希种子（推荐传入稳定 username/id，保证同一用户全站同色）；未传时自动使用 name */
+    seed?: string
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
+    /** 历史兼容属性，已不再覆盖人本哈希配色 */
     tone?: string
   }>(),
   {
     src: '',
     name: '',
+    seed: '',
     size: 'sm',
     tone: '',
   },
 )
 
-const initial = computed(() => (props.name.trim() || '总').charAt(0).toUpperCase())
+const imgFailed = ref(false)
+
+watch(
+  () => props.src,
+  () => {
+    imgFailed.value = false
+  },
+)
+
+const showImage = computed(() => Boolean(props.src?.trim()) && !imgFailed.value)
+const labelInfo = computed(() => getAvatarLabel(props.name))
+const paletteClass = computed(() => getAvatarPaletteClass(props.seed || props.name))
+
+const sizeBoxClass = computed(() => {
+  switch (props.size) {
+    case 'xs':
+      return 'size-6'
+    case 'md':
+      return 'size-9'
+    case 'lg':
+      return 'size-14'
+    case 'xl':
+      return 'size-20'
+    default:
+      return 'size-7'
+  }
+})
+
+const textClass = computed(() => {
+  const isTwoChars = labelInfo.value.text.length >= 2
+  const isHanzi = labelInfo.value.isHanzi
+
+  switch (props.size) {
+    case 'xs':
+      return isTwoChars ? (isHanzi ? 'text-[9px] tracking-tighter' : 'text-[10px] tracking-tight') : 'text-[11px]'
+    case 'md':
+      return isTwoChars ? 'text-xs tracking-tight' : 'text-sm'
+    case 'lg':
+      return isTwoChars ? 'text-base tracking-tight' : 'text-lg'
+    case 'xl':
+      return isTwoChars ? 'text-xl tracking-tight' : 'text-2xl'
+    default:
+      return isTwoChars ? (isHanzi ? 'text-[10px] tracking-tighter' : 'text-[11px] tracking-tight') : 'text-xs'
+  }
+})
+
+const iconSizeClass = computed(() => {
+  switch (props.size) {
+    case 'xs':
+      return 'size-3'
+    case 'md':
+      return 'size-4'
+    case 'lg':
+      return 'size-6'
+    case 'xl':
+      return 'size-8'
+    default:
+      return 'size-3.5'
+  }
+})
 </script>
 
 <template>
-  <span class="user-avatar" :class="[size, tone]">
-    <img v-if="src" :src="src" alt="" />
-    <span v-else>{{ initial }}</span>
+  <span
+    data-slot="avatar"
+    :class="cn(
+      'user-avatar inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-inset select-none',
+      sizeBoxClass,
+      showImage ? 'bg-muted ring-border/80' : paletteClass,
+    )"
+  >
+    <img
+      v-if="showImage"
+      :src="src"
+      :alt="name || '用户头像'"
+      class="size-full object-cover"
+      @error="imgFailed = true"
+    />
+    <span v-else-if="labelInfo.text" :class="cn('font-medium leading-none', textClass)">
+      {{ labelInfo.text }}
+    </span>
+    <User v-else :class="cn('opacity-70', iconSizeClass)" aria-hidden="true" />
   </span>
 </template>
-
-<style scoped>
-.user-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--color-neutral-6);
-  color: var(--color-text-on-accent);
-  box-shadow: var(--shadow-float);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-}
-
-.user-avatar.sm {
-  width: 28px;
-  height: 28px;
-  font-size: var(--text-label-12);
-  font-weight: 700;
-}
-
-.user-avatar.md {
-  width: 42px;
-  height: 42px;
-  font-size: var(--text-copy-16);
-  font-weight: 600;
-}
-
-.user-avatar.lg {
-  width: 112px;
-  height: 112px;
-  font-size: var(--text-display-36);
-  font-weight: 700;
-}
-
-.user-avatar.super_admin {
-  background: var(--color-accent-gradient);
-  box-shadow: var(--shadow-accent);
-}
-
-.user-avatar.admin {
-  background: linear-gradient(135deg, var(--color-info), var(--color-male));
-  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.25);
-}
-
-.user-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-</style>

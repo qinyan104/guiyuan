@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CollaboratorManager from './CollaboratorManager.vue'
 import AppSelect from './AppSelect.vue'
 import { listAccessRecords, removeAccessRecord, searchUsers, updateAccessRole } from '../api/accessManage'
+import { DEFAULT_REDACTION_PROFILE } from '../features/collaboration/useCollaborators'
 
 vi.mock('../api/accessManage', () => ({
   searchUsers: vi.fn(),
@@ -107,11 +108,6 @@ describe('CollaboratorManager', () => {
     confirmButton.click()
     await flushPromises()
 
-    expect(updateAccessRole).toHaveBeenCalledWith(
-      7,
-      11,
-      'VIEWER',
-      '{"dates":"LIVING","note":"LIVING","photo":"LIVING"}',
-    )
+    expect(updateAccessRole).toHaveBeenCalledWith(7, 11, 'VIEWER', JSON.stringify(DEFAULT_REDACTION_PROFILE))
   })
 })

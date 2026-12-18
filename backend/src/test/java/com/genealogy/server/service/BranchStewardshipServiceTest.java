@@ -22,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,7 @@ class BranchStewardshipServiceTest {
     @Mock private PhotoService photoService;
     @Mock private PublicationAuthorizationService authorizationService;
     @Mock private UserRepository userRepository;
+    @Mock private PlatformTransactionManager transactionManager;
 
     private BranchStewardshipService service;
 
@@ -65,7 +67,8 @@ class BranchStewardshipServiceTest {
                 treeLoader,
                 photoService,
                 authorizationService,
-                userRepository
+                userRepository,
+                transactionManager
         );
     }
 

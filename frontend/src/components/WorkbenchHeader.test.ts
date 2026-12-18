@@ -1,10 +1,9 @@
 import { mount } from '@vue/test-utils'
-import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-import WorkbenchHeader from './WorkbenchHeader.vue'
+import { ref } from 'vue'
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../lib/syncStatusCopy'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
+import WorkbenchHeader from './WorkbenchHeader.vue'
 
 const push = vi.fn()
 
@@ -13,7 +12,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push }),
 }))
 
-function mountHeader(syncStatus: SyncStatus = 'saved') {
+function mountHeader(syncStatus: SyncStatus = 'saved', contextOverrides: Record<string, unknown> = {}) {
   return mount(WorkbenchHeader, {
     props: {
       currentUsername: 'root',
@@ -24,6 +23,7 @@ function mountHeader(syncStatus: SyncStatus = 'saved') {
         [PUBLICATION_CONTEXT_KEY as symbol]: {
           currentAccessRole: ref('OWNER'),
           serverPublicationId: ref(42),
+          ...contextOverrides,
         },
       },
       stubs: {
@@ -43,10 +43,26 @@ describe('WorkbenchHeader', () => {
     push.mockReset()
   })
 
-  it('opens and closes the research menu on click and outside click', async () => {
+  it('opens and closes the views menu and emits derived view events', async () => {
     const wrapper = mountHeader()
 
     await wrapper.findAll('.dropdown-trigger')[0].trigger('click')
+    expect(wrapper.text()).toContain('大事年表')
+    expect(wrapper.text()).toContain('族谱统计')
+    expect(wrapper.text()).toContain('协作动态')
+
+    await wrapper
+      .findAll('.dropdown-menu button')
+      .find(button => button.text().includes('协作动态'))
+      ?.trigger('click')
+    expect(wrapper.emitted('view-activity')).toHaveLength(1)
+    expect(wrapper.find('.dropdown-menu').exists()).toBe(false)
+  })
+
+  it('opens and closes the research menu on click and outside click', async () => {
+    const wrapper = mountHeader()
+
+    await wrapper.findAll('.dropdown-trigger')[1].trigger('click')
     expect(wrapper.text()).toContain('导入 JSON')
 
     document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -58,7 +74,7 @@ describe('WorkbenchHeader', () => {
   it('closes open menus when Escape is pressed', async () => {
     const wrapper = mountHeader()
 
-    await wrapper.findAll('.dropdown-trigger')[1].trigger('click')
+    await wrapper.findAll('.dropdown-trigger')[2].trigger('click')
     expect(wrapper.text()).toContain('出版数据')
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -87,13 +103,66 @@ describe('WorkbenchHeader', () => {
     }
   })
 
-  it('groups the four primary genealogy tools', () => {
+  it('groups the primary genealogy tool menus symmetrically', () => {
     const wrapper = mountHeader()
     const group = wrapper.get('[role="group"][aria-label="谱系工具"]')
 
-    expect(group.text()).toContain('统计')
-    expect(group.text()).toContain('时间线')
+    expect(group.text()).toContain('视图')
     expect(group.text()).toContain('导入')
     expect(group.text()).toContain('导出')
+  })
+
+  it('labels builtin sample mode and hides owner/import actions', () => {
+    const wrapper = mountHeader('saved', {
+      currentAccessRole: ref('VIEWER'),
+      isReadOnly: ref(true),
+      sampleId: ref('tang'),
+      serverPublicationId: ref(null),
+      pub: { publication: { title: '唐朝帝王世系图' } },
+    })
+
+    expect(wrapper.get('.topbar__status-text').text()).toBe('内置范本')
+    expect(wrapper.text()).toContain('范本预览')
+    expect(wrapper.text()).not.toContain('协作者')
+    expect(wrapper.get('[role="group"][aria-label="谱系工具"]').text()).not.toContain('导入')
+    expect(wrapper.findAll('.dropdown-trigger')).toHaveLength(2)
+  })
+
+  it('routes 出版数据 to the sample book editor instead of the publication editor', async () => {
+    const wrapper = mountHeader('saved', {
+      currentAccessRole: ref('VIEWER'),
+      isReadOnly: ref(true),
+      sampleId: ref('tang'),
+      serverPublicationId: ref(null),
+      pub: { publication: { title: '唐朝帝王世系图' } },
+    })
+
+    await wrapper.findAll('.dropdown-trigger')[1].trigger('click')
+    await wrapper
+      .findAll('.dropdown-menu button')
+      .find(button => button.text().includes('出版数据'))
+      ?.trigger('click')
+
+    expect(push).toHaveBeenCalledWith({ name: 'sample-book-editor', params: { sampleId: 'tang' } })
+  })
+
+  it('renders consumer actions next to the tool groups', () => {
+    const wrapper = mount(WorkbenchHeader, {
+      props: { currentUsername: 'root', syncStatus: 'saved' },
+      slots: { actions: '<button class="sample-cta">以此建谱</button>' },
+      global: {
+        provide: {
+          [PUBLICATION_CONTEXT_KEY as symbol]: {
+            currentAccessRole: ref('VIEWER'),
+            isReadOnly: ref(true),
+            sampleId: ref('tang'),
+            serverPublicationId: ref(null),
+          },
+        },
+        stubs: { DarkModeToggle: true, ExportDialog: true },
+      },
+    })
+
+    expect(wrapper.find('.sample-cta').text()).toBe('以此建谱')
   })
 })

@@ -1,20 +1,10 @@
 <script setup lang="ts">
 /**
- * ConfirmDialog — 统一确认弹窗组件
- *
- * 使用：
- *   <ConfirmDialog v-model="show" title="确认删除" message="此操作不可撤销"
- *     tone="danger" confirm-label="删除" @confirm="handleDelete" />
- *
- * Props:
- *   - size: "sm" | "md" (default) | "lg"
- *   - tone: "default" | "danger" | "warning"
- *   - confirmLabel: 确认按钮文字（默认 "确认"）
- *   - cancelLabel: 取消按钮文字（默认 "取消"）
+ * ConfirmDialog — 统一确认弹窗组件（标准 shadcn AlertDialog 风格）
  */
-import { ref, toRef, watch } from 'vue'
-import AppIcon from './AppIcon.vue'
-import BaseButton from './BaseButton.vue'
+import { computed, onUnmounted, ref, toRef, watch } from 'vue'
+import { Button, type ButtonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useFocusTrap } from '../composables/useFocusTrap'
 
 const props = defineProps<{
@@ -35,8 +25,34 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLElement | null>(null)
 const active = toRef(props, 'modelValue')
+let previousBodyOverflow: string | null = null
 
 useFocusTrap(dialogRef, active, () => onCancel())
+
+const sizeClass = computed(() => {
+  if (props.size === 'sm') return 'dialog-sm max-w-[360px] p-5'
+  if (props.size === 'lg') return 'dialog-lg max-w-[520px] p-6'
+  return 'max-w-[440px] p-6'
+})
+
+const confirmVariant = computed<ButtonVariants['variant']>(() => {
+  if (props.tone === 'danger') return 'destructive'
+  return 'default'
+})
+
+function lockBodyScroll() {
+  if (previousBodyOverflow === null) {
+    previousBodyOverflow = document.body.style.overflow
+  }
+  document.body.style.overflow = 'hidden'
+}
+
+function restoreBodyScroll() {
+  if (previousBodyOverflow !== null) {
+    document.body.style.overflow = previousBodyOverflow
+    previousBodyOverflow = null
+  }
+}
 
 function onConfirm() {
   emit('confirm')
@@ -50,52 +66,78 @@ function onCancel() {
 
 watch(
   () => props.modelValue,
-  v => {
-    document.body.style.overflow = v ? 'hidden' : ''
+  visible => {
+    if (visible) lockBodyScroll()
+    else restoreBodyScroll()
   },
+  { immediate: true },
 )
+
+onUnmounted(() => {
+  restoreBodyScroll()
+})
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="confirm-dialog">
-      <div v-if="modelValue" class="confirm-overlay" @click.self="onCancel">
+      <div
+        v-if="modelValue"
+        data-slot="dialog-overlay"
+        class="confirm-overlay fixed inset-0 z-[9000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
+        @click.self="onCancel"
+      >
         <div
           ref="dialogRef"
-          class="confirm-dialog"
-          role="dialog"
+          data-slot="dialog-content"
+          role="alertdialog"
           aria-modal="true"
           :aria-label="title"
           tabindex="-1"
-          :class="{
-            [`tone-${tone || 'default'}`]: true,
-            'dialog-sm': size === 'sm',
-            'dialog-lg': size === 'lg',
-          }"
+          :class="cn(
+            'confirm-dialog w-full rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none',
+            `tone-${tone || 'default'}`,
+            sizeClass,
+          )"
         >
-          <div v-if="tone === 'danger'" class="confirm-icon confirm-icon--danger">
-            <AppIcon name="alert-circle" :size="28" :stroke-width="1.5" />
+          <div class="space-y-2">
+            <h3
+              data-slot="dialog-title"
+              class="confirm-title m-0 text-base font-semibold leading-snug tracking-tight text-foreground"
+            >
+              {{ title }}
+            </h3>
+
+            <p
+              v-if="message"
+              data-slot="dialog-description"
+              class="confirm-message m-0 text-sm leading-relaxed text-muted-foreground"
+            >
+              {{ message }}
+            </p>
           </div>
-          <div v-else-if="tone === 'warning'" class="confirm-icon confirm-icon--warning">
-            <AppIcon name="alert-triangle" :size="28" :stroke-width="1.5" />
-          </div>
-          <h3 class="confirm-title">{{ title }}</h3>
-          <p class="confirm-message">{{ message }}</p>
-          <div class="confirm-actions">
-            <BaseButton
-              variant="ghost"
+
+          <div class="confirm-actions mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               data-role="cancel"
+              class="h-9 px-4"
               @click="onCancel"
             >
-              {{ cancelLabel || "取消" }}
-            </BaseButton>
-            <BaseButton
-              :variant="tone === 'danger' ? 'danger' : tone === 'warning' ? 'secondary' : 'primary'"
+              {{ cancelLabel || '取消' }}
+            </Button>
+            <Button
+              type="button"
+              :variant="confirmVariant"
+              size="sm"
               data-role="confirm"
+              class="h-9 px-4"
               @click="onConfirm"
             >
-              {{ confirmLabel || "确认" }}
-            </BaseButton>
+              {{ confirmLabel || '确认' }}
+            </Button>
           </div>
         </div>
       </div>
@@ -104,112 +146,14 @@ watch(
 </template>
 
 <style scoped>
-/* ── Overlay ── */
-.confirm-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-critical);
-  background: var(--overlay-scrim);
-  backdrop-filter: blur(var(--overlay-blur));
-  -webkit-backdrop-filter: blur(var(--overlay-blur));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* ── Dialog ── */
-.confirm-dialog {
-  width: 100%;
-  max-width: 400px;
-  background: var(--color-panel-glass-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-2xl);
-  padding: 32px;
-  box-shadow: var(--shadow-whisper);
-  margin: 16px;
-  outline: none;
-}
-
-.confirm-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  margin: 0 auto 16px;
-  position: relative;
-}
-
-.confirm-icon--danger {
-  background: var(--color-error-muted);
-  color: var(--color-error);
-  box-shadow: 0 0 0 4px var(--color-error-muted);
-}
-
-.confirm-icon--warning {
-  background: var(--color-warning-muted);
-  color: var(--color-warning);
-  box-shadow: 0 0 0 4px var(--color-warning-muted);
-}
-
-.confirm-title {
-  margin: 0 0 12px;
-  font-family: var(--font-serif);
-  font-size: var(--text-title-20);
-  font-weight: 600;
-  color: var(--color-neutral-10);
-  text-align: center;
-}
-
-.confirm-message {
-  margin: 0 0 24px;
-  font-size: var(--text-copy-14);
-  color: var(--color-neutral-7);
-  text-align: center;
-  line-height: 1.6;
-}
-
-.confirm-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.confirm-actions > * {
-  flex: 1;
-  justify-content: center;
-}
-
-/* ── Tone variants ── */
-.tone-danger .confirm-title {
-  color: var(--color-error);
-}
-
-.tone-warning .confirm-title {
-  color: var(--color-warning);
-}
-
-/* ── Size variants ── */
-.dialog-sm {
-  max-width: 320px;
-  padding: 24px;
-}
-
-.dialog-lg {
-  max-width: 520px;
-  padding: 40px;
-}
-
-/* ── Transition ── */
 .confirm-dialog-enter-active {
-  transition: opacity var(--duration-normal) var(--ease-spring-gentle);
+  transition: opacity var(--duration-normal) var(--ease-breath);
 }
 
 .confirm-dialog-enter-active .confirm-dialog {
-  transition: transform var(--duration-normal) var(--ease-spring-gentle),
-              opacity var(--duration-normal) var(--ease-spring-gentle);
+  transition:
+    transform var(--duration-normal) var(--ease-breath),
+    opacity var(--duration-normal) var(--ease-breath);
 }
 
 .confirm-dialog-leave-active {
@@ -217,14 +161,25 @@ watch(
 }
 
 .confirm-dialog-leave-active .confirm-dialog {
-  transition: transform var(--duration-fast) var(--ease-breath),
-              opacity var(--duration-fast) var(--ease-breath);
+  transition:
+    transform var(--duration-fast) var(--ease-breath),
+    opacity var(--duration-fast) var(--ease-breath);
 }
 
-.confirm-dialog-enter-from { opacity: 0; }
-.confirm-dialog-enter-from .confirm-dialog { opacity: 0; transform: translateY(16px) scale(0.94); }
-.confirm-dialog-leave-to { opacity: 0; }
-.confirm-dialog-leave-to .confirm-dialog { opacity: 0; transform: translateY(8px) scale(0.98); }
+.confirm-dialog-enter-from,
+.confirm-dialog-leave-to {
+  opacity: 0;
+}
+
+.confirm-dialog-enter-from .confirm-dialog {
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+}
+
+.confirm-dialog-leave-to .confirm-dialog {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .confirm-dialog-enter-active,

@@ -26,7 +26,7 @@ afterAll(() => {
 })
 
 function setup(url = '/api/photos/1') {
-  const source = ref(url)
+  const source = ref<string | undefined>(url)
   const enabled = ref(true)
   const scope = effectScope()
   const photo = scope.run(() => usePersonPhoto(source, enabled))
@@ -74,26 +74,26 @@ describe('人物照片资源', () => {
     view.source.value = 'data:image/png;base64,abc'
     resolve(new Blob())
     await flush()
-    expect(view.photo.value).toBe('data:image/png;base64,abc')
+    expect(view.photo.photoUrl.value).toBe('data:image/png;base64,abc')
     download.mockResolvedValue(new Blob())
     view.source.value = '/api/photos/2'
     await flush()
-    expect(view.photo.value).toMatch(/^blob:/)
+    expect(view.photo.photoUrl.value).toMatch(/^blob:/)
     view.enabled.value = false
-    expect(view.photo.value).toBeUndefined()
+    expect(view.photo.photoUrl.value).toBeUndefined()
     view.enabled.value = true
     view.scope.stop()
     await flush()
-    expect(view.photo.value).toBeUndefined()
+    expect(view.photo.photoUrl.value).toBeUndefined()
   })
 
   it('会话清理立即清空显示且在途结果不能恢复；续期不重载', async () => {
     download.mockResolvedValue(new Blob())
     const a = setup()
     await flush()
-    const original = a.photo.value
+    const original = a.photo.photoUrl.value
     setAccessToken('renewed')
-    expect(a.photo.value).toBe(original)
+    expect(a.photo.photoUrl.value).toBe(original)
     let resolve!: (blob: Blob) => void
     download.mockImplementationOnce(
       () =>
@@ -105,8 +105,8 @@ describe('人物照片资源', () => {
     clearSession()
     resolve(new Blob())
     await flush()
-    expect(a.photo.value).toBeUndefined()
-    expect(b.photo.value).toBeUndefined()
+    expect(a.photo.photoUrl.value).toBeUndefined()
+    expect(b.photo.photoUrl.value).toBeUndefined()
     a.scope.stop()
     b.scope.stop()
   })
@@ -118,9 +118,34 @@ describe('人物照片资源', () => {
     'data:image/png;base64,abc',
   ])('透传 %s，不下载或释放外部资源', url => {
     const view = setup(url)
-    expect(view.photo.value).toBe(url)
+    expect(view.photo.photoUrl.value).toBe(url)
+    expect(view.photo.failed.value).toBe(false)
     view.scope.stop()
     expect(download).not.toHaveBeenCalled()
     expect(revoke).not.toHaveBeenCalled()
+  })
+
+  it('marks private photo download failure distinctly and resets the failure flag', async () => {
+    download.mockResolvedValueOnce(new Blob())
+    const view = setup('/api/photos/1')
+    await flush()
+    expect(view.photo.photoUrl.value).toMatch(/^blob:/)
+    expect(view.photo.failed.value).toBe(false)
+
+    download.mockRejectedValueOnce(new Error('403'))
+    view.source.value = '/api/photos/2'
+    await flush()
+    expect(view.photo.photoUrl.value).toBeUndefined()
+    expect(view.photo.failed.value).toBe(true)
+
+    view.source.value = '/api/photos/3'
+    download.mockResolvedValueOnce(new Blob())
+    await flush()
+    expect(view.photo.failed.value).toBe(false)
+    expect(view.photo.photoUrl.value).toMatch(/^blob:/)
+
+    view.source.value = undefined
+    expect(view.photo.failed.value).toBe(false)
+    view.scope.stop()
   })
 })

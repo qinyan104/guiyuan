@@ -71,9 +71,14 @@ export async function listBranchSyncRequests(masterPubId: number): Promise<Branc
   return unwrapApiResponse(http.get<ApiResponse<BranchSyncRequestItem[]>>(`/publications/${masterPubId}/sync-requests`))
 }
 
-export async function acceptBranchSyncRequest(masterPubId: number, reqId: number): Promise<BranchSyncRequestItem> {
+export async function acceptBranchSyncRequest(
+  masterPubId: number,
+  reqId: number,
+  force = false,
+): Promise<BranchSyncRequestItem> {
+  const query = force ? '?force=true' : ''
   return unwrapApiResponse(
-    http.post<ApiResponse<BranchSyncRequestItem>>(`/publications/${masterPubId}/sync-requests/${reqId}/accept`),
+    http.post<ApiResponse<BranchSyncRequestItem>>(`/publications/${masterPubId}/sync-requests/${reqId}/accept${query}`),
   )
 }
 

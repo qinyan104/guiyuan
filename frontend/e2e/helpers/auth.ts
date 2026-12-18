@@ -1,4 +1,6 @@
 import type { APIRequestContext, APIResponse, Page } from '@playwright/test'
+import { dashboardSelectors } from '../pages/dashboard.page'
+import { loginSelectors } from '../pages/login.page'
 
 type AuthResponse = {
   data?: {
@@ -129,15 +131,15 @@ export async function loginPage(page: Page, username: string, password: string):
   await page.context().clearCookies()
   await page.goto('/login')
 
-  const form = page.locator('form.auth-form')
-  await form.waitFor()
-  await form.locator('input[type="text"]').fill(username)
-  await form.locator('input[type="password"]').fill(password)
+  const ui = loginSelectors(page)
+  await ui.form.waitFor()
+  await ui.usernameInput.fill(username)
+  await ui.passwordInput.fill(password)
 
   const loginResponse = page.waitForResponse((response) =>
     response.url().endsWith('/api/auth/login') && response.request().method() === 'POST',
   )
-  await form.locator('button[type="submit"]').click()
+  await ui.submitButton.click()
 
   const response = await loginResponse
   if (!response.ok()) {
@@ -145,7 +147,7 @@ export async function loginPage(page: Page, username: string, password: string):
   }
 
   await page.waitForURL('**/dashboard')
-  await page.locator('.spatial-workspace').waitFor()
+  await dashboardSelectors(page).workspaceNav.waitFor()
 
   // Login navigation consumes the browser response body before Playwright can
   // read it. Fetch a separate bearer token only for test-data setup/cleanup.

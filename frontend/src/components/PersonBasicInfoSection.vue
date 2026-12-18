@@ -6,14 +6,22 @@ import { parseYear, resolvePersonYear } from '../lib/dateUtils'
 import { textLooksLunar } from '../lib/chineseCalendar'
 import { buildDateHint } from '../lib/personDateHint'
 
-type BasicEditableField = 'birth' | 'death' | 'birthYear' | 'deathYear' | 'birthCalendar' | 'deathCalendar' | 'age'
+type BasicEditableField =
+  | 'birth'
+  | 'death'
+  | 'birthYear'
+  | 'deathYear'
+  | 'birthCalendar'
+  | 'deathCalendar'
+  | 'deceased'
+  | 'age'
 
 const props = defineProps<{
   person: Person
 }>()
 
 const emit = defineEmits<{
-  (e: 'update-person-field', p: { field: BasicEditableField; value: string | number | undefined }): void
+  (e: 'update-person-field', p: { field: BasicEditableField; value: string | number | boolean | undefined }): void
   (e: 'update-person-gender', g: Gender): void
 }>()
 
@@ -44,6 +52,9 @@ function updateDateTextField(field: 'birth' | 'death', event: Event) {
   const yearField = field === 'birth' ? 'birthYear' : 'deathYear'
   const calendarField = field === 'birth' ? 'birthCalendar' : 'deathCalendar'
   const trimmed = value.trim()
+  if (field === 'death') {
+    emit('update-person-field', { field: 'deceased', value: trimmed.length > 0 })
+  }
   if (!trimmed) {
     emit('update-person-field', { field: yearField, value: undefined })
     emit('update-person-field', { field: calendarField, value: undefined })
@@ -91,22 +102,23 @@ watch(
 </script>
 
 <template>
-  <div class="ped-row">
-    <label class="ped-field">
-      <span class="ped-field-label">生年</span>
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <label class="flex min-w-0 flex-col gap-1.5">
+      <span class="text-xs font-medium text-muted-foreground">生年</span>
       <input
         :value="person.birth"
+        data-plain
         type="text"
-        class="ped-inp"
+        class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
         placeholder="例：1934-05-12 或 民国二十三年"
         @input="updateDateTextField('birth', $event)"
       />
-      <span v-if="birthDateHint" class="ped-date-hint">
+      <span v-if="birthDateHint" class="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>{{ birthDateHint.text }}</span>
         <button
           v-if="birthDateHint.showToggle"
           type="button"
-          class="ped-date-cal-pill"
+          class="shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-accent"
           title="点击切换输入按公历或农历解读"
           @click="toggleDateCalendar('birthCalendar', birthDateHint.calendar)"
         >
@@ -114,21 +126,23 @@ watch(
         </button>
       </span>
     </label>
-    <label class="ped-field">
-      <span class="ped-field-label">卒年</span>
+
+    <label class="flex min-w-0 flex-col gap-1.5">
+      <span class="text-xs font-medium text-muted-foreground">卒年</span>
       <input
         :value="person.death"
+        data-plain
         type="text"
-        class="ped-inp"
+        class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
         placeholder="健在留空"
         @input="updateDateTextField('death', $event)"
       />
-      <span v-if="deathDateHint" class="ped-date-hint">
+      <span v-if="deathDateHint" class="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>{{ deathDateHint.text }}</span>
         <button
           v-if="deathDateHint.showToggle"
           type="button"
-          class="ped-date-cal-pill"
+          class="shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-foreground transition-colors hover:bg-accent"
           title="点击切换输入按公历或农历解读"
           @click="toggleDateCalendar('deathCalendar', deathDateHint.calendar)"
         >
@@ -137,9 +151,10 @@ watch(
       </span>
     </label>
   </div>
-  <div class="ped-row">
-    <label class="ped-field">
-      <span class="ped-field-label">性别</span>
+
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <label class="flex min-w-0 flex-col gap-1.5">
+      <span class="text-xs font-medium text-muted-foreground">性别</span>
       <AppSelect
         :modelValue="person.gender"
         :options="genderOptions"
@@ -147,89 +162,16 @@ watch(
         @update:model-value="updatePersonGender"
       />
     </label>
-    <label class="ped-field">
-      <span class="ped-field-label">{{ person.death ? '享年' : '年龄' }}</span>
+    <label class="flex min-w-0 flex-col gap-1.5">
+      <span class="text-xs font-medium text-muted-foreground">{{ person.death ? '享年' : '年龄' }}</span>
       <input
         :value="person.age"
+        data-plain
         type="text"
-        class="ped-inp"
+        class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
         :placeholder="autoAge || '自动推算'"
         @input="updateField('age', $event)"
       />
     </label>
   </div>
 </template>
-
-<style scoped>
-.ped-row {
-  display: flex;
-  gap: 14px;
-}
-
-.ped-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.ped-field-label {
-  font-size: 11.5px;
-  color: var(--color-neutral-7);
-  font-weight: 500;
-}
-
-.ped-inp {
-  width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-panel-bg);
-  border: 1px solid var(--color-card-stroke);
-  font-size: 13.5px;
-  color: var(--color-neutral-10);
-  box-sizing: border-box;
-  outline: none !important;
-  box-shadow: none !important;
-  transition: border-color var(--duration-fast) var(--ease-breath);
-}
-
-.ped-inp:focus,
-.ped-inp:focus-visible {
-  outline: none !important;
-  border-color: var(--color-accent);
-  box-shadow: none !important;
-}
-
-.ped-inp::placeholder {
-  color: var(--color-neutral-5);
-}
-
-.ped-date-hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--color-neutral-6);
-  line-height: 1.3;
-  margin-top: 2px;
-}
-
-.ped-date-cal-pill {
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-  color: var(--color-neutral-8);
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 10.5px;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.ped-date-cal-pill:hover {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-</style>

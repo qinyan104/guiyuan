@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { Search, X } from 'lucide-vue-next'
+import { Badge } from '@/components/ui/badge'
 import type { PublicationSummary } from '../api/publication'
 import AppSelect, { type AppSelectOption } from './AppSelect.vue'
-import PublicationCard from './PublicationCard.vue'
-import BaseEmptyState from './BaseEmptyState.vue'
 import BaseButton from './BaseButton.vue'
+import BaseEmptyState from './BaseEmptyState.vue'
+import PublicationCard from './PublicationCard.vue'
 
 defineProps<{
   title: string
@@ -13,7 +15,6 @@ defineProps<{
   sortBy: string
   sortOptions: AppSelectOption[]
   openingId: number | null
-  deleteConfirmId: number | null
   deletingId: number | null
 }>()
 
@@ -28,41 +29,49 @@ defineEmits<{
   (event: 'open-collaborators', id: number): void
   (event: 'open-share', id: number): void
   (event: 'request-delete', id: number): void
-  (event: 'confirm-delete', id: number): void
-  (event: 'cancel-delete'): void
 }>()
 </script>
 
 <template>
-  <section class="gallery-section archive-section">
-    <div class="archive-header-row">
-      <div class="section-eyebrow">
-        <span class="dot-ink"></span> {{ title }}
+  <section>
+    <div class="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div class="flex items-center gap-2">
+        <h2 class="m-0 font-sans text-sm font-semibold text-foreground">{{ title }}</h2>
+        <Badge variant="secondary" size="sm">
+          <span v-if="searchQuery">{{ filteredPublications.length }} / {{ publications.length }} 部</span>
+          <span v-else>{{ publications.length }} 部</span>
+        </Badge>
       </div>
 
-      <div class="list-toolbar">
-        <div class="search-box">
-          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div class="relative flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 transition-colors hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 sm:w-72">
+          <Search class="size-4 shrink-0 text-muted-foreground" />
           <input
             :value="searchQuery"
+            data-plain
             type="text"
             placeholder="搜索族谱名称、堂号、郡望祖籍..."
-            class="search-input"
+            class="search-input h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-0 focus:shadow-none"
             @input="$emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
           />
-          <button v-if="searchQuery" class="clear-search-btn" title="清除搜索" aria-label="清除搜索" @click="$emit('update:searchQuery', '')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="clear-search-btn flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="清除搜索"
+            aria-label="清除搜索"
+            @click="$emit('update:searchQuery', '')"
+          >
+            <X class="size-3.5" />
           </button>
         </div>
 
-        <div class="toolbar-controls">
-          <div class="sort-select-wrapper">
-            <AppSelect :modelValue="sortBy" :options="sortOptions" variant="compact" @update:model-value="$emit('update:sortBy', $event)" />
-          </div>
-          <div class="count-pill">
-            <span v-if="searchQuery">匹配 {{ filteredPublications.length }} / {{ publications.length }} 部</span>
-            <span v-else>共收录 {{ publications.length }} 部</span>
-          </div>
+        <div class="sort-select-wrapper min-w-[128px]">
+          <AppSelect
+            :modelValue="sortBy"
+            :options="sortOptions"
+            @update:model-value="$emit('update:sortBy', $event)"
+          />
         </div>
       </div>
     </div>
@@ -78,13 +87,12 @@ defineEmits<{
       <BaseButton variant="secondary" size="sm" @click="$emit('update:searchQuery', '')">清除搜索关键词</BaseButton>
     </BaseEmptyState>
 
-    <div v-else class="archive-grid">
+    <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       <PublicationCard
         v-for="pub in filteredPublications"
         :key="pub.id"
         :publication="pub"
         :openingId="openingId"
-        :deleteConfirmId="deleteConfirmId"
         :deletingId="deletingId"
         @open="$emit('open', $event)"
         @open-book-editor="$emit('open-book-editor', $event)"
@@ -94,35 +102,7 @@ defineEmits<{
         @open-collaborators="$emit('open-collaborators', $event)"
         @open-share="$emit('open-share', $event)"
         @request-delete="$emit('request-delete', $event)"
-        @confirm-delete="$emit('confirm-delete', $event)"
-        @cancel-delete="$emit('cancel-delete')"
       />
     </div>
   </section>
 </template>
-
-<style scoped>
-.gallery-section { margin-bottom: 32px; }
-.archive-header-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 17.5px; }
-.section-eyebrow { display: flex; align-items: center; gap: 8px; font-size: var(--text-label-12); font-weight: 500; letter-spacing: 0.15em; color: var(--color-neutral-6); text-transform: uppercase; }
-.dot-ink { width: 6px; height: 6px; border-radius: 50%; background: var(--color-info); }
-.list-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.search-box { position: relative; display: flex; align-items: center; gap: 8px; background: var(--color-panel-bg); border: 1px solid var(--color-card-stroke); border-radius: 999px; padding: 0 14px; height: 36px; min-width: 260px; max-width: 320px; transition: border-color var(--duration-fast) var(--ease-breath), box-shadow var(--duration-fast) var(--ease-breath); }
-.search-box:hover { border-color: var(--color-neutral-5); }
-.search-box:focus-within { border-color: var(--color-accent); box-shadow: none; }
-.search-icon { color: var(--color-neutral-6); flex-shrink: 0; }
-.search-input { flex: 1; border: none !important; background: transparent !important; height: 26px; line-height: 26px; padding: 0 4px; font-size: var(--text-copy-14); color: var(--color-neutral-9); outline: none !important; box-shadow: none !important; letter-spacing: 0.02em; width: 100%; }
-.search-input:focus, .search-input:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
-.search-input::placeholder { color: var(--color-neutral-6); font-weight: 400; }
-.clear-search-btn { border: none; background: transparent; color: var(--color-neutral-5); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 2px; border-radius: 50%; transition: color var(--duration-fast); }
-.clear-search-btn:hover { color: var(--color-neutral-9); }
-.toolbar-controls { display: flex; align-items: center; gap: 10px; }
-.sort-select-wrapper { display: flex; align-items: center; }
-.sort-select-wrapper :deep(.app-select.compact) { min-width: 110px; }
-.sort-select-wrapper :deep(.app-select.compact .app-select__trigger) { height: 36px; border-radius: var(--radius-lg); background: var(--color-panel-bg); border-color: var(--color-card-stroke); font-size: var(--text-label-12); padding: 0 12px; box-sizing: border-box; }
-.sort-select-wrapper :deep(.app-select.compact .app-select__trigger:hover) { border-color: var(--color-neutral-5); }
-.sort-select-wrapper :deep(.app-select.open .app-select__trigger), .sort-select-wrapper :deep(.app-select.compact .app-select__trigger:focus-visible) { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-muted); }
-.count-pill { font-size: var(--text-label-12); color: var(--color-neutral-6); background: var(--color-neutral-2); padding: 0 12px; height: 36px; display: flex; align-items: center; border-radius: var(--radius-lg); border: 1px solid var(--color-card-stroke); }
-.archive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px; }
-@media (max-width: 768px) { .archive-header-row, .list-toolbar { flex-direction: column; align-items: stretch; } .search-box { min-width: 0; max-width: none; width: 100%; } .toolbar-controls { justify-content: space-between; } .archive-grid { grid-template-columns: 1fr; } }
-</style>

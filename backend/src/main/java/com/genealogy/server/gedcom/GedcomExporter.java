@@ -87,6 +87,9 @@ public class GedcomExporter {
             w.println("0 @" + gedId + "@ INDI");
             if (p.name() != null && !p.name().isBlank()) {
                 w.println("1 NAME " + sanitizeSingleLine(p.name()));
+                // GEDCOM 的 NAME 会被斜杠/空白清理改写，原名另存以保证原样往返。
+                String gedcomName = p.name().replace("/", "").replaceAll("\\s+", " ").trim();
+                if (!gedcomName.equals(p.name())) w.println("1 _NAME " + sanitizeSingleLine(p.name()));
             }
 
             String sex = switch (p.gender() != null ? p.gender() : "unknown") {
@@ -96,22 +99,31 @@ public class GedcomExporter {
             };
             w.println("1 SEX " + sex);
 
-            // Use the structured year when a separate date string is absent.
+            // 只有年份时把年份写成 DATE（GEDCOM 允许不完整日期），但用 _BYEARONLY 标记
+            // 它由结构化年份合成，避免导入时把 birth 伪造成 "1898"。
+            boolean birthYearOnly = (p.birth() == null || p.birth().isBlank()) && p.birthYear() != null;
             String birthDate = p.birth() != null && !p.birth().isBlank() ? p.birth()
-                    : p.birthYear() != null ? p.birthYear().toString() : null;
+                    : birthYearOnly ? p.birthYear().toString() : null;
             if (birthDate != null || p.birthCalendar() != null) {
                 w.println("1 BIRT");
                 if (birthDate != null) w.println("2 DATE " + sanitizeSingleLine(birthDate));
                 if (p.birthCalendar() != null) w.println("2 _CAL " + sanitizeSingleLine(p.birthCalendar()));
             }
+            if (p.birthYear() != null) w.println("1 _BYEAR " + p.birthYear());
+            if (birthYearOnly) w.println("1 _BYEARONLY Y");
 
+            // 非空死亡日期/年份/历法都按已故导出；GEDCOM 的 DEAT 即表示已故。
+            boolean deceased = Boolean.TRUE.equals(p.deceased());
+            boolean deathYearOnly = (p.death() == null || p.death().isBlank()) && p.deathYear() != null;
             String deathDate = p.death() != null && !p.death().isBlank() ? p.death()
-                    : p.deathYear() != null ? p.deathYear().toString() : null;
-            if (Boolean.TRUE.equals(p.deceased()) || deathDate != null || p.deathCalendar() != null) {
+                    : deathYearOnly ? p.deathYear().toString() : null;
+            if (deceased || deathDate != null || p.deathCalendar() != null) {
                 w.println("1 DEAT");
                 if (deathDate != null) w.println("2 DATE " + sanitizeSingleLine(deathDate));
                 if (p.deathCalendar() != null) w.println("2 _CAL " + sanitizeSingleLine(p.deathCalendar()));
+                if (deathYearOnly) w.println("1 _DYEARONLY Y");
             }
+            if (p.deathYear() != null) w.println("1 _DYEAR " + p.deathYear());
 
             // 头衔/辈分
             if (p.titleName() != null && !p.titleName().isBlank()) {
@@ -122,6 +134,16 @@ public class GedcomExporter {
             if (p.clan() != null && !p.clan().isBlank()) {
                 w.println("1 _CLAN " + sanitizeSingleLine(p.clan()));
             }
+
+            // 归源专有字段：GEDCOM 5.5 无对应标准标签，用 `_` 前缀自定义标签承载。
+            // 第三方软件会忽略这些标签，本系统自身可 100% 往返。
+            if (p.age() != null && !p.age().isBlank()) {
+                w.println("1 _AGE " + sanitizeSingleLine(p.age()));
+            }
+            if (p.highlightRole() != null && !p.highlightRole().isBlank()) {
+                w.println("1 _HIGHLIGHT " + sanitizeSingleLine(p.highlightRole()));
+            }
+            // 不导出数据库本地挂载关系与私有照片地址；GEDCOM 只承载可移植的人物/家庭数据。
 
             // 备注
             if (p.note() != null && !p.note().isBlank()) {

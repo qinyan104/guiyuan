@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { authenticatedRequest, loginPage, loginViaApi, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
+import { openPersonEditor, workbenchSelectors } from '../pages/workbench.page'
+
 const PUB_TITLE = 'E2E 工作台测试谱'
 const DEF_SETTINGS = { paper: 'A3', layoutMode: 'modern', cardWidth: 160, generationGap: 100, siblingGap: 40, partnerGap: 20, fontScale: 1, zoom: 1, showCard: true, showDeath: true, showAge: true, showNote: true, showPhoto: true, paddingX: 40, paddingY: 40 }
 
@@ -31,24 +33,6 @@ function waitForPublicationSave(page: Page, publicationId: number) {
       && response.request().method() === 'PUT'
       && response.ok(),
   )
-}
-
-async function openPersonEditor(page: Page) {
-  const personCard = page.locator('.person-card').first()
-  const editor = page.getByRole('dialog', { name: '编辑人物' })
-  await expect(personCard).toBeVisible({ timeout: 15000 })
-
-  // The workbench selects the focus person during load. Depending on the
-  // route/bootstrap timing, the drawer may already be open or one click may
-  // select/open it. Keep the helper aligned with both valid UI states.
-  if (!(await editor.isVisible().catch(() => false))) {
-    await personCard.click()
-  }
-  if (!(await editor.isVisible().catch(() => false))) {
-    await personCard.click()
-  }
-  await expect(editor).toBeVisible({ timeout: 5000 })
-  return { personCard, editor }
 }
 
 test.describe('Workbench / Person Editing', () => {
@@ -88,85 +72,86 @@ test.describe('Workbench / Person Editing', () => {
 
   test('should open workbench and see person card on canvas', async ({ page }) => {
     await page.goto(`/publication/${publicationId}`)
-    await expect(page.locator('.app-shell')).toBeVisible()
+    const ui = workbenchSelectors(page)
+    await expect(ui.shell).toBeVisible()
 
-    // The person card should be rendered in the SVG canvas
-    await expect(page.locator('.person-card').first()).toBeVisible({ timeout: 15000 })
+    // The person card should be rendered in the SVG/canvas viewport
+    await expect(ui.visiblePersonCards.first()).toBeVisible({ timeout: 15000 })
   })
 
   test('should click person card and open editor panel', async ({ page }) => {
     await page.goto(`/publication/${publicationId}`)
-    await expect(page.locator('.app-shell')).toBeVisible()
-    await openPersonEditor(page)
-    await expect(page.getByRole('dialog', { name: '编辑人物' })).toBeVisible()
+    const ui = workbenchSelectors(page)
+    await expect(ui.shell).toBeVisible()
+    const opened = await openPersonEditor(page)
+    await expect(opened.editor).toBeVisible()
   })
 
   test('should edit person name and see change reflected', async ({ page }) => {
     await page.goto(`/publication/${publicationId}`)
-    await expect(page.locator('.app-shell')).toBeVisible()
-    await openPersonEditor(page)
+    const ui = workbenchSelectors(page)
+    await expect(ui.shell).toBeVisible()
+    const opened = await openPersonEditor(page)
 
     // Edit the name in the editor
-    const nameInput = page.getByPlaceholder('姓名', { exact: true })
-    await expect(nameInput).toBeVisible()
-    await nameInput.fill('始祖公-已编辑')
+    await expect(opened.editorNameInput).toBeVisible()
+    await opened.editorNameInput.fill('始祖公-已编辑')
 
     // Close editor and wait for atomic person save to persist
     const firstSave = waitForPublicationSave(page, publicationId)
-    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: '编辑人物' })).not.toBeVisible()
+    await opened.editorCompleteButton.click()
+    await expect(opened.editor).not.toBeVisible()
     await firstSave
 
     // Verify the name is reflected in the person card on canvas
-    await expect(page.locator('.person-card__name').filter({ hasText: '始祖公-已编辑' })).toBeVisible({ timeout: 5000 })
+    await expect(ui.visiblePersonCardName('始祖公-已编辑')).toBeVisible({ timeout: 5000 })
 
     // Restore original name for subsequent tests
-    await openPersonEditor(page)
-    await page.getByPlaceholder('姓名', { exact: true }).fill(ROOT_PERSON_NAME)
+    const reopened = await openPersonEditor(page)
+    await reopened.editorNameInput.fill(ROOT_PERSON_NAME)
     const restoreSave = waitForPublicationSave(page, publicationId)
-    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await reopened.editorCompleteButton.click()
     await restoreSave
   })
 
   test('should add a spouse and verify spouse appears', async ({ page }) => {
     await page.goto(`/publication/${publicationId}`)
-    await expect(page.locator('.app-shell')).toBeVisible()
+    const ui = workbenchSelectors(page)
+    await expect(ui.shell).toBeVisible()
     // Open editor for the root person
-    await openPersonEditor(page)
+    const opened = await openPersonEditor(page)
 
     // Click "+ 添加配偶" button
-    const addSpouseBtn = page.getByRole('button', { name: '添加配偶' })
-    await expect(addSpouseBtn).toBeVisible()
-    await addSpouseBtn.click()
+    await expect(opened.editorAddSpouseButton).toBeVisible()
+    await opened.editorAddSpouseButton.click()
 
-    // A spouse chip should appear in the spouse row
-    // The spouse row is the first .ak-rel__row
-    const spouseRow = page.locator('.ped-rel-row').first()
-    await expect(spouseRow.locator('.ped-person-chip')).toBeVisible({ timeout: 5000 })
+    // Selection moves to the new spouse, and the original person appears as the spouse chip.
+    await expect(opened.editorNameInput).toHaveValue('待命名配偶', { timeout: 5000 })
+    await expect(opened.editorButton(/始祖公/)).toBeVisible({ timeout: 5000 })
 
     // Close editor
     const savePromise = waitForPublicationSave(page, publicationId)
-    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await opened.editorCompleteButton.click()
     await savePromise
   })
 
   test('should add a child and verify child appears in the list', async ({ page }) => {
     await page.goto(`/publication/${publicationId}`)
-    await expect(page.locator('.app-shell')).toBeVisible()
+    const ui = workbenchSelectors(page)
+    await expect(ui.shell).toBeVisible()
     // Open editor for the root person
-    await openPersonEditor(page)
+    const opened = await openPersonEditor(page)
 
     // Click "+ 添子" button to add a male child
-    const addChildBtn = page.getByRole('button', { name: '添子', exact: false })
-    await expect(addChildBtn).toBeVisible()
-    await addChildBtn.click()
+    await expect(opened.editorAddChildButton).toBeVisible()
+    await opened.editorAddChildButton.click()
 
     // Adding a child selects it in the editor so it can be named immediately.
-    await expect(page.getByPlaceholder('姓名', { exact: true })).toHaveValue('待命名儿子', { timeout: 5000 })
+    await expect(opened.editorNameInput).toHaveValue('待命名儿子', { timeout: 5000 })
 
     // Close editor
     const savePromise = waitForPublicationSave(page, publicationId)
-    await page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '完成', exact: true }).click()
+    await opened.editorCompleteButton.click()
     await savePromise
   })
 
@@ -197,25 +182,25 @@ test.describe('Workbench / Person Editing', () => {
 
     try {
       await page.goto(`/publication/${deletePubId}`)
-      await expect(page.locator('.app-shell')).toBeVisible()
+      const ui = workbenchSelectors(page)
+      await expect(ui.shell).toBeVisible()
       // Open editor
-      await openPersonEditor(page)
+      const opened = await openPersonEditor(page)
 
       // Click "删除此人" button
-      const deleteBtn = page.getByRole('dialog', { name: '编辑人物' }).getByRole('button', { name: '删除人物' })
-      await expect(deleteBtn).toBeVisible()
-      await deleteBtn.click()
+      await expect(opened.editorDeletePersonButton).toBeVisible()
+      await opened.editorDeletePersonButton.click()
 
       // Confirm dialog should appear
-      await expect(page.locator('.confirm-overlay')).toBeVisible({ timeout: 5000 })
-      await expect(page.locator('.confirm-dialog')).toBeVisible()
+      await expect(opened.confirmOverlay).toBeVisible({ timeout: 5000 })
+      await expect(opened.confirmDialog).toBeVisible()
 
       // Confirm the deletion
-      await page.locator('.confirm-dialog button[data-role="confirm"]').click()
+      await opened.confirmButton.click()
 
       // The editor stays open on the next valid selection after deletion.
-      await expect(page.getByPlaceholder('姓名', { exact: true })).toHaveValue('保留人物', { timeout: 5000 })
-      await expect(page.locator('[data-person-id="p_del"]')).not.toBeVisible()
+      await expect(opened.editorNameInput).toHaveValue('保留人物', { timeout: 5000 })
+      await expect(opened.personCardById('p_del')).not.toBeVisible()
     } finally {
       await authenticatedRequest(page.request, authToken, `/api/publications/${deletePubId}`, { method: 'DELETE' }).catch(() => {})
     }

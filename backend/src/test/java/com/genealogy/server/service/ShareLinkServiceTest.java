@@ -63,6 +63,11 @@ class ShareLinkServiceTest {
         assertThat(result).containsKeys("token", "id", "expiresAt");
         assertThat(result.get("id")).isEqualTo(99L);
         assertThat((String) result.get("token")).isNotBlank();
+        verify(shareLinkRepository).save(linkCaptor.capture());
+        assertThat(linkCaptor.getValue().getRedactionProfileJson())
+                .contains("\"name\":\"MASK\"")
+                .contains("\"gender\":\"LIVING\"")
+                .contains("\"photo\":\"LIVING\"");
     }
 
     @Test

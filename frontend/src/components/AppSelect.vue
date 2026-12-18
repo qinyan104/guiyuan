@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { Check, ChevronDown } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { cn } from '@/lib/utils'
 
 export interface AppSelectOption {
   value: string
@@ -58,6 +60,19 @@ const filteredOptions = computed<AppSelectOption[]>(() => {
 const selectedLabel = computed(() => {
   const opt = normalizedOptions.value.find(o => o.value === props.modelValue)
   return opt ? opt.label : ''
+})
+
+const triggerVariantClass = computed(() => {
+  switch (props.variant) {
+    case 'compact':
+      return 'h-8 px-2.5 py-1 text-xs'
+    case 'inline':
+      return 'h-7 px-1.5 py-1 text-[13px] border-transparent bg-transparent shadow-none hover:border-border hover:bg-secondary'
+    case 'privacy':
+      return 'h-7 min-w-[90px] px-2 py-1 text-xs'
+    default:
+      return 'h-9 px-3 py-2 text-sm'
+  }
 })
 
 function updatePosition() {
@@ -180,26 +195,37 @@ onUnmounted(() => {
 <template>
   <div
     ref="container"
-    class="app-select"
-    :class="[variant, { open: isOpen, disabled: props.disabled }]"
+    data-slot="select"
+    :class="cn('app-select relative inline-block outline-none', variant, { open: isOpen, disabled: props.disabled })"
     @keydown="handleKeydown"
   >
     <button
       ref="triggerRef"
-      class="app-select__trigger"
+      data-slot="select-trigger"
       type="button"
       :disabled="props.disabled"
       :aria-label="props.ariaLabel"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
+      :class="cn(
+        'app-select__trigger flex w-full items-center justify-between gap-2 rounded-md border border-input bg-card text-left text-foreground whitespace-nowrap select-none transition-[color,box-shadow,border-color,background-color] outline-none cursor-pointer hover:border-ring/50 hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-45',
+        triggerVariantClass,
+        isOpen && 'border-ring ring-2 ring-ring/15',
+      )"
       @click="toggle"
     >
-      <span class="app-select__value" :class="{ placeholder: !selectedLabel }">
+      <span
+        :class="cn(
+          'app-select__value flex-1 min-w-0 truncate',
+          !selectedLabel && 'placeholder font-normal text-muted-foreground',
+        )"
+      >
         {{ selectedLabel || props.placeholder }}
       </span>
-      <svg class="app-select__arrow" width="12" height="12" viewBox="0 0 12 12" fill="none">
-        <path d="M3 5l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
+      <ChevronDown
+        :class="cn('app-select__arrow size-3.5 shrink-0 text-muted-foreground transition-transform duration-150', isOpen && 'rotate-180')"
+        aria-hidden="true"
+      />
     </button>
 
     <Teleport to="body">
@@ -207,41 +233,53 @@ onUnmounted(() => {
         <div
           v-if="isOpen"
           ref="dropdownRef"
-          class="app-select__dropdown"
-          :class="variant"
+          data-slot="select-content"
+          :class="cn(
+            'app-select__dropdown z-[2100] flex flex-col overflow-hidden rounded-xl border border-border bg-popover/95 p-1 text-popover-foreground shadow-md backdrop-blur-md',
+            variant,
+          )"
           :style="dropdownStyle"
           role="listbox"
         >
-          <div v-if="searchable" class="app-select__search-wrap" @click.stop>
+          <div v-if="searchable" class="app-select__search-wrap mb-1 shrink-0 border-b border-border/70 px-1 pt-1 pb-1.5" @click.stop>
             <input
               ref="searchInputRef"
               v-model="searchQuery"
+              data-slot="input"
+              data-plain
               type="text"
-              class="app-select__search-input"
+              class="app-select__search-input h-8 w-full rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
               :placeholder="searchPlaceholder"
               @keydown="handleKeydown"
             />
           </div>
-          <div class="app-select__list">
-            <div v-if="filteredOptions.length === 0" class="app-select__empty">无匹配项</div>
+          <div class="app-select__list min-h-0 flex-1 overflow-y-auto">
+            <div v-if="filteredOptions.length === 0" class="app-select__empty p-3 text-center text-xs text-muted-foreground">
+              无匹配项
+            </div>
             <div
               v-for="(opt, i) in filteredOptions"
               :key="opt.value"
-              class="app-select__option"
-              :class="{
-                selected: opt.value === props.modelValue,
-                highlighted: i === highlightIndex,
-                disabled: opt.disabled,
-                'has-hint': Boolean(opt.hint)
-              }"
+              data-slot="select-item"
+              :class="cn(
+                'app-select__option flex cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-[13px] text-foreground select-none transition-colors hover:bg-accent hover:text-accent-foreground',
+                opt.value === props.modelValue && 'selected font-medium text-primary',
+                i === highlightIndex && 'highlighted bg-accent text-accent-foreground',
+                opt.disabled && 'disabled pointer-events-none opacity-45',
+                opt.hint && 'has-hint items-start whitespace-normal py-2',
+                (variant === 'compact' || variant === 'privacy') && !opt.hint && 'py-1 text-xs',
+              )"
               role="option"
               :aria-selected="opt.value === props.modelValue"
               @click="select(opt)"
             >
-              <span class="app-select__option-main">
+              <span class="app-select__option-main flex min-w-0 flex-col gap-0.5">
                 <span class="app-select__option-label">{{ opt.label }}</span>
-                <span v-if="opt.hint" class="app-select__option-hint">{{ opt.hint }}</span>
+                <span v-if="opt.hint" class="app-select__option-hint text-xs font-normal leading-snug text-muted-foreground">
+                  {{ opt.hint }}
+                </span>
               </span>
+              <Check v-if="opt.value === props.modelValue" class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             </div>
           </div>
         </div>
@@ -250,230 +288,7 @@ onUnmounted(() => {
   </div>
 </template>
 
-<style scoped>
-.app-select {
-  position: relative;
-  display: inline-block;
-  outline: none;
-}
-
-/* ---------- trigger ---------- */
-.app-select__trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-2);
-  color: var(--color-neutral-9);
-  font: inherit;
-  font-size: var(--text-copy-14);
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-breath),
-              box-shadow var(--duration-fast) var(--ease-breath),
-              background var(--duration-fast) var(--ease-breath);
-  text-align: left;
-  white-space: nowrap;
-  user-select: none;
-}
-.app-select__trigger:hover {
-  border-color: var(--color-accent);
-}
-.app-select.open .app-select__trigger,
-.app-select__trigger:focus-visible {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-muted);
-}
-
-.app-select__value {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.app-select__value.placeholder {
-  color: var(--color-neutral-6);
-  font-weight: 400;
-}
-
-.app-select__arrow {
-  flex-shrink: 0;
-  transition: transform var(--duration-fast) var(--ease-breath);
-}
-.app-select.open .app-select__arrow {
-  transform: rotate(180deg);
-}
-
-/* ---------- disabled ---------- */
-.app-select.disabled .app-select__trigger {
-  opacity: var(--opacity-disabled);
-  cursor: not-allowed;
-}
-
-/* ========== variants ========== */
-
-/* compact — for toolbars */
-.app-select.compact .app-select__trigger {
-  padding: 4px 10px;
-  font-size: var(--text-label-12);
-}
-
-/* inline — for table/card role selects */
-.app-select.inline .app-select__trigger {
-  padding: 4px 6px;
-  font-size: var(--text-copy-13);
-  border-color: transparent;
-  background: transparent;
-}
-.app-select.inline .app-select__trigger:hover {
-  border-color: var(--color-neutral-4);
-  background: var(--color-neutral-2);
-}
-.app-select.inline.open .app-select__trigger {
-  border-color: var(--color-accent);
-  background: var(--color-neutral-2);
-}
-
-/* privacy — for privacy grid */
-.app-select.privacy .app-select__trigger {
-  padding: 4px 8px;
-  font-size: var(--text-label-12);
-  min-width: 90px;
-}
-</style>
-
-<!-- Teleported to body — styles must be non-scoped so they apply to body-level DOM -->
 <style>
-/* ---------- dropdown panel (teleported to body) ---------- */
-.app-select__dropdown {
-  z-index: calc(var(--z-modal) + 1);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--color-panel-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-whisper);
-  padding: 4px;
-}
-.app-select__search-wrap {
-  flex-shrink: 0;
-  padding: 4px 4px 6px;
-  border-bottom: 1px solid var(--color-neutral-3);
-  margin-bottom: 4px;
-}
-.app-select__search-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  font-size: var(--text-copy-13);
-  border: 1px solid var(--color-neutral-4);
-  border-radius: var(--radius-sm);
-  background: var(--color-neutral-1);
-  color: var(--color-neutral-9);
-  outline: none;
-}
-.app-select__search-input:focus {
-  border-color: var(--color-accent);
-}
-.app-select__list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.app-select__empty {
-  padding: 12px;
-  text-align: center;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-.app-select__list::-webkit-scrollbar {
-  width: 5px;
-}
-.app-select__list::-webkit-scrollbar-track {
-  background: transparent;
-}
-.app-select__list::-webkit-scrollbar-thumb {
-  background: var(--color-neutral-4);
-  border-radius: var(--radius-sm);
-}
-
-.app-select__option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  color: var(--color-neutral-9);
-  font-size: var(--text-copy-13);
-  transition: background var(--duration-fast) var(--ease-breath);
-  white-space: nowrap;
-  user-select: none;
-}
-.app-select__option::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity var(--duration-fast);
-}
-.app-select__option:hover,
-.app-select__option.highlighted {
-  background: var(--color-accent-muted);
-}
-.app-select__option:hover::after,
-.app-select__option.highlighted::after {
-  opacity: 0.3;
-  background: currentColor;
-}
-.app-select__option.selected {
-  font-weight: 600;
-  color: var(--color-accent);
-}
-.app-select__option.selected::after {
-  opacity: 1;
-  background: var(--color-accent);
-  box-shadow: inset 0 0 0 1.5px var(--color-panel-bg);
-}
-.app-select__option.disabled {
-  opacity: var(--opacity-disabled);
-  cursor: not-allowed;
-}
-.app-select__option.has-hint {
-  white-space: normal;
-  align-items: flex-start;
-  padding: 8px 12px;
-}
-.app-select__option-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.app-select__option-hint {
-  color: var(--color-neutral-7);
-  font-size: var(--text-label-12);
-  font-weight: 400;
-  line-height: var(--leading-copy);
-}
-
-/* variant option density */
-.app-select__dropdown.compact .app-select__option:not(.has-hint),
-.app-select__dropdown.privacy .app-select__option:not(.has-hint) {
-  padding: 4px 10px;
-  font-size: var(--text-label-12);
-}
-
-/* ---------- transition ---------- */
 .app-select-drop-enter-active,
 .app-select-drop-leave-active {
   transition: opacity var(--duration-fast) var(--ease-breath), transform var(--duration-fast) var(--ease-breath);

@@ -29,6 +29,9 @@ public class Publication {
     @Column(name = "publication_info_json", columnDefinition = "TEXT")
     private String publicationInfoJson;
 
+    @Column(name = "branch_base_json", columnDefinition = "TEXT")
+    private String branchBaseJson;
+
     @Version
     @Column(name = "revision", nullable = false)
     private Long revision = 0L;
@@ -64,6 +67,8 @@ public class Publication {
     public void setSettingsJson(String settingsJson) { this.settingsJson = settingsJson; }
     public String getPublicationInfoJson() { return publicationInfoJson; }
     public void setPublicationInfoJson(String publicationInfoJson) { this.publicationInfoJson = publicationInfoJson; }
+    public String getBranchBaseJson() { return branchBaseJson; }
+    public void setBranchBaseJson(String branchBaseJson) { this.branchBaseJson = branchBaseJson; }
     public Long getRevision() { return revision; }
     public void setRevision(Long revision) { this.revision = revision; }
     public LocalDateTime getCreatedAt() { return createdAt; }

@@ -8,6 +8,7 @@ export function usePersonPhoto(
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const photoUrl = ref<string>()
+  const failed = ref(false)
   let version = 0
   let release: (() => void) | undefined
   function reset() {
@@ -15,6 +16,7 @@ export function usePersonPhoto(
     release?.()
     release = undefined
     photoUrl.value = undefined
+    failed.value = false
   }
   const unsubscribe = onSessionCleared(() => {
     if (isPrivatePersonPhotoUrl(toValue(source) ?? '')) reset()
@@ -32,7 +34,13 @@ export function usePersonPhoto(
       const lease = acquirePersonPhoto(url)
       release = lease.release
       void lease.result.then(result => {
-        if (current === version) photoUrl.value = result
+        if (current !== version) return
+        if (result) {
+          photoUrl.value = result
+        } else {
+          // 区分「没有照片」与「照片加载失败（无权限/已删除/网络错误）」。
+          failed.value = true
+        }
       })
     },
     { immediate: true, flush: 'sync' },
@@ -41,5 +49,5 @@ export function usePersonPhoto(
     reset()
     unsubscribe()
   })
-  return photoUrl
+  return { photoUrl, failed }
 }

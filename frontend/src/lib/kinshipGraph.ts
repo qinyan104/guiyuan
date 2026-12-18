@@ -265,10 +265,8 @@ export function isOlderSibling(graph: KinshipGraph, personAId: string, personBId
 }
 
 export function isOlderSiblingInFamily(graph: KinshipGraph, personAId: string, personBId: string): boolean | null {
-  const siblings = graph.siblings.get(personAId)
-  if (!siblings) return null
-  const isSibling = siblings.some(s => s.siblingId === personBId)
-  if (!isSibling) return null
+  // 同父或同母的子女可能被录在不同的双亲家庭中。
+  if (!areSiblings(graph, personAId, personBId)) return null
   return isOlderSibling(graph, personAId, personBId)
 }
 

@@ -1,59 +1,46 @@
 <script setup lang="ts">
+/**
+ * ToastHost — 全局轻提示（极简悬浮 Toast，与 FeedbackStrip 视觉统一）
+ */
+import { AlertCircle, CheckCircle2 } from 'lucide-vue-next'
 import { useToast } from '../composables/useToast'
+import { cn } from '@/lib/utils'
 
 const { toast } = useToast()
 </script>
 
 <template>
   <Teleport to="body">
-    <transition name="toast-fade">
-      <div v-if="toast" class="toast" :class="toast.type">
-        <svg v-if="toast.type === 'success'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>
-        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
+    <Transition name="toast-fade">
+      <div
+        v-if="toast"
+        role="status"
+        aria-live="polite"
+        :class="cn(
+          'toast pointer-events-none fixed top-4 left-1/2 z-[9100] flex -translate-x-1/2 items-center gap-2 rounded-xl border bg-card/95 px-3.5 py-2 text-xs font-medium text-foreground shadow-lg backdrop-blur-md',
+          toast.type,
+          toast.type === 'success' ? 'border-border' : 'border-destructive/35',
+        )"
+      >
+        <CheckCircle2 v-if="toast.type === 'success'" class="size-4 shrink-0 text-success" aria-hidden="true" />
+        <AlertCircle v-else class="size-4 shrink-0 text-destructive" aria-hidden="true" />
         <span>{{ toast.message }}</span>
       </div>
-    </transition>
+    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
-.toast {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-toast);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 24px;
-  border-radius: var(--radius-lg);
-  font-size: var(--text-copy-14);
-  font-weight: 500;
-  box-shadow: var(--shadow-whisper);
-  pointer-events: none;
-}
-
-.toast.success {
-  background: var(--color-success-muted);
-  color: var(--color-success-text);
-  border: 1px solid var(--color-success-border);
-}
-
-.toast.error {
-  background: var(--color-error-muted);
-  color: var(--color-error-text);
-  border: 1px solid var(--color-error-border);
-}
-
 .toast-fade-enter-active,
 .toast-fade-leave-active {
-  transition: opacity var(--duration-slow) ease, transform var(--duration-slow) ease;
+  transition:
+    opacity var(--duration-fast) ease,
+    transform var(--duration-fast) ease;
 }
 
 .toast-fade-enter-from,
 .toast-fade-leave-to {
   opacity: 0;
-  transform: translateX(-50%) translateY(-12px);
+  transform: translateX(-50%) translateY(-8px);
 }
 </style>

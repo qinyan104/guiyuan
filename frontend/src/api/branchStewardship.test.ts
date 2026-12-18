@@ -58,6 +58,9 @@ describe('branchStewardship api', () => {
     await acceptBranchSyncRequest(1, 5)
     expect(postSpy).toHaveBeenCalledWith('/publications/1/sync-requests/5/accept')
 
+    await acceptBranchSyncRequest(1, 5, true)
+    expect(postSpy).toHaveBeenCalledWith('/publications/1/sync-requests/5/accept?force=true')
+
     await rejectBranchSyncRequest(1, 5)
     expect(postSpy).toHaveBeenCalledWith('/publications/1/sync-requests/5/reject')
 

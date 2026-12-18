@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { Check, Copy, RefreshCw } from 'lucide-vue-next'
 import AppSelect from './AppSelect.vue'
 import BaseButton from './BaseButton.vue'
 import BaseTag from './BaseTag.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   approveClaim,
   createClaimInvite,
@@ -119,20 +121,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="claim-manager">
-    <div class="claim-head">
+  <section class="mt-2 flex flex-col gap-3 border-t border-border pt-5">
+    <div class="flex items-start justify-between gap-3">
       <div>
-        <h4 class="claim-title">人物认领与邀请</h4>
-        <p class="claim-sub">族人使用统一账号按需认领节点；认领后可代为提交本人及直系亲属的修订审核。</p>
+        <h4 class="m-0 text-sm font-semibold text-foreground">人物认领与邀请</h4>
+        <p class="m-0 mt-1 text-xs text-muted-foreground">
+          族人使用统一账号按需认领节点；认领后可代为提交本人及直系亲属的修订审核。
+        </p>
       </div>
-      <BaseButton size="sm" :disabled="loading" @click="refresh">刷新</BaseButton>
+      <BaseButton size="sm" variant="secondary" :disabled="loading" @click="refresh">
+        <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
+        <span>刷新</span>
+      </BaseButton>
     </div>
 
-    <div class="claim-invite-bar">
+    <div class="claim-invite-bar flex items-center gap-2">
       <AppSelect
         v-if="personSelectOptions.length"
         v-model="invitePersonDbId"
-        class="claim-select"
+        class="min-w-0 flex-1"
         :options="personSelectOptions"
         searchable
         searchPlaceholder="输入姓名筛选在世人物..."
@@ -141,34 +148,50 @@ onMounted(() => {
       <input
         v-else
         v-model="invitePersonDbId"
+        data-plain
         type="number"
         min="1"
-        class="claim-input"
+        class="claim-input h-9 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring focus:ring-2 focus:ring-ring/15"
         placeholder="输入人物 ID 生成 7 天认领码"
       />
       <BaseButton size="sm" variant="primary" @click="handleGenerateInvite">生成认领码</BaseButton>
     </div>
 
-    <div v-if="latestInvite" class="claim-invite-banner">
+    <div
+      v-if="latestInvite"
+      class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-foreground"
+    >
       <span>已为「{{ latestInvite.personName }}」生成认领码：</span>
-      <strong>{{ latestInvite.code }}</strong>
-      <BaseButton size="sm" @click="copyInviteLink(latestInvite.code)">
-        {{ copiedLink ? '已复制链接' : '复制认领链接' }}
+      <strong class="rounded-md bg-background px-2 py-0.5 font-mono font-semibold">{{ latestInvite.code }}</strong>
+      <BaseButton size="sm" variant="secondary" @click="copyInviteLink(latestInvite.code)">
+        <Check v-if="copiedLink" class="size-3.5" />
+        <Copy v-else class="size-3.5" />
+        <span>{{ copiedLink ? '已复制链接' : '复制认领链接' }}</span>
       </BaseButton>
     </div>
 
-    <p v-if="error" class="claim-error">{{ error }}</p>
+    <Alert v-if="error" variant="destructive" class="rounded-xl">
+      <AlertDescription>{{ error }}</AlertDescription>
+    </Alert>
 
     <BaseEmptyState v-if="claims.length === 0 && !loading" size="sm" title="暂无人物认领记录" />
 
-    <ul v-else class="claim-list">
-      <li v-for="item in claims" :key="item.id" class="claim-item">
-        <div class="claim-item-main">
-          <strong>{{ item.personName }}</strong>
-          <span class="claim-meta">认领人：{{ item.nickname || item.username || `用户 #${item.userId}` }}</span>
-          <span v-if="item.verifyNote" class="claim-note">说明：{{ item.verifyNote }}</span>
+    <ul v-else class="m-0 flex list-none flex-col gap-2 p-0">
+      <li
+        v-for="item in claims"
+        :key="item.id"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5"
+      >
+        <div class="flex flex-col gap-0.5 text-sm">
+          <strong class="font-semibold text-foreground">{{ item.personName }}</strong>
+          <span class="text-xs text-muted-foreground">
+            认领人：{{ item.nickname || item.username || `用户 #${item.userId}` }}
+          </span>
+          <span v-if="item.verifyNote" class="text-xs text-muted-foreground">
+            说明：{{ item.verifyNote }}
+          </span>
         </div>
-        <div class="claim-item-actions">
+        <div class="claim-item-actions flex items-center gap-1.5">
           <BaseTag size="sm">{{ item.status }}</BaseTag>
           <BaseButton
             v-if="item.status === 'PENDING'"
@@ -191,104 +214,3 @@ onMounted(() => {
     </ul>
   </section>
 </template>
-
-<style scoped>
-.claim-manager {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-card-stroke);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.claim-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.claim-title {
-  margin: 0;
-  font-size: var(--text-copy-14);
-  font-weight: 600;
-}
-
-.claim-sub {
-  margin: 4px 0 0;
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-
-.claim-invite-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.claim-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.claim-input {
-  flex: 1;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-card-stroke);
-  background: var(--color-panel-bg);
-}
-
-.claim-invite-banner {
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-accent-muted);
-  font-size: var(--text-copy-13);
-}
-
-.claim-error {
-  margin: 0;
-  font-size: var(--text-label-12);
-  color: var(--color-error);
-}
-
-.claim-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.claim-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-}
-
-.claim-item-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--text-copy-13);
-}
-
-.claim-meta,
-.claim-note {
-  font-size: var(--text-label-12);
-  color: var(--color-neutral-6);
-}
-
-.claim-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-</style>

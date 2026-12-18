@@ -1,15 +1,28 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { CheckCircle2, Clock, Loader2 } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { Textarea } from '@/components/ui/textarea'
 import { getMyProfile, submitProfileChange, type MyProfile, type MyProfilePerson } from '../api/profile'
-import ConfirmDialog from '../components/ConfirmDialog.vue'
-import PoeticHeader from '../components/PoeticHeader.vue'
 import AppSelect from '../components/AppSelect.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
-import BaseButton from '../components/BaseButton.vue'
+import BaseTag from '../components/BaseTag.vue'
+import ConfirmDialog from '../components/ConfirmDialog.vue'
+import FeedbackStrip from '../components/FeedbackStrip.vue'
+import PoeticHeader from '../components/PoeticHeader.vue'
+import UserAvatar from '../components/UserAvatar.vue'
+import { useToast } from '../composables/useToast'
 
+const { showToast } = useToast()
 const loading = ref(true)
 const profile = ref<MyProfile | null>(null)
 const error = ref<string | null>(null)
+const actionError = ref('')
 
 const form = ref<MyProfilePerson>({
   name: '',
@@ -22,6 +35,16 @@ const form = ref<MyProfilePerson>({
 })
 const avatarPreview = ref<string | null>(null)
 const avatarFile = ref<File | null>(null)
+let previewObjectUrl: string | null = null
+
+function revokePreviewUrl() {
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl)
+    previewObjectUrl = null
+  }
+}
+
+onBeforeUnmount(revokePreviewUrl)
 
 const submitting = ref(false)
 const showConfirm = ref(false)
@@ -44,9 +67,11 @@ onMounted(loadProfile)
 
 function resetForm() {
   if (!profile.value) return
+  revokePreviewUrl()
   form.value = { ...profile.value.person }
   avatarPreview.value = profile.value.person.avatarUrl || null
   avatarFile.value = null
+  actionError.value = ''
 }
 
 const hasChanges = computed(() => {
@@ -81,17 +106,20 @@ function handleAvatarChange(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  actionError.value = ''
   if (file.size > 5 * 1024 * 1024) {
-    alert('图片大小不能超过 5MB')
+    actionError.value = '图片大小不能超过 5MB'
     return
   }
   compressImage(file)
     .then(blob => {
+      revokePreviewUrl()
       avatarFile.value = new File([blob], file.name, { type: 'image/jpeg' })
-      avatarPreview.value = URL.createObjectURL(blob)
+      previewObjectUrl = URL.createObjectURL(blob)
+      avatarPreview.value = previewObjectUrl
     })
     .catch(err => {
-      alert(err.message || '图片处理失败')
+      actionError.value = err instanceof Error ? err.message : '图片处理失败'
     })
 }
 
@@ -182,9 +210,11 @@ async function confirmSubmit() {
     }
     await submitProfileChange(changes)
     submitSuccess.value = true
+    actionError.value = ''
+    showToast('资料修改已提交审核', 'success')
     await loadProfile()
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : '提交失败')
+    actionError.value = e instanceof Error ? e.message : '提交失败，请稍后重试'
   } finally {
     submitting.value = false
   }
@@ -198,11 +228,11 @@ function genderLabel(g: string) {
 </script>
 
 <template>
-  <div class="profile-edit-root">
-    <div class="profile-edit-view">
+  <div class="w-full">
+    <div class="mx-auto max-w-[1000px]">
       <!-- Loading -->
-      <div v-if="loading" class="loading-state">
-        <div class="spinner"></div>
+      <div v-if="loading" class="flex justify-center py-16">
+        <Loader2 class="size-6 animate-spin text-primary" />
       </div>
 
       <!-- Error: No linked person -->
@@ -214,141 +244,174 @@ function genderLabel(g: string) {
         description="您的账号尚未关联到族谱中的人物。请联系管理员进行账号派生。"
       />
 
-      <!-- Pending approval banner -->
-      <div v-else-if="profile?.hasPendingChanges && !submitSuccess" class="pending-banner">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
-        </svg>
-        <span>您的修改已提交，等待管理员审核。审核期间无法再次提交。</span>
-      </div>
-
-      <!-- Submit success banner -->
-      <div v-else-if="submitSuccess" class="success-banner">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
-        </svg>
-        <span>修改已提交，等待管理员审核。</span>
-        <BaseButton
-          variant="ghost"
-          @click="submitSuccess = false; loadProfile()"
-        >
-          刷新状态
-        </BaseButton>
-      </div>
-
       <!-- Main content -->
       <template v-else-if="profile">
-        <PoeticHeader :eyebrow="profile.publication.title" title="个人信息" />
+        <PoeticHeader :eyebrow="profile.publication.title" title="个人信息" subtitle="修改关联的族谱人物资料，提交后经管理员审核生效。" />
 
-        <div class="edit-layout">
+        <FeedbackStrip
+          v-if="actionError"
+          :errorMessage="actionError"
+          class="mb-4"
+          @dismiss="actionError = ''"
+        />
+
+        <!-- Pending approval banner -->
+        <Alert v-if="profile.hasPendingChanges && !submitSuccess" variant="warning" class="mb-5 rounded-lg">
+          <Clock class="size-4 shrink-0" />
+          <AlertDescription>您的修改已提交，等待管理员审核。审核期间无法再次提交。</AlertDescription>
+        </Alert>
+
+        <!-- Submit success banner -->
+        <Alert v-else-if="submitSuccess" variant="success" class="mb-5 flex items-center justify-between gap-3 rounded-lg">
+          <div class="flex items-center gap-2">
+            <CheckCircle2 class="size-4 shrink-0" />
+            <AlertDescription>修改已提交，等待管理员审核。</AlertDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="h-7 shrink-0 text-xs"
+            @click="submitSuccess = false; loadProfile()"
+          >
+            刷新状态
+          </Button>
+        </Alert>
+
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-[1fr_320px]">
           <!-- Form -->
-          <div class="form-panel">
-            <div class="bento-card">
-              <div class="field">
-                <label>姓名</label>
-                <input v-model="form.name" type="text" :disabled="profile.hasPendingChanges" />
-              </div>
-              <div class="field">
-                <label>性别</label>
-                <AppSelect
-                  v-model="form.gender"
-                  class="gender-select"
-                  aria-label="性别"
-                  :disabled="profile.hasPendingChanges"
-                  :options="[
-                    { value: 'male', label: '男' },
-                    { value: 'female', label: '女' },
-                    { value: 'unknown', label: '未知' },
-                  ]"
-                />
-              </div>
-              <div class="field-row">
-                <div class="field">
-                  <label>出生</label>
-                  <input v-model="form.birth" type="text" placeholder="如：1990 或 1990-01-15" :disabled="profile.hasPendingChanges" />
+          <div class="flex flex-col gap-4">
+            <Card>
+              <CardContent class="flex flex-col gap-4">
+                <div class="flex flex-col gap-1.5">
+                  <Label for="profile-name">姓名</Label>
+                  <Input id="profile-name" v-model="form.name" type="text" :disabled="profile.hasPendingChanges" />
                 </div>
-                <div class="field">
-                  <label>逝世</label>
-                  <input v-model="form.death" type="text" placeholder="如：2020" :disabled="profile.hasPendingChanges || form.deceased === false" />
-                </div>
-              </div>
-              <div class="field checkbox-field">
-                <label>
-                  <input v-model="form.deceased" type="checkbox" :disabled="profile.hasPendingChanges" />
-                  <span>已故</span>
-                </label>
-              </div>
-              <div class="field">
-                <label>头像</label>
-                <div class="avatar-upload">
-                  <div v-if="avatarPreview" class="avatar-preview">
-                    <img :src="avatarPreview" alt="头像预览" />
-                  </div>
-                  <input
-                    type="file"
-                    accept="image/*"
+
+                <div class="flex flex-col gap-1.5">
+                  <Label>性别</Label>
+                  <AppSelect
+                    v-model="form.gender"
+                    class="w-full"
+                    aria-label="性别"
                     :disabled="profile.hasPendingChanges"
-                    @change="handleAvatarChange"
+                    :options="[
+                      { value: 'male', label: '男' },
+                      { value: 'female', label: '女' },
+                      { value: 'unknown', label: '未知' },
+                    ]"
                   />
                 </div>
-              </div>
-              <div class="field">
-                <label>注记</label>
-                <textarea v-model="form.note" rows="3" :disabled="profile.hasPendingChanges"></textarea>
-              </div>
-            </div>
 
-            <div class="form-actions">
-              <BaseButton
-                variant="ghost"
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div class="flex flex-col gap-1.5">
+                    <Label for="profile-birth">出生</Label>
+                    <Input
+                      id="profile-birth"
+                      v-model="form.birth"
+                      type="text"
+                      placeholder="如：1990 或 1990-01-15"
+                      :disabled="profile.hasPendingChanges"
+                    />
+                  </div>
+                  <div class="flex flex-col gap-1.5">
+                    <Label for="profile-death">逝世</Label>
+                    <Input
+                      id="profile-death"
+                      v-model="form.death"
+                      type="text"
+                      placeholder="如：2020"
+                      :disabled="profile.hasPendingChanges || form.deceased === false"
+                    />
+                  </div>
+                </div>
+
+                <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                  <input v-model="form.deceased" type="checkbox" class="size-4 accent-primary" :disabled="profile.hasPendingChanges" />
+                  <span>已故</span>
+                </label>
+
+                <div class="flex flex-col gap-1.5">
+                  <Label>头像</Label>
+                  <div class="flex items-center gap-3.5">
+                    <div v-if="avatarPreview" class="size-16 shrink-0 overflow-hidden rounded-full border border-border">
+                      <img :src="avatarPreview" alt="头像预览" class="size-full object-cover" />
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      class="text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
+                      :disabled="profile.hasPendingChanges"
+                      @change="handleAvatarChange"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <Label for="profile-note">注记</Label>
+                  <Textarea id="profile-note" v-model="form.note" rows="3" :disabled="profile.hasPendingChanges" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <div class="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
                 :disabled="!hasChanges || profile.hasPendingChanges"
                 @click="resetForm"
               >
                 重置
-              </BaseButton>
-              <BaseButton
-                variant="primary"
+              </Button>
+              <Button
+                type="button"
                 :disabled="!hasChanges || submitting || profile.hasPendingChanges"
                 @click="handleSubmit"
               >
                 {{ submitting ? '提交中...' : '提交审核' }}
-              </BaseButton>
+              </Button>
             </div>
           </div>
 
           <!-- Preview -->
-          <div class="preview-panel">
-            <div class="preview-card bento-card">
-              <div class="preview-header">
-                <span class="preview-label">预览卡片</span>
-              </div>
-              <div class="person-card-preview" :class="{ 'is-deceased': form.deceased }">
-                <div class="card-avatar">
-                  <img v-if="avatarPreview" :src="avatarPreview" alt="" />
-                  <div v-else class="avatar-placeholder">{{ form.name?.charAt(0) || '?' }}</div>
-                </div>
-                <div class="card-info">
-                  <h3 class="card-name">{{ form.name || '未填写' }}</h3>
-                  <span class="card-gender">{{ genderLabel(form.gender) }}</span>
-                  <BaseTag v-if="form.deceased" size="sm" pill>已故</BaseTag>
-                  <BaseTag v-else size="sm" pill variant="success">在世</BaseTag>
-                </div>
-                <div class="card-details">
-                  <div v-if="form.birth" class="detail-row">
-                    <span class="label">出生</span>
-                    <span>{{ form.birth }}</span>
+          <div class="md:sticky md:top-7 md:self-start">
+            <Card>
+              <CardContent class="flex flex-col gap-3.5">
+                <span class="text-xs font-medium text-muted-foreground">资料预览</span>
+                <div
+                  class="rounded-lg border border-border bg-background p-4 transition-opacity"
+                  :class="{ 'opacity-60': form.deceased }"
+                >
+                  <div class="mb-3">
+                    <div v-if="avatarPreview" class="size-12 overflow-hidden rounded-full border border-border">
+                      <img :src="avatarPreview" alt="" class="size-full object-cover" />
+                    </div>
+                    <UserAvatar v-else :name="form.name || '?'" size="lg" />
                   </div>
-                  <div v-if="form.death" class="detail-row">
-                    <span class="label">逝世</span>
-                    <span>{{ form.death }}</span>
+                  <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <h3 class="m-0 text-base font-semibold tracking-tight text-foreground">{{ form.name || '未填写' }}</h3>
+                    <span class="text-xs text-muted-foreground">{{ genderLabel(form.gender) }}</span>
+                    <BaseTag v-if="form.deceased" size="sm" pill>已故</BaseTag>
+                    <BaseTag v-else size="sm" pill variant="success">在世</BaseTag>
                   </div>
-                  <div v-if="form.note" class="detail-row note">
-                    <span class="label">注记</span>
-                    <span>{{ form.note }}</span>
+                  <Separator class="my-2.5" />
+                  <div class="flex flex-col gap-1.5 text-xs">
+                    <div v-if="form.birth" class="flex gap-2">
+                      <span class="min-w-8 shrink-0 text-muted-foreground">出生</span>
+                      <span class="text-foreground">{{ form.birth }}</span>
+                    </div>
+                    <div v-if="form.death" class="flex gap-2">
+                      <span class="min-w-8 shrink-0 text-muted-foreground">逝世</span>
+                      <span class="text-foreground">{{ form.death }}</span>
+                    </div>
+                    <div v-if="form.note" class="flex gap-2">
+                      <span class="min-w-8 shrink-0 text-muted-foreground">注记</span>
+                      <span class="text-foreground">{{ form.note }}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </template>
@@ -358,7 +421,7 @@ function genderLabel(g: string) {
     <ConfirmDialog
       :modelValue="showConfirm"
       title="确认提交修改"
-      :message="`将提交以下字段的修改：${changedFields.join('、')}。\n\n提交后需等待管理员审核通过后才会生效。`"
+      :message="`将提交「${changedFields.join('、')}」的修改，提交后需等待管理员审核通过才会生效。`"
       confirmLabel="确认提交"
       tone="warning"
       @confirm="confirmSubmit"
@@ -367,219 +430,3 @@ function genderLabel(g: string) {
     />
   </div>
 </template>
-
-<style scoped>
-.profile-edit-root {
-  width: 100%;
-  min-height: 100%;
-  padding: 28px;
-  box-sizing: border-box;
-}
-.profile-edit-view {
-  max-width: 1000px;
-  margin: 0 auto;
-}
-.bento-card {
-  background: var(--surface, var(--color-neutral-1));
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-xl);
-  padding: 20px;
-  backdrop-filter: blur(12px);
-}
-.field {
-  margin-bottom: 14px;
-}
-.field label {
-  display: block;
-  font-size: 11.2px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  opacity: 0.7;
-  margin-bottom: 4.9px;
-}
-.field input[type="text"],
-.field textarea {
-  width: 100%;
-  padding: 8.4px 11.2px;
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-md);
-  background: var(--surface, var(--color-neutral-1));
-  color: var(--color-neutral-9);
-  font-size: 12.6px;
-  font-family: inherit;
-  box-sizing: border-box;
-}
-.field input:disabled,
-.field textarea:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.gender-select {
-  width: 100%;
-}
-
-.field-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-.checkbox-field label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-transform: none;
-  font-weight: 500;
-  opacity: 1;
-  cursor: pointer;
-}
-.checkbox-field input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-}
-.avatar-upload {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.avatar-preview {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.avatar-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10.5px;
-  margin-top: 14px;
-}
-
-.preview-panel {
-  position: sticky;
-  top: 28px;
-}
-.preview-header {
-  margin-bottom: 14px;
-}
-.preview-label {
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  opacity: 0.5;
-}
-.person-card-preview {
-  border: 1px solid var(--color-card-stroke);
-  border-radius: var(--radius-lg);
-  padding: 17.5px;
-  background: var(--surface-alt, rgba(0,0,0,0.02));
-}
-.person-card-preview.is-deceased {
-  opacity: 0.6;
-}
-.card-avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  overflow: hidden;
-  margin-bottom: 10.5px;
-}
-.card-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.avatar-placeholder {
-  width: 100%;
-  height: 100%;
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17.5px;
-  font-weight: 500;
-}
-.card-info {
-  margin-bottom: 10.5px;
-}
-.card-name {
-  font-size: 15.4px;
-  font-weight: 500;
-  margin: 0 0 4.9px;
-}
-.card-gender {
-  font-size: 11.2px;
-  opacity: 0.6;
-  margin-right: 8px;
-}
-.card-details {
-  border-top: 1px solid var(--color-card-stroke);
-  padding-top: 10.5px;
-}
-.detail-row {
-  display: flex;
-  gap: 8px;
-  font-size: 11.9px;
-  margin-bottom: 4.9px;
-}
-.detail-row .label {
-  opacity: 0.5;
-  flex-shrink: 0;
-  min-width: 28px;
-}
-.detail-row.note .label {
-  min-width: 28px;
-}
-.pending-banner,
-.success-banner {
-  display: flex;
-  align-items: center;
-  gap: 10.5px;
-  padding: 14px 17.5px;
-  border-radius: var(--radius-lg);
-  margin-bottom: 20px;
-  font-size: 12.6px;
-}
-.pending-banner {
-  background: var(--color-warning-muted);
-  color: var(--color-warning);
-  border: 1px solid var(--color-warning);
-}
-.success-banner {
-  background: var(--color-success-muted);
-  color: var(--color-success);
-  border: 1px solid var(--color-success);
-}
-.loading-state {
-  display: flex;
-  justify-content: center;
-  padding: 64px;
-}
-.spinner {
-  width: 24px;
-  height: 24px;
-  border: 3px solid var(--color-card-stroke);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-@media (max-width: 640px) {
-  .edit-layout {
-    grid-template-columns: 1fr;
-  }
-  .preview-panel {
-    position: static;
-  }
-}
-</style>
-

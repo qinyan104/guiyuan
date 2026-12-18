@@ -143,7 +143,8 @@ public class FileController {
         UploadedFile uploadedFile = uploadedFileRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("文件不存在"));
         if (uploadedFile.getPublicationId() != null) {
-            authorizationService.require(subject, uploadedFile.getPublicationId(), AccessPermission.READ_FULL);
+            // 原始附件不做脱敏，只允许可编辑成员读取，避免 VIEWER 下载扫描件等原始资料。
+            authorizationService.require(subject, uploadedFile.getPublicationId(), AccessPermission.EDIT);
         } else if (!uploadedFile.getOwnerUserId().equals(subject.getUserId())) {
             throw new ForbiddenException("无权访问该文件");
         }

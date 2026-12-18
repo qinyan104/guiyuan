@@ -19,7 +19,12 @@ export default [
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['warn', {
+        argsIgnorePattern: '^_',
+        varsIgnorePattern: '^_',
+        caughtErrorsIgnorePattern: '^_',
+        ignoreRestSiblings: true,
+      }],
       'vue/multi-word-component-names': 'off',
       'vue/max-attributes-per-line': 'off',
       'vue/singleline-html-element-content-newline': 'off',
@@ -85,15 +90,17 @@ export default [
     },
   },
   {
-    // Node 脚本（设计系统校验等）使用 Node 全局变量
-    files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
+    // Node 脚本（设计系统校验、组件画廊提取/审计等）使用 Node 全局变量；
+    // 审计脚本里的 page.evaluate 回调实际在浏览器里执行，因此也需要 browser 全局。
+    files: ['scripts/**/*.mjs', 'scripts/**/*.js', 'gallery/scripts/**/*.mjs'],
     languageOptions: {
       globals: {
         ...globals.node,
+        ...globals.browser,
       },
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'e2e/**', 'coverage/**'],
+    ignores: ['dist/**', 'gallery/dist/**', 'gallery/audit/**', 'node_modules/**', 'e2e/**', 'coverage/**', '.stryker-tmp/**'],
   },
 ]
