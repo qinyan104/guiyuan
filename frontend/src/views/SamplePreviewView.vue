@@ -225,6 +225,7 @@ onBeforeUnmount(() => {
           :historyPastCount="context.history.historyPast.value.length"
           :historyFutureCount="context.history.historyFuture.value.length"
           :readOnly="false"
+          :canEditPerson="false"
           :visibleHistoryEntries="context.history.visibleHistoryEntries.value"
           @toggle-layout="panels.toggleLayoutPanel"
           @toggle-history="panels.toggleHistoryPanel"

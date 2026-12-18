@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
 <template>
   <header
     ref="headerRoot"
-    class="topbar relative z-30 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-1.5 text-foreground sm:px-4"
+    class="topbar relative z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-card px-3 text-foreground sm:px-4"
   >
     <input
       ref="fileInputRef"
@@ -240,83 +240,87 @@ onBeforeUnmount(() => {
       @change="emit('import-json', $event)"
     />
 
-    <!-- 左侧：返回 + 族谱标题 + 同步状态 -->
-    <div class="flex min-w-0 items-center gap-2.5">
+    <!-- 左侧：极简返回 + 面包屑标题 + 轻状态点 -->
+    <div class="flex min-w-0 flex-1 items-center gap-2">
       <button
         type="button"
-        class="topbar-title inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        class="topbar-title inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         title="返回族谱列表"
         aria-label="返回族谱列表"
         @click="emit('go-back')"
       >
-        <ArrowLeft class="size-3.5" />
-        <span class="hidden sm:inline">返回</span>
+        <ArrowLeft class="size-4" />
       </button>
 
-      <span class="h-4 w-px bg-border" aria-hidden="true" />
-
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="truncate font-serif text-sm font-semibold text-foreground sm:text-[15px]">
+      <div class="flex min-w-0 items-center gap-1.5 text-[13px]">
+        <button
+          type="button"
+          class="hidden shrink-0 cursor-pointer border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:text-foreground sm:inline"
+          @click="emit('go-back')"
+        >
+          归源
+        </button>
+        <span class="hidden text-muted-foreground/45 sm:inline" aria-hidden="true">/</span>
+        <span
+          class="truncate font-medium text-foreground"
+          :title="`${publicationTitle} · ${roleDetail} · ${draftDescriptor}`"
+        >
           {{ publicationTitle }}
         </span>
-        <span
-          class="hidden text-xs text-muted-foreground lg:inline"
-          :title="`${roleDetail} · ${draftDescriptor}`"
-        >
-          {{ roleDetail }}
-        </span>
-        <span
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
-        >
-          <span :class="cn('sync-dot size-1.5 rounded-full', `sync-dot--${syncStatus}`, syncDotClass)" :title="syncStatusLabel" />
-          <span class="topbar__status-text">{{ syncStatusLabel }}</span>
-        </span>
       </div>
+
+      <span
+        class="ml-1 inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground"
+        :title="`${roleDetail} · ${draftDescriptor}`"
+      >
+        <span :class="cn('sync-dot size-1.5 rounded-full', `sync-dot--${syncStatus}`, syncDotClass)" :title="syncStatusLabel" />
+        <span class="topbar__status-text hidden sm:inline">{{ syncStatusLabel }}</span>
+      </span>
     </div>
 
-    <!-- 右侧：克制 ghost 工具组 + 协作者 + 主题 + 用户 -->
-    <div class="flex flex-wrap items-center gap-1" aria-label="工作台操作">
-      <div class="flex flex-wrap items-center gap-0.5" role="group" aria-label="谱系工具">
+    <!-- 右侧：精简主次分明的操作区 -->
+    <div class="flex shrink-0 items-center justify-end gap-1" aria-label="工作台操作">
+      <div class="flex items-center gap-0.5" role="group" aria-label="谱系工具">
         <div class="relative">
           <BaseButton
             size="sm"
             variant="ghost"
-            class="dropdown-trigger"
+            class="dropdown-trigger h-8 px-2.5 text-xs text-foreground/80 hover:text-foreground"
             aria-haspopup="menu"
             :aria-expanded="activeMenu === 'views'"
             @click="toggleMenu('views')"
           >
             视图
-            <ChevronDown class="size-3.5 opacity-65" />
+            <ChevronDown class="size-3 opacity-60" />
           </BaseButton>
           <div
             v-if="activeMenu === 'views'"
-            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[156px] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[156px] rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg"
             role="menu"
           >
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; emit('view-timeline')"
             >
-              <Clock class="size-4 text-muted-foreground" />
+              <Clock class="size-3.5 text-muted-foreground" />
               大事年表
             </button>
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; emit('view-stats')"
             >
-              <BarChart3 class="size-4 text-muted-foreground" />
+              <BarChart3 class="size-3.5 text-muted-foreground" />
               族谱统计
             </button>
-            <div class="my-1 h-px bg-border/70" />
+            <div class="my-1 h-px bg-border/60" />
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; emit('view-activity')"
             >
-              <History class="size-4 text-muted-foreground" />
+              <History class="size-3.5 text-muted-foreground" />
               协作动态
             </button>
           </div>
@@ -326,143 +330,146 @@ onBeforeUnmount(() => {
           <BaseButton
             size="sm"
             variant="ghost"
-            class="dropdown-trigger"
+            class="dropdown-trigger h-8 px-2.5 text-xs text-foreground/80 hover:text-foreground"
             aria-haspopup="menu"
             :aria-expanded="activeMenu === 'research'"
             @click="toggleMenu('research')"
           >
             导入
-            <ChevronDown class="size-3.5 opacity-65" />
+            <ChevronDown class="size-3 opacity-60" />
           </BaseButton>
           <div
             v-if="activeMenu === 'research'"
-            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[168px] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[168px] rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg"
             role="menu"
           >
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="handleImportClick"
             >
-              <Upload class="size-4 text-muted-foreground" />
+              <Upload class="size-3.5 text-muted-foreground" />
               导入 JSON
             </button>
-            <div class="my-1 h-px bg-border/70" />
+            <div class="my-1 h-px bg-border/60" />
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; showGedcomImport = true"
             >
-              <FileUp class="size-4 text-muted-foreground" />
+              <FileUp class="size-3.5 text-muted-foreground" />
               导入 GEDCOM
             </button>
           </div>
         </div>
 
+        <BaseButton
+          v-if="isOwner"
+          size="sm"
+          variant="ghost"
+          class="h-8 px-2.5 text-xs text-foreground/80 hover:text-foreground"
+          @click="openCollaboratorDialog"
+        >
+          <Users class="size-3.5" />
+          <span class="hidden sm:inline">协作者</span>
+        </BaseButton>
+
+        <slot name="actions" />
+
         <div class="relative">
           <BaseButton
             size="sm"
-            variant="ghost"
-            class="dropdown-trigger"
+            variant="primary"
+            class="dropdown-trigger h-8 px-3 text-xs"
             aria-haspopup="menu"
             :aria-expanded="activeMenu === 'export'"
             @click="toggleMenu('export')"
           >
             导出
-            <ChevronDown class="size-3.5 opacity-65" />
+            <ChevronDown class="size-3 opacity-75" />
           </BaseButton>
           <div
             v-if="activeMenu === 'export'"
-            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[184px] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            class="dropdown-menu absolute top-[calc(100%+6px)] right-0 z-[2100] min-w-[184px] rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg"
             role="menu"
           >
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="openExportDialog"
             >
-              <FileText class="size-4 text-muted-foreground" />
+              <FileText class="size-3.5 text-muted-foreground" />
               导出图片与 HTML
             </button>
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="openPublicationData"
             >
-              <BookOpen class="size-4 text-muted-foreground" />
+              <BookOpen class="size-3.5 text-muted-foreground" />
               出版数据
             </button>
-            <div class="my-1 h-px bg-border/70" />
+            <div class="my-1 h-px bg-border/60" />
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; emit('export-json')"
             >
-              <Download class="size-4 text-muted-foreground" />
+              <Download class="size-3.5 text-muted-foreground" />
               导出 JSON
             </button>
             <button
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-accent"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; emit('export-gedcom')"
             >
-              <FileDown class="size-4 text-muted-foreground" />
+              <FileDown class="size-3.5 text-muted-foreground" />
               导出 GEDCOM
             </button>
           </div>
         </div>
       </div>
 
-      <slot name="actions" />
-
-      <BaseButton v-if="isOwner" size="sm" variant="ghost" @click="openCollaboratorDialog">
-        <Users class="size-3.5" />
-        协作者
-      </BaseButton>
-
-      <span class="mx-1 hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
-      <DarkModeToggle />
+      <span class="mx-1 hidden h-4 w-px bg-border/70 sm:inline-block" aria-hidden="true" />
+      <DarkModeToggle compact />
 
       <div class="relative">
         <button
           type="button"
           :class="cn(
-            'user-profile-pill flex h-8 cursor-pointer items-center gap-2 rounded-md border border-transparent bg-transparent px-1.5 text-sm text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30',
-            userDropdownOpen && 'is-open border-border bg-accent/60',
+            'user-profile-pill flex size-8 cursor-pointer items-center justify-center rounded-full border border-transparent bg-transparent text-sm text-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30',
+            userDropdownOpen && 'is-open border-border bg-muted/80',
           )"
+          :title="currentUsername || '成员'"
           @click="toggleUserDropdown"
         >
           <UserAvatar :name="currentUsername || '成员'" :seed="currentUsername" size="xs" />
-          <span class="hidden max-w-[96px] truncate text-xs font-medium sm:inline">{{ currentUsername || '成员' }}</span>
-          <ChevronDown
-            :class="cn('size-3.5 text-muted-foreground transition-transform duration-150', userDropdownOpen && 'rotate-180')"
-          />
         </button>
 
         <Transition name="glass-pop">
           <div
             v-if="userDropdownOpen"
-            class="user-popover absolute top-[calc(100%+6px)] right-0 z-[2100] w-48 origin-top-right rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            class="user-popover absolute top-[calc(100%+6px)] right-0 z-[2100] w-48 origin-top-right rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg"
           >
-            <div class="border-b border-border px-2.5 py-2">
+            <div class="border-b border-border/60 px-2.5 py-2">
               <span class="block text-[11px] text-muted-foreground">当前账号</span>
               <div class="mt-0.5 truncate text-sm font-medium text-foreground">{{ currentUsername || '成员' }}</div>
             </div>
             <div class="mt-1 flex flex-col gap-0.5">
               <button
                 type="button"
-                class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent"
+                class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                 @click="openAccountSettings"
               >
-                <Settings class="size-4 text-muted-foreground" />
+                <Settings class="size-3.5 text-muted-foreground" />
                 账户设置
               </button>
               <button
                 type="button"
-                class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-accent"
+                class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
                 @click="closeTransientUi(); emit('go-back')"
               >
-                <ArrowLeft class="size-4 text-muted-foreground" />
+                <ArrowLeft class="size-3.5 text-muted-foreground" />
                 返回族谱列表
               </button>
             </div>
@@ -490,14 +497,9 @@ onBeforeUnmount(() => {
     <!-- 协作者管理对话框 -->
     <BaseDialog v-model:visible="showCollabDialog" title="协作者管理" maxWidth="600px">
       <template #header>
-        <div class="flex items-center gap-3">
-          <div class="flex size-9 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 font-serif text-base font-medium text-primary" aria-hidden="true">
-            修
-          </div>
-          <div>
-            <h2 class="m-0 font-serif text-lg font-medium text-foreground">协作者管理</h2>
-            <p class="m-0 text-xs text-muted-foreground">管理谁可以查看或编辑您的族谱</p>
-          </div>
+        <div class="flex flex-col gap-0.5">
+          <h2 class="m-0 text-base font-semibold tracking-tight text-foreground">协作者管理</h2>
+          <p class="m-0 text-xs text-muted-foreground">管理谁可以查看或编辑您的族谱</p>
         </div>
       </template>
       <CollaboratorManager :publicationId="Number(route.params.id)" />

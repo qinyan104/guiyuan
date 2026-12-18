@@ -8,7 +8,7 @@ import {
   type DropLinePrintOrientation,
   type DropLinePrintProfile,
 } from './dropLinePrint'
-import { buildExportThemeCss, getThemeCssVariables, type ThemeMode } from './exportTheme'
+import { EXPORT_THEME_VARIABLES, buildExportThemeCss, getThemeCssVariables, type ThemeMode } from './exportTheme'
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink'
@@ -452,7 +452,7 @@ function normalizeDarkThemeCustomStyles(svg: SVGSVGElement, pdfFriendly = false)
 
   if (pdfFriendly) {
     svg.querySelectorAll<SVGTextElement>('.person-card__name--compact').forEach(text => {
-      text.style.fill = '#FFFFFF'
+      text.style.fill = EXPORT_THEME_VARIABLES.dark['--card-name-fill']
     })
   }
 }

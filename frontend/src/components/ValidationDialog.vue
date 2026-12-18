@@ -35,12 +35,12 @@ useFocusTrap(dialogRef, openRef, closeDialog)
     <Transition name="validation-dialog">
       <div
         v-if="open"
-        class="validation-dialog-overlay fixed inset-0 z-[1000] grid place-items-center bg-black/40 p-3 backdrop-blur-[2px] sm:p-6"
+        class="validation-dialog-overlay fixed inset-0 z-[1000] grid place-items-center bg-foreground/20 p-3 backdrop-blur-xs sm:p-6"
         @click.self="closeDialog"
       >
         <section
           ref="dialogRef"
-          class="validation-dialog-window flex max-h-[min(720px,calc(100dvh-32px))] w-[min(640px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none"
+          class="validation-dialog-window flex max-h-[min(720px,calc(100dvh-32px))] w-[min(640px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border/80 bg-card text-card-foreground shadow-xl outline-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="validation-dialog-title"
@@ -48,7 +48,7 @@ useFocusTrap(dialogRef, openRef, closeDialog)
           @click.stop
           @mousedown.stop
         >
-          <div class="flex shrink-0 items-center justify-between gap-4 border-b border-border px-6 py-4">
+          <div class="flex shrink-0 items-center justify-between gap-4 border-b border-border/60 px-5 py-4">
             <div class="flex flex-col gap-0.5">
               <h2 id="validation-dialog-title" class="m-0 text-base font-semibold leading-snug tracking-tight text-foreground">
                 数据质量校验

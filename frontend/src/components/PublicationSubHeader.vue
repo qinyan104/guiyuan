@@ -3,7 +3,6 @@ import { computed, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, BarChart3, BookOpen, Clock, History, LayoutDashboard } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
-import BaseButton from './BaseButton.vue'
 import DarkModeToggle from './DarkModeToggle.vue'
 
 export type PublicationSubTab = 'canvas' | 'timeline' | 'stats' | 'activity' | 'book'
@@ -42,6 +41,7 @@ const emit = defineEmits<{
 const router = useRouter()
 
 const PUBLICATION_TABS: SubTabItem[] = [
+  { id: 'canvas', label: '画布', routeName: 'workbench', icon: LayoutDashboard },
   { id: 'timeline', label: '大事年表', routeName: 'publication-timeline', icon: Clock },
   { id: 'stats', label: '族谱统计', routeName: 'publication-stats', icon: BarChart3 },
   { id: 'activity', label: '协作动态', routeName: 'publication-activity', icon: History },
@@ -66,56 +66,65 @@ function switchTab(tab: SubTabItem) {
 
 <template>
   <header
-    class="sticky top-0 z-30 flex h-12 w-full items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md sm:px-5"
+    class="sticky top-0 z-30 flex h-12 w-full items-center justify-between gap-3 border-b border-border/60 bg-card px-3 sm:px-4"
   >
-    <div class="flex min-w-0 items-center gap-2.5">
-      <BaseButton
-        size="sm"
-        variant="secondary"
+    <div class="flex min-w-0 flex-1 items-center gap-2">
+      <button
+        type="button"
+        class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         :title="backLabel"
+        :aria-label="backLabel"
         :data-testid="backTestId"
         @click="emit('back')"
       >
-        <ArrowLeft class="size-3.5" />
-        <span>{{ backLabel }}</span>
-      </BaseButton>
-      <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-      <Badge v-if="sampleId" variant="secondary" size="sm" class="hidden lg:inline-flex">范本预览</Badge>
-      <div class="flex min-w-0 items-baseline gap-2">
-        <span class="max-w-[160px] truncate text-sm font-semibold text-foreground sm:max-w-[240px]">
+        <ArrowLeft class="size-4" />
+      </button>
+      <div class="flex min-w-0 items-center gap-1.5 text-[13px]">
+        <button
+          type="button"
+          class="hidden shrink-0 cursor-pointer border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:text-foreground sm:inline"
+          @click="emit('back')"
+        >
+          {{ backLabel }}
+        </button>
+        <span class="hidden text-muted-foreground/45 sm:inline" aria-hidden="true">/</span>
+        <span class="max-w-[160px] truncate font-medium text-foreground sm:max-w-[240px]">
           {{ title || '未命名族谱' }}
         </span>
-        <span v-if="subtitle" class="hidden max-w-[180px] truncate text-xs text-muted-foreground lg:inline">
-          {{ subtitle }}
-        </span>
+        <Badge v-if="sampleId" variant="secondary" size="sm" class="hidden lg:inline-flex">范本预览</Badge>
       </div>
     </div>
 
     <nav
-      class="hidden items-center gap-0.5 rounded-lg bg-muted p-0.5 md:inline-flex"
+      class="hidden h-full shrink-0 items-center gap-1 md:inline-flex"
       aria-label="族谱视图切换"
     >
       <button
         v-for="tab in tabs"
         :key="tab.id"
         type="button"
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-xs whitespace-nowrap transition-colors"
+        class="relative inline-flex h-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 text-[13px] whitespace-nowrap transition-colors"
         :class="
           activeTab === tab.id
-            ? 'bg-background font-semibold text-foreground shadow-xs'
-            : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+            ? 'font-medium text-foreground'
+            : 'font-normal text-muted-foreground hover:text-foreground'
         "
         :aria-current="activeTab === tab.id ? 'page' : undefined"
         @click="switchTab(tab)"
       >
         <component :is="tab.icon" class="size-3.5 shrink-0" />
         <span>{{ tab.label }}</span>
+        <span
+          v-if="activeTab === tab.id"
+          class="absolute right-2.5 bottom-0 left-2.5 h-[2px] rounded-full bg-foreground"
+          aria-hidden="true"
+        />
       </button>
     </nav>
 
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="flex flex-1 shrink-0 items-center justify-end gap-2">
       <slot name="actions" />
-      <DarkModeToggle />
+      <DarkModeToggle compact />
     </div>
   </header>
 </template>

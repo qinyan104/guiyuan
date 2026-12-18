@@ -118,7 +118,7 @@ function formatRelativeTime(dateStr: string) {
             {{ getRoleBadge(publication.accessRole).label }}
           </BaseTag>
           <span
-            class="font-mono text-[11px] tabular-nums text-muted-foreground"
+            class="font-mono text-xs tabular-nums text-muted-foreground"
             :title="'修缮版本 v' + publication.revision"
           >
             v{{ publication.revision }}
@@ -172,14 +172,14 @@ function formatRelativeTime(dateStr: string) {
       </p>
     </div>
 
-    <!-- 底部操作行（严格遵循一屏一主操作：卡片操作降级为克制 outline，不与顶部新建按钮抢焦点） -->
-    <div class="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+    <!-- 底部操作行（管理效率优先：全部操作常驻；窄卡片自动换行） -->
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
       <Button
         size="sm"
         variant="outline"
         :disabled="openingId !== null"
         :title="openingId === publication.id ? '正在载入...' : '进入编撰工作台'"
-        class="action-btn action-btn--primary h-7 px-2.5 text-xs font-medium group-hover:border-foreground/35 group-hover:bg-accent/60"
+        class="action-btn action-btn--primary h-8 px-2.5 text-xs font-medium group-hover:border-foreground/35 group-hover:bg-accent/60"
         @click.stop="$emit('open', publication.id)"
       >
         <Loader2 v-if="openingId === publication.id" class="size-3.5 animate-spin" />
@@ -187,7 +187,7 @@ function formatRelativeTime(dateStr: string) {
         <span>{{ openingId === publication.id ? '载入中...' : '进入编撰' }}</span>
       </Button>
 
-      <div class="flex shrink-0 items-center gap-0.5" @click.stop>
+      <div class="flex shrink-0 flex-wrap items-center justify-end gap-0.5" @click.stop>
         <Button
           variant="ghost"
           size="icon-sm"

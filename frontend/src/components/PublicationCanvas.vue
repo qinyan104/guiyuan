@@ -106,12 +106,12 @@ const inFlightTextureGeneration = new Map<string, number>()
 let lazyTextureEnvironment: CardTextureRasterEnvironment | null = null
 let canvasRafId: number | null = null
 let canvasLineColor = '#000000'
-let canvasCardPanelFill = '#F3F1EB'
+let canvasCardPanelFill = '#FFFFFF'
 let canvasCardPanelStroke = 'rgba(0, 0, 0, 0.08)'
 let canvasBackgroundFill = '#FFFFFF'
 let canvasCardNameColor = '#1D1D1F'
 let canvasCompactNameColor = '#1D1D1F'
-let canvasCompactLineColor = '#B5A99A'
+let canvasCompactLineColor = '#9CA3AF'
 let canvasFontFamily = '"Noto Serif SC", "Songti SC", serif'
 const CARD_RENDER_BATCH_SIZE = 160
 const CARD_SETTLE_BATCH_SIZE = 8
@@ -472,7 +472,7 @@ let themeObserver: MutationObserver | null = null
 let sourceObserver: MutationObserver | null = null
 
 function getTextureScale(): number {
-  return Math.min(2.5, Math.max(1.5, (window.devicePixelRatio || 1) * 1.5))
+  return Math.min(3, Math.max(2, (window.devicePixelRatio || 1) * 1.75))
 }
 
 function updateCanvasOverlayViewBox() {
@@ -508,12 +508,12 @@ function readCanvasCssValue(styles: CSSStyleDeclaration, names: string[], fallba
 
 function updateCanvasColors(styles: CSSStyleDeclaration) {
   canvasLineColor = readCanvasCssValue(styles, ['--tree-line-color', '--color-tree-line'], '#000000')
-  const defaultPanelFill = '#F3F1EB'
+  const themeDefaultFills = new Set(['#f3f1eb', '#ffffff'])
   const configuredPanelFill = props.settings.cardBackgroundColor?.trim()
   canvasCardPanelFill =
-    configuredPanelFill && configuredPanelFill.toLowerCase() !== defaultPanelFill.toLowerCase()
+    configuredPanelFill && !themeDefaultFills.has(configuredPanelFill.toLowerCase())
       ? configuredPanelFill
-      : readCanvasCssValue(styles, ['--card-panel-fill', '--color-card-fill'], defaultPanelFill)
+      : readCanvasCssValue(styles, ['--card-panel-fill', '--color-card-fill'], '#FFFFFF')
   canvasCardPanelStroke = readCanvasCssValue(
     styles,
     ['--card-panel-stroke', '--color-card-stroke'],
@@ -541,7 +541,7 @@ function resizeCanvasBacking() {
   if (!canvas) return
   const width = Math.max(1, viewportWidth.value)
   const height = Math.max(1, viewportHeight.value)
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const dpr = Math.min(window.devicePixelRatio || 1, 3)
   const pixelWidth = Math.max(1, Math.round(width * dpr))
   const pixelHeight = Math.max(1, Math.round(height * dpr))
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
@@ -881,6 +881,7 @@ function drawCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, width, height)
   ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
   ctx.save()
   ctx.translate(width / 2 + localPanX, height / 2 + localPanY)
   ctx.scale(localZoom, localZoom)
@@ -1859,7 +1860,7 @@ function resetView() {
           >
             <defs>
               <filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--color-neutral-8, #6d4f31)" :flood-opacity="settings.cardShadowOpacity / 100" />
+                <feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="var(--color-neutral-9)" :flood-opacity="settings.cardShadowOpacity / 120" />
               </filter>
             </defs>
             <PersonCardSvg

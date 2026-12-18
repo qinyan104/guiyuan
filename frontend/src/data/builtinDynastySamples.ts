@@ -196,13 +196,15 @@ function createSuccessionSample(definition: SuccessionSampleDefinition): Publica
     personIdByName.set(presentation.displayName, personId)
     if (member.mother) motherNameByPersonId.set(personId, member.mother)
     if ('childRelation' in member && member.childRelation) childRelationByPersonId.set(personId, member.childRelation)
+    const deceased = member.deceased ?? true
+    const death = member.death?.trim() ? member.death : deceased ? '不详' : undefined
     people[personId] = {
       id: personId,
       name: presentation.displayName,
       gender: member.gender ?? 'male',
       birth: member.birth,
-      death: member.death,
-      deceased: member.deceased ?? true,
+      death,
+      deceased,
       titleName: presentation.titleName,
       clan:
         member.clan ??

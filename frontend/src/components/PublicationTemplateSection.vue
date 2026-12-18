@@ -35,7 +35,7 @@ function getSamplePersonCount(sample: BuiltinSample): number {
       </div>
       <Button variant="ghost" size="sm" @click="$emit('update:expanded', !expanded)">
         <span>{{ expanded ? '收起' : '展开' }}</span>
-        <ChevronDown :class="cn('size-3.5 transition-transform duration-150', !expanded && 'rotate-180')" />
+        <ChevronDown :class="cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')" />
       </Button>
     </div>
 

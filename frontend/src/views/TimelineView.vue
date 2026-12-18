@@ -344,7 +344,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 
               <div class="relative h-5 w-full overflow-hidden rounded-md bg-muted">
                 <div
-                  class="absolute top-0.5 bottom-0.5 flex items-center overflow-hidden rounded-[4px] px-2 text-[10px] font-medium text-primary-foreground"
+                  class="absolute top-0.5 bottom-0.5 flex items-center overflow-hidden rounded-sm px-2 text-[10px] font-medium text-primary-foreground"
                   :class="item.person.gender === 'female' ? 'bg-rose-500/80' : 'bg-primary'"
                   :style="{
                     left: `${getLifespanBarLeft(item.birthYear)}%`,

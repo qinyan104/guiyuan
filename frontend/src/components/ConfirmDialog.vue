@@ -84,7 +84,7 @@ onUnmounted(() => {
       <div
         v-if="modelValue"
         data-slot="dialog-overlay"
-        class="confirm-overlay fixed inset-0 z-[9000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
+        class="confirm-overlay fixed inset-0 z-[9000] flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-xs"
         @click.self="onCancel"
       >
         <div
@@ -95,7 +95,7 @@ onUnmounted(() => {
           :aria-label="title"
           tabindex="-1"
           :class="cn(
-            'confirm-dialog w-full rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none',
+            'confirm-dialog w-full rounded-xl border border-border/80 bg-card text-card-foreground shadow-xl outline-none',
             `tone-${tone || 'default'}`,
             sizeClass,
           )"

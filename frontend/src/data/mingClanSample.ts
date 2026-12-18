@@ -334,6 +334,7 @@ function createMingClanSample(): PublicationData {
       id,
       name: member.name,
       gender: member.gender ?? 'male',
+      death: '不详',
       deceased: true,
       highlightRole: member.highlightRole,
       clan: '朱明宗室 · 凤阳朱氏帝系',

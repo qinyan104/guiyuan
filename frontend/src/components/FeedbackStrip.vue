@@ -112,12 +112,12 @@ function dismiss() {
     />
     <AlertCircle
       v-else-if="variant === 'error'"
-      class="size-4 shrink-0 text-destructive"
+      class="size-4 shrink-0 text-destructive-strong"
       aria-hidden="true"
     />
     <AlertTriangle
       v-else-if="variant === 'warning'"
-      class="size-4 shrink-0 text-warning"
+      class="size-4 shrink-0 text-warning-strong"
       aria-hidden="true"
     />
     <Info
@@ -136,9 +136,9 @@ function dismiss() {
         class="shrink-0 font-semibold"
         :class="
           variant === 'error'
-            ? 'text-destructive'
+            ? 'text-destructive-strong'
             : variant === 'warning'
-              ? 'text-warning'
+              ? 'text-warning-strong'
               : 'text-foreground'
         "
       >

@@ -115,7 +115,7 @@
               :style="{ backgroundColor: preset.bgPreview }"
             >
               <div
-                class="flex h-3.5 w-5.5 items-center justify-end rounded-[2px] border border-black/10 pr-1"
+                class="flex h-3.5 w-5.5 items-center justify-end rounded-sm border border-black/10 pr-1"
                 :style="{ backgroundColor: preset.cardPreview }"
               >
                 <span class="size-1.5 shrink-0 rounded-full" :style="{ backgroundColor: preset.accentColor }" />

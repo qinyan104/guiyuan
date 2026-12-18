@@ -32,7 +32,6 @@ import { useLexiconStore } from '../stores/lexicon'
 
 const { lexicon } = useLexiconStore()
 const { showToast } = useToast()
-const usersQuote = computed(() => lexicon.users.quote.replace(/\\n/g, ' '))
 const users = ref<AdminUser[]>([])
 const loading = ref(true)
 const currentPage = ref(0)
@@ -284,13 +283,12 @@ function formatDate(dateStr: string) {
 <template>
   <div class="w-full">
     <PoeticHeader
-      :eyebrow="lexicon.users.headerEyebrow"
       :title="lexicon.users.headerTitle"
-      :description="usersQuote"
+      :badge="!loading ? `${totalUsers} 位` : undefined"
     >
       <template #extra>
-        <BaseButton variant="primary" @click="showCreateForm = true">
-          <Plus class="size-4" />
+        <BaseButton variant="primary" size="sm" @click="showCreateForm = true">
+          <Plus class="size-3.5" />
           新增成员
         </BaseButton>
       </template>

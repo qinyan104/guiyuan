@@ -26,10 +26,10 @@
   }
 
   html {
-    font-size: var(--text-copy-14);
+    /* 与 Tailwind rem 基准对齐：根字号 16px，正文由 body 明确指定为 14px */
+    font-size: 16px;
     line-height: var(--leading-copy);
     -webkit-text-size-adjust: 100%;
-    letter-spacing: 0.01em;
   }
 
   body {
@@ -37,8 +37,12 @@
     background-color: var(--color-neutral-1);
     color: var(--color-neutral-9);
     font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    font-size: var(--text-copy-14);
+    -webkit-font-smoothing: auto;
+  }
+
+  svg.lucide {
+    shape-rendering: geometricPrecision;
   }
 
   img,
@@ -393,18 +397,18 @@
 }
 
 .tag--success {
-  background: rgba(94, 159, 126, 0.12);
-  color: var(--color-success);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
 }
 
 .tag--warning {
-  background: rgba(168, 122, 61, 0.12);
-  color: var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
 }
 
 .tag--error {
-  background: rgba(166, 73, 83, 0.12);
-  color: var(--color-error);
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
 }
 
 /* 分隔线 */

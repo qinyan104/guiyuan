@@ -5,7 +5,7 @@ const themeNames: Record<ThemeMode, string> = {
   paper: '经典 · 宣纸',
   slate: '素白 · 黛蓝',
   pine: '宣白 · 松绿',
-  dark: '玄墨 · 霁蓝',
+  dark: '玄墨 · 极简',
 }
 
 function isTheme(value: string | null): value is ThemeMode {

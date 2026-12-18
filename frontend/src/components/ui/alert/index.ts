@@ -11,10 +11,10 @@ export const alertVariants = cva(
     variants: {
       variant: {
         default: 'bg-card text-card-foreground border-border',
-        destructive: 'border-destructive/30 bg-destructive/10 text-destructive',
-        success: 'border-success/30 bg-success/10 text-success',
-        warning: 'border-warning/30 bg-warning/12 text-warning',
-        info: 'border-info/30 bg-info/10 text-info',
+        destructive: 'border-destructive/30 bg-destructive/10 text-destructive-strong',
+        success: 'border-success/30 bg-success/10 text-success-strong',
+        warning: 'border-warning/30 bg-warning/12 text-warning-strong',
+        info: 'border-info/30 bg-info/10 text-info-strong',
       },
     },
     defaultVariants: {

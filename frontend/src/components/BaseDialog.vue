@@ -83,7 +83,7 @@ onUnmounted(() => {
       <div
         v-if="visible"
         data-slot="dialog-overlay"
-        class="base-dialog-overlay fixed inset-0 flex items-center justify-center bg-black/40 p-6 backdrop-blur-[2px]"
+        class="base-dialog-overlay fixed inset-0 flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-xs sm:p-6"
         :style="{ zIndex }"
         @click.self="handleOverlayClick"
       >
@@ -96,16 +96,16 @@ onUnmounted(() => {
           :style="{ maxWidth }"
           tabindex="-1"
           :class="cn(
-            'base-dialog relative w-full max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none',
+            'base-dialog relative flex w-full max-h-[calc(100vh-3rem)] flex-col overflow-hidden rounded-xl border border-border/80 bg-card text-card-foreground shadow-xl outline-none',
           )"
         >
           <header
             v-if="title || $slots.header"
             data-slot="dialog-header"
-            class="base-dialog__header flex items-center justify-between gap-3 px-6 pt-5"
+            class="base-dialog__header flex shrink-0 items-center justify-between gap-3 border-b border-border/60 px-5 py-4"
           >
             <slot name="header">
-              <h3 data-slot="dialog-title" class="base-dialog__title m-0 text-base font-semibold tracking-tight text-foreground">
+              <h3 data-slot="dialog-title" class="base-dialog__title m-0 text-[15px] font-semibold tracking-tight text-foreground">
                 {{ title }}
               </h3>
             </slot>
@@ -113,7 +113,7 @@ onUnmounted(() => {
               type="button"
               variant="ghost"
               size="icon-sm"
-              class="base-dialog__close size-7 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
+              class="base-dialog__close size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
               aria-label="关闭"
               @click="close"
             >
@@ -121,14 +121,14 @@ onUnmounted(() => {
             </Button>
           </header>
 
-          <div class="base-dialog__body px-6 pt-4 pb-6">
+          <div class="base-dialog__body min-h-0 flex-1 overflow-y-auto px-5 py-4">
             <slot />
           </div>
 
           <footer
             v-if="$slots.footer"
             data-slot="dialog-footer"
-            class="base-dialog__footer flex items-center justify-end gap-2 px-6 pb-5"
+            class="base-dialog__footer flex shrink-0 items-center justify-end gap-2 border-t border-border/60 bg-muted/25 px-5 py-3.5"
           >
             <slot name="footer" />
           </footer>

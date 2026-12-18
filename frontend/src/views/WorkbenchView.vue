@@ -326,6 +326,7 @@ watch(
           :historyPastCount="context.history.historyPast.value.length"
           :historyFutureCount="context.history.historyFuture.value.length"
           :readOnly="context.isReadOnly.value"
+          :canEditPerson="!context.isReadOnly.value"
           :visibleHistoryEntries="context.history.visibleHistoryEntries.value"
           @toggle-layout="panels.toggleLayoutPanel"
           @toggle-history="panels.toggleHistoryPanel"

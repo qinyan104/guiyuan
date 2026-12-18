@@ -60,16 +60,21 @@ const heir = (
 
 function markHistoricalPublication(publication: PublicationData, imperialOrderIds: string[]): PublicationData {
   const people = Object.fromEntries(
-    Object.entries(publication.people).map(([personId, person]) => [
-      personId,
-      {
-        ...person,
-        deceased: person.deceased ?? true,
-        clan:
-          person.clan ??
-          (person.name.startsWith('朱') || person.name.endsWith('公主') ? '朱明宗室 · 凤阳朱氏帝系' : undefined),
-      },
-    ]),
+    Object.entries(publication.people).map(([personId, person]) => {
+      const deceased = person.deceased ?? true
+      const death = person.death?.trim() ? person.death : deceased ? '不详' : undefined
+      return [
+        personId,
+        {
+          ...person,
+          death,
+          deceased,
+          clan:
+            person.clan ??
+            (person.name.startsWith('朱') || person.name.endsWith('公主') ? '朱明宗室 · 凤阳朱氏帝系' : undefined),
+        },
+      ]
+    }),
   )
   return {
     ...publication,
@@ -266,14 +271,14 @@ export const defaultSettings: PublicationSettings = {
   cardWidth: 158,
   cardRadius: 24,
   cardShadowOpacity: 18,
-  cardBackgroundColor: '#F3F1EB',
+  cardBackgroundColor: '#FFFFFF',
   generationGap: 170,
   siblingGap: 88,
   partnerGap: 96,
   fontScale: 1,
   compactNameSize: 22,
   compactNameColor: '#1D1D1F',
-  compactLineColor: '#B5A99A',
+  compactLineColor: '#9CA3AF',
   zoom: 0.8,
   showCard: true,
   showBirth: true,

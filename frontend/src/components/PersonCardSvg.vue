@@ -132,11 +132,11 @@ const nameFontSize = computed(() => {
 })
 
 const DEFAULT_COMPACT_NAME_COLOR = '#1D1D1F'
-const DEFAULT_COMPACT_LINE_COLOR = '#B5A99A'
-const DEFAULT_CARD_BACKGROUND_COLOR = '#F3F1EB'
+const DEFAULT_COMPACT_LINE_COLOR = '#9CA3AF'
+const THEME_DEFAULT_CARD_BACKGROUNDS = new Set(['#f3f1eb', '#ffffff'])
 const cardPanelStyle = computed(() => {
   const color = props.settings.cardBackgroundColor?.trim()
-  if (!color || color.toLowerCase() === DEFAULT_CARD_BACKGROUND_COLOR.toLowerCase()) return undefined
+  if (!color || THEME_DEFAULT_CARD_BACKGROUNDS.has(color.toLowerCase())) return undefined
   return { '--card-panel-fill': color, '--card-hover-fill': color }
 })
 const compactNameFontSize = computed(() => props.settings.compactNameSize)

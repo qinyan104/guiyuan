@@ -369,7 +369,9 @@ function lifeClauses(person: Person): string[] {
   }
 
   const deathRaw = person.death?.trim()
-  if (deathRaw) {
+  if (deathRaw === '不详' || deathRaw === '未详' || deathRaw === '卒年未详') {
+    clauses.push('卒年未详')
+  } else if (deathRaw) {
     const formatted = genealogyDate(deathRaw)
     clauses.push(`卒于${formatCalendarPrefix(person.deathCalendar, formatted)}${formatted}`)
   } else if (typeof person.deathYear === 'number' && Number.isFinite(person.deathYear)) {

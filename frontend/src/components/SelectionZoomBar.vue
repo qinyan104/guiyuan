@@ -2,15 +2,21 @@
 import { CheckCircle2, Crosshair, GitBranch, Maximize2, Minus, Pencil, Plus } from 'lucide-vue-next'
 import type { KinshipTerm } from '../lib/kinship'
 
-defineProps<{
-  focusFamilyLabel: string
-  zoom: number
-  hasSelectedPerson: boolean
-  selectedPersonName: string
-  selectedPersonMeta: string
-  relationshipToSelected: KinshipTerm | null
-  canFocusSelectedBranch: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    focusFamilyLabel: string
+    zoom: number
+    hasSelectedPerson: boolean
+    selectedPersonName: string
+    selectedPersonMeta: string
+    relationshipToSelected: KinshipTerm | null
+    canFocusSelectedBranch: boolean
+    canEdit?: boolean
+  }>(),
+  {
+    canEdit: true,
+  },
+)
 
 defineEmits<{
   (event: 'open-editor'): void
@@ -22,22 +28,22 @@ defineEmits<{
 </script>
 
 <template>
-  <!-- Top-Right: Focus branch chip OR single-row selected person bar (aligned 40px height with Top-Left toolbar) -->
-  <div class="pointer-events-auto absolute top-16 right-3 z-[25] flex max-w-[calc(100%-24px)] justify-end md:top-3 md:max-w-[min(640px,calc(100%-380px))]">
+  <!-- Top-Right: Focus branch chip OR single-row selected person bar (aligned 36px height with Top-Left toolbar) -->
+  <div class="pointer-events-auto absolute top-14 right-3 z-[25] flex max-w-[calc(100%-24px)] justify-end md:top-3 md:max-w-[min(640px,calc(100%-380px))]">
     <div
       v-if="!hasSelectedPerson"
-      class="hidden h-10 max-w-[240px] items-center gap-2 rounded-xl border border-border bg-card/95 px-3 shadow-sm backdrop-blur-md sm:inline-flex"
+      class="hidden h-9 max-w-[240px] items-center gap-2 rounded-xl border border-border/80 bg-card/95 px-3 shadow-xs backdrop-blur-md sm:inline-flex"
       :title="`当前宗支：${focusFamilyLabel}`"
     >
       <GitBranch class="size-3.5 shrink-0 text-muted-foreground" />
       <span class="shrink-0 text-xs text-muted-foreground">宗支</span>
-      <span class="h-3.5 w-px shrink-0 bg-border" aria-hidden="true" />
+      <span class="h-3.5 w-px shrink-0 bg-border/70" aria-hidden="true" />
       <strong class="truncate text-xs font-medium text-foreground">{{ focusFamilyLabel }}</strong>
     </div>
 
     <div
       v-else
-      class="inline-flex h-10 max-w-full items-center gap-2 rounded-xl border border-border bg-card/95 p-1 pl-3 shadow-sm backdrop-blur-md"
+      class="inline-flex h-9 max-w-full items-center gap-2 rounded-xl border border-border/80 bg-card/95 p-1 pl-3 shadow-xs backdrop-blur-md"
     >
       <div
         class="flex min-w-0 items-center gap-2"
@@ -58,33 +64,38 @@ defineEmits<{
         </span>
       </div>
 
-      <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <span class="h-4 w-px shrink-0 bg-border/70" aria-hidden="true" />
 
       <div class="flex shrink-0 items-center gap-1">
         <button
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          :class="
+            props.canEdit
+              ? 'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90'
+              : 'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted'
+          "
           type="button"
+          :title="props.canEdit ? undefined : '只读状态：以此建谱或获得编辑权限后可编辑人物'"
           @click="$emit('open-editor')"
         >
-          <Pencil class="size-3.5" />
+          <Pencil class="size-3" />
           <span>编辑</span>
         </button>
         <button
-          class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           type="button"
           title="定位并居中选中人物"
           @click="$emit('reveal-selected-person')"
         >
-          <Crosshair class="size-3.5 text-muted-foreground" />
+          <Crosshair class="size-3 text-muted-foreground" />
           <span>定位</span>
         </button>
         <button
           v-if="canFocusSelectedBranch"
-          class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border/80 bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           type="button"
           @click="$emit('focus-selected-branch')"
         >
-          <CheckCircle2 class="size-3.5 text-muted-foreground" />
+          <CheckCircle2 class="size-3 text-muted-foreground" />
           <span>设为主支</span>
         </button>
       </div>
@@ -93,7 +104,7 @@ defineEmits<{
 
   <!-- Bottom-Right: Slim understated zoom & fit dock (36px height) -->
   <div
-    class="pointer-events-auto absolute right-4 bottom-4 z-[25] inline-flex h-9 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-xs backdrop-blur-md"
+    class="pointer-events-auto absolute right-4 bottom-4 z-[25] inline-flex h-9 items-center gap-0.5 rounded-xl border border-border/80 bg-card/95 p-1 shadow-xs backdrop-blur-md"
     role="group"
     aria-label="画布缩放"
   >

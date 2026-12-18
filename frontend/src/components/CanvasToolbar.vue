@@ -22,7 +22,7 @@ defineEmits<{
 }>()
 
 const btnBase =
-  'tool-btn inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors outline-none whitespace-nowrap hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-40'
+  'tool-btn inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/80 transition-colors outline-none whitespace-nowrap hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-40'
 </script>
 
 <template>
@@ -32,12 +32,12 @@ const btnBase =
     aria-label="画布工具"
   >
     <div
-      class="inline-flex h-10 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-sm backdrop-blur-md"
+      class="inline-flex h-9 items-center gap-0.5 rounded-xl border border-border/80 bg-card/95 p-1 shadow-xs backdrop-blur-md"
       role="group"
       aria-label="画布操作"
     >
       <button
-        :class="cn(btnBase, 'w-8 px-0')"
+        :class="cn(btnBase, 'w-7 px-0')"
         :disabled="!canUndo"
         type="button"
         title="撤销 (Ctrl+Z)"
@@ -47,7 +47,7 @@ const btnBase =
         <Undo2 class="size-3.5" />
       </button>
       <button
-        :class="cn(btnBase, 'w-8 px-0')"
+        :class="cn(btnBase, 'w-7 px-0')"
         :disabled="!canRedo"
         type="button"
         title="重做 (Ctrl+Y / Ctrl+Shift+Z)"
@@ -70,12 +70,12 @@ const btnBase =
     </div>
 
     <div
-      class="inline-flex h-10 items-center gap-0.5 rounded-xl border border-border bg-card/95 p-1 shadow-sm backdrop-blur-md"
+      class="inline-flex h-9 items-center gap-0.5 rounded-xl border border-border/80 bg-card/95 p-1 shadow-xs backdrop-blur-md"
       role="group"
       aria-label="设置与工具"
     >
       <button
-        :class="cn(btnBase, 'tool-btn--panel', layoutPanelOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
+        :class="cn(btnBase, 'tool-btn--panel', layoutPanelOpen && 'tool-btn--active bg-muted font-medium text-foreground')"
         type="button"
         title="版式设置"
         :aria-pressed="layoutPanelOpen"
@@ -85,7 +85,7 @@ const btnBase =
         版式
       </button>
       <button
-        :class="cn(btnBase, 'tool-btn--panel', historyOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
+        :class="cn(btnBase, 'tool-btn--panel', historyOpen && 'tool-btn--active bg-muted font-medium text-foreground')"
         type="button"
         title="历史记录"
         :aria-pressed="historyOpen"
@@ -95,7 +95,7 @@ const btnBase =
         历史
       </button>
       <button
-        :class="cn(btnBase, 'tool-btn--panel', validationOpen && 'tool-btn--active bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90 hover:text-primary-foreground')"
+        :class="cn(btnBase, 'tool-btn--panel', validationOpen && 'tool-btn--active bg-muted font-medium text-foreground')"
         type="button"
         title="谱图质量校验"
         :aria-pressed="validationOpen"

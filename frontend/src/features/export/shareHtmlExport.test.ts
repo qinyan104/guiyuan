@@ -604,9 +604,9 @@ describe('shareHtmlExport helpers', () => {
     compactSizeInput.dispatchEvent(new Event('input'))
     expect(document.querySelector<SVGTextElement>('.person-card__name--compact')?.style.fontSize).toBe('26px')
 
-    document.querySelector<HTMLButtonElement>('[data-lp-compact-name-swatch="#B83B2A"]')?.click()
+    document.querySelector<HTMLButtonElement>('[data-lp-compact-name-swatch="#D0342C"]')?.click()
     expect(document.querySelector<SVGTextElement>('.person-card__name--compact')?.style.fill).toMatch(
-      /rgb\(184,\s*59,\s*42\)|#b83b2a/i,
+      /rgb\(208,\s*52,\s*44\)|#d0342c/i,
     )
 
     document.querySelector<HTMLButtonElement>('[data-lp-compact-line-swatch="#405E85"]')?.click()

@@ -11,7 +11,7 @@ const props = defineProps<DialogOverlayProps & { class?: HTMLAttributes['class']
   <DialogOverlay
     data-slot="dialog-overlay"
     :class="cn(
-      'fixed inset-0 z-[2000] bg-black/35 backdrop-blur-xs data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+      'overlay-glass fixed inset-0 z-[2000] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       props.class,
     )"
   >

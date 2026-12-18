@@ -37,7 +37,6 @@ const feedback = useFeedback()
 const { showToast } = useToast()
 const lexiconStore = useLexiconStore()
 const lexicon = computed(() => lexiconStore.lexicon)
-const publicationsQuote = computed(() => lexicon.value.publications.quote.replace(/\\n/g, ' '))
 
 const publications = ref<PublicationSummary[]>([])
 const loading = ref(true)
@@ -70,13 +69,24 @@ const showRedeemBox = ref(false)
 const redeemCode = ref('')
 const redeeming = ref(false)
 
-const templatesExpanded = ref(true)
+const templatesExpanded = ref(false)
+let templatesInitialized = false
 const { searchQuery, sortBy, sortOptions, filteredPublications } = usePublicationListFilters(publications)
+
+function setTemplatesExpanded(value: boolean) {
+  templatesExpanded.value = value
+  templatesInitialized = true
+}
 
 async function loadPublications() {
   loading.value = true
   try {
     publications.value = await listPublications()
+    // 用户已有族谱时默认收起范例模板，把「我的族谱档案」提到首屏；空列表时保持展开用于开箱引导。
+    if (!templatesInitialized) {
+      templatesExpanded.value = publications.value.length === 0
+      templatesInitialized = true
+    }
   } catch (err) {
     publications.value = []
     feedback.setError('加载族谱列表失败: ' + getUserErrorMessage(err, '未知错误'))
@@ -247,16 +257,15 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
     <FeedbackStrip :statusMessage="feedback.statusMessage.value" :errorMessage="feedback.errorMessage.value" @dismiss="feedback.dismiss" />
 
     <PoeticHeader
-      :eyebrow="lexicon.publications.headerEyebrow"
       :title="lexicon.publications.headerTitle"
-      :description="publicationsQuote"
+      :badge="!loading ? `${publications.length} 部` : undefined"
     >
       <template #extra>
-        <BaseButton variant="secondary" @click="showRedeemBox = !showRedeemBox">
+        <BaseButton variant="secondary" size="sm" @click="showRedeemBox = !showRedeemBox">
           输入认领码
         </BaseButton>
-        <BaseButton variant="primary" @click="showCreateDialog = true">
-          <Plus class="size-4" />
+        <BaseButton variant="primary" size="sm" @click="showCreateDialog = true">
+          <Plus class="size-3.5" />
           {{ lexicon.publications.createBtn }}
         </BaseButton>
       </template>
@@ -287,7 +296,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         :expanded="templatesExpanded"
         :cloningSampleId="cloningSampleId"
         :title="lexicon.publications.templateSectionTitle"
-        @update:expanded="templatesExpanded = $event"
+        @update:expanded="setTemplatesExpanded"
         @preview="previewSample"
         @clone="handleViewSample"
       />
@@ -299,7 +308,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         :title="lexicon.publications.emptyTitle"
         :description="lexicon.publications.emptyDesc"
       >
-        <BaseButton variant="primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
+        <BaseButton variant="secondary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
       </BaseEmptyState>
 
       <PublicationArchiveSection

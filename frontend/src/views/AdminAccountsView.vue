@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-vue-next'
 import { redeemClaimInvite } from '../api/claim'
 import BaseButton from '../components/BaseButton.vue'
 import PersonClaimManager from '../components/PersonClaimManager.vue'
+import PoeticHeader from '../components/PoeticHeader.vue'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
@@ -35,13 +36,14 @@ async function handleRedeem() {
 
 <template>
   <main class="mx-auto flex w-full max-w-[840px] flex-col gap-5 text-foreground">
-    <header class="flex items-center gap-3">
-      <BaseButton variant="secondary" size="sm" @click="router.back()">
-        <ArrowLeft class="size-3.5" />
-        <span>返回</span>
-      </BaseButton>
-      <h1 class="m-0 text-xl font-semibold tracking-tight text-foreground">人物认领管理</h1>
-    </header>
+    <PoeticHeader title="人物认领管理">
+      <template #extra>
+        <BaseButton variant="secondary" size="sm" @click="router.back()">
+          <ArrowLeft class="size-3.5" />
+          <span>返回</span>
+        </BaseButton>
+      </template>
+    </PoeticHeader>
 
     <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
       <div class="flex flex-wrap items-center gap-2.5">

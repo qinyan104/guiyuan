@@ -246,7 +246,7 @@ function genderLabel(g: string) {
 
       <!-- Main content -->
       <template v-else-if="profile">
-        <PoeticHeader :eyebrow="profile.publication.title" title="个人信息" subtitle="修改关联的族谱人物资料，提交后经管理员审核生效。" />
+        <PoeticHeader title="个人信息" :badge="profile.publication.title" />
 
         <FeedbackStrip
           v-if="actionError"

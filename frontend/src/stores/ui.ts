@@ -29,7 +29,7 @@ export const THEME_PRESETS: ThemeOption[] = [
     desc: '典雅温润宣纸底色，矿物朱砂点缀',
     bgPreview: '#F9F8F4',
     cardPreview: '#FFFFFF',
-    accentColor: '#B83B2A',
+    accentColor: '#D0342C',
     textColor: '#22201E',
   },
   {
@@ -52,12 +52,12 @@ export const THEME_PRESETS: ThemeOption[] = [
   },
   {
     id: 'dark',
-    name: '玄墨 · 霁蓝',
-    desc: '深墨底色与星夜霁蓝，清邃静谧夜读护眼',
-    bgPreview: '#0C0C0B',
-    cardPreview: '#161513',
-    accentColor: '#437EEB',
-    textColor: '#E3E1DB',
+    name: '玄墨 · 极简',
+    desc: '纯黑底色与纯白强调，与纯白主题成对的极简夜间工作台',
+    bgPreview: '#09090B',
+    cardPreview: '#141416',
+    accentColor: '#FAFAFA',
+    textColor: '#E4E4E7',
   },
 ]
 
@@ -78,7 +78,7 @@ function loadPreference(): ThemeMode {
     /* ignore */
   }
 
-  return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'pure'
+  return 'pure'
 }
 
 function apply(theme: ThemeMode) {

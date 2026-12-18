@@ -50,7 +50,7 @@ describe('shadcn-vue UI primitives', () => {
     })
     expect(wrapper.attributes('data-slot')).toBe('badge')
     expect(wrapper.text()).toBe('在世')
-    expect(wrapper.classes()).toContain('text-success')
+    expect(wrapper.classes()).toContain('text-success-strong')
   })
 
   it('renders Card composition slots', () => {

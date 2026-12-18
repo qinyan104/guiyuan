@@ -5,6 +5,19 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useUiStore, type ThemeMode } from '../stores/ui'
 
+const props = withDefaults(
+  defineProps<{
+    compact?: boolean
+    placement?: 'bottom' | 'top'
+    align?: 'right' | 'left'
+  }>(),
+  {
+    compact: false,
+    placement: 'bottom',
+    align: 'right',
+  },
+)
+
 const uiStore = useUiStore()
 const isOpen = ref(false)
 const dropdownRoot = ref<HTMLElement | null>(null)
@@ -37,21 +50,28 @@ onBeforeUnmount(() => {
   <div ref="dropdownRoot" class="relative inline-block" @keydown.esc="isOpen = false">
     <Button
       variant="ghost"
-      size="icon"
+      :size="props.compact ? 'icon-sm' : 'icon'"
       type="button"
-      class="dark-toggle size-9 rounded-md text-muted-foreground hover:text-foreground"
+      :class="cn('dark-toggle rounded-md text-muted-foreground hover:text-foreground', props.compact ? 'size-7' : 'size-9')"
       aria-label="切换界面主题"
       :aria-expanded="isOpen"
       :title="'切换主题 (' + (uiStore.THEME_PRESETS.find(p => p.id === uiStore.currentTheme)?.name || '') + ')'"
       @click="toggleMenu"
     >
-      <Palette class="size-[18px] transition-transform duration-200 hover:rotate-12" />
+      <Palette :class="cn('transition-transform duration-200 hover:rotate-12', props.compact ? 'size-3.5' : 'size-[18px]')" />
     </Button>
 
     <Transition name="glass-pop">
       <div
         v-if="isOpen"
-        class="theme-popover absolute top-[calc(100%+12px)] right-0 z-[9000] w-[184px] origin-top-right rounded-xl border border-border/80 bg-popover/95 p-2 text-popover-foreground shadow-lg backdrop-blur-xl"
+        :class="cn(
+          'theme-popover absolute z-[9000] w-[184px] rounded-xl border border-border/80 bg-popover/95 p-2 text-popover-foreground shadow-lg backdrop-blur-xl',
+          props.placement === 'top'
+            ? 'bottom-[calc(100%+10px)] left-0 origin-bottom-left'
+            : props.align === 'left'
+              ? 'top-[calc(100%+8px)] left-0 origin-top-left'
+              : 'top-[calc(100%+12px)] right-0 origin-top-right',
+        )"
       >
         <div class="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">切换主题</div>
         <div class="flex flex-col gap-1">

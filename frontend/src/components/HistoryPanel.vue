@@ -27,11 +27,11 @@ defineEmits<{
   <Transition name="float-panel">
     <section
       v-if="open"
-      class="history-panel absolute left-3 top-16 z-[24] flex max-h-[calc(100%-80px)] w-[min(304px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur-md"
+      class="history-panel absolute left-3 top-14 z-[24] flex max-h-[calc(100%-72px)] w-[min(304px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border/80 bg-card/98 shadow-md backdrop-blur-md"
       @mousedown.stop
       @wheel.stop
     >
-      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <h2 class="m-0 text-sm font-semibold text-foreground">操作历史</h2>
         <button
           class="floating-panel__close inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

@@ -34,6 +34,7 @@ const props = defineProps<{
   historyFutureCount: number
   visibleHistoryEntries: HistoryDisplayEntry[]
   readOnly?: boolean
+  canEditPerson?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -114,6 +115,7 @@ watch(
     :selectedPersonMeta="selectedPersonMeta"
     :relationshipToSelected="relationshipToSelected"
     :canFocusSelectedBranch="canFocusSelectedBranch && !readOnly"
+    :canEdit="canEditPerson ?? !readOnly"
     @open-editor="$emit('open-editor')"
     @reveal-selected-person="$emit('reveal-selected-person')"
     @focus-selected-branch="$emit('focus-selected-branch')"

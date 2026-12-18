@@ -33,7 +33,7 @@ const layoutPresets: LayoutPreset[] = [
       cardWidth: 158,
       cardRadius: 24,
       cardShadowOpacity: 18,
-      cardBackgroundColor: '#F3F1EB',
+      cardBackgroundColor: '#FFFFFF',
       generationGap: 170,
       siblingGap: 88,
       partnerGap: 96,
@@ -209,11 +209,11 @@ function sliderFill(value: number, min: number, max: number): string {
   <Transition name="float-panel">
     <section
       v-if="open"
-      class="layout-panel absolute bottom-4 left-3 top-16 z-[24] flex w-[min(320px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur-md"
+      class="layout-panel absolute bottom-4 left-3 top-14 z-[24] flex w-[min(320px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border/80 bg-card/98 shadow-md backdrop-blur-md"
       @mousedown.stop
       @wheel.stop
     >
-      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
         <h2 class="m-0 text-sm font-semibold text-foreground">版式设置</h2>
         <div class="flex items-center gap-1">
           <button

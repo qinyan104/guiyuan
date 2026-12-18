@@ -191,18 +191,16 @@ function formatTime(t: string | null) {
 
 <template>
   <div class="flex flex-col gap-5 text-foreground">
-    <PoeticHeader eyebrow="族谱管理" title="审批中心" description="审阅族人提交的人物资料修订申请，确认后将直接写入族谱。">
+    <PoeticHeader title="审批中心" :badge="!loading ? `${reviews.length} 条` : undefined">
       <template #extra>
-        <div class="flex items-center gap-2">
-          <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'dashboard' })">
-            <ArrowLeft class="size-3.5" />
-            <span>返回工作台</span>
-          </BaseButton>
-          <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'workbench', params: { id: pubId } })">
-            <ExternalLink class="size-3.5" />
-            <span>打开画布</span>
-          </BaseButton>
-        </div>
+        <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'dashboard' })">
+          <ArrowLeft class="size-3.5" />
+          <span>返回工作台</span>
+        </BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'workbench', params: { id: pubId } })">
+          <ExternalLink class="size-3.5" />
+          <span>打开画布</span>
+        </BaseButton>
       </template>
     </PoeticHeader>
 

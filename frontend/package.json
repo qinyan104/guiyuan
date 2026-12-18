@@ -45,9 +45,12 @@
     "mutation:check": "stryker run"
   },
   "dependencies": {
+    "@lucide/vue": "^1.94.0",
+    "@vueuse/core": "^15.1.0",
     "axios": "^1.20.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cn": "^0.5.2",
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
     "lucide-vue-next": "^1.0.0",

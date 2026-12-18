@@ -223,17 +223,16 @@ function handleExportJson() {
 <template>
   <div class="w-full">
     <PoeticHeader
-      :eyebrow="lexicon.logs.headerEyebrow"
       :title="lexicon.logs.headerTitle"
-      description="按时间记录族谱编辑、权限变更与系统运维操作，支持按模块筛选和展开查看字段明细。"
+      :badge="!loading ? `${filteredLogs.length} 条` : undefined"
     >
       <template #extra>
-        <BaseButton variant="secondary" title="导出当前日志" @click="handleExportJson">
-          <Download class="size-4" />
+        <BaseButton variant="secondary" size="sm" title="导出当前日志" @click="handleExportJson">
+          <Download class="size-3.5" />
           导出 JSON
         </BaseButton>
-        <BaseButton variant="secondary" title="刷新记录" @click="loadLogs(true)">
-          <RefreshCw class="size-4" />
+        <BaseButton variant="secondary" size="sm" title="刷新记录" @click="loadLogs(true)">
+          <RefreshCw class="size-3.5" />
           刷新
         </BaseButton>
       </template>

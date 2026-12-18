@@ -240,18 +240,18 @@ function avatarToneClass(gender?: string): string {
 <template>
   <Teleport to="body">
     <div
-      class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px] sm:p-6"
+      class="fixed inset-0 z-[1000] flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-xs sm:p-6"
       @click.self="emit('close')"
     >
       <div
-        class="max-h-[min(760px,calc(100dvh-48px))] w-full max-w-[740px] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+        class="max-h-[min(760px,calc(100dvh-48px))] w-full max-w-[740px] overflow-y-auto rounded-xl border border-border/80 bg-card text-card-foreground shadow-xl"
         role="dialog"
         aria-modal="true"
         aria-label="亲属关系计算器"
         @keydown.escape="emit('close')"
       >
         <!-- Header -->
-        <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-border bg-popover/95 px-6 py-4 backdrop-blur-sm">
+        <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-border/60 bg-card/95 px-5 py-4 backdrop-blur-sm">
           <div class="flex flex-col gap-0.5">
             <h2 class="m-0 text-base font-semibold tracking-tight text-foreground">亲属称谓推算</h2>
             <p class="m-0 text-xs text-muted-foreground">

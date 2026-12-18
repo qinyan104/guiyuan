@@ -305,7 +305,7 @@ async function handleRestore() {
             {{ nameLoading ? '保存中...' : hasClaimedProfile ? '保存姓名' : '保存昵称' }}
           </BaseButton>
         </div>
-        <p v-if="nameMsg" class="m-0 text-xs" :class="nameError ? 'text-destructive' : 'text-success'">{{ nameMsg }}</p>
+        <p v-if="nameMsg" class="m-0 text-xs" :class="nameError ? 'text-destructive-strong' : 'text-success-strong'">{{ nameMsg }}</p>
       </div>
 
       <!-- 关联人物状态 -->
@@ -361,7 +361,7 @@ async function handleRestore() {
       <div class="flex items-center justify-between gap-3 border-t border-border pt-3.5">
         <p
           class="m-0 text-xs"
-          :class="passwordError ? 'text-destructive' : passwordMsg ? 'text-success' : 'text-muted-foreground'"
+          :class="passwordError ? 'text-destructive-strong' : passwordMsg ? 'text-success-strong' : 'text-muted-foreground'"
         >
           {{ passwordError || passwordMsg || '至少 8 位，包含大小写字母和数字' }}
         </p>

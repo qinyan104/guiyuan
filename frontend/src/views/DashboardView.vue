@@ -430,17 +430,16 @@ async function handleCreateFromDashboard() {
     <FeedbackStrip :statusMessage="feedback.statusMessage.value" :errorMessage="feedback.errorMessage.value" @dismiss="feedback.dismiss" />
 
     <PoeticHeader
-      :eyebrow="lexicon.dashboard.headerEyebrow"
       :title="lexicon.dashboard.headerTitle"
-      description="实时掌握家族档案编修动态、待处理事项与快捷工作入口。"
+      :badge="!loading && pubCount > 0 ? `${pubCount} 部族谱` : undefined"
     >
       <template #extra>
-        <BaseButton variant="secondary" @click="showRedeemDialog = true">
-          <KeyRound class="size-4" />
+        <BaseButton variant="secondary" size="sm" @click="showRedeemDialog = true">
+          <KeyRound class="size-3.5" />
           输入认领码
         </BaseButton>
-        <BaseButton variant="primary" @click="showCreateDialog = true">
-          <Plus class="size-4" />
+        <BaseButton variant="primary" size="sm" @click="showCreateDialog = true">
+          <Plus class="size-3.5" />
           {{ lexicon.dashboard.quickActionTitle }}
         </BaseButton>
       </template>
@@ -457,7 +456,7 @@ async function handleCreateFromDashboard() {
           <AlertCircle class="size-9 text-destructive" />
           <h2 class="m-0 text-lg font-semibold text-foreground">加载失败</h2>
           <p class="m-0 text-sm text-muted-foreground">{{ pageError }}</p>
-          <BaseButton variant="primary" class="mt-2" @click="loadDashboard">重试</BaseButton>
+          <BaseButton variant="secondary" class="mt-2" @click="loadDashboard">重试</BaseButton>
         </CardContent>
       </Card>
     </div>
@@ -919,7 +918,7 @@ async function handleCreateFromDashboard() {
           <h2 class="m-0 text-xl font-semibold text-foreground">{{ lexicon.dashboard.welcomeTitle }}</h2>
           <p class="m-0 max-w-md text-sm leading-relaxed text-muted-foreground">{{ lexicon.dashboard.welcomeDesc }}</p>
           <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-            <BaseButton variant="primary" @click="showCreateDialog = true">
+            <BaseButton variant="secondary" @click="showCreateDialog = true">
               <Plus class="size-4" />
               创建第一个族谱
             </BaseButton>

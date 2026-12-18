@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import PoeticHeader from '../components/PoeticHeader.vue'
 
 const { logoutDeferred, logout, routerPush } = vi.hoisted(() => {
   const state = {
@@ -85,6 +87,53 @@ describe('AdminLayout logout flow', () => {
     })
 
     expect(wrapper.text()).toContain('Loading page for /...')
+  })
+
+  it('renders a slimmed sidebar without redundant labels or footer quote and merges page title & actions into the top bar', async () => {
+    const ChildView = defineComponent({
+      name: 'ChildView',
+      setup() {
+        return () =>
+          h('div', [
+            h(
+              PoeticHeader,
+              { title: '我的族谱', badge: '15 部' },
+              {
+                extra: () => h('button', { type: 'button', class: 'test-header-action' }, '新建族谱'),
+              },
+            ),
+            h('p', 'page body'),
+          ])
+      },
+    })
+
+    const wrapper = mount(AdminLayout, {
+      global: {
+        stubs: {
+          RouterView: {
+            setup(_, { slots }) {
+              return () => slots.default?.({ Component: ChildView })
+            },
+          },
+          GlobalSearch: true,
+          DarkModeToggle: true,
+          AccountSettingsDialog: true,
+          Transition: false,
+        },
+      },
+    })
+
+    await flushPromises()
+
+    const asideText = wrapper.get('aside').text()
+    expect(asideText).not.toContain('导航')
+    expect(asideText).not.toContain('传承家族记忆')
+
+    const header = wrapper.get('header')
+    expect(header.get('h1').text()).toBe('我的族谱')
+    expect(header.text()).toContain('15 部')
+    expect(header.find('.test-header-action').exists()).toBe(true)
+    expect(wrapper.find('.poetic-header').exists()).toBe(false)
   })
 })
 

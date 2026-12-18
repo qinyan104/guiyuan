@@ -219,12 +219,12 @@ onBeforeUnmount(() => {
     <Transition name="ped-fade">
       <div
         v-if="open"
-        class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs sm:p-5"
+        class="fixed inset-0 z-[1000] flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-xs sm:p-5"
         @click.self="$emit('close')"
       >
         <article
           ref="dialogRef"
-          class="flex max-h-[88vh] w-[min(860px,92vw)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl outline-none"
+          class="flex max-h-[88vh] w-[min(860px,92vw)] flex-col overflow-hidden rounded-xl border border-border/80 bg-card shadow-xl outline-none"
           role="dialog"
           aria-modal="true"
           aria-label="编辑人物"
@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
           @click.stop
         >
           <!-- Header -->
-          <header class="flex shrink-0 items-center justify-between border-b border-border bg-card px-6 py-3.5">
+          <header class="flex shrink-0 items-center justify-between border-b border-border/60 bg-card px-5 py-3.5">
             <h3 class="m-0 text-sm font-semibold text-foreground">编辑人物</h3>
             <button
               type="button"

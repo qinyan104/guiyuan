@@ -21,6 +21,8 @@
  *   9. no-hardcoded-hex-in-vue-style  <style> 禁止硬编码 Hex
  *  10. no-raw-select        <template> 禁止裸 <select>
  *  11. no-split-classical-ui-copy  <template> 与 e2e/ 用例禁止回流割裂半文言文案
+ *  12. no-arbitrary-radius-class  <template> 禁止 rounded-[...] 绕过圆角令牌
+ *  13. no-deprecated-rounded-2xl  <template> 禁止废弃的 rounded-2xl 臃肿圆角
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -343,6 +345,12 @@ for (const file of files) {
         }
         if (LEGACY_COPY.test(tLine)) {
           report('no-split-classical-ui-copy', file, tLineNo, tLine.trim())
+        }
+        if (/\brounded-\[/.test(tLine)) {
+          report('no-arbitrary-radius-class', file, tLineNo, tLine.trim())
+        }
+        if (/\brounded-2xl\b/.test(tLine)) {
+          report('no-deprecated-rounded-2xl', file, tLineNo, tLine.trim())
         }
       })
     }

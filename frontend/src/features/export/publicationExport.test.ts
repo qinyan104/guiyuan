@@ -190,12 +190,12 @@ describe('createStandalonePublicationSvg', () => {
     expect(standalone.getAttribute('class')).toContain('theme-dark')
 
     const background = standalone.querySelector('[data-export-background="publication"]')
-    expect(background?.getAttribute('fill')).toBe('#0C0C0B')
+    expect(background?.getAttribute('fill')).toBe('#09090B')
 
     const style = standalone.querySelector('style[data-export-style="publication"]')
-    expect(style?.textContent).toContain('--canvas-bg: #0C0C0B')
-    expect(style?.textContent).toContain('--card-panel-fill: #161513')
-    expect(style?.textContent).toContain('--accent-signal: #437EEB')
+    expect(style?.textContent).toContain('--canvas-bg: #09090B')
+    expect(style?.textContent).toContain('--card-panel-fill: #141416')
+    expect(style?.textContent).toContain('--accent-signal: #FAFAFA')
     expect(style?.textContent).not.toContain('fonts.googleapis.com')
   })
 
@@ -226,11 +226,11 @@ describe('createStandalonePublicationSvg', () => {
         pdfFriendly: true,
       })
 
-      expect(standalone.querySelector('rect.publication-svg__background')?.getAttribute('fill')).toBe('#0C0C0B')
-      expect(standalone.querySelector('.person-card > rect')?.getAttribute('fill')).toBe('#FFFFFF')
-      expect(standalone.querySelector('.person-card__lineage--compact')?.getAttribute('style')).toBe('fill: #FFFFFF')
+      expect(standalone.querySelector('rect.publication-svg__background')?.getAttribute('fill')).toBe('#09090B')
+      expect(standalone.querySelector('.person-card > rect')?.getAttribute('fill')).toBe('#FAFAFA')
+      expect(standalone.querySelector('.person-card__lineage--compact')?.getAttribute('style')).toBe('fill: #FAFAFA')
       expect(standalone.querySelector('.person-card__name--compact')?.getAttribute('style')).toMatch(
-        /rgb\(255,\s*255,\s*255\)|#ffffff/i,
+        /rgb\(250,\s*250,\s*250\)|#fafafa/i,
       )
       const styleText = standalone.querySelector('style[data-export-style="publication"]')?.textContent ?? ''
       expect(styleText).not.toContain('var(')

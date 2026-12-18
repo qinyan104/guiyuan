@@ -67,7 +67,7 @@ const triggerVariantClass = computed(() => {
     case 'compact':
       return 'h-8 px-2.5 py-1 text-xs'
     case 'inline':
-      return 'h-7 px-1.5 py-1 text-[13px] border-transparent bg-transparent shadow-none hover:border-border hover:bg-secondary'
+      return 'h-7 px-1.5 py-1 text-sm border-transparent bg-transparent shadow-none hover:border-border hover:bg-secondary'
     case 'privacy':
       return 'h-7 min-w-[90px] px-2 py-1 text-xs'
     default:
@@ -248,7 +248,7 @@ onUnmounted(() => {
               data-slot="input"
               data-plain
               type="text"
-              class="app-select__search-input h-8 w-full rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+              class="app-select__search-input h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
               :placeholder="searchPlaceholder"
               @keydown="handleKeydown"
             />
@@ -262,7 +262,7 @@ onUnmounted(() => {
               :key="opt.value"
               data-slot="select-item"
               :class="cn(
-                'app-select__option flex cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-[13px] text-foreground select-none transition-colors hover:bg-accent hover:text-accent-foreground',
+                'app-select__option flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-foreground select-none transition-colors hover:bg-accent hover:text-accent-foreground',
                 opt.value === props.modelValue && 'selected font-medium text-primary',
                 i === highlightIndex && 'highlighted bg-accent text-accent-foreground',
                 opt.disabled && 'disabled pointer-events-none opacity-45',

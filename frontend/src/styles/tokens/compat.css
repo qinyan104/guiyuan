@@ -63,7 +63,7 @@
 
   /* ── 画布 ── */
   --canvas-grid-color: var(--color-canvas-grid);
-  --canvas-bg: var(--color-neutral-1);
+  --canvas-bg: var(--color-canvas-bg);
   --minimap-bg: var(--color-minimap-bg);
   --minimap-node: var(--color-minimap-node);
   --minimap-node-selected: var(--color-minimap-node-selected);
