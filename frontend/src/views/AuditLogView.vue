@@ -3,7 +3,6 @@ import { AlertCircle, ChevronDown, Download, EyeOff, Loader2, RefreshCw, Search,
 import { computed, onMounted, ref } from 'vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { listLogs, type AuditLogEntry } from '../api/audit'
 import BaseButton from '../components/BaseButton.vue'
@@ -106,16 +105,6 @@ onMounted(() => {
 const baseVisibleLogs = computed(() => {
   if (!hideLoginEvents.value) return logs.value
   return logs.value.filter(l => !LOGIN_ACTIONS.has(l.action))
-})
-
-const tabCounts = computed(() => {
-  const counts = { all: 0, publication: 0, collaboration: 0, user: 0, system: 0 }
-  for (const log of baseVisibleLogs.value) {
-    counts.all++
-    const cat = getActionMeta(log.action).category
-    counts[cat]++
-  }
-  return counts
 })
 
 const filteredLogs = computed(() => {
@@ -221,109 +210,93 @@ function handleExportJson() {
 </script>
 
 <template>
-  <div class="w-full">
+  <div class="tone-logs w-full">
     <PoeticHeader
       :title="lexicon.logs.headerTitle"
       :badge="!loading ? `${filteredLogs.length} 条` : undefined"
     >
       <template #extra>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          class="size-8 text-[var(--tone-ink-faint)] hover:text-[var(--tone-ink)]"
+          title="刷新记录"
+          aria-label="刷新记录"
+          @click="loadLogs(true)"
+        >
+          <RefreshCw :stroke-width="1.5" class="size-4" />
+        </Button>
         <BaseButton variant="secondary" size="sm" title="导出当前日志" @click="handleExportJson">
-          <Download class="size-3.5" />
+          <Download :stroke-width="1.5" class="size-3.5" />
           导出 JSON
-        </BaseButton>
-        <BaseButton variant="secondary" size="sm" title="刷新记录" @click="loadLogs(true)">
-          <RefreshCw class="size-3.5" />
-          刷新
         </BaseButton>
       </template>
     </PoeticHeader>
 
-    <!-- 工具栏：左侧搜索框 + 右侧分类分段 + 隐藏登录开关 -->
-    <div class="mb-4 flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
-      <div class="relative flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 transition-colors hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 xl:max-w-xs">
-        <Search class="size-4 shrink-0 text-muted-foreground" />
+    <!-- 统一工具栏：无重复提示条、无多余计数 -->
+    <div class="mb-5 flex flex-col justify-between gap-3 xl:flex-row xl:items-start">
+      <div class="tone-input-group tone-search-box flex w-full items-center gap-2 px-3 xl:max-w-xs">
+        <Search :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
         <input
           v-model="searchQuery"
           data-plain
+          data-slot="search-input"
           type="text"
-          class="search-input h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-0 focus:shadow-none"
-          placeholder="搜索操作人、族谱、人物或操作..."
+          class="tone-input search-input"
+          placeholder="搜索操作人、族谱或操作..."
         />
         <button
           v-if="searchQuery"
+          data-slot="clear-search"
           type="button"
-          class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          class="tone-btn clear-search-btn tone-focus flex size-5 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
           title="清空搜索"
+          aria-label="清空搜索"
           @click="searchQuery = ''"
         >
-          <X class="size-3.5" />
+          <X :stroke-width="1.5" class="size-3.5" />
         </button>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="inline-flex h-9 w-fit flex-wrap items-center rounded-md border border-border bg-muted/60 p-0.5">
+      <div class="flex flex-wrap items-start gap-2">
+        <div class="tone-segmented" role="tablist" aria-label="按类别筛选">
           <button
             v-for="cat in (['all', 'publication', 'collaboration', 'user', 'system'] as const)"
             :key="cat"
+            data-slot="tab-item"
             type="button"
-            :class="cn(
-              'glass-tab inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
-              activeCategory === cat
-                ? 'is-active bg-card text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )"
+            role="tab"
+            :aria-selected="activeCategory === cat"
+            :class="cn('tone-btn glass-tab tone-segment-btn tone-focus', activeCategory === cat && 'is-active')"
             @click="activeCategory = cat"
           >
-            <span>{{ categoryConfig[cat].label }}</span>
-            <span
-              :class="cn(
-                'font-mono text-[11px] tabular-nums',
-                activeCategory === cat ? 'text-foreground' : 'text-muted-foreground/80',
-              )"
-            >
-              {{ tabCounts[cat] }}
-            </span>
+            {{ categoryConfig[cat].label }}
           </button>
         </div>
 
         <button
+          data-slot="toggle-btn"
           type="button"
           :aria-pressed="hideLoginEvents"
-          :class="cn(
-            'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
-            hideLoginEvents
-              ? 'border-foreground/30 bg-accent text-foreground'
-              : 'border-input bg-card text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-          )"
+          :class="cn('tone-btn tone-toggle-pill tone-focus inline-flex items-center gap-1.5', hideLoginEvents && 'is-active')"
           @click="hideLoginEvents = !hideLoginEvents"
         >
-          <EyeOff class="size-3.5" />
+          <EyeOff :stroke-width="1.5" class="size-3.5" />
           <span>隐藏登录</span>
         </button>
       </div>
     </div>
 
-    <!-- 筛选状态提示 -->
-    <div
-      v-if="searchQuery || activeCategory !== 'all' || hideLoginEvents"
-      class="mb-4 flex items-center justify-between rounded-md border border-border bg-muted/50 px-3.5 py-2 text-xs text-muted-foreground"
-    >
-      <span>已筛选显示 <strong class="font-semibold tabular-nums text-foreground">{{ filteredLogs.length }}</strong> 条记录</span>
-      <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="resetFilters">
-        重置筛选
-      </Button>
-    </div>
-
     <!-- 错误提示 -->
     <Alert v-if="errorMsg" variant="destructive" class="mb-4">
-      <AlertCircle class="size-4 shrink-0" />
+      <AlertCircle :stroke-width="1.5" class="size-4 shrink-0" />
       <AlertDescription>{{ errorMsg }}</AlertDescription>
     </Alert>
 
     <!-- 加载态 -->
-    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-20 text-sm text-muted-foreground">
-      <Loader2 class="size-5 animate-spin text-primary" />
-      <span>加载操作日志中...</span>
+    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--tone-ink-faint)]">
+      <Loader2 :stroke-width="1.5" class="size-4 animate-spin" />
+      <span>加载中...</span>
     </div>
 
     <!-- 空状态 -->
@@ -333,7 +306,7 @@ function handleExportJson() {
       size="lg"
       dashed
       :title="searchQuery || activeCategory !== 'all' || hideLoginEvents ? '未找到符合条件的日志' : '暂无操作日志'"
-      :description="searchQuery ? '尝试更换关键词或重置筛选条件' : '系统操作记录会自动归档于此'"
+      :description="searchQuery ? '尝试更换关键词或重置筛选' : '系统操作记录会自动归档于此'"
     >
       <BaseButton
         v-if="searchQuery || activeCategory !== 'all' || hideLoginEvents"
@@ -345,98 +318,87 @@ function handleExportJson() {
       </BaseButton>
     </BaseEmptyState>
 
-    <!-- 清晰 4 列结构化日志表（按日期分组，支持点击展开字段级变更明细） -->
-    <Card v-else-if="filteredLogs.length > 0" class="gap-0 overflow-hidden py-0">
-      <!-- 表头 -->
-      <div class="hidden border-b border-border bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[64px_136px_108px_1fr] md:gap-4">
+    <!-- 平铺无重框 4 列按日分组日志表 -->
+    <div v-else-if="filteredLogs.length > 0" class="tone-flat-table">
+      <div class="tone-log-header hidden px-3 py-2.5 text-xs font-medium text-[var(--tone-ink-faint)] md:grid md:grid-cols-[64px_140px_112px_1fr] md:gap-4">
         <span>时间</span>
         <span>操作人</span>
         <span>操作类型</span>
         <span>变动内容</span>
       </div>
 
-      <div v-for="group in groupedLogs" :key="group.dateKey" class="border-b border-border last:border-b-0">
-        <!-- 日期分组栏 -->
-        <div
-          :class="cn(
-            'day-header flex items-center justify-between border-b border-border/80 bg-muted/30 px-5 py-2 text-xs',
-            group.isToday && 'is-today',
-          )"
-        >
-          <div class="flex items-center gap-2 font-medium text-foreground">
-            <span :class="cn('size-1.5 rounded-full', group.isToday ? 'bg-foreground' : 'bg-muted-foreground/50')" />
-            <span>{{ group.dateTitle }}</span>
-          </div>
-          <span class="tabular-nums text-muted-foreground">{{ group.logs.length }} 条</span>
+      <div v-for="group in groupedLogs" :key="group.dateKey">
+        <!-- 日期分组栏（去掉装饰圆点，仅以字重和底色区分今天） -->
+        <div :class="cn('tone-day-header day-header flex items-center justify-between px-3 py-2 text-xs', group.isToday && 'is-today')">
+          <span>{{ group.dateTitle }}</span>
+          <span class="tabular-nums text-[var(--tone-ink-faint)]">{{ group.logs.length }} 条</span>
         </div>
 
-        <!-- 当日结构化记录行 -->
-        <div class="divide-y divide-border/70">
-          <div v-for="log in group.logs" :key="log.id" class="transition-colors hover:bg-accent/25">
-            <div class="grid grid-cols-1 items-center gap-2 px-5 py-3 md:grid-cols-[64px_136px_108px_1fr] md:gap-4">
-              <!-- 时间 -->
-              <span class="font-mono text-xs tabular-nums text-muted-foreground">
-                {{ formatTime(log.createdAt) }}
-              </span>
+        <div v-for="log in group.logs" :key="log.id" class="tone-log-row-wrap">
+          <div class="tone-log-row grid grid-cols-1 items-center gap-2 px-3 py-3 md:grid-cols-[64px_140px_112px_1fr] md:gap-4">
+            <span class="font-mono text-xs tabular-nums text-[var(--tone-ink-faint)]">
+              {{ formatTime(log.createdAt) }}
+            </span>
 
-              <!-- 操作人 -->
-              <div class="flex min-w-0 items-center gap-2">
-                <UserAvatar :name="log.username" :seed="log.username" size="sm" />
-                <span class="truncate text-sm font-medium text-foreground">{{ log.username }}</span>
-              </div>
-
-              <!-- 操作类型 -->
-              <div>
-                <BaseTag size="sm" :variant="toneVariant(getActionMeta(log.action).tone)">
-                  {{ getActionMeta(log.action).label }}
-                </BaseTag>
-              </div>
-
-              <!-- 变动内容（单行直给，不重复说三遍；带结构化变更的记录可展开看明细） -->
-              <div class="flex min-w-0 items-center justify-between gap-3">
-                <p
-                  class="m-0 min-w-0 flex-1 truncate text-sm text-foreground/85"
-                  :title="getAuditDisplaySummary(log.action, log.detail)"
-                >
-                  {{ getAuditDisplaySummary(log.action, log.detail) }}
-                </p>
-
-                <button
-                  v-if="parseAuditPatchRecords(log.detail)"
-                  type="button"
-                  class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  @click="toggleExpandLog(log.id)"
-                >
-                  <span>{{ expandedLogIds.has(log.id) ? '收起' : '明细' }}</span>
-                  <ChevronDown
-                    :class="cn('size-3.5 transition-transform duration-150', expandedLogIds.has(log.id) && 'rotate-180')"
-                  />
-                </button>
-              </div>
+            <div class="flex min-w-0 items-center gap-2">
+              <UserAvatar :name="log.username" :seed="log.username" size="sm" />
+              <span class="truncate text-sm font-medium text-[var(--tone-ink)]">{{ log.username }}</span>
             </div>
 
-            <!-- 展开后的结构化字段变更明细 -->
-            <div
-              v-if="expandedLogIds.has(log.id) && parseAuditPatchRecords(log.detail)"
-              class="border-t border-border/60 bg-muted/20 px-5 py-3 md:pl-[356px]"
-            >
-              <div class="flex flex-col gap-2 text-xs">
+            <div>
+              <BaseTag size="sm" :variant="toneVariant(getActionMeta(log.action).tone)">
+                {{ getActionMeta(log.action).label }}
+              </BaseTag>
+            </div>
+
+            <div class="flex min-w-0 items-center justify-between gap-3">
+              <p
+                class="m-0 min-w-0 flex-1 truncate text-sm text-[var(--tone-ink-secondary)]"
+                :title="getAuditDisplaySummary(log.action, log.detail)"
+              >
+                {{ getAuditDisplaySummary(log.action, log.detail) }}
+              </p>
+
+              <button
+                v-if="parseAuditPatchRecords(log.detail)"
+                data-slot="disclosure-trigger"
+                type="button"
+                class="tone-btn tone-detail-btn tone-focus inline-flex shrink-0 cursor-pointer items-center gap-1"
+                @click="toggleExpandLog(log.id)"
+              >
+                <span>{{ expandedLogIds.has(log.id) ? '收起' : '明细' }}</span>
+                <ChevronDown
+                  :stroke-width="1.5"
+                  :class="cn('size-3.5 transition-transform', expandedLogIds.has(log.id) && 'rotate-180')"
+                />
+              </button>
+            </div>
+          </div>
+
+          <!-- 展开变更明细：使用同一套 grid 列对齐，无硬编码 pl-[356px] -->
+          <div
+            v-if="expandedLogIds.has(log.id) && parseAuditPatchRecords(log.detail)"
+            class="tone-detail-panel px-3 py-3 md:grid md:grid-cols-[64px_140px_112px_1fr] md:gap-4"
+          >
+            <div class="hidden md:block" />
+            <div class="hidden md:block" />
+            <div class="hidden md:block" />
+            <div class="flex flex-col gap-2 text-xs">
+              <div
+                v-for="(rec, rIdx) in parseAuditPatchRecords(log.detail)"
+                :key="`${log.id}-${rec.personId || rIdx}`"
+                class="flex flex-col gap-1"
+              >
+                <div class="font-medium text-[var(--tone-ink)]">{{ rec.personName }}</div>
                 <div
-                  v-for="(rec, rIdx) in parseAuditPatchRecords(log.detail)"
-                  :key="`${log.id}-${rec.personId || rIdx}`"
-                  class="flex flex-col gap-1"
+                  v-for="(chg, cIdx) in rec.changes"
+                  :key="`${log.id}-${rIdx}-${cIdx}`"
+                  class="flex flex-wrap items-center gap-2 text-[var(--tone-ink-muted)]"
                 >
-                  <div class="font-medium text-foreground">{{ rec.personName }}</div>
-                  <div
-                    v-for="(chg, cIdx) in rec.changes"
-                    :key="`${log.id}-${rIdx}-${cIdx}`"
-                    class="flex flex-wrap items-center gap-2 text-muted-foreground"
-                  >
-                    <span class="min-w-12 text-foreground/75">{{ chg.fieldLabel }}：</span>
-                    <span class="line-through opacity-75">{{ chg.oldValue }}</span>
-                    <span>→</span>
-                    <span class="font-medium text-foreground">{{ chg.newValue }}</span>
-                  </div>
+                  <span class="min-w-12 text-[var(--tone-ink-secondary)]">{{ chg.fieldLabel }}：</span>
+                  <span class="line-through opacity-75">{{ chg.oldValue }}</span>
+                  <span>→</span>
+                  <span class="font-medium text-[var(--tone-ink)]">{{ chg.newValue }}</span>
                 </div>
               </div>
             </div>
@@ -445,7 +407,7 @@ function handleExportJson() {
       </div>
 
       <!-- 加载更多 -->
-      <div v-if="hasMore" class="flex justify-center border-t border-border bg-muted/20 p-3.5">
+      <div v-if="hasMore" class="flex justify-center pt-5 pb-2">
         <BaseButton
           variant="secondary"
           size="sm"
@@ -453,10 +415,183 @@ function handleExportJson() {
           :disabled="loadingMore"
           @click="handleLoadMore"
         >
-          <Loader2 v-if="loadingMore" class="size-3.5 animate-spin" />
+          <Loader2 v-if="loadingMore" :stroke-width="1.5" class="size-3.5 animate-spin" />
           {{ loadingMore ? '加载中...' : '加载更早记录' }}
         </BaseButton>
       </div>
-    </Card>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.tone-logs {
+  font-family: var(--tone-font-sans);
+  color: var(--tone-ink);
+}
+
+.tone-search-box {
+  height: 36px;
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-surface);
+  border: 1px solid var(--tone-border);
+  box-shadow: none;
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+}
+
+.tone-search-box:hover {
+  border-color: var(--tone-border-strong);
+}
+
+.tone-search-box:focus-within {
+  border-color: var(--tone-border-hover);
+  box-shadow: var(--tone-shadow-input-focus);
+}
+
+.tone-search-box > .search-input,
+.tone-search-box > .search-input:focus,
+.tone-search-box > .search-input:focus-visible {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--tone-ink);
+  font-size: var(--tone-text-sm);
+}
+
+.tone-search-box > .search-input::placeholder {
+  color: var(--tone-ink-faint);
+}
+
+.clear-search-btn {
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  color: var(--tone-ink-faint);
+}
+
+.clear-search-btn:hover {
+  background-color: var(--tone-bg-hover);
+  color: var(--tone-ink);
+}
+
+.tone-segmented {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-muted);
+}
+
+.tone-segment-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: transparent;
+  color: var(--tone-ink-muted);
+  font-size: var(--tone-text-xs);
+  font-weight: var(--tone-weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+
+.tone-segment-btn:hover {
+  color: var(--tone-ink);
+}
+
+.tone-segment-btn.is-active {
+  background-color: var(--tone-bg-surface);
+  color: var(--tone-ink);
+  box-shadow: var(--tone-shadow-xs);
+}
+
+.tone-toggle-pill {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--tone-border);
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-surface);
+  color: var(--tone-ink-muted);
+  font-size: var(--tone-text-xs);
+  font-weight: var(--tone-weight-medium);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+.tone-toggle-pill:hover {
+  background-color: var(--tone-bg-hover);
+  color: var(--tone-ink);
+}
+
+.tone-toggle-pill.is-active {
+  background-color: var(--tone-bg-selected);
+  border-color: var(--tone-border-strong);
+  color: var(--tone-ink);
+}
+
+.tone-flat-table {
+  border-top: 1px solid var(--tone-border-subtle);
+}
+
+.tone-log-header {
+  border-bottom: 1px solid var(--tone-border-subtle);
+}
+
+.tone-day-header {
+  background-color: var(--tone-bg-subtle);
+  border-bottom: 1px solid var(--tone-border-subtle);
+  color: var(--tone-ink-muted);
+  font-weight: var(--tone-weight-medium);
+}
+
+.tone-day-header.is-today {
+  color: var(--tone-ink);
+}
+
+.tone-log-row-wrap {
+  border-bottom: 1px solid var(--tone-border-subtle);
+}
+
+.tone-log-row {
+  transition: background-color var(--duration-fast) ease;
+}
+
+.tone-log-row:hover {
+  background-color: var(--tone-bg-hover);
+}
+
+.tone-detail-btn {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: transparent;
+  color: var(--tone-ink-faint);
+  font-size: var(--tone-text-xs);
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+.tone-detail-btn:hover {
+  background-color: var(--tone-bg-hover);
+  color: var(--tone-ink);
+}
+
+.tone-detail-panel {
+  background-color: var(--tone-bg-subtle);
+  border-top: 1px solid var(--tone-border-subtle);
+}
+</style>

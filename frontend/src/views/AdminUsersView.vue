@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { Eye, EyeOff, KeyRound, Loader2, Lock, Plus, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-vue-next'
+import { Eye, EyeOff, KeyRound, Loader2, Lock, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -281,116 +280,105 @@ function formatDate(dateStr: string) {
 </script>
 
 <template>
-  <div class="w-full">
+  <div class="tone-users w-full">
     <PoeticHeader
       :title="lexicon.users.headerTitle"
       :badge="!loading ? `${totalUsers} 位` : undefined"
     >
       <template #extra>
         <BaseButton variant="primary" size="sm" @click="showCreateForm = true">
-          <Plus class="size-3.5" />
+          <Plus :stroke-width="1.5" class="size-3.5" />
           新增成员
         </BaseButton>
       </template>
     </PoeticHeader>
 
-    <!-- 统一工具栏：左侧细边搜索框 + 右侧分段筛选 Tabs -->
-    <div class="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
-      <div class="relative flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 transition-colors hover:border-ring/50 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 md:max-w-sm">
-        <Search class="size-4 shrink-0 text-muted-foreground" />
+    <!-- 统一工具栏：无重复提示条、无多余计数 -->
+    <div class="mb-5 flex flex-col justify-between gap-3 md:flex-row md:items-start">
+      <div class="tone-input-group tone-search-box flex w-full items-center gap-2 px-3 md:max-w-xs">
+        <Search :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
         <input
           v-model="searchQuery"
           data-plain
+          data-slot="search-input"
           type="text"
-          class="search-input h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-0 focus:shadow-none"
-          placeholder="搜索用户名、昵称或编号..."
+          class="tone-input search-input"
+          placeholder="搜索用户名或昵称..."
         />
         <button
           v-if="searchQuery"
+          data-slot="clear-search"
           type="button"
-          class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+          class="tone-btn clear-search-btn tone-focus flex size-5 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
           title="清空搜索"
+          aria-label="清空搜索"
           @click="searchQuery = ''"
         >
-          <X class="size-3.5" />
+          <X :stroke-width="1.5" class="size-3.5" />
         </button>
       </div>
 
-      <div class="inline-flex h-9 w-fit flex-wrap items-center rounded-lg bg-muted p-0.5">
+      <div class="tone-segmented" role="tablist" aria-label="按角色筛选">
         <button
           v-for="tab in (['all', 'SUPER_ADMIN', 'ADMIN', 'USER'] as const)"
           :key="tab"
+          data-slot="tab-item"
           type="button"
-          :class="cn(
-            'glass-tab inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs font-medium transition-colors',
-            activeTab === tab
-              ? 'is-active bg-background font-semibold text-foreground shadow-xs'
-              : 'bg-transparent text-muted-foreground hover:text-foreground',
-          )"
+          role="tab"
+          :aria-selected="activeTab === tab"
+          :class="cn('tone-btn glass-tab tone-segment-btn tone-focus', activeTab === tab && 'is-active')"
           @click="changeTab(tab)"
         >
-          <span>{{ tab === 'all' ? '全部账号' : roleConfig[tab].label }}</span>
-          <span
-            v-if="activeTab === tab && !loading"
-            class="font-mono text-[11px] tabular-nums text-muted-foreground"
-          >
-            {{ totalUsers }}
-          </span>
+          {{ tab === 'all' ? '全部' : roleConfig[tab].label }}
         </button>
       </div>
-    </div>
-
-    <!-- 搜索结果提示条 -->
-    <div v-if="searchQuery" class="mb-3 flex items-center justify-between rounded-md border border-border bg-muted/50 px-3.5 py-2 text-xs text-muted-foreground">
-      <span>检索已匹配 <strong class="font-semibold text-foreground">{{ displayedUsers.length }}</strong> 位成员</span>
-      <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="searchQuery = ''">清空搜索条件</Button>
     </div>
 
     <!-- 批量操作栏 -->
     <Transition name="fade">
       <div
         v-if="selectedUserIds.size > 0"
-        class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 shadow-2xs"
+        class="tone-batch-bar mb-4 flex items-center justify-between gap-3 px-4 py-2.5"
       >
-        <span class="text-sm font-medium text-foreground">已选择 {{ selectedUserIds.size }} 人</span>
+        <span class="text-sm font-medium text-[var(--tone-ink)] tabular-nums">已选择 {{ selectedUserIds.size }} 人</span>
         <div class="flex items-center gap-2">
           <BaseButton variant="danger" size="sm" :disabled="batchDeleting" @click="showBatchDeleteConfirm = true">
-            <Trash2 class="size-3.5" />
+            <Trash2 :stroke-width="1.5" class="size-3.5" />
             {{ batchDeleting ? '删除中...' : '批量删除' }}
           </BaseButton>
-          <BaseButton variant="ghost" size="sm" @click="selectedUserIds = new Set()">取消选择</BaseButton>
+          <BaseButton variant="ghost" size="sm" @click="selectedUserIds = new Set()">取消</BaseButton>
         </div>
       </div>
     </Transition>
 
     <!-- 加载态 -->
-    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-20 text-sm text-muted-foreground">
-      <Loader2 class="size-5 animate-spin text-primary" />
-      <span>加载成员列表中...</span>
+    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--tone-ink-faint)]">
+      <Loader2 :stroke-width="1.5" class="size-4 animate-spin" />
+      <span>加载中...</span>
     </div>
 
-    <!-- 标准 shadcn-vue Data Table -->
-    <Card v-else-if="displayedUsers.length > 0" class="gap-0 overflow-hidden py-0">
+    <!-- 平铺无重框数据表（移除低价值编号列） -->
+    <div v-else-if="displayedUsers.length > 0" class="tone-flat-table">
       <Table>
-        <TableHeader class="bg-muted/50">
-          <TableRow class="hover:bg-transparent">
-            <TableHead class="w-11 px-4">
+        <TableHeader>
+          <TableRow class="tone-table-head-row hover:bg-transparent">
+            <TableHead class="w-11 px-3">
               <input type="checkbox" :checked="isAllSelected" class="size-4 accent-primary" @change="toggleSelectAll" />
             </TableHead>
-            <TableHead class="w-24">编号</TableHead>
             <TableHead>成员</TableHead>
             <TableHead class="w-40">角色</TableHead>
             <TableHead class="w-36">加入日期</TableHead>
-            <TableHead class="w-28 pr-4 text-right">操作</TableHead>
+            <TableHead class="w-24 pr-3 text-right">操作</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <TableRow
             v-for="user in displayedUsers"
             :key="user.id"
+            class="tone-table-row"
             :data-state="selectedUserIds.has(user.id) ? 'selected' : undefined"
           >
-            <TableCell class="px-4" @click.stop>
+            <TableCell class="px-3" @click.stop>
               <input
                 type="checkbox"
                 :checked="selectedUserIds.has(user.id)"
@@ -398,9 +386,6 @@ function formatDate(dateStr: string) {
                 class="size-4 accent-primary disabled:opacity-40"
                 @change="toggleSelectUser(user.id)"
               />
-            </TableCell>
-            <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
-              {{ String(user.id).padStart(4, '0') }}
             </TableCell>
             <TableCell>
               <div class="flex items-center gap-3">
@@ -411,11 +396,11 @@ function formatDate(dateStr: string) {
                   size="md"
                 />
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <div class="flex items-center gap-1.5 text-sm font-medium text-[var(--tone-ink)]">
                     <span class="truncate">{{ user.username }}</span>
-                    <Lock v-if="isProtected(user)" class="size-3.5 shrink-0 text-muted-foreground" />
+                    <Lock v-if="isProtected(user)" :stroke-width="1.5" class="size-3.5 shrink-0 text-[var(--tone-ink-faint)]" />
                   </div>
-                  <div class="truncate text-xs text-muted-foreground">{{ user.nickname || '未设置昵称' }}</div>
+                  <div v-if="user.nickname" class="truncate text-xs text-[var(--tone-ink-faint)]">{{ user.nickname }}</div>
                 </div>
               </div>
             </TableCell>
@@ -433,47 +418,46 @@ function formatDate(dateStr: string) {
                 {{ roleConfig[user.role]?.label || user.role }}
               </BaseTag>
             </TableCell>
-            <TableCell class="font-mono text-xs tabular-nums text-muted-foreground">
+            <TableCell class="font-mono text-xs tabular-nums text-[var(--tone-ink-faint)]">
               {{ formatDate(user.createdAt) }}
             </TableCell>
-            <TableCell class="pr-4 text-right">
+            <TableCell class="pr-3 text-right">
               <div class="inline-flex items-center justify-end gap-1">
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  class="icon-btn reset size-8"
+                  class="icon-btn reset size-8 text-[var(--tone-ink-faint)] hover:text-[var(--tone-ink)]"
                   title="重置密码"
                   aria-label="重置密码"
                   @click="openResetPasswordDialog(user.id)"
                 >
-                  <RotateCcw class="size-3.5" />
+                  <RotateCcw :stroke-width="1.5" class="size-3.5" />
                 </Button>
                 <Button
                   v-if="!isProtected(user)"
                   variant="ghost"
                   size="icon-sm"
-                  class="icon-btn danger size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  class="icon-btn danger size-8 text-[var(--tone-ink-faint)] hover:bg-destructive/10 hover:text-destructive"
                   title="删除成员"
                   aria-label="删除成员"
                   @click="deleteUserId = user.id"
                 >
-                  <Trash2 class="size-3.5" />
+                  <Trash2 :stroke-width="1.5" class="size-3.5" />
                 </Button>
               </div>
             </TableCell>
           </TableRow>
         </TableBody>
       </Table>
-    </Card>
+    </div>
 
     <!-- 分页 -->
-    <div v-if="!loading && totalPages > 1" class="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-      <span>共 {{ totalUsers }} 位成员</span>
+    <div v-if="!loading && totalPages > 1" class="mt-5 flex items-center justify-between text-xs text-[var(--tone-ink-faint)] tabular-nums">
+      <span>第 {{ currentPage + 1 }} / {{ totalPages }} 页</span>
       <div class="flex items-center gap-2">
         <BaseButton variant="secondary" size="sm" :disabled="currentPage === 0" @click="goToPage(currentPage - 1)">
           上一页
         </BaseButton>
-        <span class="px-2">第 {{ currentPage + 1 }} / {{ totalPages }} 页</span>
         <BaseButton variant="secondary" size="sm" :disabled="currentPage >= totalPages - 1" @click="goToPage(currentPage + 1)">
           下一页
         </BaseButton>
@@ -487,10 +471,10 @@ function formatDate(dateStr: string) {
       size="lg"
       dashed
       :title="searchQuery ? '未找到匹配账号' : '暂无此类账号'"
-      :description="searchQuery ? '尝试其他用户名、昵称或编号' : '该角色下还没有成员账号'"
+      :description="searchQuery ? '尝试其他用户名或昵称' : '该角色下还没有成员账号'"
     >
       <BaseButton v-if="searchQuery" variant="secondary" size="sm" @click="searchQuery = ''">
-        清空搜索条件
+        清空搜索
       </BaseButton>
     </BaseEmptyState>
 
@@ -509,7 +493,7 @@ function formatDate(dateStr: string) {
       />
     </BaseDialog>
 
-    <!-- 重置密码对话框 -->
+    <!-- 重置密码对话框（去除 Sparkles AI 套路图标） -->
     <BaseDialog
       :visible="resetUserId !== null"
       title="重置登录密码"
@@ -518,10 +502,10 @@ function formatDate(dateStr: string) {
     >
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
-          <Label for="reset-user-pwd">为该成员设置新密码</Label>
-          <Button type="button" variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs text-foreground" @click="generateRandomPassword">
-            <Sparkles class="size-3.5" />
-            随机生成强密码
+          <Label for="reset-user-pwd">新密码</Label>
+          <Button type="button" variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs text-[var(--tone-ink-secondary)]" @click="generateRandomPassword">
+            <RefreshCw :stroke-width="1.5" class="size-3.5" />
+            随机生成
           </Button>
         </div>
         <div class="relative">
@@ -537,18 +521,18 @@ function formatDate(dateStr: string) {
             type="button"
             variant="ghost"
             size="icon-sm"
-            class="absolute top-1/2 right-1 -translate-y-1/2 size-7"
+            class="absolute top-1/2 right-1 size-7 -translate-y-1/2"
             :title="showPasswordPlain ? '隐藏明文' : '显示明文'"
             :aria-label="showPasswordPlain ? '隐藏明文' : '显示明文'"
             @click="showPasswordPlain = !showPasswordPlain"
           >
-            <EyeOff v-if="showPasswordPlain" class="size-3.5" />
-            <Eye v-else class="size-3.5" />
+            <EyeOff v-if="showPasswordPlain" :stroke-width="1.5" class="size-3.5" />
+            <Eye v-else :stroke-width="1.5" class="size-3.5" />
           </Button>
         </div>
-        <p class="m-0 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <KeyRound class="size-3.5 shrink-0" />
-          重置后该账号需使用新密码登录，旧会话将自动失效。
+        <p class="m-0 flex items-center gap-1.5 text-sm text-[var(--tone-ink-muted)]">
+          <KeyRound :stroke-width="1.5" class="size-3.5 shrink-0" />
+          重置后旧会话将自动失效，需使用新密码登录。
         </p>
       </div>
       <template #footer>
@@ -594,3 +578,125 @@ function formatDate(dateStr: string) {
     />
   </div>
 </template>
+
+<style scoped>
+.tone-users {
+  font-family: var(--tone-font-sans);
+  color: var(--tone-ink);
+}
+
+.tone-search-box {
+  height: 36px;
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-surface);
+  border: 1px solid var(--tone-border);
+  box-shadow: none;
+  transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+}
+
+.tone-search-box:hover {
+  border-color: var(--tone-border-strong);
+}
+
+.tone-search-box:focus-within {
+  border-color: var(--tone-border-hover);
+  box-shadow: var(--tone-shadow-input-focus);
+}
+
+.tone-search-box > .search-input,
+.tone-search-box > .search-input:focus,
+.tone-search-box > .search-input:focus-visible {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--tone-ink);
+  font-size: var(--tone-text-sm);
+}
+
+.tone-search-box > .search-input::placeholder {
+  color: var(--tone-ink-faint);
+}
+
+.clear-search-btn {
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  color: var(--tone-ink-faint);
+}
+
+.clear-search-btn:hover {
+  background-color: var(--tone-bg-hover);
+  color: var(--tone-ink);
+}
+
+.tone-segmented {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-muted);
+}
+
+.tone-segment-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+  background: transparent;
+  color: var(--tone-ink-muted);
+  font-size: var(--tone-text-xs);
+  font-weight: var(--tone-weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+
+.tone-segment-btn:hover {
+  color: var(--tone-ink);
+}
+
+.tone-segment-btn.is-active {
+  background-color: var(--tone-bg-surface);
+  color: var(--tone-ink);
+  box-shadow: var(--tone-shadow-xs);
+}
+
+.tone-batch-bar {
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-subtle);
+  border: 1px solid var(--tone-border);
+}
+
+.tone-flat-table {
+  border-top: 1px solid var(--tone-border-subtle);
+  border-bottom: 1px solid var(--tone-border-subtle);
+}
+
+.tone-table-head-row {
+  border-bottom: 1px solid var(--tone-border-subtle);
+  background-color: transparent;
+}
+
+.tone-table-row {
+  border-bottom: 1px solid var(--tone-border-subtle);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.tone-table-row:hover {
+  background-color: var(--tone-bg-hover);
+}
+</style>

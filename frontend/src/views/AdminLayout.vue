@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BookOpen, FileText, Home, Loader2, LogOut, MoreHorizontal, Settings, Users } from 'lucide-vue-next'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Breadcrumb,
@@ -23,25 +23,20 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
-  SidebarSeparator,
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 import { getRole, getUsername, isAdmin, logout } from '../api/auth'
-import { listPublications, type PublicationSummary } from '../api/publication'
 import AccountSettingsDialog from '../components/AccountSettingsDialog.vue'
 import BrandMark from '../components/BrandMark.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
-import GlobalSearch from '../components/GlobalSearch.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { provideAdminHeader } from '../composables/useAdminHeader'
 import { useLexiconStore } from '../stores/lexicon'
@@ -63,41 +58,6 @@ const currentRoleLabel = computed(() => {
 
 const actionsTargetRef = ref<HTMLElement | null>(null)
 const headerContext = provideAdminHeader(actionsTargetRef)
-
-const recentPublications = ref<PublicationSummary[]>([])
-const totalPublications = ref<number | null>(null)
-
-const SPACE_TONES = [
-  'bg-primary/10 text-primary',
-  'bg-info/12 text-info',
-  'bg-success/12 text-success',
-  'bg-warning/15 text-warning',
-  'bg-destructive/10 text-destructive',
-]
-
-function getTitleInitial(title?: string | null): string {
-  const cleaned = (title || '').trim()
-  if (!cleaned) return '谱'
-  const shiIndex = cleaned.indexOf('氏')
-  if (shiIndex > 0) return cleaned.charAt(shiIndex - 1)
-  return cleaned[0]
-}
-
-async function loadSidebarPublications() {
-  try {
-    const pubs = await listPublications()
-    if (Array.isArray(pubs)) {
-      totalPublications.value = pubs.length
-      recentPublications.value = pubs.slice(0, 5)
-    }
-  } catch {
-    // 侧栏快捷入口静默降级，不阻断主页面渲染
-  }
-}
-
-onMounted(() => {
-  void loadSidebarPublications()
-})
 
 interface NavItem {
   key: string
@@ -155,10 +115,6 @@ function navigateTo(routeName: string) {
   router.push({ name: routeName })
 }
 
-function openPublication(id: number) {
-  router.push({ name: 'workbench', params: { id } })
-}
-
 async function handleLogout() {
   await logout()
   await router.push({ name: 'login' })
@@ -170,162 +126,90 @@ function goToSettings() {
 </script>
 
 <template>
-  <SidebarProvider class="bg-muted/85 dark:bg-background">
-    <!-- 官方 shadcn-vue Floating Sidebar（左右双圆角白卡浮动结构） -->
+  <SidebarProvider class="tone-shell">
+    <!-- Tone UI 纯净中性色平齐侧栏 -->
     <Sidebar
-      variant="floating"
+      variant="sidebar"
       collapsible="icon"
-      class="[&_[data-sidebar=sidebar]]:rounded-xl [&_[data-sidebar=sidebar]]:border-border/75 [&_[data-sidebar=sidebar]]:shadow-2xs"
+      class="tone-sidebar-host"
     >
-      <SidebarHeader class="gap-2.5 px-3 pt-3 pb-2 group-data-[collapsible=icon]:px-2">
-        <!-- 顶行：品牌标识 + 三个极轻工具图标（搜索 / 主题 / 折叠） -->
-        <div class="flex items-center justify-between gap-1 group-data-[collapsible=icon]:justify-center">
+      <!-- 顶行：仅品牌 + 折叠，与右侧顶栏等高 48px -->
+      <SidebarHeader class="tone-sidebar-header gap-0 p-0">
+        <div class="tone-sidebar-brand-row flex h-12 items-center justify-between gap-2 px-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2">
           <button
+            data-slot="brand-trigger"
             type="button"
-            class="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1 py-0.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/30"
+            class="tone-brand-btn tone-focus flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent px-1.5 py-1 text-left transition-colors outline-none"
             @click="navigateTo('dashboard')"
           >
             <BrandMark size="sm" />
-            <span class="truncate text-sm font-semibold tracking-tight text-foreground group-data-[collapsible=icon]:hidden">
+            <span class="tone-brand-name truncate group-data-[collapsible=icon]:hidden">
               归源
             </span>
           </button>
 
-          <div class="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:hidden">
-            <GlobalSearch icon-trigger />
-            <DarkModeToggle compact align="left" />
-            <SidebarTrigger class="size-7 text-muted-foreground hover:text-foreground" />
-          </div>
+          <SidebarTrigger class="tone-icon-btn tone-focus size-7 group-data-[collapsible=icon]:hidden" />
         </div>
-
-        <!-- 展开态双列胶囊快切（工作台 / 我的族谱） -->
-        <div class="grid grid-cols-2 gap-1 group-data-[collapsible=icon]:hidden">
-          <button
-            v-for="item in primaryNavItems"
-            :key="item.key"
-            data-slot="nav-item"
-            type="button"
-            :aria-current="activeRouteName === item.routeName ? 'page' : undefined"
-            :class="cn(
-              'nav-item flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
-              activeRouteName === item.routeName
-                ? 'is-active bg-muted font-medium text-foreground'
-                : 'font-normal text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-            )"
-            @click="navigateTo(item.routeName)"
-          >
-            <component
-              :is="item.icon"
-              :class="cn('size-3.5 shrink-0', activeRouteName === item.routeName ? 'text-foreground' : 'text-muted-foreground')"
-            />
-            <span class="truncate">{{ item.label }}</span>
-          </button>
-        </div>
-
-        <!-- 折叠为图标栏时的核心导航按钮 -->
-        <SidebarMenu class="hidden group-data-[collapsible=icon]:flex">
-          <SidebarMenuItem v-for="item in primaryNavItems" :key="'icon-' + item.key">
-            <SidebarMenuButton
-              :is-active="activeRouteName === item.routeName"
-              :tooltip="item.label"
-              class="cursor-pointer"
-              @click="navigateTo(item.routeName)"
-            >
-              <component :is="item.icon" />
-              <span>{{ item.label }}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarSeparator class="mx-3 bg-border/60" />
-
-      <SidebarContent aria-label="主工作区导航" class="px-1">
-        <!-- 管理员核心管理项 -->
-        <SidebarGroup v-if="adminNavItems.length > 0" class="py-2">
-          <SidebarMenu>
-            <SidebarMenuItem v-for="item in adminNavItems" :key="item.key">
+      <SidebarContent aria-label="主工作区导航" class="tone-no-scrollbar px-3 py-3 group-data-[collapsible=icon]:px-2">
+        <!-- 核心导航 -->
+        <SidebarGroup class="p-0">
+          <SidebarMenu class="gap-0.5">
+            <SidebarMenuItem v-for="item in primaryNavItems" :key="item.key">
               <SidebarMenuButton
                 data-slot="nav-item"
                 :is-active="activeRouteName === item.routeName"
                 :tooltip="item.label"
-                :class="cn('nav-item h-8.5 cursor-pointer rounded-lg text-[13px]', activeRouteName === item.routeName && 'is-active font-medium')"
+                :aria-current="activeRouteName === item.routeName ? 'page' : undefined"
+                :class="cn('nav-item tone-nav-item tone-focus', activeRouteName === item.routeName && 'is-active')"
                 @click="navigateTo(item.routeName)"
               >
-                <component :is="item.icon" class="size-4 text-muted-foreground" />
-                <span>{{ item.label }}</span>
+                <component :is="item.icon" :stroke-width="1.5" class="tone-nav-icon size-4 shrink-0" />
+                <span class="truncate">{{ item.label }}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
 
-        <!-- 最近族谱快捷入口（对应参考图 Spaces 区域，一键直达画布） -->
-        <SidebarGroup v-if="recentPublications.length > 0" class="py-2 group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel class="flex items-center justify-between px-2 text-[11px] font-medium text-muted-foreground/80">
-            <span>最近族谱</span>
-            <span v-if="totalPublications !== null" class="font-mono text-[11px] tabular-nums text-muted-foreground/70">
-              {{ totalPublications }}
-            </span>
-          </SidebarGroupLabel>
-          <SidebarMenu>
-            <SidebarMenuItem v-for="(pub, idx) in recentPublications" :key="pub.id">
+        <!-- 管理员入口（仅靠留白分层，零多余分割线） -->
+        <SidebarGroup v-if="adminNavItems.length > 0" class="mt-4 p-0">
+          <SidebarMenu class="gap-0.5">
+            <SidebarMenuItem v-for="item in adminNavItems" :key="item.key">
               <SidebarMenuButton
-                class="h-8.5 cursor-pointer rounded-lg text-[13px] text-foreground/85 hover:text-foreground"
-                @click="openPublication(pub.id)"
+                data-slot="nav-item"
+                :is-active="activeRouteName === item.routeName"
+                :tooltip="item.label"
+                :aria-current="activeRouteName === item.routeName ? 'page' : undefined"
+                :class="cn('nav-item tone-nav-item tone-focus', activeRouteName === item.routeName && 'is-active')"
+                @click="navigateTo(item.routeName)"
               >
-                <span
-                  :class="cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded-md font-serif text-[11px] font-semibold',
-                    SPACE_TONES[idx % SPACE_TONES.length],
-                  )"
-                  aria-hidden="true"
-                >
-                  {{ getTitleInitial(pub.title) }}
-                </span>
-                <span class="truncate">{{ pub.title || '未命名族谱' }}</span>
-                <SidebarMenuBadge class="font-mono text-[11px] font-normal tabular-nums text-muted-foreground/70">
-                  v{{ pub.revision }}
-                </SidebarMenuBadge>
+                <component :is="item.icon" :stroke-width="1.5" class="tone-nav-icon size-4 shrink-0" />
+                <span class="truncate">{{ item.label }}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter class="gap-1 px-2 pb-2.5">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip="账户设置"
-              class="h-8.5 cursor-pointer rounded-lg text-[13px] text-muted-foreground hover:text-foreground"
-              @click="goToSettings"
-            >
-              <Settings class="size-4" />
-              <span>账户设置</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-
-        <SidebarSeparator class="mx-1 my-1 bg-border/60" />
-
+      <!-- 极简底部账户行：单行显示（设置与退出收纳进菜单） -->
+      <SidebarFooter class="tone-sidebar-footer px-3 py-2.5 group-data-[collapsible=icon]:px-2">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
                 <SidebarMenuButton
-                  size="lg"
-                  class="user-profile-pill cursor-pointer rounded-lg data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                  class="user-profile-pill tone-account-btn tone-focus h-9 cursor-pointer px-2"
                 >
                   <UserAvatar :name="currentUsername || '成员'" :seed="currentUsername" size="sm" />
-                  <div class="grid flex-1 text-left text-xs leading-tight">
-                    <span class="truncate font-medium text-foreground">{{ currentUsername || '成员' }}</span>
-                    <span class="truncate text-[11px] text-muted-foreground">{{ currentRoleLabel }}</span>
-                  </div>
-                  <MoreHorizontal class="ml-auto size-4 text-muted-foreground" />
+                  <span class="tone-account-name min-w-0 flex-1 truncate text-left group-data-[collapsible=icon]:hidden">
+                    {{ currentUsername || '成员' }}
+                  </span>
+                  <MoreHorizontal :stroke-width="1.5" class="tone-nav-icon ml-auto size-4 shrink-0 group-data-[collapsible=icon]:hidden" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
-                class="user-popover w-(--reka-dropdown-menu-trigger-width) min-w-52 rounded-xl"
+                class="user-popover tone-popover-surface w-(--reka-dropdown-menu-trigger-width) min-w-52"
                 side="right"
                 align="end"
                 :side-offset="8"
@@ -333,15 +217,15 @@ function goToSettings() {
                 <DropdownMenuLabel class="p-0 font-normal">
                   <div class="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
                     <UserAvatar :name="currentUsername || '成员'" :seed="currentUsername" size="sm" />
-                    <div class="grid flex-1 text-left text-xs leading-tight">
-                      <span class="truncate font-semibold text-foreground">{{ currentUsername || '成员' }}</span>
-                      <span class="truncate text-[11px] text-muted-foreground">{{ currentRoleLabel }}</span>
+                    <div class="grid flex-1 text-left leading-tight">
+                      <span class="tone-account-name truncate">{{ currentUsername || '成员' }}</span>
+                      <span class="tone-account-role truncate">{{ currentRoleLabel }}</span>
                     </div>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem class="menu-item cursor-pointer" @select="goToSettings">
-                  <Settings class="mr-2 size-4 text-muted-foreground" />
+                  <Settings :stroke-width="1.5" class="mr-2 size-4 text-muted-foreground" />
                   账户设置
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -349,7 +233,7 @@ function goToSettings() {
                   class="menu-item danger cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
                   @select="handleLogout"
                 >
-                  <LogOut class="mr-2 size-4" />
+                  <LogOut :stroke-width="1.5" class="mr-2 size-4" />
                   安全退出
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -361,13 +245,13 @@ function goToSettings() {
       <SidebarRail />
     </Sidebar>
 
-    <!-- 右侧独立浮起圆角纯白画布 -->
-    <SidebarInset class="min-w-0 overflow-hidden bg-card md:my-2 md:mr-2 md:min-h-[calc(100svh-1rem)] md:rounded-xl md:border md:border-border/75 md:shadow-2xs">
-      <!-- 极净顶栏：左侧仅面包屑（侧栏收起或移动端时显示展开按钮），右侧仅当前页主操作 -->
-      <header class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/55 px-5 lg:px-7">
+    <!-- 右侧平齐纯净主画布：文档级自然滚动 + 吸顶顶栏 -->
+    <SidebarInset class="tone-inset-surface min-w-0 overflow-x-clip">
+      <!-- 极净顶栏：与左侧品牌行等高 48px，水平发丝边对齐 -->
+      <header class="tone-topbar sticky top-0 flex h-12 shrink-0 items-center justify-between gap-3 px-5 lg:px-7">
         <div class="flex min-w-0 items-center gap-2">
           <SidebarTrigger
-            class="-ml-1.5 size-7 text-muted-foreground hover:text-foreground md:hidden md:group-has-[[data-collapsible=icon]]/sidebar-wrapper:inline-flex"
+            class="tone-icon-btn tone-focus -ml-1.5 size-7 md:hidden md:group-has-[[data-collapsible=icon]]/sidebar-wrapper:inline-flex"
           />
           <Breadcrumb>
             <BreadcrumbList class="gap-1.5 text-[13px]">
@@ -375,22 +259,22 @@ function goToSettings() {
                 <BreadcrumbLink as-child>
                   <button
                     type="button"
-                    class="cursor-pointer border-0 bg-transparent p-0 text-muted-foreground transition-colors hover:text-foreground"
+                    class="tone-crumb-link tone-focus cursor-pointer border-0 bg-transparent p-0 transition-colors"
                     @click="navigateTo('dashboard')"
                   >
                     归源
                   </button>
                 </BreadcrumbLink>
               </BreadcrumbItem>
-              <BreadcrumbSeparator class="hidden text-muted-foreground/50 sm:inline-flex">/</BreadcrumbSeparator>
+              <BreadcrumbSeparator class="tone-crumb-sep hidden sm:inline-flex">/</BreadcrumbSeparator>
               <BreadcrumbItem>
                 <BreadcrumbPage class="flex items-center gap-2">
-                  <h1 v-if="displayTitle" class="m-0 text-[13px] font-medium text-foreground">
+                  <h1 v-if="displayTitle" class="tone-page-title m-0">
                     {{ displayTitle }}
                   </h1>
                   <span
                     v-if="displayBadge"
-                    class="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal tabular-nums text-muted-foreground"
+                    class="tone-capsule-badge inline-flex items-center px-2 py-0.5 tabular-nums"
                   >
                     {{ displayBadge }}
                   </span>
@@ -400,13 +284,16 @@ function goToSettings() {
           </Breadcrumb>
         </div>
 
-        <div
-          ref="actionsTargetRef"
-          :class="cn('flex shrink-0 items-center gap-2', !headerContext.hasActions.value && 'hidden')"
-        />
+        <div class="flex shrink-0 items-center gap-2">
+          <div
+            ref="actionsTargetRef"
+            :class="cn('flex shrink-0 items-center gap-2', !headerContext.hasActions.value && 'hidden')"
+          />
+          <DarkModeToggle compact align="right" />
+        </div>
       </header>
 
-      <div class="flex flex-1 flex-col overflow-y-auto">
+      <div class="flex flex-1 flex-col">
         <div class="mx-auto w-full max-w-[1240px] px-5 py-5 lg:px-7">
           <router-view v-slot="{ Component }">
             <component :is="Component" v-if="Component" :key="route.fullPath" />
@@ -422,3 +309,178 @@ function goToSettings() {
     <AccountSettingsDialog v-model:visible="uiStore.settingsDialogOpen" />
   </SidebarProvider>
 </template>
+
+<style scoped>
+/* Tone UI 纯净中性色应用壳层（亮/暗双主题自动切换） */
+.tone-shell {
+  background-color: var(--tone-bg-surface);
+  color: var(--tone-ink);
+  font-family: var(--tone-font-sans);
+}
+
+.tone-sidebar-host :deep([data-sidebar='sidebar']) {
+  background-color: var(--tone-bg-sidebar);
+  color: var(--tone-ink);
+  border-right: 1px solid var(--tone-border);
+  box-shadow: none;
+}
+
+.tone-sidebar-brand-row {
+  border-bottom: 1px solid var(--tone-border-subtle);
+}
+
+.tone-brand-btn {
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+}
+
+.tone-brand-btn:hover {
+  background-color: var(--tone-bg-hover);
+}
+
+.tone-brand-name {
+  font-family: var(--tone-font-display);
+  font-size: var(--tone-text-caption);
+  font-weight: var(--tone-weight-semibold);
+  letter-spacing: var(--tone-tracking-heading);
+  color: var(--tone-ink);
+}
+
+.tone-icon-btn {
+  color: var(--tone-ink-faint);
+  border-radius: var(--tone-radius-sm);
+  corner-shape: var(--tone-corner-shape);
+}
+
+.tone-icon-btn:hover {
+  background-color: var(--tone-bg-hover);
+  color: var(--tone-ink);
+}
+
+/* 单列导航项：克制留白 + 柔和抬起选中态 */
+.tone-nav-item {
+  height: 34px;
+  padding: 0 10px;
+  gap: 10px;
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  color: var(--tone-ink-secondary);
+  font-size: var(--tone-text-sm);
+  font-weight: var(--tone-weight-regular);
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+
+.tone-nav-item:hover {
+  background-color: var(--tone-bg-hover);
+  color: var(--tone-ink);
+}
+
+.tone-nav-item .tone-nav-icon {
+  color: var(--tone-ink-faint);
+  transition: color var(--duration-fast) ease;
+}
+
+.tone-nav-item:hover .tone-nav-icon {
+  color: var(--tone-ink-secondary);
+}
+
+.tone-nav-item.is-active,
+.tone-nav-item[data-active='true'] {
+  background-color: var(--tone-bg-surface);
+  color: var(--tone-ink);
+  font-weight: var(--tone-weight-medium);
+  box-shadow: var(--tone-shadow-xs), 0 0 0 1px var(--tone-border-subtle), var(--tone-specular-top);
+}
+
+.tone-nav-item.is-active .tone-nav-icon,
+.tone-nav-item[data-active='true'] .tone-nav-icon {
+  color: var(--tone-ink);
+}
+
+:global([data-theme='dark']) .tone-nav-item.is-active,
+:global([data-theme='dark']) .tone-nav-item[data-active='true'],
+:global(.dark) .tone-nav-item.is-active,
+:global(.dark) .tone-nav-item[data-active='true'] {
+  background-color: var(--tone-bg-selected);
+  box-shadow: var(--tone-specular-top);
+}
+
+.tone-sidebar-footer {
+  border-top: 0;
+}
+
+.tone-account-btn {
+  border-radius: var(--tone-radius-md);
+  corner-shape: var(--tone-corner-shape);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.tone-account-btn:hover,
+.tone-account-btn[data-state='open'] {
+  background-color: var(--tone-bg-hover);
+}
+
+.tone-account-name {
+  font-size: var(--tone-text-sm);
+  font-weight: var(--tone-weight-medium);
+  color: var(--tone-ink);
+}
+
+.tone-account-role {
+  font-size: var(--tone-text-xs);
+  font-weight: var(--tone-weight-regular);
+  color: var(--tone-ink-faint);
+}
+
+/* 右侧画布与对齐顶栏 */
+.tone-inset-surface {
+  background-color: var(--tone-bg-surface);
+  color: var(--tone-ink);
+}
+
+.tone-topbar {
+  z-index: var(--tone-z-header);
+  background-color: var(--tone-bg-surface);
+  border-bottom: 1px solid var(--tone-border-subtle);
+}
+
+.tone-crumb-link {
+  color: var(--tone-ink-faint);
+  font-size: var(--tone-text-sm);
+}
+
+.tone-crumb-link:hover {
+  color: var(--tone-ink);
+}
+
+.tone-crumb-sep {
+  color: var(--tone-ink-faint);
+  opacity: 0.45;
+}
+
+.tone-page-title {
+  font-size: var(--tone-text-sm);
+  font-weight: var(--tone-weight-medium);
+  color: var(--tone-ink);
+}
+
+.tone-capsule-badge {
+  border-radius: var(--tone-radius-pill);
+  corner-shape: superellipse(1.06);
+  background-color: var(--tone-bg-muted);
+  color: var(--tone-ink-muted);
+  font-size: var(--tone-text-xs);
+  font-weight: var(--tone-weight-regular);
+}
+
+:global(.tone-popover-surface) {
+  border-radius: var(--tone-radius-lg);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-popover);
+  border: 1px solid var(--tone-border);
+  box-shadow: var(--tone-shadow-popover);
+}
+</style>

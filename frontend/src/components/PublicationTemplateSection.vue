@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, Copy, Eye } from 'lucide-vue-next'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { builtinSamples } from '../data/builtinDynastySamples'
 
@@ -27,64 +25,105 @@ function getSamplePersonCount(sample: BuiltinSample): number {
 </script>
 
 <template>
-  <section>
-    <div class="mb-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2">
-        <h2 class="m-0 font-sans text-sm font-semibold text-foreground">{{ title }}</h2>
-        <Badge variant="secondary" size="sm">{{ samples.length }} 部范本</Badge>
-      </div>
-      <Button variant="ghost" size="sm" @click="$emit('update:expanded', !expanded)">
-        <span>{{ expanded ? '收起' : '展开' }}</span>
-        <ChevronDown :class="cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')" />
-      </Button>
-    </div>
+  <section class="tone-tpl-section">
+    <button
+      data-slot="disclosure-trigger"
+      type="button"
+      class="tone-btn tone-tpl-toggle tone-focus flex cursor-pointer items-center gap-1.5"
+      :aria-expanded="expanded"
+      @click="$emit('update:expanded', !expanded)"
+    >
+      <ChevronDown :stroke-width="1.5" :class="cn('size-3.5 transition-transform', expanded && 'rotate-180')" />
+      <span>{{ title }}</span>
+    </button>
 
-    <!-- 2 列对称网格，避免 2 张卡占 3 列右侧留大空洞 -->
-    <div v-show="expanded" class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-      <Card
+    <div v-show="expanded" class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+      <article
         v-for="sample in samples"
         :key="sample.id"
-        class="gap-0 py-3.5 transition-colors hover:border-foreground/25"
+        class="tone-tpl-card flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
         tabindex="0"
-        role="article"
         :aria-label="'模板：' + sample.publication.title"
       >
-        <CardContent class="flex flex-col justify-between gap-3 px-4 sm:flex-row sm:items-center">
-          <div class="min-w-0 flex-1">
-            <div class="mb-1 flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" size="sm">{{ sample.group }}</Badge>
-              <span class="text-xs tabular-nums text-muted-foreground">{{ getSamplePersonCount(sample) }} 位宗亲</span>
-            </div>
-            <h3 class="m-0 truncate font-serif text-[15px] font-semibold text-foreground">
-              {{ sample.publication.title }}
-            </h3>
-            <p class="mt-0.5 mb-0 line-clamp-1 text-xs text-muted-foreground">{{ sample.publication.subtitle }}</p>
+        <div class="min-w-0 flex-1">
+          <h3 class="tone-tpl-title m-0 truncate">{{ sample.publication.title }}</h3>
+          <div class="tone-tpl-meta mt-0.5 flex items-center gap-2 tabular-nums">
+            <span>{{ sample.group }}</span>
+            <span>·</span>
+            <span>{{ getSamplePersonCount(sample) }} 位宗亲</span>
           </div>
+        </div>
 
-          <div class="flex shrink-0 items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              class="template-sub-btn preview-btn"
-              title="浏览世系范本"
-              @click.stop="$emit('preview', sample.id)"
-            >
-              <Eye class="size-3.5" />
-              预览
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              class="template-sub-btn clone-btn"
-              :disabled="cloningSampleId === sample.id"
-              @click.stop="$emit('clone', sample)"
-            >
-              <Copy v-if="cloningSampleId !== sample.id" class="size-3.5" />
-              <span>{{ cloningSampleId === sample.id ? '拓印中...' : '以此建谱' }}</span>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            class="template-sub-btn preview-btn"
+            title="浏览世系范本"
+            @click.stop="$emit('preview', sample.id)"
+          >
+            <Eye :stroke-width="1.5" class="size-3.5" />
+            预览
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            class="template-sub-btn clone-btn"
+            :disabled="cloningSampleId === sample.id"
+            @click.stop="$emit('clone', sample)"
+          >
+            <Copy v-if="cloningSampleId !== sample.id" :stroke-width="1.5" class="size-3.5" />
+            <span>{{ cloningSampleId === sample.id ? '拓印中...' : '以此建谱' }}</span>
+          </Button>
+        </div>
+      </article>
     </div>
   </section>
 </template>
+
+<style scoped>
+.tone-tpl-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--tone-border-subtle);
+}
+
+.tone-tpl-toggle {
+  border: 0;
+  padding: 4px 2px;
+  background: transparent;
+  color: var(--tone-ink-faint);
+  font-size: var(--tone-text-sm);
+  font-weight: var(--tone-weight-medium);
+  transition: color var(--duration-fast) ease;
+}
+
+.tone-tpl-toggle:hover {
+  color: var(--tone-ink);
+}
+
+.tone-tpl-card {
+  padding: 14px 16px;
+  border-radius: var(--tone-radius-lg);
+  corner-shape: var(--tone-corner-shape);
+  background-color: var(--tone-bg-subtle);
+  border: 1px solid var(--tone-border-subtle);
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+
+.tone-tpl-card:hover {
+  border-color: var(--tone-border);
+  background-color: var(--tone-bg-surface);
+}
+
+.tone-tpl-title {
+  font-family: var(--tone-font-sans);
+  font-size: var(--tone-text-base);
+  font-weight: var(--tone-weight-medium);
+  color: var(--tone-ink);
+}
+
+.tone-tpl-meta {
+  font-size: var(--tone-text-sm);
+  color: var(--tone-ink-faint);
+}
+</style>

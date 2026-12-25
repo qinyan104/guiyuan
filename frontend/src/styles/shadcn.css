@@ -9,6 +9,8 @@
 
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./tone.css" layer(components);
+@import "./tone-tailwind.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 

@@ -76,10 +76,18 @@ const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
     >
       <div
         data-sidebar="sidebar"
-        class="flex h-full w-full flex-col text-sidebar-foreground bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow"
+        class="tone-sidebar-surface flex h-full w-full flex-col text-sidebar-foreground bg-sidebar group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border"
       >
         <slot />
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.group[data-variant="floating"] .tone-sidebar-surface {
+  border-radius: var(--tone-radius-lg);
+  corner-shape: var(--tone-corner-shape);
+  box-shadow: var(--tone-shadow-card);
+}
+</style>

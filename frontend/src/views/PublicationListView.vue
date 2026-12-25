@@ -65,7 +65,7 @@ const showShareDialog = ref(false)
 const shareDialogPubId = ref<number | null>(null)
 const showCollabDialog = ref(false)
 const collabDialogPubId = ref<number | null>(null)
-const showRedeemBox = ref(false)
+const showRedeemDialog = ref(false)
 const redeemCode = ref('')
 const redeeming = ref(false)
 
@@ -219,7 +219,7 @@ async function handleRedeemClaimCode() {
   try {
     const res = await redeemClaimInvite(code)
     redeemCode.value = ''
-    showRedeemBox.value = false
+    showRedeemDialog.value = false
     publications.value = await listPublications()
     feedback.setStatus(`已成功认领「${res.personName}」，现在可以打开族谱查看与修订。`)
   } catch (err: unknown) {
@@ -249,9 +249,9 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 </script>
 
 <template>
-  <div class="relative w-full">
-    <div v-if="openingId !== null" class="view-top-progress fixed inset-x-0 top-0 z-[2200] h-0.5 overflow-hidden bg-primary/15" aria-hidden="true">
-      <div class="view-top-progress__bar h-full w-1/2 bg-primary" />
+  <div class="tone-pub-list relative w-full">
+    <div v-if="openingId !== null" class="view-top-progress fixed inset-x-0 top-0 h-0.5 overflow-hidden" aria-hidden="true">
+      <div class="view-top-progress__bar h-full w-1/2" />
     </div>
 
     <FeedbackStrip :statusMessage="feedback.statusMessage.value" :errorMessage="feedback.errorMessage.value" @dismiss="feedback.dismiss" />
@@ -261,46 +261,22 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
       :badge="!loading ? `${publications.length} 部` : undefined"
     >
       <template #extra>
-        <BaseButton variant="secondary" size="sm" @click="showRedeemBox = !showRedeemBox">
+        <BaseButton variant="ghost" size="sm" @click="showRedeemDialog = true">
           输入认领码
         </BaseButton>
         <BaseButton variant="primary" size="sm" @click="showCreateDialog = true">
-          <Plus class="size-3.5" />
+          <Plus :stroke-width="1.5" class="size-3.5" />
           {{ lexicon.publications.createBtn }}
         </BaseButton>
       </template>
     </PoeticHeader>
 
-    <div v-if="showRedeemBox" class="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
-      <Input
-        v-model="redeemCode"
-        type="text"
-        class="max-w-xs"
-        placeholder="输入 8 位人物认领码"
-        @keyup.enter="handleRedeemClaimCode"
-      />
-      <BaseButton variant="primary" size="sm" :disabled="redeeming" @click="handleRedeemClaimCode">
-        {{ redeeming ? '兑换中...' : '确认认领' }}
-      </BaseButton>
-      <BaseButton variant="ghost" size="sm" @click="showRedeemBox = false">取消</BaseButton>
+    <div v-if="loading" class="flex items-center justify-center gap-2.5 py-24 text-sm text-[var(--tone-ink-faint)]">
+      <Loader2 :stroke-width="1.5" class="size-4 animate-spin" />
+      <span>{{ lexicon.publications.loadingText }}</span>
     </div>
 
-    <div v-if="loading" class="flex flex-col items-center justify-center gap-3 py-20 text-sm text-muted-foreground">
-      <Loader2 class="size-5 animate-spin text-primary" />
-      <p class="m-0">{{ lexicon.publications.loadingText }}</p>
-    </div>
-
-    <div v-else class="flex flex-col gap-6">
-      <PublicationTemplateSection
-        :samples="builtinSamples"
-        :expanded="templatesExpanded"
-        :cloningSampleId="cloningSampleId"
-        :title="lexicon.publications.templateSectionTitle"
-        @update:expanded="setTemplatesExpanded"
-        @preview="previewSample"
-        @clone="handleViewSample"
-      />
-
+    <div v-else class="flex flex-col gap-10">
       <BaseEmptyState
         v-if="publications.length === 0"
         :seal="lexicon.publications.soul"
@@ -308,7 +284,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         :title="lexicon.publications.emptyTitle"
         :description="lexicon.publications.emptyDesc"
       >
-        <BaseButton variant="secondary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
+        <BaseButton variant="primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
       </BaseEmptyState>
 
       <PublicationArchiveSection
@@ -332,7 +308,41 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
         @open-share="openShareDialog"
         @request-delete="deleteConfirmId = $event"
       />
+
+      <!-- 范例模板置后折叠展示，不抢首屏 -->
+      <PublicationTemplateSection
+        :samples="builtinSamples"
+        :expanded="templatesExpanded"
+        :cloningSampleId="cloningSampleId"
+        :title="lexicon.publications.templateSectionTitle"
+        @update:expanded="setTemplatesExpanded"
+        @preview="previewSample"
+        @clone="handleViewSample"
+      />
     </div>
+
+    <!-- 认领码兑换弹窗（避免内联撑开导致列表跳动） -->
+    <BaseDialog :visible="showRedeemDialog" title="输入人物认领码" maxWidth="420px" @update:visible="showRedeemDialog = $event">
+      <div class="flex flex-col gap-3">
+        <p class="m-0 text-sm text-[var(--tone-ink-muted)]">输入族谱管理者提供的 8 位认领码，关联对应人物档案并获得协同权限。</p>
+        <div class="flex flex-col gap-1.5">
+          <Label for="pub-redeem-code">认领码</Label>
+          <Input
+            id="pub-redeem-code"
+            v-model="redeemCode"
+            type="text"
+            placeholder="请输入 8 位认领码"
+            @keyup.enter="handleRedeemClaimCode"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <BaseButton variant="ghost" @click="showRedeemDialog = false">取消</BaseButton>
+        <BaseButton variant="primary" :disabled="redeeming || !redeemCode.trim()" @click="handleRedeemClaimCode">
+          {{ redeeming ? '兑换中...' : '确认认领' }}
+        </BaseButton>
+      </template>
+    </BaseDialog>
 
     <!-- 新建族谱弹窗 -->
     <BaseDialog :visible="showCreateDialog" :title="lexicon.publications.createModalTitle" maxWidth="460px" @update:visible="showCreateDialog = $event">
@@ -415,9 +425,21 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 </template>
 
 <style scoped>
+.tone-pub-list {
+  font-family: var(--tone-font-sans);
+  color: var(--tone-ink);
+}
+
+.view-top-progress {
+  z-index: var(--tone-z-tooltip);
+  background-color: var(--tone-bg-muted);
+}
+
 .view-top-progress__bar {
+  background-color: var(--tone-ink);
   animation: top-scan 1.2s infinite ease-in-out;
 }
+
 @keyframes top-scan {
   0% {
     transform: translateX(-100%);

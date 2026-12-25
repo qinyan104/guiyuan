@@ -34,7 +34,7 @@ const ROOT = join(SCRIPT_DIR, '..', 'src')
 const WARN_ONLY = process.argv.includes('--warn')
 
 /** 允许裸写的文件：令牌定义与兼容桥接本身 */
-const TOKEN_FILES = new Set(['styles/tokens/design-tokens.css', 'styles/tokens/compat.css', 'styles/shadcn.css'])
+const TOKEN_FILES = new Set(['styles/tokens/design-tokens.css', 'styles/tokens/compat.css', 'styles/shadcn.css', 'styles/tone.css', 'styles/tone-tailwind.css', 'styles/tone-fonts.css'])
 
 /**
  * 允许使用 fallback 的令牌。
