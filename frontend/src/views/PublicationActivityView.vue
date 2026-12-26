@@ -82,11 +82,14 @@ async function loadActivities() {
   }
 }
 
-watch(() => props.publicationId, () => {
-  activeFilter.value = 'all'
-  searchQuery.value = ''
-  loadActivities()
-})
+watch(
+  () => props.publicationId,
+  () => {
+    activeFilter.value = 'all'
+    searchQuery.value = ''
+    loadActivities()
+  },
+)
 
 function goBack() {
   router.back()

@@ -122,7 +122,7 @@ describe('WorkbenchHeader', () => {
     })
 
     expect(wrapper.get('.topbar__status-text').text()).toBe('内置范本')
-    expect(wrapper.text()).toContain('范本预览')
+    expect(wrapper.get('.topbar__status-text').element.parentElement?.getAttribute('title')).toContain('范本预览')
     expect(wrapper.text()).not.toContain('协作者')
     expect(wrapper.get('[role="group"][aria-label="谱系工具"]').text()).not.toContain('导入')
     expect(wrapper.findAll('.dropdown-trigger')).toHaveLength(2)

@@ -119,8 +119,8 @@ describe('SamplePreviewView', () => {
 
     expect(wrapper.find('.app-shell').exists()).toBe(true)
     expect(wrapper.text()).toContain('唐朝帝王世系图')
-    expect(wrapper.text()).toContain('范本预览')
     expect(wrapper.get('.topbar__status-text').text()).toBe('内置范本')
+    expect(wrapper.get('.topbar__status-text').element.parentElement?.getAttribute('title')).toContain('范本预览')
     expect(wrapper.text()).toContain('视图')
     expect(wrapper.text()).toContain('导出')
     expect(wrapper.text()).toContain('以此建谱')

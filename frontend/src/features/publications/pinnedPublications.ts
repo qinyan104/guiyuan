@@ -42,7 +42,9 @@ export function usePinnedPublications() {
   function sortWithPinnedFirst<T extends { id: number }>(items: T[]): T[] {
     if (pinnedIds.value.length === 0) return items
     const pinRank = new Map<number, number>()
-    pinnedIds.value.forEach((id, index) => pinRank.set(id, index))
+    pinnedIds.value.forEach((id, index) => {
+      pinRank.set(id, index)
+    })
     return [...items].sort((a, b) => {
       const rankA = pinRank.get(a.id)
       const rankB = pinRank.get(b.id)

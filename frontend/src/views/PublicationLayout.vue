@@ -340,12 +340,9 @@ async function detectViewerPerson() {
   }
 }
 
-watch(
-  [() => pub.settings.zoom, () => viewportPan.value.x, () => viewportPan.value.y],
-  () => {
-    scheduleViewportSave()
-  },
-)
+watch([() => pub.settings.zoom, () => viewportPan.value.x, () => viewportPan.value.y], () => {
+  scheduleViewportSave()
+})
 
 const {
   loadingProgress,

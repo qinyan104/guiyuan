@@ -4,7 +4,18 @@
  * Usage: Import after `@import "tailwindcss";` and `@import "./styles/tone-tokens.css" layer(components);`.
  * ========================================================================== */
 
-@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *, [data-tn-mode="dark"], [data-tn-mode="dark"] *, [data-tone-mode="dark"], [data-tone-mode="dark"] *));
+@custom-variant dark (
+  &:where(
+    .dark,
+    .dark *,
+    [data-theme="dark"],
+    [data-theme="dark"] *,
+    [data-tn-mode="dark"],
+    [data-tn-mode="dark"] *,
+    [data-tone-mode="dark"],
+    [data-tone-mode="dark"] *
+  )
+);
 
 @theme {
   /* Semantic Surface, Ink & Brand Colors (Light) */
@@ -243,9 +254,68 @@
   --ease-tone-dialog-spring: var(--tone-ease-dialog-spring);
 
   /* CSS Gravity Aliases: Standard Tailwind & shadcn Utilities -> Tone UI Physics */
-  --font-sans: var(--tone-font-sans, "Tone CJK Sans", "Tone Sans", "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", "Tone CJK Local", "Tone CJK Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif);
-  --font-display: var(--tone-font-display, "Tone CJK Sans", "Tone Display", "Instrument Sans Variable", "Instrument Sans", "Tone Sans", "InterVariable", "Inter Variable", "Inter", "MiSans VF", "MiSans", "HarmonyOS Sans", "HarmonyOS Sans SC", "OPPO Sans 4.0", "Tone CJK Local", "Tone CJK Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif);
-  --font-mono: var(--tone-font-mono, "Tone Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Tone CJK Sans", "MiSans VF", "MiSans", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei UI", monospace);
+  --font-sans: var(
+    --tone-font-sans,
+    "Tone CJK Sans",
+    "Tone Sans",
+    "InterVariable",
+    "Inter Variable",
+    "Inter",
+    "MiSans VF",
+    "MiSans",
+    "HarmonyOS Sans",
+    "HarmonyOS Sans SC",
+    "OPPO Sans 4.0",
+    "Tone CJK Local",
+    "Tone CJK Fallback",
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei UI",
+    sans-serif
+  );
+  --font-display: var(
+    --tone-font-display,
+    "Tone CJK Sans",
+    "Tone Display",
+    "Instrument Sans Variable",
+    "Instrument Sans",
+    "Tone Sans",
+    "InterVariable",
+    "Inter Variable",
+    "Inter",
+    "MiSans VF",
+    "MiSans",
+    "HarmonyOS Sans",
+    "HarmonyOS Sans SC",
+    "OPPO Sans 4.0",
+    "Tone CJK Local",
+    "Tone CJK Fallback",
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei UI",
+    sans-serif
+  );
+  --font-mono: var(
+    --tone-font-mono,
+    "Tone Mono",
+    "IBM Plex Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    "Tone CJK Sans",
+    "MiSans VF",
+    "MiSans",
+    "HarmonyOS Sans",
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    monospace
+  );
   --radius-sm: var(--tone-radius-sm, 6px);
   --radius-md: var(--tone-radius-md, 10px);
   --radius-lg: var(--tone-radius-lg, 16px);

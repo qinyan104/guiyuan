@@ -15,8 +15,7 @@
 
 :root,
 [data-theme] {
-  --tone-font-display:
-    "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --tone-font-display: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
   --font-display: var(--tone-font-display);
   --font-serif: var(--tone-font-display);
 }

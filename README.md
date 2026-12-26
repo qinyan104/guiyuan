@@ -154,6 +154,7 @@ CI 在每次推送与 PR 上跑完整四关，徽章就是当前 `main` 的真�
 ```bash
 cd frontend && npm run test && npm run build && npm run lint && npm run biome:check
 cd backend && ./mvnw test
+cd backend && ./mvnw test -Pmysql-it   # MySQL 8 真库集成测试档（需要 DB_URL 指向可用的 MySQL）
 cd frontend && npx playwright install chromium && npm run test:e2e   # 需先启动前后端
 ```
 

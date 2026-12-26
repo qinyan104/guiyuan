@@ -12,21 +12,7 @@ export interface CompletenessItem {
   percent: number
 }
 
-const HONORIFIC_STOP_CHARS = new Set([
-  '氏',
-  '公',
-  '母',
-  '主',
-  '妃',
-  '后',
-  '王',
-  '君',
-  '娘',
-  '姐',
-  '妹',
-  '哥',
-  '弟',
-])
+const HONORIFIC_STOP_CHARS = new Set(['氏', '公', '母', '主', '妃', '后', '王', '君', '娘', '姐', '妹', '哥', '弟'])
 
 export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
   const people = computed<Person[]>(() => Object.values(pubData.value.people ?? {}))

@@ -22,11 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import {
-  adminBackupDatabase,
-  adminCheckConsistency,
-  type ConsistencyReport,
-} from '../api/admin'
+import { adminBackupDatabase, adminCheckConsistency, type ConsistencyReport } from '../api/admin'
 import { listLogs, type AuditLogEntry } from '../api/audit'
 import { isAdmin, isSuperAdmin } from '../api/auth'
 import { listBranchSyncRequests } from '../api/branchStewardship'

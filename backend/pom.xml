@@ -28,6 +28,9 @@
 	</scm>
 	<properties>
 		<java.version>17</java.version>
+		<!-- 测试分档：默认档跑 H2 内存库并跳过带 mysql 标签的真库守护；-Pmysql-it 时只跑 mysql 标签。 -->
+		<surefire.groups></surefire.groups>
+		<surefire.excludedGroups>mysql</surefire.excludedGroups>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -119,6 +122,15 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
+			<!-- 测试分档：默认档排除 mysql 标签（见 properties），mysql-it profile 反转 -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<groups>${surefire.groups}</groups>
+					<excludedGroups>${surefire.excludedGroups}</excludedGroups>
+				</configuration>
+			</plugin>
 			<!-- 变异测试（PIT）：对本次审计的核心类运行，生成 reports/pitest/index.html -->
 			<plugin>
 				<groupId>org.pitest</groupId>
@@ -156,5 +168,16 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- MySQL 8 真库集成测试档：只跑 @Tag("mysql") 的用例，需要 DB_URL=jdbc:mysql://... 等环境变量 -->
+		<profile>
+			<id>mysql-it</id>
+			<properties>
+				<surefire.groups>mysql</surefire.groups>
+				<surefire.excludedGroups></surefire.excludedGroups>
+			</properties>
+		</profile>
+	</profiles>
 
 </project>

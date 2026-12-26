@@ -86,6 +86,7 @@ jobs:
           $MVN -B -q -Daether.connector.http.retryHandler.count=3 -Djava.net.preferIPv4Stack=true test-compile || \
             $MVN -B -q -U -s ../release/maven-settings.xml test-compile
           $MVN -B -q test
+          $MVN -B -q test -Pmysql-it
         env:
           DB_URL: jdbc:mysql://localhost:3306/genealogy?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
           DB_USERNAME: genealogy

@@ -366,9 +366,7 @@ async function confirmAddTag() {
       posX: pendingSpot.value.posX,
       posY: pendingSpot.value.posY,
     })
-    photos.value = photos.value.map(p =>
-      p.id === activePhoto.value?.id ? { ...p, tags: [...p.tags, createdTag] } : p,
-    )
+    photos.value = photos.value.map(p => (p.id === activePhoto.value?.id ? { ...p, tags: [...p.tags, createdTag] } : p))
     pendingSpot.value = null
     showTagsOnImage.value = true
     feedback.setStatus(`已标注「${person.name}」`)

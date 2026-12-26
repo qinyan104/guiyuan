@@ -68,7 +68,8 @@
 | --- | --- |
 | 前端单测 / 构建 / Lint | `cd frontend && npm run test && npm run build && npm run lint` |
 | 前端变异测试 | `cd frontend && npm run mutation:check`（Stryker 配置 `frontend/stryker.config.mjs`） |
-| 后端测试 | `cd backend && ./mvnw test` |
+| 后端测试 | `cd backend && ./mvnw test`（H2 默认档，跳过带 `mysql` 标签的真库用例） |
+| 后端 MySQL 8 真库档 | `cd backend && ./mvnw test -Pmysql-it`（只跑 `@Tag("mysql")`，需要 `DB_URL` 指向 MySQL 8） |
 | 主 E2E | `cd frontend && npm run test:e2e`（需后端 + MySQL + 前端） |
 | 备份还原演练 E2E | `cd frontend && npm run test:e2e:backup`（需后端环境含 `mysqldump` / `mysql` 客户端） |
 | CI | `.github/workflows/ci.yml`：ESLint、Frontend Tests、Backend Tests、Mutation、E2E（含分支归宗、认领审阅、备份还原演练） |

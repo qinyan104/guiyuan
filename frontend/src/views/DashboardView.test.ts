@@ -83,7 +83,7 @@ describe('DashboardView', () => {
     expect(wrapper.text()).toContain('继续编撰')
   })
 
-  it('renders publication count stat card', async () => {
+  it('renders the recent publications panel with its publication count', async () => {
     const wrapper = mount(DashboardView, {
       global: {
         stubs: {
@@ -96,7 +96,9 @@ describe('DashboardView', () => {
 
     await flushPromises()
 
-    expect(wrapper.text()).toContain('族谱总数')
+    expect(wrapper.text()).toContain('最近族谱')
+    const countPill = wrapper.findAll('.tone-count-pill').find(el => el.text() === '1')
+    expect(countPill).toBeDefined()
   })
 
   it('shows empty state when no publications', async () => {
@@ -133,11 +135,11 @@ describe('DashboardView', () => {
     })
 
     await flushPromises()
-    expect(wrapper.text()).toContain('族谱总数')
+    expect(wrapper.text()).toContain('继续编撰')
     expect(wrapper.text()).toContain('新建族谱')
   })
 
-  it('renders activity chart, recent feed, and inbox modules', async () => {
+  it('renders recent activity feed, recent publications and inbox modules', async () => {
     const wrapper = mount(DashboardView, {
       global: {
         stubs: {
@@ -150,9 +152,10 @@ describe('DashboardView', () => {
 
     await flushPromises()
 
-    expect(wrapper.text()).toContain('近 14 天活跃趋势')
-    expect(wrapper.text()).toContain('近期编修动态')
-    expect(wrapper.text()).toContain('待处理事项')
+    expect(wrapper.text()).toContain('近期动态')
+    expect(wrapper.text()).toContain('最近族谱')
+    expect(wrapper.text()).toContain('待处理')
+    expect(wrapper.text()).toContain('浏览官方范本（谱例馆）')
     expect(wrapper.text()).toContain('出版导出')
     expect(wrapper.text()).toContain('世系统计')
   })

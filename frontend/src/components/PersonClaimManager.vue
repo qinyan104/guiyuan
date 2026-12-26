@@ -89,8 +89,7 @@ async function loadPersonOptions() {
     const genMap = computeGenerationMap(pub)
     const people = Object.values(pub.people ?? {})
     const alivePeople = people.filter(
-      (p): p is typeof p & { dbId: number } =>
-        typeof p.dbId === 'number' && p.dbId > 0 && !isPersonDeceased(p),
+      (p): p is typeof p & { dbId: number } => typeof p.dbId === 'number' && p.dbId > 0 && !isPersonDeceased(p),
     )
 
     // 统计重名以便在下拉选项中补充世代/生年区分
@@ -106,9 +105,8 @@ async function loadPersonOptions() {
         const hints: string[] = []
         if (gen !== undefined) hints.push(`第${gen}世`)
         if (birthYear !== null) hints.push(`${birthYear}生`)
-        const suffix = hints.length > 0 && ((nameCounts.get(p.name) ?? 0) > 1 || gen !== undefined)
-          ? `（${hints.join(' · ')}）`
-          : ''
+        const suffix =
+          hints.length > 0 && ((nameCounts.get(p.name) ?? 0) > 1 || gen !== undefined) ? `（${hints.join(' · ')}）` : ''
         return {
           dbId: p.dbId,
           label: `${p.name}${suffix}`,

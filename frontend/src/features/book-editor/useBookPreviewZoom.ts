@@ -24,9 +24,7 @@ export function useBookPreviewZoom(options: {
   let detachGujiListeners: (() => void) | null = null
 
   const isZoomable = computed(() => options.activeTarget.value !== null)
-  const activeZoom = computed(() =>
-    options.activeTarget.value === 'guji' ? gujiZoom.value : modernZoom.value,
-  )
+  const activeZoom = computed(() => (options.activeTarget.value === 'guji' ? gujiZoom.value : modernZoom.value))
   const activeZoomPercent = computed(() => `${Math.round(activeZoom.value * 100)}%`)
 
   function clampZoom(value: number): number {

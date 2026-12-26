@@ -8,6 +8,7 @@ import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.PublicationService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,9 +24,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
- * MySQL 8 实库守护：只有设置 DB_URL=jdbc:mysql:... 时运行（本地默认跳过，CI 的 backend job 已提供 MySQL 8 service）。
+ * MySQL 8 实库守护：只带 {@code mysql} 标签，默认测试档（H2）不跑；用 {@code ./mvnw test -Pmysql-it} 并设置
+ * {@code DB_URL=jdbc:mysql://...} 时运行（CI 的 backend job 已提供 MySQL 8 service）。
  * 覆盖 H2 无法暴露的迁移列类型、唯一约束和 MySQL 1062 错误码映射。
  */
+@Tag("mysql")
 @SpringBootTest(properties = {
         "spring.jpa.hibernate.ddl-auto=validate",
         "spring.flyway.enabled=true",

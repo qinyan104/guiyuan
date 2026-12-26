@@ -11,7 +11,8 @@ export default {
   reporters: ['html', 'clear-text', 'progress'],
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   coverageAnalysis: 'all',
-  thresholds: { high: 80, low: 25, break: 31 },
+  // break 35：当前被检变异得分 37.18（covered 100%）；留约 2 分余量，防止测试断言退化后门禁静默变绿
+  thresholds: { high: 80, low: 25, break: 35 },
   concurrency: 2,
   tempDirName: '.stryker-tmp',
   cleanTempDir: 'always',

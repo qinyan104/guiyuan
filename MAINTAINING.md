@@ -15,8 +15,12 @@ cd backend && ./mvnw spring-boot:run        # :8080
 cd frontend && npm ci && npm run dev       # :5173，/api 代理到 :8080
 
 # 出门前必跑的检查（与 CI 等价）
-cd frontend && npm run test && npm run build && npm run lint && npm run biome:check
+cd frontend && npm run test && npm run test:perf && npm run build && npm run lint && npm run biome:check
 cd backend && ./mvnw test
+
+# MySQL 8 真库档（默认档跑 H2 并跳过 @Tag("mysql")；改迁移 / 实体 / 唯一约束后必跑）
+# 需要 DB_URL=jdbc:mysql://...（DB_USERNAME / DB_PASSWORD 按需），CI 的 backend job 用自带 MySQL service 跑
+cd backend && ./mvnw test -Pmysql-it
 ```
 
 ## 2. 发版流程（Docker 镜像）

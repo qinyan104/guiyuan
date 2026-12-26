@@ -1,5 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 
@@ -13,6 +13,9 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({
     push,
   }),
+  useRoute: () => ({
+    query: {},
+  }),
 }))
 
 vi.mock('../api/publication', () => ({
@@ -22,8 +25,11 @@ vi.mock('../api/publication', () => ({
   updatePublicationMetadata: vi.fn(),
 }))
 
+enableAutoUnmount(afterEach)
+
 function mountView() {
   return mount(PublicationListView, {
+    attachTo: document.body,
     global: {
       stubs: {
         Teleport: {
@@ -34,6 +40,18 @@ function mountView() {
       },
     },
   })
+}
+
+function menuItemByText(label: string): HTMLElement | undefined {
+  return [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el =>
+    el.textContent?.includes(label),
+  )
+}
+
+async function openCardMenu(wrapper: ReturnType<typeof mountView>) {
+  const card = wrapper.findAll('.archive-card')[0]
+  await card.find('[data-slot="card-more-trigger"]').trigger('click')
+  await flushPromises()
 }
 
 describe('PublicationListView', () => {
@@ -143,28 +161,35 @@ describe('PublicationListView', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const actionButtons = wrapper.findAll('.action-btn')
-    // Find book editor button
-    const bookBtn = actionButtons.find(btn => btn.attributes('title') === '导出出版数据')
+    await openCardMenu(wrapper)
+    const bookBtn = menuItemByText('导出出版数据')
     expect(bookBtn).toBeDefined()
-    await bookBtn?.trigger('click')
+    bookBtn?.click()
+    await flushPromises()
     expect(push).toHaveBeenCalledWith({ name: 'book-editor-publication', params: { publicationId: 7 } })
 
-    // Find activity button
-    const actBtn = actionButtons.find(btn => btn.attributes('title') === '编修历程')
+    await openCardMenu(wrapper)
+    const actBtn = menuItemByText('编修历程')
     expect(actBtn).toBeDefined()
-    await actBtn?.trigger('click')
+    actBtn?.click()
+    await flushPromises()
     expect(push).toHaveBeenCalledWith({ name: 'publication-activity', params: { id: 7 } })
 
-    // Find stats button
-    const statsBtn = actionButtons.find(btn => btn.attributes('title') === '世系统计')
+    await openCardMenu(wrapper)
+    const statsBtn = menuItemByText('世系统计')
     expect(statsBtn).toBeDefined()
-    await statsBtn?.trigger('click')
+    statsBtn?.click()
+    await flushPromises()
     expect(push).toHaveBeenCalledWith({ name: 'publication-stats', params: { id: 7 } })
   })
 
   it('supports sample template preview and clone', async () => {
     const wrapper = mountView()
+    await flushPromises()
+
+    const templateTab = wrapper.findAll('[role="tab"]').find(tab => tab.text().includes('官方范本'))
+    expect(templateTab).toBeDefined()
+    await templateTab!.trigger('click')
     await flushPromises()
 
     const previewBtn = wrapper.find('.template-sub-btn.preview-btn')
@@ -185,8 +210,8 @@ describe('PublicationListView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('新建族谱')
-    expect(wrapper.text()).toContain('经典世系范例')
-    expect(wrapper.text()).toContain('我的族谱档案')
+    expect(wrapper.text()).toContain('我的族谱')
+    expect(wrapper.text()).toContain('官方范本')
 
     // Legacy setLexicon calls remain on unified standard copy
     lexiconStore.setLexicon('archive')
@@ -194,17 +219,19 @@ describe('PublicationListView', () => {
     await nextTick()
 
     expect(wrapper.text()).toContain('新建族谱')
-    expect(wrapper.text()).toContain('经典世系范例')
-    expect(wrapper.text()).toContain('我的族谱档案')
+    expect(wrapper.text()).toContain('我的族谱')
+    expect(wrapper.text()).toContain('官方范本')
   })
 
   it('requires explicit confirmation before deleting a publication', async () => {
     const wrapper = mountView()
     await flushPromises()
 
-    // Click delete button
-    await wrapper.get('.action-btn--danger').trigger('click')
-    await nextTick()
+    await openCardMenu(wrapper)
+    const deleteItem = menuItemByText('删除族谱')
+    expect(deleteItem).toBeDefined()
+    deleteItem?.click()
+    await flushPromises()
 
     expect(deletePublication).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('确认删除族谱')

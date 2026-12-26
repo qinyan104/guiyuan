@@ -105,7 +105,7 @@ describe('AdminUsersView', () => {
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('已选择 1 人')
-    const allTab = wrapper.findAll('.glass-tab').find(btn => btn.text().includes('全部账号'))
-    expect(allTab?.text().trim()).toBe('全部账号')
+    const allTab = wrapper.findAll('.glass-tab').find(btn => btn.text().includes('全部'))
+    expect(allTab?.text().trim()).toBe('全部')
   })
 })

@@ -75,9 +75,7 @@ const generationOptions = computed(() => [
   ...availableGenerations.value.map(generation => ({ value: String(generation), label: `第 ${generation} 世` })),
 ])
 
-const metricColsClass = computed(() =>
-  span.value !== null ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
-)
+const metricColsClass = computed(() => (span.value !== null ? 'sm:grid-cols-4' : 'sm:grid-cols-3'))
 
 function scrollToCentury(centuryStart: number) {
   const el = document.getElementById(`timeline-century-${centuryStart}`)

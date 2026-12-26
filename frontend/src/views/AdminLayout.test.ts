@@ -86,6 +86,7 @@ beforeEach(() => {
 describe('AdminLayout logout flow', () => {
   it('waits for logout completion before navigating to login', async () => {
     const wrapper = mount(AdminLayout, {
+      attachTo: document.body,
       global: {
         stubs: {
           RouterView: true,
@@ -97,7 +98,12 @@ describe('AdminLayout logout flow', () => {
     })
 
     await wrapper.find('.user-profile-pill').trigger('click')
-    await wrapper.find('.menu-item.danger').trigger('click')
+    await flushPromises()
+
+    const logoutItem = document.body.querySelector<HTMLElement>('.menu-item.danger')
+    expect(logoutItem).not.toBeNull()
+    logoutItem?.click()
+    await flushPromises()
 
     expect(logout).toHaveBeenCalledTimes(1)
     expect(routerPush).not.toHaveBeenCalled()
@@ -106,6 +112,7 @@ describe('AdminLayout logout flow', () => {
     await flushPromises()
 
     expect(routerPush).toHaveBeenCalledWith({ name: 'login' })
+    wrapper.unmount()
   })
 
   it('renders a visible fallback while the child route component is unresolved', () => {
