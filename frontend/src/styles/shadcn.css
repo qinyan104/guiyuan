@@ -72,6 +72,35 @@
   --ui-font-sans: var(--font-sans);
   --ui-font-serif: var(--font-serif);
   --ui-font-mono: var(--font-mono);
+
+  /* 将 Tone UI 核心令牌全站桥接到归源 5 套主题，消除切肤割裂 */
+  --tone-bg: var(--color-neutral-1);
+  --tone-bg-stage: var(--color-neutral-1);
+  --tone-bg-surface: var(--color-neutral-2);
+  --tone-bg-card: var(--color-card-fill);
+  --tone-bg-sidebar: var(--color-neutral-2);
+  --tone-bg-subtle: var(--color-neutral-3);
+  --tone-bg-muted: var(--color-neutral-3);
+  --tone-bg-hover: var(--color-neutral-3);
+  --tone-bg-selected: var(--color-accent-muted);
+  --tone-bg-elevated: var(--color-panel-bg);
+  --tone-bg-popover: var(--color-panel-bg);
+  --tone-bg-input: var(--color-neutral-2);
+
+  --tone-border: var(--color-neutral-4);
+  --tone-border-subtle: var(--color-neutral-4);
+  --tone-border-strong: var(--color-neutral-5);
+  --tone-border-hover: var(--color-neutral-6);
+
+  --tone-ink: var(--color-neutral-10);
+  --tone-ink-secondary: var(--color-neutral-8);
+  --tone-ink-muted: var(--color-neutral-7);
+  --tone-ink-faint: var(--color-neutral-6);
+
+  --tone-primary: var(--color-accent);
+  --tone-ink-on-primary: var(--color-text-on-accent);
+  --tone-accent: var(--color-accent);
+  --tone-ink-on-accent: var(--color-text-on-accent);
 }
 
 [data-theme="dark"] {

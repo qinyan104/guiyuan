@@ -20,31 +20,31 @@
 
 :root,
 [data-theme="paper"] {
-  /* Tier 1 — 表面（宣纸暖白画布 + 纯白浮面 + 暖沙微阶） */
-  --color-neutral-1: #f9f8f4; /* 页面底色：温润宣纸白 */
-  --color-neutral-2: #ffffff; /* 卡片/浮面底色：纯白（与暖纸形成干净层级） */
-  --color-neutral-3: #f3f1ea; /* 悬停/次级填充：浅暖沙 */
-  --color-neutral-4: #e4e1d6; /* 极细暖沙分割线与卡片边框 */
+  /* Tier 1 — 表面（温润古宣纸画布 + 素宣浮面 + 暖沙微阶） */
+  --color-neutral-1: #f6f2e9; /* 页面底色：温润宣纸 */
+  --color-neutral-2: #fdfcf8; /* 卡片/浮面底色：素宣白 */
+  --color-neutral-3: #ede8dc; /* 悬停/次级填充：浅暖沙 */
+  --color-neutral-4: #dfd8c8; /* 极细暖沙分割线与卡片边框 */
 
   /* Tier 2 — 边框 / 图标 / 次要文字 */
-  --color-neutral-5: #d2cdc0; /* 控件边框（禁止用于文字） */
-  --color-neutral-6: #8b8982; /* 图标 / 极小字号标签：淡石青灰 */
-  --color-neutral-7: #6b6a64; /* 次要文字、说明：暖石灰 */
+  --color-neutral-5: #cbc2ae; /* 控件边框（禁止用于文字） */
+  --color-neutral-6: #878073; /* 图标 / 极小字号标签：淡石青灰 */
+  --color-neutral-7: #666055; /* 次要文字、说明：暖石灰 */
 
   /* Tier 3 — 正文 / 标题 */
-  --color-neutral-8: #4f4d49; /* 正文备选、强调次要文字：松烟灰 */
-  --color-neutral-9: #363433; /* 默认正文色：温润暖墨 */
-  --color-neutral-10: #22201e; /* 标题、最强强调：深墨 */
+  --color-neutral-8: #4a463f; /* 正文备选、强调次要文字：松烟灰 */
+  --color-neutral-9: #312e2a; /* 默认正文色：温润暖墨 */
+  --color-neutral-10: #1e1b18; /* 标题、最强强调：深墨 */
 
   /* ═══════════════════════════════════════════════════════════════════════════
-     强调色 — 朱砂红 (cinnabar red) #D0342C
-     ≤5% 表面覆盖。更纯正的朱红，仅用于主 CTA、品牌小圆点与焦点环
+     强调色 — 矿物朱砂 (cinnabar red) #B8322A
+     ≤5% 表面覆盖。沉稳端庄的矿物朱砂，用于主 CTA、品牌小圆点与焦点环
      ═══════════════════════════════════════════════════════════════════════════ */
 
-  --color-accent: #d0342c;
-  --color-accent-light: #d83a2d; /* 悬停提亮 */
-  --color-accent-deep: #a8231d; /* 朱砂深端 */
-  --color-accent-muted: rgba(208, 52, 44, 0.08); /* 淡色强调背景 */
+  --color-accent: #b8322a;
+  --color-accent-light: #c93b32; /* 悬停提亮 */
+  --color-accent-deep: #94241e; /* 朱砂深端 */
+  --color-accent-muted: rgba(184, 50, 42, 0.09); /* 淡色强调背景 */
   --color-accent-gradient: linear-gradient(180deg, var(--color-accent), var(--color-accent-deep));
 
   /* ═══════════════════════════════════════════════════════════════════════════
@@ -107,13 +107,13 @@
   --color-tree-line-selected: var(--color-accent); /* 选中连线 — accent */
 
   /* 卡片系统 */
-  --color-card-fill: #ffffff;
-  --color-card-stroke: #e4e1d6; /* 极细暖沙卡片边框 */
-  --color-card-hover-fill: #fbfaf6;
+  --color-card-fill: var(--color-neutral-2);
+  --color-card-stroke: var(--color-neutral-4); /* 极细暖沙卡片边框 */
+  --color-card-hover-fill: var(--color-neutral-3);
   --color-card-selected-stroke: var(--color-accent);
 
   /* 画布 / 缩略图 */
-  --color-canvas-bg: #fbfaf6;
+  --color-canvas-bg: #faf7f0;
   --color-canvas-grid: rgba(176, 169, 154, 0.14);
   --color-minimap-bg: rgba(253, 252, 249, 0.94);
   --color-minimap-node: rgba(139, 137, 130, 0.42);
@@ -345,39 +345,39 @@
 }
 
 [data-theme="slate"] {
-  --color-neutral-1: #f5f7fa;
-  --color-neutral-2: #ffffff;
-  --color-neutral-3: #edf1f6;
-  --color-neutral-4: #dde3eb;
-  --color-neutral-5: #b7c2d0;
-  --color-neutral-6: #606d7e;
-  --color-neutral-7: #526174;
-  --color-neutral-8: #3c4b60;
-  --color-neutral-9: #252d3a;
-  --color-neutral-10: #192231;
-  --color-accent: #405e85;
-  --color-accent-light: #344f72;
-  --color-accent-deep: #293f5c;
-  --color-accent-muted: #eaf0f7;
-  --shadow-accent: 0 4px 16px rgba(64, 94, 133, 0.18);
+  --color-neutral-1: #eff3f8;
+  --color-neutral-2: #fbfcfe;
+  --color-neutral-3: #e3eaf2;
+  --color-neutral-4: #d1dce8;
+  --color-neutral-5: #b2c2d4;
+  --color-neutral-6: #5d6e82;
+  --color-neutral-7: #4a5b70;
+  --color-neutral-8: #334358;
+  --color-neutral-9: #1f2a38;
+  --color-neutral-10: #131c28;
+  --color-accent: #33537a;
+  --color-accent-light: #2a4566;
+  --color-accent-deep: #213752;
+  --color-accent-muted: rgba(51, 83, 122, 0.1);
+  --shadow-accent: 0 4px 16px rgba(51, 83, 122, 0.16);
 }
 
 [data-theme="pine"] {
-  --color-neutral-1: #f7f8f6;
-  --color-neutral-2: #ffffff;
-  --color-neutral-3: #eff1ee;
-  --color-neutral-4: #e2e5e0;
-  --color-neutral-5: #cdd3ca;
-  --color-neutral-6: #8e968c;
-  --color-neutral-7: #5f685e;
-  --color-neutral-8: #353d34;
-  --color-neutral-9: #161d17;
-  --color-neutral-10: #0d130e;
-  --color-accent: #14532d;
-  --color-accent-light: #166534;
-  --color-accent-deep: #052e16;
-  --color-accent-muted: #eef6f0;
-  --shadow-accent: 0 1px 2px rgba(20, 83, 45, 0.12);
+  --color-neutral-1: #eff4ef;
+  --color-neutral-2: #fafcfa;
+  --color-neutral-3: #e2ebe3;
+  --color-neutral-4: #cfddd1;
+  --color-neutral-5: #b5c7b8;
+  --color-neutral-6: #637366;
+  --color-neutral-7: #4c5c4f;
+  --color-neutral-8: #2f3d32;
+  --color-neutral-9: #18231a;
+  --color-neutral-10: #0e1610;
+  --color-accent: #1b5e3a;
+  --color-accent-light: #164e30;
+  --color-accent-deep: #0f3a23;
+  --color-accent-muted: rgba(27, 94, 58, 0.1);
+  --shadow-accent: 0 1px 2px rgba(27, 94, 58, 0.14);
 }
 
 [data-theme="pure"],
