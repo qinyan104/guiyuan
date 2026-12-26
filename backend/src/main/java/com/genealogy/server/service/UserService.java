@@ -166,7 +166,7 @@ public class UserService {
         if ("SUPER_ADMIN".equals(user.getRole())) {
             throw new ForbiddenException("不能删除超级管理员账号");
         }
-        deleteUserLinks(userId);
+        deleteUserLinks(user);
         revokeRefreshTokens(userId);
         userRepository.deleteById(userId);
     }
@@ -179,7 +179,7 @@ public class UserService {
             if (user == null || "SUPER_ADMIN".equals(user.getRole())) {
                 continue;
             }
-            deleteUserLinks(id);
+            deleteUserLinks(user);
             revokeRefreshTokens(id);
             userRepository.delete(user);
             deleted++;
@@ -187,8 +187,10 @@ public class UserService {
         return deleted;
     }
 
-    private void deleteUserLinks(Long userId) {
+    private void deleteUserLinks(User user) {
+        Long userId = user.getId();
         photoService.deletePhotosForUser(userId);
+        photoService.deleteAvatarUrlIfLocal(user.getAvatarUrl());
         publicationAccessRepository.deleteByUserId(userId);
         personClaimRepository.deleteByUserId(userId);
     }

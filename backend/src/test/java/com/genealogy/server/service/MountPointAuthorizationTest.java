@@ -42,7 +42,8 @@ class MountPointAuthorizationTest {
                 mock(PersonDiffService.class),
                 mock(BranchMergeService.class),
                 mock(PublicationQueryService.class),
-                mock(PublicationPersonWriter.class)
+                mock(PublicationPersonWriter.class),
+                mock(PublicationCleanupService.class)
         );
     }
 

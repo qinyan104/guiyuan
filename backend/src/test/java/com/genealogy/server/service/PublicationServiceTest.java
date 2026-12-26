@@ -122,7 +122,8 @@ class PublicationServiceTest {
                 personDiffService,
                 branchMergeService,
                 queryService,
-                personWriter
+                personWriter,
+                org.mockito.Mockito.mock(PublicationCleanupService.class)
         );
     }
 

@@ -632,4 +632,17 @@ class UserServiceTest {
         assertEquals(Map.of(), userService.getAvatarUrls(List.of()));
         verifyNoInteractions(personClaimRepository, personRepository);
     }
+
+    @Test
+    void deleteUser_cleansLocalAvatarFile() {
+        User user = makeUser(88L, "zhangsan", "USER");
+        user.setAvatarUrl("/api/photos/avatars/abc-123.png");
+        when(userRepository.findById(88L)).thenReturn(Optional.of(user));
+
+        userService.deleteUser(88L);
+
+        verify(photoService).deletePhotosForUser(88L);
+        verify(photoService).deleteAvatarUrlIfLocal("/api/photos/avatars/abc-123.png");
+        verify(userRepository).deleteById(88L);
+    }
 }

@@ -428,6 +428,18 @@ public class PhotoService {
         references.forEach(reference -> StorageTransactions.deleteAfterCommit(binaryStorage, reference.getStorageKey()));
     }
 
+    /** 若用户头像指向本地 avatars/ 目录，在事务提交后安全清理磁盘文件。 */
+    public void deleteAvatarUrlIfLocal(String avatarUrl) {
+        if (avatarUrl == null || !avatarUrl.startsWith("/api/photos/avatars/")) {
+            return;
+        }
+        String fileName = avatarUrl.substring("/api/photos/avatars/".length());
+        if (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\") || fileName.contains("..")) {
+            return;
+        }
+        StorageTransactions.deleteAfterCommit(binaryStorage, "avatars/" + fileName);
+    }
+
     private String detectMimeType(String fileName) {
         String lowerName = fileName.toLowerCase();
         if (lowerName.endsWith(".png")) {

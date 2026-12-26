@@ -11,4 +11,5 @@ public interface BranchSyncRequestRepository extends JpaRepository<BranchSyncReq
     List<BranchSyncRequest> findByBranchPublicationIdOrderByCreatedAtDesc(Long branchPublicationId);
     Optional<BranchSyncRequest> findFirstByBranchPublicationIdAndMasterPublicationIdAndMountPersonIdAndTargetRevisionAndStatusOrderByIdAsc(
             Long branchPublicationId, Long masterPublicationId, String mountPersonId, Long targetRevision, String status);
+    void deleteByMasterPublicationIdOrBranchPublicationId(Long masterPublicationId, Long branchPublicationId);
 }

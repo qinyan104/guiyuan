@@ -13,6 +13,7 @@ import java.util.Optional;
 public interface PersonClaimInviteRepository extends JpaRepository<PersonClaimInvite, Long> {
     Optional<PersonClaimInvite> findByCode(String code);
     List<PersonClaimInvite> findByPublicationIdOrderByCreatedAtDesc(Long publicationId);
+    void deleteByPublicationId(Long publicationId);
 
     @Modifying
     @Transactional

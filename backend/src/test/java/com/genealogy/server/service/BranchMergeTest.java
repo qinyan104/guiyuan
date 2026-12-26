@@ -142,7 +142,9 @@ class BranchMergeTest {
 
                 queryService,
 
-                personWriter
+                personWriter,
+
+                org.mockito.Mockito.mock(PublicationCleanupService.class)
 
         );
 

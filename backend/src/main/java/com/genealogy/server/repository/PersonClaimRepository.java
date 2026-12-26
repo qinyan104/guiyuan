@@ -17,4 +17,5 @@ public interface PersonClaimRepository extends JpaRepository<PersonClaim, Long> 
     Optional<PersonClaim> findFirstByUserIdAndStatusOrderByUpdatedAtDesc(Long userId, String status);
     List<PersonClaim> findByUserIdInAndStatus(Collection<Long> userIds, String status);
     void deleteByUserId(Long userId);
+    void deleteByPublicationId(Long publicationId);
 }

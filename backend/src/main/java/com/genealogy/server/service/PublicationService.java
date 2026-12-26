@@ -52,6 +52,7 @@ public class PublicationService {
     private final BranchMergeService branchMergeService;
     private final PublicationQueryService queryService;
     private final PublicationPersonWriter personWriter;
+    private final PublicationCleanupService cleanupService;
 
     public record SaveResult(Long newRevision, String personDiff, Long personVersion,
                              Map<String, Long> personVersions) {
@@ -73,7 +74,8 @@ public class PublicationService {
                               PersonDiffService personDiffService,
                               BranchMergeService branchMergeService,
                               PublicationQueryService queryService,
-                              PublicationPersonWriter personWriter) {
+                              PublicationPersonWriter personWriter,
+                              PublicationCleanupService cleanupService) {
         this.publicationRepository = publicationRepository;
         this.personRepository = personRepository;
         this.familyRepository = familyRepository;
@@ -86,6 +88,7 @@ public class PublicationService {
         this.branchMergeService = branchMergeService;
         this.queryService = queryService;
         this.personWriter = personWriter;
+        this.cleanupService = cleanupService;
     }
 
     /** @deprecated use {@link SaveResult#personDiff()} from updatePublication/updatePerson instead */
@@ -311,6 +314,7 @@ public class PublicationService {
         }
         shareLinkRepository.deleteByPublicationId(publicationId);
         publicationAccessRepository.deleteByPublicationId(publicationId);
+        cleanupService.cleanupAuxiliaryRecords(publicationId);
         familyMemberRepository.deleteByPublicationId(publicationId);
         familyRepository.deleteByPublicationId(publicationId);
         photoService.deletePhotosForPublication(publicationId);
