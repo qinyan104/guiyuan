@@ -15,6 +15,7 @@ const props = withDefaults(
   {
     as: 'a',
     size: 'md',
+    class: undefined,
   },
 )
 </script>
@@ -23,7 +24,7 @@ const props = withDefaults(
   <Primitive
     data-sidebar="menu-sub-button"
     :as="as"
-    :as-child="asChild"
+    :asChild="asChild"
     :data-size="size"
     :data-active="isActive"
     :class="cn(

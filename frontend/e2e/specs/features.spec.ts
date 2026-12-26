@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { defaultSettings } from '../../src/data/sampleFamily'
 import { authenticatedRequest, loginPage, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
 import { dashboardSelectors } from '../pages/dashboard.page'
 import { gotoPublicationsList } from '../pages/publications.page'
@@ -6,7 +7,7 @@ import { shareViewSelectors } from '../pages/share-view.page'
 
 const PUB_TITLE = 'E2E 搜索测试谱'
 const BLANK_PUB = { people: {}, families: {}, focusFamilyId: '' }
-const DEF_SETTINGS = { paper: 'A3', layoutMode: 'modern', cardWidth: 160, generationGap: 100, siblingGap: 40, partnerGap: 20, fontScale: 1, zoom: 1, showCard: true, showDeath: true, showAge: true, showNote: true, showPhoto: true, paddingX: 40, paddingY: 40 }
+const DEF_SETTINGS = { ...defaultSettings }
 let authToken = ''
 
 test.describe('Search & Share', () => {

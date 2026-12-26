@@ -1,7 +1,12 @@
 import { defaultSettings } from '../data/sampleFamily'
 import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
 import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
-import { formatValidationIssues, validatePublicationData, validateSettings } from '../features/validation/draftSchema'
+import {
+  formatValidationIssues,
+  normalizeSettings,
+  validatePublicationData,
+  validateSettings,
+} from '../features/validation/draftSchema'
 import type { ApiResponse } from '../types/api'
 import type { PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
 import http, { unwrapApiResponse } from './http'
@@ -61,7 +66,26 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
     ...defaultSettings,
     ...(rawSettings && typeof rawSettings === 'object' ? rawSettings : {}),
   }
-  const settingsIssues = validateSettings(mergedSettings)
+  const clampedSettings = normalizeSettings(mergedSettings)
+  const candidateSettings = { ...mergedSettings }
+  for (const key of [
+    'cardWidth',
+    'cardRadius',
+    'cardShadowOpacity',
+    'generationGap',
+    'siblingGap',
+    'partnerGap',
+    'fontScale',
+    'compactNameSize',
+    'zoom',
+    'paddingX',
+    'paddingY',
+  ] as const) {
+    if (typeof mergedSettings[key] === 'number' && Number.isFinite(mergedSettings[key])) {
+      candidateSettings[key] = clampedSettings[key]
+    }
+  }
+  const settingsIssues = validateSettings(candidateSettings)
   if (settingsIssues.length > 0) {
     throw new Error(`服务器返回的排版设置无效：${formatValidationIssues(settingsIssues)}`)
   }
@@ -72,7 +96,7 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
 
   return {
     ...(result as PublicationLoadResult),
-    settings: mergedSettings,
+    settings: candidateSettings,
   }
 }
 

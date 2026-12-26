@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
+import { defaultSettings } from '../../src/data/sampleFamily'
 import { authenticatedRequest, loginPage, loginViaApi, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
 import { openPersonEditor, workbenchSelectors } from '../pages/workbench.page'
 
 const PUB_TITLE = 'E2E 工作台测试谱'
-const DEF_SETTINGS = { paper: 'A3', layoutMode: 'modern', cardWidth: 160, generationGap: 100, siblingGap: 40, partnerGap: 20, fontScale: 1, zoom: 1, showCard: true, showDeath: true, showAge: true, showNote: true, showPhoto: true, paddingX: 40, paddingY: 40 }
+const DEF_SETTINGS = { ...defaultSettings }
 
 // A publication with one root person and one family
 const PERSON_ID = 'p_root'

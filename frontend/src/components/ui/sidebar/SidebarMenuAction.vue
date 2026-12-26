@@ -13,6 +13,7 @@ const props = withDefaults(
   >(),
   {
     as: 'button',
+    class: undefined,
   },
 )
 </script>
@@ -32,7 +33,7 @@ const props = withDefaults(
       props.class,
     )"
     :as="as"
-    :as-child="asChild"
+    :asChild="asChild"
   >
     <slot />
   </Primitive>

@@ -20,6 +20,7 @@ const props = withDefaults(
     as: 'button',
     variant: 'default',
     size: 'default',
+    tooltip: undefined,
   },
 )
 
@@ -34,7 +35,7 @@ const delegatedProps = reactiveOmit(props, 'tooltip')
   </SidebarMenuButtonChild>
 
   <Tooltip v-else>
-    <TooltipTrigger as-child>
+    <TooltipTrigger asChild>
       <SidebarMenuButtonChild v-bind="{ ...delegatedProps, ...$attrs }">
         <slot />
       </SidebarMenuButtonChild>

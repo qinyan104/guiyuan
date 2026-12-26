@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<SidebarMenuButtonProps>(), {
   as: 'button',
   variant: 'default',
   size: 'default',
+  class: undefined,
 })
 </script>
 
@@ -27,7 +28,7 @@ const props = withDefaults(defineProps<SidebarMenuButtonProps>(), {
     :data-active="isActive"
     :class="cn(sidebarMenuButtonVariants({ variant, size }), props.class)"
     :as="as"
-    :as-child="asChild"
+    :asChild="asChild"
     v-bind="$attrs"
   >
     <slot />

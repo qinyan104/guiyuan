@@ -1,25 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
+import { defaultSettings } from '../../src/data/sampleFamily'
 import { authenticatedRequest, ensureUserAccount, loginPage, loginViaApi } from '../helpers/auth'
 import { settingsSelectors } from '../pages/settings.page'
 
-const DEF_SETTINGS = {
-  paper: 'A3',
-  layoutMode: 'modern',
-  cardWidth: 160,
-  generationGap: 100,
-  siblingGap: 40,
-  partnerGap: 20,
-  fontScale: 1,
-  zoom: 1,
-  showCard: true,
-  showDeath: true,
-  showAge: true,
-  showNote: true,
-  showPhoto: false,
-  paddingX: 40,
-  paddingY: 40,
-}
+const DEF_SETTINGS = { ...defaultSettings, showPhoto: false }
 
 async function createMarkerPublication(
   request: Parameters<typeof authenticatedRequest>[0],

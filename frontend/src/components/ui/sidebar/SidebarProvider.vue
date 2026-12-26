@@ -22,6 +22,7 @@ const props = withDefaults(
   {
     defaultOpen: !defaultDocument?.cookie.includes(`${SIDEBAR_COOKIE_NAME}=false`),
     open: undefined,
+    class: undefined,
   },
 )
 
@@ -76,7 +77,7 @@ provideSidebarContext({
 </script>
 
 <template>
-  <TooltipProvider :delay-duration="0">
+  <TooltipProvider :delayDuration="0">
     <div
       :style="{
         '--sidebar-width': SIDEBAR_WIDTH,

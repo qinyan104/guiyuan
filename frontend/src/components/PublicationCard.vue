@@ -226,7 +226,7 @@ function formatRelativeTime(dateStr: string) {
         </Button>
 
         <DropdownMenu>
-          <DropdownMenuTrigger as-child>
+          <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -238,7 +238,7 @@ function formatRelativeTime(dateStr: string) {
               <MoreHorizontal class="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent class="tone-popover-surface min-w-44" align="end" :side-offset="6">
+          <DropdownMenuContent class="tone-popover-surface min-w-44" align="end" :sideOffset="6">
             <DropdownMenuItem class="cursor-pointer" @select="$emit('open-book-editor', publication.id)">
               <BookOpen class="mr-2 size-3.5 text-muted-foreground" />
               导出出版数据

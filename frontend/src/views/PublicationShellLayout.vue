@@ -223,7 +223,7 @@ function selectPublication(pubId: number) {
           <span class="tone-crumb-sep select-none" aria-hidden="true">/</span>
 
           <DropdownMenu v-model:open="switcherOpen">
-            <DropdownMenuTrigger as-child>
+            <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 data-slot="publication-switcher"
@@ -241,7 +241,7 @@ function selectPublication(pubId: number) {
               class="tone-popover-surface min-w-64 p-1.5"
               side="bottom"
               align="start"
-              :side-offset="6"
+              :sideOffset="6"
             >
               <div v-if="activePublicationStore.publications.length > 4" class="px-1 pb-1.5">
                 <div class="tone-switcher-search flex items-center gap-1.5 px-2">

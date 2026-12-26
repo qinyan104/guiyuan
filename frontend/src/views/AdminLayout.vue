@@ -165,7 +165,7 @@ function goToSettings() {
           <DarkModeToggle compact align="right" />
 
           <DropdownMenu>
-            <DropdownMenuTrigger as-child>
+            <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 class="user-profile-pill tone-account-btn tone-focus inline-flex size-8 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
@@ -179,7 +179,7 @@ function goToSettings() {
               class="user-popover tone-popover-surface min-w-52"
               side="bottom"
               align="end"
-              :side-offset="8"
+              :sideOffset="8"
             >
               <DropdownMenuLabel class="p-0 font-normal">
                 <div class="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
