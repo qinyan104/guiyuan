@@ -122,7 +122,14 @@ describe('BookEditorView', () => {
     expect(blob.type).toBe('application/msword;charset=utf-8')
     expect(await readBlob(blob)).toContain('<h2>凡例</h2>')
     expect(await readBlob(blob)).toContain('<h2>世系表</h2>')
+    expect(await readBlob(blob)).toContain('<h2>人名索引</h2>')
     expect(wrapper.get('[role="status"]').text()).toContain('Word 文档已下载')
+
+    // 切换 Markdown 页内的「附双栏人名索引」开关，确认 Word 导出同步生效
+    await wrapper.get('[data-testid="markdown-word-index"]').trigger('click')
+    await wrapper.get('[data-testid="download-word"]').trigger('click')
+    const secondBlob = mocks.createObjectURL.mock.calls[1][0]
+    expect(await readBlob(secondBlob)).not.toContain('<h2>人名索引</h2>')
   })
 
   it('shows live modern book preview by default in Typst tab and switches cleanly to .typ source', async () => {
@@ -392,7 +399,7 @@ describe('BookEditorView', () => {
   })
 
   it('supports Ctrl+wheel, HUD buttons, and per-tab zoom memory on Modern and Guji previews', async () => {
-    const wrapper = shallowMount(BookEditorView)
+    const wrapper = shallowMount(BookEditorView, { global: { renderStubDefaultSlot: true } })
     await flushPromises()
     expect(wrapper.find('[data-testid="preview-zoom-hud"]').exists()).toBe(false)
 

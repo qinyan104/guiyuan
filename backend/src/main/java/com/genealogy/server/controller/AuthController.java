@@ -177,6 +177,9 @@ public class AuthController {
                 .ifPresent(u -> {
                     data.put("role", u.getRole());
                     data.put("nickname", u.getNickname() != null ? u.getNickname() : username);
+                    if (u.getAvatarUrl() != null && !u.getAvatarUrl().isBlank()) {
+                        data.put("avatarUrl", u.getAvatarUrl());
+                    }
                 });
         return ApiResponse.success(data);
     }

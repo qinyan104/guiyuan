@@ -22,6 +22,7 @@ import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
 import GedcomImportDialog from '../features/gedcom/GedcomImportDialog.vue'
 import { SYNC_STATUS_LABELS, type SyncStatus } from '../lib/syncStatusCopy'
+import { usePublicationShell } from '../composables/usePublicationShell'
 import { PUBLICATION_CONTEXT_KEY, type PublicationContext } from '../types/family'
 import AccountSettingsDialog from './AccountSettingsDialog.vue'
 import BaseButton from './BaseButton.vue'
@@ -42,6 +43,8 @@ const activeMenu = ref<'views' | 'research' | 'export' | null>(null)
 
 const route = useRoute()
 const router = useRouter()
+const pubShell = usePublicationShell()
+const inPublicationShell = computed(() => Boolean(pubShell))
 const context = inject<WorkbenchHeaderContext | null>(PUBLICATION_CONTEXT_KEY, null)
 
 const isOwner = computed(() => context?.currentAccessRole?.value === 'OWNER')
@@ -204,10 +207,10 @@ function handleGedcomImported() {
 
 function handleDocumentClick(event: MouseEvent) {
   const target = event.target as Node | null
-  if (!target || !headerRoot.value) return
-  if (!headerRoot.value.contains(target)) {
-    closeTransientUi()
-  }
+  if (!target) return
+  if (headerRoot.value?.contains(target)) return
+  if (pubShell?.actionsTarget.value?.contains(target)) return
+  closeTransientUi()
 }
 
 function handleDocumentKeydown(event: KeyboardEvent) {
@@ -228,7 +231,162 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <template v-if="inPublicationShell">
+    <input
+      ref="fileInputRef"
+      type="file"
+      accept=".json"
+      class="hidden"
+      @change="emit('import-json', $event)"
+    />
+
+    <Teleport v-if="pubShell?.statusTarget.value" :to="pubShell.statusTarget.value">
+      <span
+        class="ml-1 inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+        :title="`${roleDetail} · ${draftDescriptor}`"
+      >
+        <span :class="cn('sync-dot size-1.5 rounded-full', `sync-dot--${syncStatus}`, syncDotClass)" :title="syncStatusLabel" />
+        <span class="topbar__status-text hidden sm:inline">{{ syncStatusLabel }}</span>
+      </span>
+    </Teleport>
+
+    <Teleport v-if="pubShell?.actionsTarget.value" :to="pubShell.actionsTarget.value">
+      <div class="flex items-center gap-1" role="group" aria-label="画布操作">
+        <div v-if="!isReadOnly" class="relative">
+          <BaseButton
+            size="sm"
+            variant="ghost"
+            class="dropdown-trigger h-8 px-2.5 text-xs text-foreground/80 hover:text-foreground"
+            aria-haspopup="menu"
+            :aria-expanded="activeMenu === 'research'"
+            @click="toggleMenu('research')"
+          >
+            <Upload :stroke-width="1.5" class="size-3.5" />
+            <span>导入</span>
+            <ChevronDown class="size-3 opacity-60" />
+          </BaseButton>
+          <div
+            v-if="activeMenu === 'research'"
+            class="dropdown-menu tone-popover-surface absolute top-[calc(100%+6px)] right-0 z-[var(--tone-z-popover)] min-w-[168px] p-1 text-popover-foreground"
+            role="menu"
+          >
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="handleImportClick"
+            >
+              <Upload class="size-3.5 text-muted-foreground" />
+              导入 JSON
+            </button>
+            <div class="my-1 h-px bg-border/60" />
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; showGedcomImport = true"
+            >
+              <FileUp class="size-3.5 text-muted-foreground" />
+              导入 GEDCOM
+            </button>
+          </div>
+        </div>
+
+        <BaseButton
+          v-if="isOwner"
+          size="sm"
+          variant="ghost"
+          class="h-8 px-2.5 text-xs text-foreground/80 hover:text-foreground"
+          @click="openCollaboratorDialog"
+        >
+          <Users :stroke-width="1.5" class="size-3.5" />
+          <span class="hidden sm:inline">协作者</span>
+        </BaseButton>
+
+        <slot name="actions" />
+
+        <div class="relative">
+          <BaseButton
+            size="sm"
+            variant="secondary"
+            class="dropdown-trigger h-8 px-2.5 text-xs"
+            aria-haspopup="menu"
+            :aria-expanded="activeMenu === 'export'"
+            @click="toggleMenu('export')"
+          >
+            <Download :stroke-width="1.5" class="size-3.5" />
+            <span>导出</span>
+            <ChevronDown class="size-3 opacity-60" />
+          </BaseButton>
+          <div
+            v-if="activeMenu === 'export'"
+            class="dropdown-menu tone-popover-surface absolute top-[calc(100%+6px)] right-0 z-[var(--tone-z-popover)] min-w-[184px] p-1 text-popover-foreground"
+            role="menu"
+          >
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="openExportDialog"
+            >
+              <FileText class="size-3.5 text-muted-foreground" />
+              导出图片与 HTML
+            </button>
+            <div class="my-1 h-px bg-border/60" />
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('export-json')"
+            >
+              <Download class="size-3.5 text-muted-foreground" />
+              导出 JSON
+            </button>
+            <button
+              class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+              type="button"
+              @click="activeMenu = null; emit('export-gedcom')"
+            >
+              <FileDown class="size-3.5 text-muted-foreground" />
+              导出 GEDCOM
+            </button>
+          </div>
+        </div>
+
+        <span class="ml-1 hidden h-3.5 w-px bg-border/70 sm:inline-block" aria-hidden="true" />
+      </div>
+    </Teleport>
+
+    <!-- 导出对话框 -->
+    <ExportDialog
+      v-model="showExportDialog"
+      :isProcessing="exporting"
+      :personCount="personCount"
+      :layoutWidth="layoutWidth"
+      :layoutHeight="layoutHeight"
+      @export-png="(payload) => { emit('download-png', payload); showExportDialog = false }"
+      @export-svg="(payload) => { emit('download-svg', payload?.theme); showExportDialog = false }"
+      @export-share-html="handleExportShareHtml"
+      @export-pdf="handleExportPdf"
+    />
+
+    <!-- 协作者管理对话框 -->
+    <BaseDialog v-model:visible="showCollabDialog" title="协作者管理" maxWidth="600px">
+      <template #header>
+        <div class="flex flex-col gap-0.5">
+          <h2 class="m-0 text-base font-semibold tracking-tight text-foreground">协作者管理</h2>
+          <p class="m-0 text-xs text-muted-foreground">管理谁可以查看或编辑您的族谱</p>
+        </div>
+      </template>
+      <CollaboratorManager :publicationId="Number(route.params.id)" />
+    </BaseDialog>
+
+    <!-- GEDCOM 导入对话框 -->
+    <GedcomImportDialog
+      v-model:visible="showGedcomImport"
+      :currentPubId="context?.serverPublicationId?.value ?? null"
+      @imported="handleGedcomImported"
+    />
+  </template>
+
   <header
+    v-else
     ref="headerRoot"
     class="topbar relative z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-card px-3 text-foreground sm:px-4"
   >

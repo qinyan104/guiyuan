@@ -42,6 +42,7 @@ const isOpen = ref(false)
 const container = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
+const listRef = ref<HTMLElement | null>(null)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const searchQuery = ref('')
 const highlightIndex = ref(-1)
@@ -97,15 +98,33 @@ function updatePosition() {
   }
 }
 
+function scrollOptionIntoList(idx: number) {
+  const listEl = listRef.value
+  const opt = dropdownRef.value?.querySelectorAll('.app-select__option')[idx] as HTMLElement | undefined
+  if (!listEl || !opt) return
+  const optTop = opt.offsetTop
+  const optBottom = optTop + opt.offsetHeight
+  if (optTop < listEl.scrollTop) {
+    listEl.scrollTop = optTop
+  } else if (optBottom > listEl.scrollTop + listEl.clientHeight) {
+    listEl.scrollTop = optBottom - listEl.clientHeight
+  }
+}
+
 function toggle() {
   if (props.disabled) return
-  isOpen.value = !isOpen.value
-  if (isOpen.value) {
+  const nextOpen = !isOpen.value
+  if (nextOpen) {
+    updatePosition()
     searchQuery.value = ''
     highlightIndex.value = filteredOptions.value.findIndex(o => o.value === props.modelValue)
+  }
+  isOpen.value = nextOpen
+  if (nextOpen) {
     nextTick(() => {
       updatePosition()
-      if (props.searchable) searchInputRef.value?.focus()
+      if (highlightIndex.value >= 0) scrollOptionIntoList(highlightIndex.value)
+      if (props.searchable) searchInputRef.value?.focus({ preventScroll: true })
     })
   }
 }
@@ -121,6 +140,7 @@ function handleKeydown(e: KeyboardEvent) {
   if (!isOpen.value) {
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
       e.preventDefault()
+      updatePosition()
       isOpen.value = true
       highlightIndex.value = 0
       nextTick(updatePosition)
@@ -163,14 +183,9 @@ function handleScroll() {
 }
 
 watch(highlightIndex, idx => {
-  if (idx < 0) return
+  if (idx < 0 || !isOpen.value) return
   nextTick(() => {
-    const opt = dropdownRef.value?.querySelectorAll('.app-select__option')[idx] as HTMLElement | undefined
-    try {
-      opt?.scrollIntoView({ block: 'nearest' })
-    } catch {
-      /* noop */
-    }
+    scrollOptionIntoList(idx)
   })
 })
 
@@ -253,7 +268,7 @@ onUnmounted(() => {
               @keydown="handleKeydown"
             />
           </div>
-          <div class="app-select__list min-h-0 flex-1 overflow-y-auto">
+          <div ref="listRef" class="app-select__list min-h-0 flex-1 overflow-y-auto">
             <div v-if="filteredOptions.length === 0" class="app-select__empty p-3 text-center text-xs text-muted-foreground">
               无匹配项
             </div>

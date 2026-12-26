@@ -6,6 +6,8 @@ import PublicationSubHeader from '../components/PublicationSubHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseTag from '../components/BaseTag.vue'
+import { useAdminHeader } from '../composables/useAdminHeader'
+import { usePublicationShell } from '../composables/usePublicationShell'
 import { getPublicationActivity, type ParsedActivity } from '../api/publication'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 import {
@@ -19,6 +21,7 @@ import {
 const props = defineProps<{ publicationId: number }>()
 
 const router = useRouter()
+const inAdminShell = Boolean(useAdminHeader() || usePublicationShell())
 const context = inject(PUBLICATION_CONTEXT_KEY)!
 const loading = ref(true)
 const activities = ref<ParsedActivity[]>([])
@@ -101,8 +104,9 @@ onMounted(loadActivities)
 </script>
 
 <template>
-  <div class="min-h-screen w-full bg-background text-foreground">
+  <div :class="inAdminShell ? 'w-full text-foreground' : 'min-h-screen w-full bg-background text-foreground'">
     <PublicationSubHeader
+      v-if="!inAdminShell"
       :publicationId="publicationId"
       :title="publicationTitle"
       :subtitle="context.pub.publication.subtitle"
@@ -112,7 +116,7 @@ onMounted(loadActivities)
       @back="goBack"
     />
 
-    <main class="mx-auto flex max-w-[1000px] flex-col gap-6 px-4 pt-6 pb-20 sm:px-6">
+    <main :class="inAdminShell ? 'flex flex-col gap-6 pb-12' : 'mx-auto flex max-w-[1000px] flex-col gap-6 px-4 pt-6 pb-20 sm:px-6'">
       <header class="flex flex-col gap-1">
         <h1 class="m-0 text-xl font-semibold tracking-tight text-foreground">协作动态</h1>
         <p class="m-0 text-xs text-muted-foreground">{{ publicationSubtitle }}</p>

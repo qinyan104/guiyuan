@@ -9,8 +9,14 @@ export async function changeNickname(nickname: string): Promise<void> {
   await unwrapApiResponse(http.put<ApiResponse<null>>('/user/nickname', { nickname }))
 }
 
-export async function getMyAccount(): Promise<{ username: string; nickname?: string | null }> {
-  return unwrapApiResponse(http.get<ApiResponse<{ username: string; nickname?: string | null }>>('/auth/me'))
+export async function getMyAccount(): Promise<{
+  username: string
+  nickname?: string | null
+  avatarUrl?: string | null
+}> {
+  return unwrapApiResponse(
+    http.get<ApiResponse<{ username: string; nickname?: string | null; avatarUrl?: string | null }>>('/auth/me'),
+  )
 }
 
 export async function uploadAvatar(file: File): Promise<string> {

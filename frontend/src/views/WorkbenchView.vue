@@ -14,6 +14,7 @@ import { usePersonEditor } from '../composables/usePersonEditor'
 import { useFileOperations } from '../composables/useFileOperations'
 import { useRelationshipActions } from '../composables/useRelationshipActions'
 import { useWorkbenchRouteFocus } from '../composables/useWorkbenchRouteFocus'
+import { usePublicationShell } from '../composables/usePublicationShell'
 import { getUsername } from '../api/auth'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import KinshipCalculatorDialog from '../components/KinshipCalculatorDialog.vue'
@@ -28,6 +29,7 @@ const props = defineProps<{
 
 const route = useRoute()
 const router = useRouter()
+const inPublicationShell = Boolean(usePublicationShell())
 
 const currentUsername = ref(getUsername() ?? '')
 
@@ -270,7 +272,13 @@ watch(
 </script>
 
 <template>
-  <div class="app-shell relative flex h-screen w-screen min-w-0 flex-col overflow-hidden bg-background text-foreground">
+  <div
+    :class="
+      inPublicationShell
+        ? 'app-shell relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background text-foreground'
+        : 'app-shell relative flex h-screen w-screen min-w-0 flex-col overflow-hidden bg-background text-foreground'
+    "
+  >
     <WorkbenchHeader
       :fileName="fileOps.draftFileName.value"
       :dirty="fileOps.hasUnsavedFileChanges.value"

@@ -34,4 +34,26 @@ describe('router legacy person-detail compatibility', () => {
     expect(registerRoute?.path).toBe('/register')
     expect(registerRoute?.meta.public).toBe(true)
   })
+
+  it('nests all publication views including workbench under PublicationShellLayout and keeps lobby routes under AdminLayout', () => {
+    for (const [path, expectedName] of [
+      ['/publication/101', 'workbench'],
+      ['/publication/101/gallery', 'publication-gallery'],
+      ['/publication/101/stats', 'publication-stats'],
+      ['/publication/101/timeline', 'publication-timeline'],
+      ['/publication/101/activity', 'publication-activity'],
+      ['/book-editor/publication/101', 'book-editor-publication'],
+      ['/dashboard/admin/publications/101/reviews', 'admin-reviews'],
+      ['/dashboard/admin/publications/101/accounts', 'admin-accounts'],
+    ] as const) {
+      const resolved = router.resolve(path)
+      expect(resolved.name).toBe(expectedName)
+      expect(resolved.matched.some(record => record.path === '/publication-workspace')).toBe(true)
+      expect(resolved.matched.some(record => record.path === '/dashboard')).toBe(false)
+    }
+
+    const lobbyMatch = router.resolve('/dashboard/publications')
+    expect(lobbyMatch.name).toBe('publications')
+    expect(lobbyMatch.matched.some(record => record.path === '/dashboard')).toBe(true)
+  })
 })

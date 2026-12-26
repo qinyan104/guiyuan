@@ -6,10 +6,13 @@ import { PUBLICATION_CONTEXT_KEY, type PublicationData } from '../types/family'
 import PublicationSubHeader from '../components/PublicationSubHeader.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseTag from '../components/BaseTag.vue'
+import { useAdminHeader } from '../composables/useAdminHeader'
+import { usePublicationShell } from '../composables/usePublicationShell'
 import { usePublicationStats } from '../composables/usePublicationStats'
 
 const props = defineProps<{ publicationId: number }>()
 const router = useRouter()
+const inAdminShell = Boolean(useAdminHeader() || usePublicationShell())
 const context = inject(PUBLICATION_CONTEXT_KEY)!
 const pubData = computed<PublicationData>(() => context.pub.publication)
 const sampleId = computed(() => context.sampleId?.value ?? null)
@@ -65,8 +68,12 @@ function goPerson(personId: string) {
 </script>
 
 <template>
-  <div class="chronicle-root min-h-screen w-full bg-background text-foreground" data-testid="stats-view">
+  <div
+    :class="inAdminShell ? 'chronicle-root w-full text-foreground' : 'chronicle-root min-h-screen w-full bg-background text-foreground'"
+    data-testid="stats-view"
+  >
     <PublicationSubHeader
+      v-if="!inAdminShell"
       :publicationId="publicationId"
       :sampleId="sampleId ?? undefined"
       :title="pubData.title"
@@ -75,7 +82,7 @@ function goPerson(personId: string) {
       @back="goBack"
     />
 
-    <main class="mx-auto max-w-[1000px] px-4 pt-6 pb-20 sm:px-6">
+    <main :class="inAdminShell ? 'pb-12' : 'mx-auto max-w-[1000px] px-4 pt-6 pb-20 sm:px-6'">
       <!-- Page Intro -->
       <div class="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div class="min-w-0 flex-1">

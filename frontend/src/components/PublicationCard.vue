@@ -7,6 +7,7 @@ import {
   Link2,
   Loader2,
   MapPin,
+  MoreHorizontal,
   PanelLeft,
   Pencil,
   Trash2,
@@ -14,6 +15,13 @@ import {
 } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import type { PublicationSummary } from '../api/publication'
 import BaseTag from './BaseTag.vue'
@@ -108,7 +116,7 @@ function formatRelativeTime(dateStr: string) {
       <!-- 顶部：印鉴 + 徽章 -->
       <div class="mb-3 flex items-center justify-between gap-2">
         <div
-          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 font-serif text-sm font-semibold text-foreground"
+          class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 text-sm font-semibold text-foreground"
           :title="'姓氏印鉴：' + getSurnameSeal(publication.title)"
         >
           {{ getSurnameSeal(publication.title) }}
@@ -128,7 +136,7 @@ function formatRelativeTime(dateStr: string) {
 
       <!-- 完整标题行（不被右侧标签挤压） -->
       <h3
-        class="archive-title m-0 truncate font-serif text-base font-semibold text-foreground"
+        class="archive-title m-0 truncate text-base font-semibold text-foreground"
         :title="publication.title || '未命名宗谱'"
       >
         {{ publication.title || '未命名宗谱' }}
@@ -172,8 +180,8 @@ function formatRelativeTime(dateStr: string) {
       </p>
     </div>
 
-    <!-- 底部操作行（管理效率优先：全部操作常驻；窄卡片自动换行） -->
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+    <!-- 底部操作行：主操作 + 分享 + 更多菜单 -->
+    <div class="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3">
       <Button
         size="sm"
         variant="outline"
@@ -187,58 +195,7 @@ function formatRelativeTime(dateStr: string) {
         <span>{{ openingId === publication.id ? '载入中...' : '进入编撰' }}</span>
       </Button>
 
-      <div class="flex shrink-0 flex-wrap items-center justify-end gap-0.5" @click.stop>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="action-btn size-7"
-          title="导出出版数据"
-          aria-label="导出出版数据"
-          @click.stop="$emit('open-book-editor', publication.id)"
-        >
-          <BookOpen class="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="action-btn size-7"
-          title="编修历程"
-          aria-label="编修历程"
-          @click.stop="$emit('open-activity', publication.id)"
-        >
-          <Clock class="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="action-btn size-7"
-          title="世系统计"
-          aria-label="世系统计"
-          @click.stop="$emit('open-stats', publication.id)"
-        >
-          <BarChart3 class="size-3.5" />
-        </Button>
-        <span class="mx-0.5 h-3.5 w-px bg-border" aria-hidden="true" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="action-btn size-7"
-          title="编辑属性"
-          aria-label="编辑属性"
-          @click.stop="$emit('edit', publication)"
-        >
-          <Pencil class="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="action-btn size-7"
-          title="协作者管理"
-          aria-label="协作者管理"
-          @click.stop="$emit('open-collaborators', publication.id)"
-        >
-          <Users class="size-3.5" />
-        </Button>
+      <div class="flex shrink-0 items-center gap-1" @click.stop>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -249,17 +206,54 @@ function formatRelativeTime(dateStr: string) {
         >
           <Link2 class="size-3.5" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="action-btn action-btn--danger size-7 hover:bg-destructive/10 hover:text-destructive"
-          :disabled="deletingId === publication.id"
-          title="删除族谱"
-          aria-label="删除族谱"
-          @click.stop="$emit('request-delete', publication.id)"
-        >
-          <Trash2 class="size-3.5" />
-        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="action-btn size-7"
+              title="更多操作"
+              aria-label="更多操作"
+              data-slot="card-more-trigger"
+            >
+              <MoreHorizontal class="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent class="tone-popover-surface min-w-44" align="end" :side-offset="6">
+            <DropdownMenuItem class="cursor-pointer" @select="$emit('open-book-editor', publication.id)">
+              <BookOpen class="mr-2 size-3.5 text-muted-foreground" />
+              导出出版数据
+            </DropdownMenuItem>
+            <DropdownMenuItem class="cursor-pointer" @select="$emit('open-stats', publication.id)">
+              <BarChart3 class="mr-2 size-3.5 text-muted-foreground" />
+              世系统计
+            </DropdownMenuItem>
+            <DropdownMenuItem class="cursor-pointer" @select="$emit('open-activity', publication.id)">
+              <Clock class="mr-2 size-3.5 text-muted-foreground" />
+              编修历程
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem class="cursor-pointer" @select="$emit('edit', publication)">
+              <Pencil class="mr-2 size-3.5 text-muted-foreground" />
+              编辑属性
+            </DropdownMenuItem>
+            <DropdownMenuItem class="cursor-pointer" @select="$emit('open-collaborators', publication.id)">
+              <Users class="mr-2 size-3.5 text-muted-foreground" />
+              协作者管理
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              class="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+              :disabled="deletingId === publication.id"
+              @select="$emit('request-delete', publication.id)"
+            >
+              <Loader2 v-if="deletingId === publication.id" class="mr-2 size-3.5 animate-spin" />
+              <Trash2 v-else class="mr-2 size-3.5" />
+              删除族谱
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   </article>

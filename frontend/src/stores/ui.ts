@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watchEffect } from 'vue'
+import { getMyAccount } from '../api/profile'
 
 export type ThemeMode = 'paper' | 'slate' | 'pure' | 'pine' | 'dark'
 
@@ -95,6 +96,9 @@ export const useUiStore = defineStore('ui', () => {
   const currentTheme = ref<ThemeMode>(loadPreference())
   const isDark = computed(() => currentTheme.value === 'dark')
   const settingsDialogOpen = ref(false)
+  const currentAvatarUrl = ref('')
+  const avatarLoaded = ref(false)
+  let avatarLoadPromise: Promise<void> | null = null
 
   // 初始应用
   apply(currentTheme.value)
@@ -130,15 +134,54 @@ export const useUiStore = defineStore('ui', () => {
     settingsDialogOpen.value = false
   }
 
+  function setCurrentAvatarUrl(url: string, bustCacheTimestamp?: number) {
+    const clean = url?.trim() ?? ''
+    if (!clean) {
+      currentAvatarUrl.value = ''
+      return
+    }
+    currentAvatarUrl.value = bustCacheTimestamp ? `${clean}?t=${bustCacheTimestamp}` : clean
+    avatarLoaded.value = true
+  }
+
+  async function loadCurrentAccountAvatar(force = false) {
+    if (avatarLoaded.value && !force) return
+    if (avatarLoadPromise) return avatarLoadPromise
+    avatarLoadPromise = getMyAccount()
+      .then(account => {
+        if (account.avatarUrl) {
+          currentAvatarUrl.value = account.avatarUrl
+        }
+        avatarLoaded.value = true
+      })
+      .catch(() => {
+        /* ignore avatar bootstrap errors */
+      })
+      .finally(() => {
+        avatarLoadPromise = null
+      })
+    return avatarLoadPromise
+  }
+
+  function resetCurrentAvatar() {
+    currentAvatarUrl.value = ''
+    avatarLoaded.value = false
+    avatarLoadPromise = null
+  }
+
   return {
     currentTheme,
     isDark,
     settingsDialogOpen,
+    currentAvatarUrl,
     setTheme,
     toggle,
     setDark,
     openSettingsDialog,
     closeSettingsDialog,
+    setCurrentAvatarUrl,
+    loadCurrentAccountAvatar,
+    resetCurrentAvatar,
     THEME_PRESETS,
   }
 })

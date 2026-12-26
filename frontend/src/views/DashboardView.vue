@@ -46,6 +46,7 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { useFeedback } from '../composables/useFeedback'
 import { blankPublication, defaultSettings } from '../data/sampleFamily'
+import { useActivePublicationStore } from '../stores/activePublication'
 import { useLexiconStore } from '../stores/lexicon'
 import { auditToneToTagVariant, formatAuditLogDetail, getAuditActionMeta } from '../utils/auditFormat'
 
@@ -61,6 +62,7 @@ interface DashboardInboxItem {
 
 const router = useRouter()
 const lexiconStore = useLexiconStore()
+const activePublicationStore = useActivePublicationStore()
 const lexicon = computed(() => lexiconStore.lexicon)
 const feedback = useFeedback()
 
@@ -199,6 +201,7 @@ async function loadDashboard() {
   pageError.value = null
   try {
     const pubs = await listPublications()
+    activePublicationStore.syncPublications(pubs)
     pubCount.value = pubs.length
     recentPubs.value = pubs.slice(0, 4)
     await loadSecondaryData(pubs)
@@ -213,10 +216,12 @@ async function loadDashboard() {
 onMounted(loadDashboard)
 
 function openPublication(id: number) {
+  activePublicationStore.setActivePublication(id)
   router.push({ name: 'workbench', params: { id } })
 }
 
 function openInboxItem(item: DashboardInboxItem) {
+  activePublicationStore.setActivePublication(item.pubId)
   if (item.kind === 'review') {
     router.push({ name: 'admin-reviews', params: { pubId: item.pubId } })
     return
@@ -332,220 +337,270 @@ async function handleCreateFromDashboard() {
       <BaseButton variant="secondary" size="sm" class="mt-1" @click="loadDashboard">重试</BaseButton>
     </div>
 
-    <div v-else-if="pubCount > 0" class="flex flex-col gap-10">
-      <!-- ① 核心焦点：继续上次编撰（无重框、无多余方块/角标） -->
-      <section v-if="latestPub" class="tone-hero-strip flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div class="min-w-0">
-          <div class="tone-meta-label">继续编撰</div>
-          <div class="mt-1 flex flex-wrap items-baseline gap-2.5">
-            <h2 class="tone-hero-title m-0 truncate">{{ latestPub.title || '未命名族谱' }}</h2>
-            <span v-if="latestPub.updatedAt" class="tone-meta-time tabular-nums">
-              {{ formatRelativeTime(latestPub.updatedAt) }}更新
-            </span>
-          </div>
-        </div>
-
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            class="tone-subtle-link"
-            @click="router.push({ name: 'book-editor-publication', params: { publicationId: latestPub.id } })"
-          >
-            <BookOpen :stroke-width="1.5" class="size-3.5" />
-            出版导出
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            class="tone-subtle-link"
-            @click="router.push({ name: 'publication-stats', params: { id: latestPub.id } })"
-          >
-            <BarChart3 :stroke-width="1.5" class="size-3.5" />
-            世系统计
-          </Button>
-          <Button variant="outline" size="sm" class="tone-primary-outline" @click="openPublication(latestPub.id)">
-            打开画布
-            <ArrowRight :stroke-width="1.5" class="size-3.5" />
-          </Button>
-        </div>
-      </section>
-
-      <!-- ② 待处理事项（有则置顶展示，无则极静一行） -->
-      <section v-if="inboxItems.length > 0" class="flex flex-col gap-3">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <h3 class="tone-section-title m-0">待处理</h3>
-            <span class="tone-count-pill tabular-nums">{{ inboxItems.length }}</span>
-          </div>
-          <Button
-            v-if="isAdmin() && latestPub"
-            variant="ghost"
-            size="sm"
-            class="tone-subtle-link h-7 px-2"
-            @click="router.push({ name: 'admin-reviews', params: { pubId: latestPub.id } })"
-          >
-            审核中心
-            <ChevronRight :stroke-width="1.5" class="size-3.5" />
-          </Button>
-        </div>
-
-        <div class="tone-flat-list">
-          <button
-            v-for="item in inboxItems"
-            :key="item.id"
-            data-slot="inbox-item"
-            type="button"
-            class="tone-btn tone-list-row tone-focus flex w-full cursor-pointer items-center justify-between gap-3 text-left"
-            @click="openInboxItem(item)"
-          >
-            <div class="flex min-w-0 flex-1 items-center gap-3">
-              <GitBranch v-if="item.kind === 'sync'" :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
-              <UserCheck v-else-if="item.kind === 'claim'" :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
-              <ShieldCheck v-else :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
-              <span class="shrink-0 text-sm font-medium text-[var(--tone-ink)]">{{ item.kindLabel }}</span>
-              <span class="min-w-0 flex-1 truncate text-sm text-[var(--tone-ink-muted)]">{{ item.summary }}</span>
-            </div>
-            <ChevronRight :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
-          </button>
-        </div>
-      </section>
-
-      <!-- ③ 唯一主信息流：近期动态（无外框卡片 + 极淡发丝分隔） -->
-      <section class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex flex-wrap items-baseline gap-2.5">
-            <h3 class="tone-section-title m-0">近期动态</h3>
-            <span v-if="!secondaryLoading && edits14dCount > 0" class="tone-meta-time tabular-nums">
-              近 14 天 {{ edits14dCount }} 次修订
-            </span>
-            <span v-else-if="secondaryLoading" class="tone-meta-time">同步中...</span>
-          </div>
-
-          <div class="flex flex-wrap items-start gap-2">
-            <div v-if="isAdmin()" class="tone-segmented" role="tablist" aria-label="动态筛选">
-              <button
-                data-slot="tab-item"
-                type="button"
-                role="tab"
-                :aria-selected="activityFilter === 'edits'"
-                :class="cn('tone-btn tone-segment-btn tone-focus', activityFilter === 'edits' && 'is-active')"
-                @click="activityFilter = 'edits'"
-              >
-                仅看编修
-              </button>
-              <button
-                data-slot="tab-item"
-                type="button"
-                role="tab"
-                :aria-selected="activityFilter === 'all'"
-                :class="cn('tone-btn tone-segment-btn tone-focus', activityFilter === 'all' && 'is-active')"
-                @click="activityFilter = 'all'"
-              >
-                全部
-              </button>
-            </div>
-
-            <Button
-              v-if="isAdmin()"
-              variant="ghost"
-              size="sm"
-              class="tone-subtle-link h-8 px-2"
-              @click="router.push({ name: 'admin-logs' })"
-            >
-              完整日志
-              <ChevronRight :stroke-width="1.5" class="size-3.5" />
-            </Button>
-            <Button
-              v-else-if="latestPub"
-              variant="ghost"
-              size="sm"
-              class="tone-subtle-link h-8 px-2"
-              @click="router.push({ name: 'publication-activity', params: { id: latestPub.id } })"
-            >
-              全部历程
-              <ChevronRight :stroke-width="1.5" class="size-3.5" />
-            </Button>
-          </div>
-        </div>
-
-        <div v-if="visibleActivityLogs.length > 0" class="tone-flat-list">
-          <div
-            v-for="entry in visibleActivityLogs"
-            :key="entry.id"
-            class="tone-activity-row flex items-start justify-between gap-4"
-          >
-            <div class="flex min-w-0 flex-1 items-start gap-3">
-              <UserAvatar :name="entry.username || '成员'" size="sm" class="mt-0.5 shrink-0" />
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-1.5 text-sm">
-                  <span class="font-medium text-[var(--tone-ink)]">{{ entry.username || '系统' }}</span>
-                  <span class="text-[var(--tone-ink-muted)]">{{ getAuditActionMeta(entry.action).narrative }}</span>
-                  <BaseTag size="sm" :variant="auditToneToTagVariant(getAuditActionMeta(entry.action).tone)">
-                    {{ getAuditActionMeta(entry.action).label }}
-                  </BaseTag>
-                </div>
-                <div
-                  v-if="entry.detail"
-                  class="mt-1 truncate text-sm text-[var(--tone-ink-faint)]"
-                  :title="formatAuditLogDetail(entry.detail)"
-                >
-                  {{ formatAuditLogDetail(entry.detail) }}
-                </div>
-              </div>
-            </div>
-            <span class="tone-meta-time shrink-0 pt-0.5 tabular-nums whitespace-nowrap">
-              {{ formatRelativeTime(entry.createdAt) }}
-            </span>
-          </div>
-        </div>
-
-        <BaseEmptyState
-          v-else
-          size="sm"
-          title="暂无动态记录"
-          description="保存世系修订或新增族谱后，这里会自动记录最新动态。"
-        />
-      </section>
-
-      <!-- ④ 低频运维工具（默认折叠，按需展开 · P0-03） -->
-      <section v-if="isAdmin()" class="tone-maintenance-section">
-        <button
-          data-slot="disclosure-trigger"
-          type="button"
-          class="tone-btn tone-maintenance-trigger tone-focus flex cursor-pointer items-center gap-1.5"
-          :aria-expanded="maintenanceOpen"
-          @click="maintenanceOpen = !maintenanceOpen"
-        >
-          <ChevronDown :stroke-width="1.5" :class="cn('size-3.5 transition-transform', maintenanceOpen && 'rotate-180')" />
-          <span>系统维护</span>
-        </button>
-
-        <div v-if="maintenanceOpen" class="tone-flat-list mt-3">
-          <div class="tone-activity-row flex flex-wrap items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-2.5">
-              <ShieldCheck :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
-              <span class="text-sm font-medium text-[var(--tone-ink)]">数据一致性体检</span>
-              <span v-if="consistencyReport" class="tone-meta-time tabular-nums">
-                {{ consistencyReport.totalIssues === 0 ? '通过 · 未发现异常' : `发现 ${consistencyReport.totalIssues} 项异常` }}
+    <div v-else-if="pubCount > 0" class="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <!-- 左栏：主工作流（继续编撰 + 近期动态） -->
+      <div class="flex min-w-0 flex-col gap-8">
+        <!-- ① 核心焦点：继续上次编撰 -->
+        <section v-if="latestPub" class="tone-hero-strip flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div class="min-w-0">
+            <div class="tone-meta-label">继续编撰</div>
+            <div class="mt-1 flex flex-wrap items-baseline gap-2.5">
+              <h2 class="tone-hero-title m-0 truncate">{{ latestPub.title || '未命名族谱' }}</h2>
+              <span v-if="latestPub.updatedAt" class="tone-meta-time tabular-nums">
+                {{ formatRelativeTime(latestPub.updatedAt) }}更新
               </span>
             </div>
-            <Button variant="outline" size="sm" :disabled="checkingConsistency" @click="handleConsistencyCheck">
-              {{ checkingConsistency ? '检查中...' : '立即体检' }}
+          </div>
+
+          <div class="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              class="tone-subtle-link"
+              @click="router.push({ name: 'book-editor-publication', params: { publicationId: latestPub.id } })"
+            >
+              <BookOpen :stroke-width="1.5" class="size-3.5" />
+              出版导出
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="tone-subtle-link"
+              @click="router.push({ name: 'publication-stats', params: { id: latestPub.id } })"
+            >
+              <BarChart3 :stroke-width="1.5" class="size-3.5" />
+              世系统计
+            </Button>
+            <Button variant="outline" size="sm" class="tone-primary-outline" @click="openPublication(latestPub.id)">
+              打开画布
+              <ArrowRight :stroke-width="1.5" class="size-3.5" />
+            </Button>
+          </div>
+        </section>
+
+        <!-- ② 唯一主信息流：近期动态 -->
+        <section class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex flex-wrap items-baseline gap-2.5">
+              <h3 class="tone-section-title m-0">近期动态</h3>
+              <span v-if="!secondaryLoading && edits14dCount > 0" class="tone-meta-time tabular-nums">
+                近 14 天 {{ edits14dCount }} 次修订
+              </span>
+              <span v-else-if="secondaryLoading" class="tone-meta-time">同步中...</span>
+            </div>
+
+            <div class="flex flex-wrap items-start gap-2">
+              <div v-if="isAdmin()" class="tone-segmented" role="tablist" aria-label="动态筛选">
+                <button
+                  data-slot="tab-item"
+                  type="button"
+                  role="tab"
+                  :aria-selected="activityFilter === 'edits'"
+                  :class="cn('tone-btn tone-segment-btn tone-focus', activityFilter === 'edits' && 'is-active')"
+                  @click="activityFilter = 'edits'"
+                >
+                  仅看编修
+                </button>
+                <button
+                  data-slot="tab-item"
+                  type="button"
+                  role="tab"
+                  :aria-selected="activityFilter === 'all'"
+                  :class="cn('tone-btn tone-segment-btn tone-focus', activityFilter === 'all' && 'is-active')"
+                  @click="activityFilter = 'all'"
+                >
+                  全部
+                </button>
+              </div>
+
+              <Button
+                v-if="isAdmin()"
+                variant="ghost"
+                size="sm"
+                class="tone-subtle-link h-8 px-2"
+                @click="router.push({ name: 'admin-logs' })"
+              >
+                完整日志
+                <ChevronRight :stroke-width="1.5" class="size-3.5" />
+              </Button>
+              <Button
+                v-else-if="latestPub"
+                variant="ghost"
+                size="sm"
+                class="tone-subtle-link h-8 px-2"
+                @click="router.push({ name: 'publication-activity', params: { id: latestPub.id } })"
+              >
+                全部历程
+                <ChevronRight :stroke-width="1.5" class="size-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          <div v-if="visibleActivityLogs.length > 0" class="tone-flat-list">
+            <div
+              v-for="entry in visibleActivityLogs"
+              :key="entry.id"
+              class="tone-activity-row flex items-start justify-between gap-4"
+            >
+              <div class="flex min-w-0 flex-1 items-start gap-3">
+                <UserAvatar :name="entry.username || '成员'" size="sm" class="mt-0.5 shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5 text-sm">
+                    <span class="font-medium text-[var(--tone-ink)]">{{ entry.username || '系统' }}</span>
+                    <span class="text-[var(--tone-ink-muted)]">{{ getAuditActionMeta(entry.action).narrative }}</span>
+                    <BaseTag size="sm" :variant="auditToneToTagVariant(getAuditActionMeta(entry.action).tone)">
+                      {{ getAuditActionMeta(entry.action).label }}
+                    </BaseTag>
+                  </div>
+                  <div
+                    v-if="entry.detail"
+                    class="mt-1 truncate text-sm text-[var(--tone-ink-faint)]"
+                    :title="formatAuditLogDetail(entry.detail)"
+                  >
+                    {{ formatAuditLogDetail(entry.detail) }}
+                  </div>
+                </div>
+              </div>
+              <span class="tone-meta-time shrink-0 pt-0.5 tabular-nums whitespace-nowrap">
+                {{ formatRelativeTime(entry.createdAt) }}
+              </span>
+            </div>
+          </div>
+
+          <BaseEmptyState
+            v-else
+            size="sm"
+            title="暂无动态记录"
+            description="保存世系修订或新增族谱后，这里会自动记录最新动态。"
+          />
+        </section>
+      </div>
+
+      <!-- 右栏：轻量侧辅（最近族谱 + 待处理 + 系统维护） -->
+      <aside class="flex min-w-0 flex-col gap-6">
+        <!-- 最近族谱 -->
+        <section class="tone-side-panel flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h3 class="tone-section-title m-0">最近族谱</h3>
+              <span class="tone-count-pill tabular-nums">{{ pubCount }}</span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="tone-subtle-link h-7 px-2"
+              @click="router.push({ name: 'publications' })"
+            >
+              全部
+              <ChevronRight :stroke-width="1.5" class="size-3.5" />
             </Button>
           </div>
 
-          <div v-if="isSuperAdmin()" class="tone-activity-row flex flex-wrap items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-2.5">
-              <Download :stroke-width="1.5" class="size-4 shrink-0 text-[var(--tone-ink-faint)]" />
-              <span class="text-sm font-medium text-[var(--tone-ink)]">{{ lexicon.dashboard.backupTitle }}</span>
+          <div class="tone-flat-list">
+            <button
+              v-for="pub in recentPubs"
+              :key="pub.id"
+              type="button"
+              class="tone-btn tone-list-row tone-focus flex w-full cursor-pointer items-center justify-between gap-2.5 text-left"
+              @click="openPublication(pub.id)"
+            >
+              <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                <span class="tone-pub-seal inline-flex size-6 shrink-0 items-center justify-center">
+                  {{ (pub.title || '谱').slice(0, 1) }}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-sm font-medium text-[var(--tone-ink)]">{{ pub.title || '未命名族谱' }}</div>
+                  <div class="tone-meta-time truncate tabular-nums">
+                    v{{ pub.revision }} · {{ formatRelativeTime(pub.updatedAt) }}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight :stroke-width="1.5" class="size-3.5 shrink-0 text-[var(--tone-ink-faint)]" />
+            </button>
+          </div>
+        </section>
+
+        <!-- 待处理事项 -->
+        <section class="tone-side-panel flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h3 class="tone-section-title m-0">待处理</h3>
+              <span v-if="inboxItems.length > 0" class="tone-count-pill tabular-nums">{{ inboxItems.length }}</span>
             </div>
-            <Button variant="outline" size="sm" :disabled="backupLoading" @click="handleBackup">
-              {{ backupLoading ? '备份中...' : '下载备份' }}
+            <Button
+              v-if="isAdmin() && latestPub && inboxItems.length > 0"
+              variant="ghost"
+              size="sm"
+              class="tone-subtle-link h-7 px-2"
+              @click="router.push({ name: 'admin-reviews', params: { pubId: latestPub.id } })"
+            >
+              审批中心
+              <ChevronRight :stroke-width="1.5" class="size-3.5" />
             </Button>
           </div>
-        </div>
-      </section>
+
+          <div v-if="inboxItems.length > 0" class="tone-flat-list">
+            <button
+              v-for="item in inboxItems"
+              :key="item.id"
+              data-slot="inbox-item"
+              type="button"
+              class="tone-btn tone-list-row tone-focus flex w-full cursor-pointer items-center justify-between gap-2.5 text-left"
+              @click="openInboxItem(item)"
+            >
+              <div class="flex min-w-0 flex-1 items-start gap-2.5">
+                <GitBranch v-if="item.kind === 'sync'" :stroke-width="1.5" class="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-faint)]" />
+                <UserCheck v-else-if="item.kind === 'claim'" :stroke-width="1.5" class="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-faint)]" />
+                <ShieldCheck v-else :stroke-width="1.5" class="mt-0.5 size-4 shrink-0 text-[var(--tone-ink-faint)]" />
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-medium text-[var(--tone-ink)]">{{ item.kindLabel }}</div>
+                  <div class="truncate text-xs text-[var(--tone-ink-muted)]">{{ item.summary }}</div>
+                </div>
+              </div>
+              <ChevronRight :stroke-width="1.5" class="size-3.5 shrink-0 text-[var(--tone-ink-faint)]" />
+            </button>
+          </div>
+          <div v-else class="tone-meta-time py-1">
+            暂无待处理的审批或认领申请
+          </div>
+        </section>
+
+        <!-- 系统维护（管理员可见） -->
+        <section v-if="isAdmin()" class="tone-side-panel flex flex-col gap-3">
+          <button
+            data-slot="disclosure-trigger"
+            type="button"
+            class="tone-btn tone-maintenance-trigger tone-focus flex w-full cursor-pointer items-center justify-between gap-1.5"
+            :aria-expanded="maintenanceOpen"
+            @click="maintenanceOpen = !maintenanceOpen"
+          >
+            <span class="tone-section-title">系统维护</span>
+            <ChevronDown :stroke-width="1.5" :class="cn('size-3.5 transition-transform', maintenanceOpen && 'rotate-180')" />
+          </button>
+
+          <div v-if="maintenanceOpen" class="tone-flat-list">
+            <div class="tone-activity-row flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-[var(--tone-ink)]">数据一致性体检</div>
+                <div v-if="consistencyReport" class="tone-meta-time tabular-nums">
+                  {{ consistencyReport.totalIssues === 0 ? '通过 · 未发现异常' : `发现 ${consistencyReport.totalIssues} 项异常` }}
+                </div>
+              </div>
+              <Button variant="outline" size="sm" :disabled="checkingConsistency" @click="handleConsistencyCheck">
+                {{ checkingConsistency ? '检查中...' : '体检' }}
+              </Button>
+            </div>
+
+            <div v-if="isSuperAdmin()" class="tone-activity-row flex items-center justify-between gap-3">
+              <div class="min-w-0 text-sm font-medium text-[var(--tone-ink)]">{{ lexicon.dashboard.backupTitle }}</div>
+              <Button variant="outline" size="sm" :disabled="backupLoading" @click="handleBackup">
+                <Download :stroke-width="1.5" class="size-3.5" />
+                {{ backupLoading ? '备份中...' : '备份' }}
+              </Button>
+            </div>
+          </div>
+        </section>
+      </aside>
     </div>
 
     <!-- 空状态欢迎页（修正主次 CTA 顺序） -->
@@ -747,5 +802,21 @@ async function handleCreateFromDashboard() {
   border-radius: var(--tone-radius-lg);
   corner-shape: var(--tone-corner-shape);
   background-color: var(--tone-bg-subtle);
+}
+
+.tone-side-panel {
+  padding: 16px;
+  border-radius: var(--tone-radius-lg);
+  corner-shape: var(--tone-corner-shape);
+  border: 1px solid var(--tone-border-subtle);
+  background-color: var(--tone-bg-surface);
+}
+
+.tone-pub-seal {
+  border-radius: var(--tone-radius-sm);
+  background-color: var(--tone-bg-muted);
+  color: var(--tone-ink);
+  font-size: var(--tone-text-xs);
+  font-weight: var(--tone-weight-semibold);
 }
 </style>

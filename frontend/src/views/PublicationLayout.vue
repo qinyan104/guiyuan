@@ -29,11 +29,24 @@ import {
   type PublicationSettings,
 } from '../types/family'
 import { createLayoutWorkerClient } from '../lib/layoutWorkerClient'
+import { loadCanvasViewport, saveCanvasViewport } from '../features/canvas/viewportMemory'
+import { useActivePublicationStore } from '../stores/activePublication'
 import BaseButton from '../components/BaseButton.vue'
 
 const route = useRoute()
 const router = useRouter()
+const activePublicationStore = useActivePublicationStore()
 const publicationId = computed(() => Number(route.params.id))
+
+watch(
+  publicationId,
+  id => {
+    if (Number.isInteger(id) && id > 0) {
+      activePublicationStore.setActivePublication(id)
+    }
+  },
+  { immediate: true },
+)
 
 const loading = ref(true)
 const loadError = ref('')
@@ -44,8 +57,29 @@ const baselineReady = ref(false)
 const currentAccessRole = ref<PublicationAccessRole | null>(null)
 const isReadOnly = computed(() => currentAccessRole.value === null || currentAccessRole.value === 'VIEWER')
 
-// Viewport state to persist camera across views
+// Viewport state to persist camera across views and sessions
 const viewportPan = ref({ x: 0, y: 0 })
+let viewportSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+function flushViewportSave() {
+  if (viewportSaveTimer) {
+    clearTimeout(viewportSaveTimer)
+    viewportSaveTimer = null
+  }
+  const pubId = serverPublicationId.value
+  if (!pubId || loading.value) return
+  saveCanvasViewport(pubId, {
+    zoom: pub.settings.zoom,
+    panX: viewportPan.value.x,
+    panY: viewportPan.value.y,
+  })
+}
+
+function scheduleViewportSave() {
+  if (!serverPublicationId.value || loading.value) return
+  if (viewportSaveTimer) clearTimeout(viewportSaveTimer)
+  viewportSaveTimer = setTimeout(flushViewportSave, 200)
+}
 
 const feedback = useFeedback()
 
@@ -306,6 +340,13 @@ async function detectViewerPerson() {
   }
 }
 
+watch(
+  [() => pub.settings.zoom, () => viewportPan.value.x, () => viewportPan.value.y],
+  () => {
+    scheduleViewportSave()
+  },
+)
+
 const {
   loadingProgress,
   loadingStageText,
@@ -395,6 +436,13 @@ async function load(force = false) {
     loadingStageText.value = '族谱数据接收完成，正在装载人物与家庭...'
     pub.beginLayoutCalculation()
     applyPublicationSnapshot(result.publication, result.settings)
+    const savedViewport = loadCanvasViewport(result.id)
+    if (savedViewport) {
+      pub.settings.zoom = savedViewport.zoom
+      viewportPan.value = { x: savedViewport.panX, y: savedViewport.panY }
+    } else {
+      viewportPan.value = { x: 0, y: 0 }
+    }
     markOpenPerformance('snapshot-applied')
 
     if (!pub.selectedPersonId.value || !result.publication.people[pub.selectedPersonId.value]) {
@@ -534,6 +582,7 @@ function protectBrowserLeave(event: BeforeUnloadEvent) {
 
 function preserveRecoveryWhenHidden() {
   if (document.visibilityState === 'hidden') {
+    flushViewportSave()
     saveRecoverySnapshot('页面隐藏时保存的本地恢复副本')
   }
 }
@@ -622,6 +671,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  flushViewportSave()
   loadAbortController?.abort()
   window.removeEventListener('beforeunload', protectBrowserLeave)
   document.removeEventListener('visibilitychange', preserveRecoveryWhenHidden)

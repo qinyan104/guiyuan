@@ -123,38 +123,47 @@ public class ProfileController {
             return ApiResponse.error(400, "图片内容无效或尺寸超出限制");
         }
 
-        // Create Photo record and associate with the user's person
+        // Always store a public avatar file under avatars/ and persist it on User
+        String extension = Optional.ofNullable(file.getOriginalFilename())
+                .map(f -> f.contains(".") ? f.substring(f.lastIndexOf(".")) : ".jpg")
+                .orElse(".jpg");
+        if (!Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp").contains(extension.toLowerCase())) {
+            extension = ".jpg";
+        }
+        String filename = UUID.randomUUID() + extension.toLowerCase();
+        String avatarUrl = "/api/photos/avatars/" + filename;
+        StorageTransactions.put(binaryStorage, "avatars/" + filename, data);
+
         User user = userRepository.findByUsername(username).orElse(null);
+        if (user != null) {
+            String previousAvatarUrl = user.getAvatarUrl();
+            user.setAvatarUrl(avatarUrl);
+            userRepository.save(user);
+
+            if (previousAvatarUrl != null && previousAvatarUrl.startsWith("/api/photos/avatars/")) {
+                String oldFile = previousAvatarUrl.substring("/api/photos/avatars/".length());
+                if (!oldFile.isBlank() && !oldFile.contains("/") && !oldFile.contains("\\") && !oldFile.contains("..")) {
+                    StorageTransactions.deleteAfterCommit(binaryStorage, "avatars/" + oldFile);
+                }
+            }
+        }
+
+        // If the user has claimed a person in a genealogy, also sync that person's photo
         Optional<PersonClaim> claim = user != null
             ? personClaimRepository.findFirstByUserIdAndStatusOrderByUpdatedAtDesc(user.getId(), "ACTIVE")
             : Optional.empty();
         if (claim.isPresent()) {
             Person person = personRepository.findById(claim.get().getPersonDbId()).orElse(null);
             if (person != null) {
-                // Delete old photo if exists
                 if (person.getPhotoId() != null) {
                     photoService.deletePhotoForPerson(person.getPhotoId(), person.getId());
                 }
                 Photo photo = photoService.storePhoto(person.getId(), contentType, data);
-                // Update person
                 person.setPhotoId(photo.getId());
                 personRepository.save(person);
-                return ApiResponse.success("头像上传成功", "/api/photos/" + photo.getId());
             }
         }
 
-        // Preserve public avatar URLs under the existing avatars directory.
-        // Use UUID filename to avoid path traversal and username exposure
-        String extension = Optional.ofNullable(file.getOriginalFilename())
-                .map(f -> f.contains(".") ? f.substring(f.lastIndexOf(".")) : ".jpg")
-                .orElse(".jpg");
-        // Only allow common image extensions
-        if (!Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp").contains(extension.toLowerCase())) {
-            extension = ".jpg";
-        }
-        String filename = UUID.randomUUID() + extension;
-        StorageTransactions.put(binaryStorage, "avatars/" + filename, data);
-
-        return ApiResponse.success("头像上传成功", "/api/photos/avatars/" + filename);
+        return ApiResponse.success("头像上传成功", avatarUrl);
     }
 }

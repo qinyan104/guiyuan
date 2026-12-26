@@ -29,6 +29,7 @@ import { useToast } from '../composables/useToast'
 import { builtinSamples } from '../data/builtinDynastySamples'
 import { blankPublication, defaultSettings } from '../data/sampleFamily'
 import { usePublicationListFilters } from '../features/publications/usePublicationListFilters'
+import { useActivePublicationStore } from '../stores/activePublication'
 import { useLexiconStore } from '../stores/lexicon'
 import type { PublicationInfo } from '../types/family'
 
@@ -36,6 +37,7 @@ const router = useRouter()
 const feedback = useFeedback()
 const { showToast } = useToast()
 const lexiconStore = useLexiconStore()
+const activePublicationStore = useActivePublicationStore()
 const lexicon = computed(() => lexiconStore.lexicon)
 
 const publications = ref<PublicationSummary[]>([])
@@ -82,6 +84,7 @@ async function loadPublications() {
   loading.value = true
   try {
     publications.value = await listPublications()
+    activePublicationStore.syncPublications(publications.value)
     // 用户已有族谱时默认收起范例模板，把「我的族谱档案」提到首屏；空列表时保持展开用于开箱引导。
     if (!templatesInitialized) {
       templatesExpanded.value = publications.value.length === 0
@@ -102,6 +105,7 @@ const openingId = ref<number | null>(null)
 async function openPublication(id: number) {
   if (openingId.value !== null) return
   openingId.value = id
+  activePublicationStore.setActivePublication(id)
   try {
     await router.push({ name: 'workbench', params: { id } })
   } catch {
@@ -112,6 +116,7 @@ async function openPublication(id: number) {
 async function openBookEditor(pubId: number) {
   if (openingId.value !== null) return
   openingId.value = pubId
+  activePublicationStore.setActivePublication(pubId)
   try {
     await router.push({ name: 'book-editor-publication', params: { publicationId: pubId } })
   } catch {
@@ -120,10 +125,12 @@ async function openBookEditor(pubId: number) {
 }
 
 function openActivity(pubId: number) {
+  activePublicationStore.setActivePublication(pubId)
   router.push({ name: 'publication-activity', params: { id: pubId } })
 }
 
 function openStats(pubId: number) {
+  activePublicationStore.setActivePublication(pubId)
   router.push({ name: 'publication-stats', params: { id: pubId } })
 }
 
@@ -176,6 +183,8 @@ async function handleCreate() {
   const subtitle = newSubtitle.value.trim()
   try {
     const id = await createPublication({ ...blankPublication, title, subtitle }, defaultSettings, title)
+    activePublicationStore.setActivePublication(id)
+    void activePublicationStore.loadPublications(true)
     showCreateDialog.value = false
     newTitle.value = ''
     newSubtitle.value = ''
@@ -203,6 +212,7 @@ async function handleDelete(id: number) {
   try {
     await deletePublication(id)
     publications.value = publications.value.filter(p => p.id !== id)
+    activePublicationStore.syncPublications(publications.value)
     deleteConfirmId.value = null
     showToast('族谱已删除', 'success')
   } catch (err: unknown) {
@@ -221,6 +231,7 @@ async function handleRedeemClaimCode() {
     redeemCode.value = ''
     showRedeemDialog.value = false
     publications.value = await listPublications()
+    activePublicationStore.syncPublications(publications.value)
     feedback.setStatus(`已成功认领「${res.personName}」，现在可以打开族谱查看与修订。`)
   } catch (err: unknown) {
     feedback.setError('认领码兑换失败: ' + getUserErrorMessage(err, '请检查认领码是否有效'))
@@ -238,6 +249,8 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
   const baseTitle = sample.publication.title || sample.label
   try {
     const id = await createPublication(sample.publication, defaultSettings, baseTitle + ' (副本)')
+    activePublicationStore.setActivePublication(id)
+    void activePublicationStore.loadPublications(true)
     router.push({ name: 'workbench', params: { id } })
   } catch (err: unknown) {
     if (import.meta.env.DEV) console.error('[template clone] failed:', err)

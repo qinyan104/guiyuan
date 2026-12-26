@@ -22,12 +22,14 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import FeedbackStrip from './FeedbackStrip.vue'
 import UserAvatar from './UserAvatar.vue'
 import { useFeedback } from '../composables/useFeedback'
+import { useUiStore } from '../stores/ui'
 
 const emit = defineEmits<{
   (event: 'navigate'): void
 }>()
 
 const feedback = useFeedback()
+const uiStore = useUiStore()
 
 type SettingsTabId = 'profile' | 'security' | 'system'
 const activeTab = ref<SettingsTabId>('profile')
@@ -56,22 +58,27 @@ const originalProfileName = ref('')
 
 onMounted(async () => {
   try {
+    const account = await getMyAccount()
+    if (account.avatarUrl) {
+      avatarUrl.value = account.avatarUrl
+      uiStore.setCurrentAvatarUrl(account.avatarUrl)
+    }
+    profileNameDraft.value = account.nickname?.trim() || currentUsername.value
+  } catch {
+    profileNameDraft.value = currentUsername.value
+  }
+
+  try {
     const profile = await getMyProfile()
     hasClaimedProfile.value = true
     claimedPublicationTitle.value = profile.publication?.title ?? ''
     originalProfileName.value = profile.person?.name ?? ''
     profileNameDraft.value = originalProfileName.value
-    if (profile.person?.avatarUrl) {
+    if (!avatarUrl.value && profile.person?.avatarUrl) {
       avatarUrl.value = profile.person.avatarUrl
     }
   } catch {
     hasClaimedProfile.value = false
-    try {
-      const account = await getMyAccount()
-      profileNameDraft.value = account.nickname?.trim() || currentUsername.value
-    } catch {
-      profileNameDraft.value = currentUsername.value
-    }
   }
 })
 
@@ -94,6 +101,7 @@ async function handleAvatarUpload(event: Event) {
     const url = await uploadAvatar(file)
     avatarUrl.value = url
     avatarTimestamp.value = Date.now()
+    uiStore.setCurrentAvatarUrl(url, avatarTimestamp.value)
     feedback.statusMessage.value = '头像已更新'
   } catch (err: unknown) {
     feedback.errorMessage.value = getUserErrorMessage(err, '头像上传失败')

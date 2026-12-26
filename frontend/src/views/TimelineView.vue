@@ -8,11 +8,14 @@ import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
 import BaseTag from '../components/BaseTag.vue'
 import AppSelect from '../components/AppSelect.vue'
+import { useAdminHeader } from '../composables/useAdminHeader'
+import { usePublicationShell } from '../composables/usePublicationShell'
 import { useTimelineData } from '../composables/useTimelineData'
 import { useBackToTop } from '../composables/useBackToTop'
 
 const props = defineProps<{ publicationId: number }>()
 const router = useRouter()
+const inAdminShell = Boolean(useAdminHeader() || usePublicationShell())
 const context = inject(PUBLICATION_CONTEXT_KEY)!
 const pubData = computed<PublicationData>(() => context.pub.publication)
 const sampleId = computed(() => context.sampleId?.value ?? null)
@@ -82,8 +85,12 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
 </script>
 
 <template>
-  <div class="timeline-root min-h-screen w-full bg-background text-foreground" data-testid="timeline-view">
+  <div
+    :class="inAdminShell ? 'timeline-root w-full text-foreground' : 'timeline-root min-h-screen w-full bg-background text-foreground'"
+    data-testid="timeline-view"
+  >
     <PublicationSubHeader
+      v-if="!inAdminShell"
       :publicationId="publicationId"
       :sampleId="sampleId ?? undefined"
       :title="pubData.title"
@@ -92,7 +99,7 @@ const { visible: showTop, scrollToTop: toTop } = useBackToTop()
       @back="goBack"
     />
 
-    <main class="mx-auto max-w-[1000px] px-4 pt-6 pb-20 sm:px-6">
+    <main :class="inAdminShell ? 'pb-12' : 'mx-auto max-w-[1000px] px-4 pt-6 pb-20 sm:px-6'">
       <!-- Compact Page Intro -->
       <div class="mb-5 flex flex-col gap-1">
         <h1 class="m-0 text-xl font-semibold tracking-tight text-foreground">大事年表</h1>
