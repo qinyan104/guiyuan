@@ -27,10 +27,13 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private static final int IP_LIMIT = 10;
     private static final long WINDOW_MS = 300_000; // 5 minutes
     private static final long BLOCK_MS = 900_000;  // 15 minutes
+    private static final int REGISTRATION_LIMIT = 3;
+    private static final long REGISTRATION_WINDOW_MS = 600_000;
     private static final int MAX_TRACKED_IPS = 10_000;
 
     private final ConcurrentMap<String, List<Instant>> ipAttempts = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Instant> ipBlocked = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, List<Instant>> registrationAttempts = new ConcurrentHashMap<>();
 
     private final ObjectMapper objectMapper;
     private final List<IpAddressMatcher> trustedProxies;
@@ -53,7 +56,21 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
-        if (!"POST".equals(request.getMethod()) || !isLoginPath(request)) {
+        if (!"POST".equals(request.getMethod())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        if (isRegistrationPath(request)) {
+            String ip = getClientIp(request);
+            Instant retryAt = recordRegistrationAttempt(ip, Instant.now());
+            if (retryAt != null) {
+                writeRateLimitResponse(response, retryAt, "注册请求过于频繁");
+                return;
+            }
+            filterChain.doFilter(request, response);
+            return;
+        }
+        if (!isLoginPath(request)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -65,7 +82,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         // Check IP block
         Instant ipBlockExpiry = ipBlocked.get(ip);
         if (ipBlockExpiry != null && now.isBefore(ipBlockExpiry)) {
-            writeRateLimitResponse(response, ipBlockExpiry);
+            writeRateLimitResponse(response, ipBlockExpiry, "登录尝试过于频繁");
             return;
         } else if (ipBlockExpiry != null) {
             ipBlocked.remove(ip);
@@ -108,11 +125,42 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         });
     }
 
-    private void writeRateLimitResponse(HttpServletResponse response, Instant blockExpiry) throws IOException {
+    private Instant recordRegistrationAttempt(String ip, Instant now) {
+        registrationAttempts.entrySet().removeIf(entry -> {
+            List<Instant> values = entry.getValue();
+            synchronized (values) {
+                values.removeIf(attempt -> !attempt.plusMillis(REGISTRATION_WINDOW_MS).isAfter(now));
+                return values.isEmpty();
+            }
+        });
+        if (registrationAttempts.size() >= MAX_TRACKED_IPS) {
+            registrationAttempts.entrySet().stream().findAny()
+                    .ifPresent(entry -> registrationAttempts.remove(entry.getKey(), entry.getValue()));
+        }
+        final Instant[] retryAt = {null};
+        registrationAttempts.compute(ip, (key, existing) -> {
+            List<Instant> attempts = existing != null ? existing : new java.util.ArrayList<>();
+            synchronized (attempts) {
+                attempts.removeIf(attempt -> !attempt.plusMillis(REGISTRATION_WINDOW_MS).isAfter(now));
+                if (attempts.size() >= REGISTRATION_LIMIT) {
+                    retryAt[0] = attempts.get(0).plusMillis(REGISTRATION_WINDOW_MS);
+                    return attempts;
+                }
+                attempts.add(now);
+                return attempts;
+            }
+        });
+        return retryAt[0];
+    }
+
+    private void writeRateLimitResponse(HttpServletResponse response, Instant blockExpiry, String message)
+            throws IOException {
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setContentType("application/json;charset=UTF-8");
-        long secondsLeft = java.time.Duration.between(Instant.now(), blockExpiry).getSeconds();
-        ApiResponse<?> body = ApiResponse.error(429, "登录尝试过于频繁，请 " + secondsLeft + " 秒后再试");
+        long millisLeft = java.time.Duration.between(Instant.now(), blockExpiry).toMillis();
+        long secondsLeft = Math.max(1, (millisLeft + 999) / 1000);
+        response.setHeader("Retry-After", Long.toString(secondsLeft));
+        ApiResponse<?> body = ApiResponse.error(429, message + "，请 " + secondsLeft + " 秒后再试");
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }
 
@@ -163,6 +211,14 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     }
 
     private static boolean isLoginPath(HttpServletRequest request) {
+        return isAuthPath(request, "/api/auth/login");
+    }
+
+    private static boolean isRegistrationPath(HttpServletRequest request) {
+        return isAuthPath(request, "/api/auth/register");
+    }
+
+    private static boolean isAuthPath(HttpServletRequest request, String path) {
         String uri = request.getRequestURI();
         if (uri == null) {
             return false;
@@ -171,11 +227,11 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         if (semicolon >= 0) {
             uri = uri.substring(0, semicolon);
         }
-        return uri.endsWith("/api/auth/login");
+        return uri.endsWith(path);
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !isLoginPath(request);
+        return !isLoginPath(request) && !isRegistrationPath(request);
     }
 }

@@ -1,6 +1,8 @@
 package com.genealogy.server.service;
 
 import com.genealogy.server.types.PayloadJson;
+import com.genealogy.server.auth.UserSubject;
+import com.genealogy.server.auth.AccessPermission;
 import com.genealogy.server.model.Family;
 import com.genealogy.server.model.FamilyMember;
 import com.genealogy.server.model.Person;
@@ -39,11 +41,11 @@ class PublicationTreeLoaderTest {
     private PublicationRepository publicationRepository;
 
     @Mock
-
     private BranchMergeService branchMergeService;
+    @Mock
+    private PublicationAuthorizationService authorizationService;
 
-    
-
+    private final UserSubject subject = new UserSubject(1L, "USER", "tester");
     private PublicationTreeLoader treeLoader;
 
 
@@ -52,7 +54,7 @@ class PublicationTreeLoaderTest {
 
     void setUp() {
 
-        treeLoader = new PublicationTreeLoader(personRepository, familyRepository, familyMemberRepository, publicationRepository, branchMergeService);
+        treeLoader = new PublicationTreeLoader(personRepository, familyRepository, familyMemberRepository, publicationRepository, branchMergeService, authorizationService, null);
 
     }
 
@@ -82,12 +84,49 @@ class PublicationTreeLoaderTest {
         Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
         Map<String, com.genealogy.server.types.FamilyUnit> families = new HashMap<>();
         
-        treeLoader.loadFederatedData(10L, 1, "", people, families);
+        when(authorizationService.can(subject, 20L, AccessPermission.READ_FULL)).thenReturn(true);
+        treeLoader.loadFederatedData(10L, 1, "", people, families, subject);
         
         assertThat(people).hasSize(2);
         assertThat(people.containsKey("P001")).isTrue();
         assertThat(people.containsKey("branch_20_P002")).isTrue();
         assertThat(people.get("branch_20_P002").name()).isEqualTo("Target Branch Node");
+    }
+
+    @Test
+    void loadWithoutSubjectDoesNotExpandMountTargets() {
+        Person mountPoint = new Person();
+        mountPoint.setPersonId("P001");
+        mountPoint.setPublicationId(10L);
+        mountPoint.setIsMountPoint(true);
+        mountPoint.setTargetPublicationId(20L);
+        when(personRepository.findByPublicationId(10L)).thenReturn(List.of(mountPoint));
+        when(familyRepository.findByPublicationId(10L)).thenReturn(List.of());
+
+        Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
+        treeLoader.loadFederatedData(10L, 1, "", people, new HashMap<>());
+
+        assertThat(people).containsOnlyKeys("P001");
+        verify(personRepository, times(0)).findByPublicationId(20L);
+    }
+
+    @Test
+    void loadWithSubjectDoesNotExpandMountWhenTargetReadIsDenied() {
+        Person mountPoint = new Person();
+        mountPoint.setPersonId("P001");
+        mountPoint.setPublicationId(10L);
+        mountPoint.setIsMountPoint(true);
+        mountPoint.setTargetPublicationId(20L);
+        when(personRepository.findByPublicationId(10L)).thenReturn(List.of(mountPoint));
+        when(familyRepository.findByPublicationId(10L)).thenReturn(List.of());
+        when(authorizationService.can(subject, 20L, AccessPermission.READ_FULL)).thenReturn(false);
+        when(authorizationService.can(subject, 20L, AccessPermission.READ_REDACTED)).thenReturn(false);
+
+        Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
+        treeLoader.loadFederatedData(10L, 1, "", people, new HashMap<>(), subject);
+
+        assertThat(people).containsOnlyKeys("P001");
+        verify(personRepository, times(0)).findByPublicationId(20L);
     }
 
     @Test
@@ -178,7 +217,8 @@ class PublicationTreeLoaderTest {
         Map<String, com.genealogy.server.types.Person> people = new HashMap<>();
         Map<String, com.genealogy.server.types.FamilyUnit> families = new HashMap<>();
 
-        treeLoader.loadFederatedData(10L, 1, "", people, families);
+        when(authorizationService.can(subject, 20L, AccessPermission.READ_FULL)).thenReturn(true);
+        treeLoader.loadFederatedData(10L, 1, "", people, families, subject);
 
         assertThat(people).containsKeys("P001", "P002", "branch_20_P003");
         verify(publicationRepository, times(1)).findById(20L);

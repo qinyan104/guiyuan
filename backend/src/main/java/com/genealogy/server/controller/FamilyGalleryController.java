@@ -10,9 +10,13 @@ import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.model.FamilyPhoto;
 import com.genealogy.server.model.FamilyPhotoTag;
+import com.genealogy.server.model.Person;
+import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.repository.FamilyPhotoRepository;
 import com.genealogy.server.repository.FamilyPhotoTagRepository;
+import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.service.PublicationAuthorizationService;
+import com.genealogy.server.service.PublicationViewProjector;
 import com.genealogy.server.storage.BinaryStorage;
 import com.genealogy.server.storage.StorageTransactions;
 import com.genealogy.server.util.UploadContentValidator;
@@ -50,6 +54,8 @@ public class FamilyGalleryController {
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAuthorizationService authorizationService;
     private final BinaryStorage binaryStorage;
+    private final PersonRepository personRepository;
+    private final PublicationViewProjector viewProjector;
     private final long maxPhotoSizeBytes;
 
     public FamilyGalleryController(
@@ -58,12 +64,16 @@ public class FamilyGalleryController {
             CurrentUserResolver currentUserResolver,
             PublicationAuthorizationService authorizationService,
             BinaryStorage binaryStorage,
+            PersonRepository personRepository,
+            PublicationViewProjector viewProjector,
             @Value("${app.photo.max-file-size-bytes:10485760}") long maxPhotoSizeBytes) {
         this.photoRepository = photoRepository;
         this.tagRepository = tagRepository;
         this.currentUserResolver = currentUserResolver;
         this.authorizationService = authorizationService;
         this.binaryStorage = binaryStorage;
+        this.personRepository = personRepository;
+        this.viewProjector = viewProjector;
         this.maxPhotoSizeBytes = maxPhotoSizeBytes;
     }
 
@@ -75,6 +85,7 @@ public class FamilyGalleryController {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
 
+        Optional<PublicationAccess> access = viewerAccess(subject, pubId);
         List<FamilyPhoto> photos = photoRepository.findByPublicationIdOrderByTakenYearDescCreatedAtDesc(pubId);
         if (photos.isEmpty()) {
             return ApiResponse.success(List.of());
@@ -86,7 +97,8 @@ public class FamilyGalleryController {
                 .collect(Collectors.groupingBy(FamilyPhotoTag::getPhotoId));
 
         List<Map<String, Object>> result = photos.stream()
-                .map(photo -> toDto(photo, tagsByPhoto.getOrDefault(photo.getId(), List.of())))
+                .filter(photo -> canExposeGalleryPhoto(pubId, tagsByPhoto.getOrDefault(photo.getId(), List.of()), access))
+                .map(photo -> toDto(photo, tagsByPhoto.getOrDefault(photo.getId(), List.of()), access))
                 .toList();
         return ApiResponse.success(result);
     }
@@ -152,7 +164,7 @@ public class FamilyGalleryController {
         photo.setUploadedBy(username);
 
         FamilyPhoto saved = photoRepository.save(photo);
-        return ApiResponse.success("照片已上传", toDto(saved, List.of()));
+        return ApiResponse.success("照片已上传", toDto(saved, List.of(), Optional.empty()));
     }
 
     @Operation(summary = "读取家族相册照片原图")
@@ -166,6 +178,11 @@ public class FamilyGalleryController {
 
         FamilyPhoto photo = photoRepository.findByIdAndPublicationId(photoId, pubId)
                 .orElseThrow(() -> new NotFoundException("照片不存在"));
+        Optional<PublicationAccess> access = viewerAccess(subject, pubId);
+        List<FamilyPhotoTag> tags = tagRepository.findByPhotoIdOrderByIdAsc(photoId);
+        if (!canExposeGalleryPhoto(pubId, tags, access)) {
+            throw new com.genealogy.server.exception.ForbiddenException("无权访问该照片");
+        }
 
         byte[] data = binaryStorage.get(photo.getStorageKey());
         if (data == null) {
@@ -201,7 +218,7 @@ public class FamilyGalleryController {
 
         FamilyPhoto saved = photoRepository.save(photo);
         List<FamilyPhotoTag> tags = tagRepository.findByPhotoIdOrderByIdAsc(saved.getId());
-        return ApiResponse.success("照片档案已更新", toDto(saved, tags));
+        return ApiResponse.success("照片档案已更新", toDto(saved, tags, Optional.empty()));
     }
 
     @Operation(summary = "删除家族相册照片")
@@ -247,7 +264,7 @@ public class FamilyGalleryController {
         tag.setPosY(body.posY());
 
         FamilyPhotoTag saved = tagRepository.save(tag);
-        return ApiResponse.success("人物标注已添加", toTagDto(saved));
+        return ApiResponse.success("人物标注已添加", toTagDto(saved, Optional.empty()));
     }
 
     @Operation(summary = "删除照片人物标注")
@@ -271,7 +288,24 @@ public class FamilyGalleryController {
         return ApiResponse.success("标注已移除", null);
     }
 
-    private Map<String, Object> toDto(FamilyPhoto photo, List<FamilyPhotoTag> tags) {
+    private Optional<PublicationAccess> viewerAccess(UserSubject subject, Long pubId) {
+        Optional<PublicationAccess> access = authorizationService.getAccess(subject.getUserId(), pubId);
+        return access.filter(value -> "VIEWER".equals(value.getRole()));
+    }
+
+    private boolean canExposeGalleryPhoto(Long pubId, List<FamilyPhotoTag> tags, Optional<PublicationAccess> access) {
+        if (access.isEmpty()) return true;
+        if (tags.isEmpty()) return false;
+        for (FamilyPhotoTag tag : tags) {
+            Optional<Person> person = personRepository.findByPublicationIdAndPersonId(pubId, tag.getPersonId());
+            if (person.isEmpty() || !viewProjector.canExposePhoto(access.get().getRedactionProfile(), person.get().getDeceased())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Map<String, Object> toDto(FamilyPhoto photo, List<FamilyPhotoTag> tags, Optional<PublicationAccess> access) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", photo.getId());
         map.put("publicationId", photo.getPublicationId());
@@ -283,15 +317,16 @@ public class FamilyGalleryController {
         map.put("story", photo.getStory() != null ? photo.getStory() : "");
         map.put("uploadedBy", photo.getUploadedBy() != null ? photo.getUploadedBy() : "");
         map.put("createdAt", photo.getCreatedAt() != null ? photo.getCreatedAt().toString() : "");
-        map.put("tags", tags.stream().map(this::toTagDto).toList());
+        map.put("tags", tags.stream().map(tag -> toTagDto(tag, access)).toList());
         return map;
     }
 
-    private Map<String, Object> toTagDto(FamilyPhotoTag tag) {
+    private Map<String, Object> toTagDto(FamilyPhotoTag tag, Optional<PublicationAccess> access) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", tag.getId());
         map.put("personId", tag.getPersonId());
-        map.put("personName", tag.getPersonName());
+        map.put("personName", access.map(value -> viewProjector.projectName(tag.getPersonName(), value.getRedactionProfile()))
+                .orElse(tag.getPersonName()));
         map.put("posX", tag.getPosX());
         map.put("posY", tag.getPosY());
         return map;

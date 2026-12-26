@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -252,6 +253,27 @@ class GedcomExporterTest {
 
         // 验证结束
         assertTrue(gedcom.contains("0 TRLR"));
+    }
+
+    @Test
+    void exportHeadDateUsesEnglishMonthUnderChineseDefaultLocale() {
+        Locale originalLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("zh-CN"));
+
+            PublicationData data = new PublicationData("测试", "", "", new LinkedHashMap<>(), new LinkedHashMap<>(), null);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            exporter.export(data, output);
+            String gedcom = output.toString(StandardCharsets.UTF_8);
+
+            String headDate = gedcom.lines()
+                    .filter(line -> line.startsWith("1 DATE "))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(headDate.matches("1 DATE \\d{1,2} (JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \\d{4}"), headDate);
+        } finally {
+            Locale.setDefault(originalLocale);
+        }
     }
 
     @Test

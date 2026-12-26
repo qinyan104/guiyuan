@@ -138,7 +138,8 @@ public class PublicationQueryService {
      */
     @Transactional(readOnly = true)
     public PublicationDetailResponse loadPublication(Long publicationId) {
-        return loadPublication(publicationId, null);
+        // Internal no-subject callers have no publication access context. Never expand mounts here.
+        return loadPublication(publicationId, null, false);
     }
 
     @Transactional(readOnly = true)

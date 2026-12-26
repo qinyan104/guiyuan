@@ -104,8 +104,22 @@ export function buildBranchMergePreview(
     blockers.push('两位人物都已有下游家庭，暂不支持自动合并')
   }
 
-  // ponytail: preview mirrors the backend's stable merge prefix; move this to a preview API if merge rules grow.
-  const prefix = `merged_${targetPublicationId}_`
+  // Keep prefix allocation aligned with BranchMergeService.resolveMergePrefix.
+  const basePrefix = `merged_${targetPublicationId}_`
+  const hasPrefix = (prefix: string) =>
+    [...Object.keys(localPeople), ...Object.keys(localFamilies)].some(id => id.startsWith(prefix))
+  let prefix = basePrefix
+  if (hasPrefix(basePrefix)) {
+    const mountPointDbId = (mountPerson as PersonWithDbId).dbId
+    prefix = mountPointDbId === undefined ? `${basePrefix}2_` : `merged_${targetPublicationId}_${mountPointDbId}_`
+    let suffix = mountPointDbId === undefined ? 3 : 2
+    while (hasPrefix(prefix)) {
+      prefix =
+        mountPointDbId === undefined
+          ? `${basePrefix}${suffix++}_`
+          : `merged_${targetPublicationId}_${mountPointDbId}_${suffix++}_`
+    }
+  }
   const mappedPersonIds = new Map<string, string>([[rootPersonId, mountPersonId]])
   let addedPeople = 0
   for (const personId of includedPeople) {

@@ -13,7 +13,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LoginRateLimitFilterTest {
 
     private static final int IP_LIMIT = 10;
+    private static final int REGISTRATION_LIMIT = 3;
     private static final String LOGIN_PATH = "/api/auth/login";
+    private static final String REGISTRATION_PATH = "/api/auth/register";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private LoginRateLimitFilter filter;
@@ -31,6 +33,46 @@ class LoginRateLimitFilterTest {
 
         filter.doFilter(request, response, chain);
         assertThat(response.getStatus()).isNotEqualTo(429);
+    }
+
+    @Test
+    void registrationPost_countsSuccessfulRequestsAndReturnsRetryAfterAtLimit() throws Exception {
+        for (int i = 0; i < REGISTRATION_LIMIT; i++) {
+            MockHttpServletResponse allowed = attemptRegistration("192.168.1.20");
+            assertThat(allowed.getStatus()).isEqualTo(200);
+        }
+
+        MockHttpServletResponse blocked = attemptRegistration("192.168.1.20");
+        assertThat(blocked.getStatus()).isEqualTo(429);
+        assertThat(blocked.getHeader("Retry-After")).isNotBlank();
+        assertThat(blocked.getContentAsString()).contains("注册请求过于频繁");
+    }
+
+    @Test
+    void registrationAndLoginUseSeparateBuckets() throws Exception {
+        for (int i = 0; i < REGISTRATION_LIMIT; i++) {
+            attemptRegistration("192.168.1.21");
+        }
+
+        assertThat(createLoginResponse("192.168.1.21").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void registrationUsesTrustedProxyClientIp() throws Exception {
+        filter = new LoginRateLimitFilter(objectMapper, "172.30.0.10");
+        for (int i = 0; i < REGISTRATION_LIMIT; i++) {
+            MockHttpServletRequest request = createRegistrationRequest("172.30.0.10");
+            request.addHeader("X-Real-IP", "198.51.100.20");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+        }
+        MockHttpServletRequest request = createRegistrationRequest("172.30.0.10");
+        request.addHeader("X-Real-IP", "198.51.100.20");
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        filter.doFilter(request, blocked, new MockFilterChain());
+        assertThat(blocked.getStatus()).isEqualTo(429);
+
+        assertThat(attemptRegistration("198.51.100.21").getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -236,6 +278,26 @@ class LoginRateLimitFilterTest {
             failedProxiedLogin("172.30.0.10", "203.0.113." + i);
         }
         assertThat(proxiedLogin("172.30.0.10", "203.0.113.99").getStatus()).isEqualTo(429);
+    }
+
+    private MockHttpServletResponse attemptRegistration(String ip) throws Exception {
+        MockHttpServletRequest request = createRegistrationRequest(ip);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
+    }
+
+    private MockHttpServletRequest createRegistrationRequest(String ip) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", REGISTRATION_PATH);
+        request.setRemoteAddr(ip);
+        return request;
+    }
+
+    private MockHttpServletResponse createLoginResponse(String ip) throws Exception {
+        MockHttpServletRequest request = createLoginRequest(ip);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
     }
 
     private void failedProxiedLogin(String proxy, String client) throws Exception {

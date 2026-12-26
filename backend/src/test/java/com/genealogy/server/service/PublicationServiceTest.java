@@ -347,6 +347,7 @@ class PublicationServiceTest {
         
         // Mock the federated data loader
         doAnswer(invocation -> {
+            assertThat(invocation.getArgument(6, Boolean.class)).isFalse();
             Map<String, com.genealogy.server.types.Person> people = invocation.getArgument(3);
             Map<String, Object> personJson = new LinkedHashMap<>();
             personJson.put("id", "p1");
@@ -359,7 +360,7 @@ class PublicationServiceTest {
             personJson.put("mountPointTarget", mountTarget);
             people.put("p1", PayloadJson.convert(personJson, com.genealogy.server.types.Person.class));
             return null;
-        }).when(treeLoader).loadFederatedData(any(), any(Integer.class), any(String.class), any(Map.class), any(Map.class), any());
+        }).when(treeLoader).loadFederatedData(any(), any(Integer.class), any(String.class), any(Map.class), any(Map.class), any(), eq(false));
 
         Map<String, Object> response = PayloadJson.legacyMap(publicationService.loadPublication(100L));
 

@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DashboardView from './DashboardView.vue'
-import { listPublications } from '../api/publication'
+import { createPublication, listPublications } from '../api/publication'
 
 const push = vi.fn()
 
@@ -50,6 +50,7 @@ describe('DashboardView', () => {
   beforeEach(() => {
     push.mockReset()
     vi.mocked(listPublications).mockReset()
+    vi.mocked(createPublication).mockReset()
 
     vi.mocked(listPublications).mockResolvedValue([
       {
@@ -64,6 +65,68 @@ describe('DashboardView', () => {
         lastActivityAction: 'UPDATE_PUB',
       },
     ])
+  })
+
+  it('prevents duplicate creation while a dashboard request is pending', async () => {
+    let resolveCreate!: (id: number) => void
+    vi.mocked(createPublication).mockImplementation(
+      () =>
+        new Promise(resolve => {
+          resolveCreate = resolve
+        }),
+    )
+
+    const wrapper = mount(DashboardView, {
+      global: { stubs: { Teleport: { template: '<div><slot /></div>' } } },
+    })
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find(button => button.text().includes('新建族谱'))
+      ?.trigger('click')
+    const inputs = wrapper.findAll('input')
+    await inputs[0].setValue('测试族谱')
+
+    await inputs[0].trigger('keyup.enter')
+    await inputs[1].trigger('keyup.enter')
+    const submit = wrapper.findAll('button').find(button => button.text().includes('创建中'))
+    expect(submit?.attributes('disabled')).toBeDefined()
+    expect(submit?.attributes('aria-busy')).toBe('true')
+    expect(createPublication).toHaveBeenCalledTimes(1)
+
+    resolveCreate(42)
+    await flushPromises()
+  })
+
+  it('keeps the dashboard create dialog open and allows retry after failure', async () => {
+    vi.mocked(createPublication).mockRejectedValueOnce(new Error('网络错误')).mockResolvedValueOnce(43)
+
+    const wrapper = mount(DashboardView, {
+      global: { stubs: { Teleport: { template: '<div><slot /></div>' } } },
+    })
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find(button => button.text().includes('新建族谱'))
+      ?.trigger('click')
+    await wrapper.findAll('input')[0].setValue('重试族谱')
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === '创建')
+      ?.trigger('click')
+    await flushPromises()
+
+    const dialog = wrapper.findAll('[role="dialog"]').find(item => item.text().includes('创建新族谱'))!
+    expect(dialog.find('[role="alert"]').text()).toContain('创建失败: 网络错误')
+    expect(dialog.exists()).toBe(true)
+
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === '创建')
+      ?.trigger('click')
+    await flushPromises()
+    expect(createPublication).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledWith({ name: 'workbench', params: { id: 43 } })
   })
 
   it('renders the latest publication title and access link', async () => {

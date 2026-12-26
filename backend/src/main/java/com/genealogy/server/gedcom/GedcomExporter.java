@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -33,7 +34,7 @@ public class GedcomExporter {
         w.println("1 SOUR GUIYUAN");
         w.println("2 VERS 1.0");
         w.println("1 DEST GEDCOM");
-        w.println("1 DATE " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy")).toUpperCase());
+        w.println("1 DATE " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)).toUpperCase(Locale.ENGLISH));
         w.println("1 GEDC");
         w.println("2 VERS 5.5");
         w.println("2 FORM LINEAGE-LINKED");

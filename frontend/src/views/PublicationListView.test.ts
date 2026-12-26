@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 
 import PublicationListView from './PublicationListView.vue'
-import { deletePublication, listPublications, createPublication } from '../api/publication'
+import { deletePublication, listPublications, createPublication, updatePublicationMetadata } from '../api/publication'
+import { redeemClaimInvite } from '../api/claim'
 import { useLexiconStore } from '../stores/lexicon'
 
 const push = vi.fn()
@@ -23,6 +24,10 @@ vi.mock('../api/publication', () => ({
   createPublication: vi.fn(),
   deletePublication: vi.fn(),
   updatePublicationMetadata: vi.fn(),
+}))
+
+vi.mock('../api/claim', () => ({
+  redeemClaimInvite: vi.fn(),
 }))
 
 enableAutoUnmount(afterEach)
@@ -62,6 +67,8 @@ describe('PublicationListView', () => {
     vi.mocked(listPublications).mockReset()
     vi.mocked(deletePublication).mockReset()
     vi.mocked(createPublication).mockReset()
+    vi.mocked(updatePublicationMetadata).mockReset()
+    vi.mocked(redeemClaimInvite).mockReset()
 
     vi.mocked(listPublications).mockResolvedValue([
       {
@@ -202,6 +209,78 @@ describe('PublicationListView', () => {
     await cloneBtn.trigger('click')
     await flushPromises()
     expect(createPublication).toHaveBeenCalled()
+  })
+
+  it('shows metadata save errors inside the open edit dialog', async () => {
+    vi.mocked(updatePublicationMetadata).mockRejectedValueOnce(new Error('保存服务不可用'))
+
+    const wrapper = mountView()
+    await flushPromises()
+    await openCardMenu(wrapper)
+    menuItemByText('编辑属性')?.click()
+    await flushPromises()
+
+    const dialog = wrapper.findAll('[role="dialog"]').find(item => item.find('#edit-pub-title').exists())!
+    await dialog.find('[data-slot="dialog-footer"] button.base-btn--primary').trigger('click')
+    await flushPromises()
+
+    expect(dialog.find('[role="alert"]').text()).toContain('保存失败: 保存服务不可用')
+    expect(dialog.exists()).toBe(true)
+    await dialog.get('[aria-label="关闭通知"]').trigger('click')
+    expect(dialog.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('shows redeem errors inside the open claim dialog', async () => {
+    vi.mocked(redeemClaimInvite).mockRejectedValueOnce(new Error('认领码无效'))
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find(button => button.text().includes('输入认领码'))!
+      .trigger('click')
+    await wrapper.get('#pub-redeem-code').setValue('12345678')
+    await wrapper
+      .findAll('[role="dialog"]')
+      .at(-1)!
+      .find('[data-slot="dialog-footer"] button.base-btn--primary')
+      .trigger('click')
+    await flushPromises()
+
+    const dialog = wrapper.findAll('[role="dialog"]').find(item => item.find('#pub-redeem-code').exists())!
+    expect(dialog.find('[role="alert"]').text()).toContain('认领码兑换失败: 认领码无效')
+    expect(dialog.exists()).toBe(true)
+  })
+
+  it('shows creation errors and keeps the dialog available for retry', async () => {
+    vi.mocked(createPublication).mockRejectedValueOnce(new Error('服务暂时不可用')).mockResolvedValueOnce(99)
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const createTrigger = wrapper.findAll('button').find(button => button.text().includes('新建族谱'))
+    expect(createTrigger).toBeDefined()
+    await createTrigger!.trigger('click')
+    await flushPromises()
+    const dialog = () => wrapper.findAll('[role="dialog"]').find(item => item.find('#create-pub-title').exists())!
+    await wrapper.get('#create-pub-title').setValue('王氏宗谱')
+    await wrapper.get('#create-pub-subtitle').setValue('续修卷')
+    const submitButton = () => dialog().find('[data-slot="dialog-footer"] button.base-btn--primary')
+    await submitButton().trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('创建失败: 服务暂时不可用')
+    expect(dialog().exists()).toBe(true)
+    expect(wrapper.get('#create-pub-title').element).toHaveProperty('value', '王氏宗谱')
+    expect(wrapper.get('#create-pub-subtitle').element).toHaveProperty('value', '续修卷')
+    expect(submitButton().text()).toContain('立即创建')
+
+    await submitButton().trigger('click')
+    await flushPromises()
+
+    expect(createPublication).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(push).toHaveBeenCalledWith({ name: 'workbench', params: { id: 99 } })
   })
 
   it('renders unified standard publication list copy consistently', async () => {

@@ -74,6 +74,7 @@ const inboxItems = ref<DashboardInboxItem[]>([])
 const loading = ref(true)
 const secondaryLoading = ref(false)
 const pageError = ref<string | null>(null)
+const creating = ref(false)
 
 const activityFilter = ref<'edits' | 'all'>('edits')
 const maintenanceOpen = ref(false)
@@ -85,6 +86,7 @@ const backupLoading = ref(false)
 const showCreateDialog = ref(false)
 const newTitle = ref('')
 const newSubtitle = ref('')
+const dialogError = ref('')
 
 async function loadSecondaryData(pubs: PublicationSummary[]) {
   secondaryLoading.value = true
@@ -298,6 +300,8 @@ const visibleActivityLogs = computed(() => {
 })
 
 async function handleCreateFromDashboard() {
+  if (creating.value) return
+  creating.value = true
   const title = newTitle.value.trim() || '未命名族谱'
   try {
     const id = await createPublication(
@@ -307,7 +311,9 @@ async function handleCreateFromDashboard() {
     )
     router.push({ name: 'workbench', params: { id } })
   } catch (err: unknown) {
-    feedback.setError('创建失败: ' + getUserErrorMessage(err, '未知错误'))
+    dialogError.value = '创建失败: ' + getUserErrorMessage(err, '未知错误')
+  } finally {
+    creating.value = false
   }
 }
 </script>
@@ -319,7 +325,7 @@ async function handleCreateFromDashboard() {
     <!-- 顶栏：单一主 CTA，不重复塞入认领码 -->
     <PoeticHeader :title="lexicon.dashboard.headerTitle">
       <template #extra>
-        <BaseButton variant="primary" size="sm" @click="showCreateDialog = true">
+        <BaseButton variant="primary" size="sm" @click="dialogError = ''; showCreateDialog = true">
           <Plus :stroke-width="1.5" class="size-3.5" />
           {{ lexicon.dashboard.quickActionTitle }}
         </BaseButton>
@@ -630,7 +636,7 @@ async function handleCreateFromDashboard() {
       <h2 class="m-0 text-xl font-semibold text-[var(--tone-ink)]">{{ lexicon.dashboard.welcomeTitle }}</h2>
       <p class="m-0 max-w-md text-sm leading-relaxed text-[var(--tone-ink-muted)]">{{ lexicon.dashboard.welcomeDesc }}</p>
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2.5">
-        <BaseButton variant="primary" @click="showCreateDialog = true">
+        <BaseButton variant="primary" @click="dialogError = ''; showCreateDialog = true">
           <Plus :stroke-width="1.5" class="size-4" />
           创建第一个族谱
         </BaseButton>
@@ -643,6 +649,7 @@ async function handleCreateFromDashboard() {
 
     <!-- 创建新族谱弹窗 -->
     <BaseDialog :visible="showCreateDialog" title="创建新族谱" maxWidth="440px" @update:visible="showCreateDialog = $event">
+      <FeedbackStrip v-if="dialogError" :errorMessage="dialogError" @dismiss="dialogError = ''" />
       <p class="m-0 mb-4 text-sm text-[var(--tone-ink-muted)]">输入族谱名称后即可进入世系画布开始编撰。</p>
       <div class="flex flex-col gap-3.5">
         <div class="flex flex-col gap-1.5">
@@ -666,7 +673,9 @@ async function handleCreateFromDashboard() {
       </div>
       <template #footer>
         <BaseButton variant="ghost" @click="showCreateDialog = false">取消</BaseButton>
-        <BaseButton variant="primary" @click="handleCreateFromDashboard">创建</BaseButton>
+        <BaseButton variant="primary" :disabled="creating" :aria-busy="creating" @click="handleCreateFromDashboard">
+          {{ creating ? '创建中...' : '创建' }}
+        </BaseButton>
       </template>
     </BaseDialog>
   </div>

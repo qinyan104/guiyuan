@@ -27,6 +27,9 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -75,6 +78,36 @@ class PersonClaimControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.code").value("ABCD2345"));
+    }
+
+    @Test
+    void submitClaimRequiresReadPermissionBeforeCallingService() throws Exception {
+        doNothing().when(authorizationService).require(any(UserSubject.class), eq(7L), eq(AccessPermission.READ_REDACTED));
+        when(claimService.submitClaimRequest(7L, 10L, 1L, "I am this person"))
+                .thenReturn(Map.of("claimId", 100L, "personName", "张三"));
+
+        mockMvc.perform(post("/api/publications/7/claims")
+                        .requestAttr("currentUsername", "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"personDbId\":10,\"verifyNote\":\"I am this person\"}"))
+                .andExpect(status().isOk());
+
+        verify(authorizationService).require(any(UserSubject.class), eq(7L), eq(AccessPermission.READ_REDACTED));
+        verify(claimService).submitClaimRequest(7L, 10L, 1L, "I am this person");
+    }
+
+    @Test
+    void submitClaimDoesNotCallServiceWithoutReadPermission() throws Exception {
+        doThrow(new com.genealogy.server.exception.ForbiddenException("forbidden"))
+                .when(authorizationService).require(any(UserSubject.class), eq(7L), eq(AccessPermission.READ_REDACTED));
+
+        mockMvc.perform(post("/api/publications/7/claims")
+                        .requestAttr("currentUsername", "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"personDbId\":10}"))
+                .andExpect(status().isForbidden());
+
+        verify(claimService, never()).submitClaimRequest(any(), any(), any(), any());
     }
 
     @Test

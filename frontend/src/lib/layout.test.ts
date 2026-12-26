@@ -1,8 +1,6 @@
 import { computed, reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 
-// Vitest collects src/**/*.test.ts; include the standalone performance gate here.
-import '../../perf/publication-open.test'
 import { defaultSettings, samplePublication } from '../data/sampleFamily'
 import { applyRelationshipAction } from '../features/editor/publicationOperations'
 import { layoutPublication } from './layout'

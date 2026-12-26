@@ -198,9 +198,9 @@ public class PublicationTreeLoader {
                 if (person.getTargetPublicationId() != null) {
                     Optional<Publication> targetPub = publicationCache
                             .computeIfAbsent(person.getTargetPublicationId(), publicationRepository::findById);
-                    boolean canReadTarget = subject == null || authorizationService == null
-                            || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_FULL)
-                            || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_REDACTED);
+                    boolean canReadTarget = subject != null && authorizationService != null
+                            && (authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_FULL)
+                            || authorizationService.can(subject, person.getTargetPublicationId(), AccessPermission.READ_REDACTED));
                     if (canReadTarget) {
                         MountSummary summary = !expandMounts ? new MountSummary(person.getTargetPublicationId(),
                                 targetPub.map(Publication::getTitle).orElse(null),

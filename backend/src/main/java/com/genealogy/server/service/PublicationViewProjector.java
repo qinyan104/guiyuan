@@ -90,12 +90,19 @@ public class PublicationViewProjector {
             JsonNode entries = objectMapper.readTree(detail == null ? "" : detail);
             if (entries == null || !entries.isArray()) return "族谱资料变更（详情已隐藏）";
             for (JsonNode entry : entries) {
-                if (!entry.path("changes").isArray()) return "族谱资料变更（详情已隐藏）";
+                if (!(entry instanceof ObjectNode entryObject) || !entry.path("changes").isArray()) {
+                    return "族谱资料变更（详情已隐藏）";
+                }
+                if (shouldRedact(profile.name(), false)) {
+                    entryObject.put("personName", "已隐藏");
+                } else if ("MASK".equals(profile.name())) {
+                    entryObject.put("personName", maskName(entry.path("personName").asText(null)));
+                }
                 for (JsonNode change : entry.path("changes")) {
                     if (!(change instanceof ObjectNode object)) return "族谱资料变更（详情已隐藏）";
                     String field = change.path("field").asText();
                     String rule = switch (field) {
-                        case "birth", "death", "birthYear", "deathYear", "birthCalendar", "deathCalendar", "age" ->
+                        case "birth", "death", "birthYear", "deathYear", "birthCalendar", "deathCalendar", "age", "deceased" ->
                                 profile.dates();
                         case "note" -> profile.note();
                         case "avatarUrl", "photoId", "photoBase64" -> profile.photo();
@@ -151,6 +158,13 @@ public class PublicationViewProjector {
     public boolean canExposePhoto(String profileJson, Boolean deceased) {
         RedactionProfile profile = parseProfile(profileJson);
         return !shouldRedact(profile.photo(), Boolean.TRUE.equals(deceased));
+    }
+
+    public String projectName(String name, String profileJson) {
+        RedactionProfile profile = parseProfile(profileJson);
+        if (shouldRedact(profile.name(), false)) return "已隐藏";
+        if ("MASK".equals(profile.name())) return maskName(name);
+        return name;
     }
 
     /**

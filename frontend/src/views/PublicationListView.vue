@@ -72,6 +72,7 @@ const collabDialogPubId = ref<number | null>(null)
 const showRedeemDialog = ref(false)
 const redeemCode = ref('')
 const redeeming = ref(false)
+const dialogError = ref('')
 
 const activeSection = ref<'archive' | 'templates'>(route.query.tab === 'templates' ? 'templates' : 'archive')
 const pinnedOnly = ref(false)
@@ -159,6 +160,7 @@ function previewSample(sampleId: string) {
 }
 
 function openEditDialog(pub: PublicationSummary) {
+  dialogError.value = ''
   editingId.value = pub.id
   editingRevision.value = pub.revision
   editForm.value = {
@@ -190,7 +192,7 @@ async function handleEditSave() {
     showEditDialog.value = false
     await loadPublications()
   } catch (err: unknown) {
-    feedback.setError('保存失败: ' + getUserErrorMessage(err, '未知错误'))
+    dialogError.value = '保存失败: ' + getUserErrorMessage(err, '未知错误')
   } finally {
     saving.value = false
   }
@@ -209,8 +211,8 @@ async function handleCreate() {
     newTitle.value = ''
     newSubtitle.value = ''
     router.push({ name: 'workbench', params: { id } })
-  } catch {
-    // error handled silently
+  } catch (err: unknown) {
+    dialogError.value = '创建失败: ' + getUserErrorMessage(err, '未知错误')
   } finally {
     creating.value = false
   }
@@ -254,7 +256,7 @@ async function handleRedeemClaimCode() {
     activePublicationStore.syncPublications(publications.value)
     feedback.setStatus(`已成功认领「${res.personName}」，现在可以打开族谱查看与修订。`)
   } catch (err: unknown) {
-    feedback.setError('认领码兑换失败: ' + getUserErrorMessage(err, '请检查认领码是否有效'))
+    dialogError.value = '认领码兑换失败: ' + getUserErrorMessage(err, '请检查认领码是否有效')
   } finally {
     redeeming.value = false
   }
@@ -294,10 +296,10 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
       :badge="!loading ? `${publications.length} 部` : undefined"
     >
       <template #extra>
-        <BaseButton variant="ghost" size="sm" @click="showRedeemDialog = true">
+        <BaseButton variant="ghost" size="sm" @click="dialogError = ''; showRedeemDialog = true">
           输入认领码
         </BaseButton>
-        <BaseButton variant="primary" size="sm" @click="showCreateDialog = true">
+        <BaseButton variant="primary" size="sm" @click="dialogError = ''; showCreateDialog = true">
           <Plus :stroke-width="1.5" class="size-3.5" />
           {{ lexicon.publications.createBtn }}
         </BaseButton>
@@ -356,7 +358,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
           :description="lexicon.publications.emptyDesc"
         >
           <div class="flex flex-wrap items-center justify-center gap-2">
-            <BaseButton variant="primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
+            <BaseButton variant="primary" @click="dialogError = ''; showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
             <BaseButton variant="secondary" @click="activeSection = 'templates'">浏览官方范本</BaseButton>
           </div>
         </BaseEmptyState>
@@ -404,6 +406,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 
     <!-- 认领码兑换弹窗（避免内联撑开导致列表跳动） -->
     <BaseDialog :visible="showRedeemDialog" title="输入人物认领码" maxWidth="420px" @update:visible="showRedeemDialog = $event">
+      <FeedbackStrip v-if="dialogError" :errorMessage="dialogError" @dismiss="dialogError = ''" />
       <div class="flex flex-col gap-3">
         <p class="m-0 text-sm text-[var(--tone-ink-muted)]">输入族谱管理者提供的 8 位认领码，关联对应人物档案并获得协同权限。</p>
         <div class="flex flex-col gap-1.5">
@@ -427,6 +430,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 
     <!-- 新建族谱弹窗 -->
     <BaseDialog :visible="showCreateDialog" :title="lexicon.publications.createModalTitle" maxWidth="460px" @update:visible="showCreateDialog = $event">
+      <FeedbackStrip v-if="dialogError" :errorMessage="dialogError" @dismiss="dialogError = ''" />
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-1.5">
           <Label for="create-pub-title">宗谱名称</Label>
@@ -447,6 +451,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
 
     <!-- 编辑属性弹窗 -->
     <BaseDialog :visible="showEditDialog" :title="lexicon.publications.editModalTitle" maxWidth="640px" @update:visible="showEditDialog = $event">
+      <FeedbackStrip v-if="dialogError" :errorMessage="dialogError" @dismiss="dialogError = ''" />
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div class="flex flex-col gap-1.5">
           <Label for="edit-pub-title">宗谱名称</Label>

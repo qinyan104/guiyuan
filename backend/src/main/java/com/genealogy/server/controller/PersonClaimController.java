@@ -69,7 +69,9 @@ public class PersonClaimController {
             @PathVariable @Positive Long pubId,
             @Valid @RequestBody(required = false) SubmitClaimRequest body,
             HttpServletRequest request) {
-        Long userId = currentUserResolver.requireUserId(request);
+        UserSubject subject = currentUserResolver.requireSubject(request);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
+        Long userId = subject.getUserId();
         if (body == null || body.personDbId() == null || body.personDbId() <= 0) {
             throw new BadRequestException("无效的 personDbId");
         }
