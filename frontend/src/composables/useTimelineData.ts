@@ -1,7 +1,9 @@
 import { computed, ref, type ComputedRef } from 'vue'
 import { resolveExactDate, resolvePersonYear } from '../lib/dateUtils'
 import { getHistoricalEra, type HistoricalDateInfo } from '../lib/dynastyUtils'
-import type { FamilyUnit, Person, PublicationData } from '../types/family'
+import { computeGenerationMap } from '../lib/generationMap'
+import { isPersonDeceased } from '../lib/personStatus'
+import type { Person, PublicationData } from '../types/family'
 
 export interface TimelineEvent {
   person: Person
@@ -15,13 +17,47 @@ export interface TimelineEvent {
   ageAtDeath?: number
 }
 
+export interface TimelineYearGroup {
+  year: number
+  eraLabel: string
+  events: TimelineEvent[]
+}
+
+export interface TimelineCenturyGroup {
+  centuryStart: number
+  eraName: string
+  events: TimelineEvent[]
+  yearGroups: TimelineYearGroup[]
+  births: number
+  deaths: number
+  people: number
+}
+
 export interface LifespanItem {
   person: Person
   generation?: number
   birthYear: number
   deathYear: number | null
   lifespan: number | null
+  isOngoing: boolean
   era: HistoricalDateInfo
+}
+
+export interface SpectrumTick {
+  year: number
+  leftPercent: number
+}
+
+function formatCleanEraLabel(year: number, era: HistoricalDateInfo): string {
+  if (!era.fullLabel) return ''
+  // 现代年份去掉冗余的「公元XXXX年」，保留干支生肖等简洁信息
+  if (year >= 1949) {
+    const cleaned = era.fullLabel
+      .replace(new RegExp(`公元\\s*${year}\\s*年?`, 'g'), '')
+      .replace(/^[\s·()（）]+|[\s·()（）]+$/g, '')
+    return cleaned
+  }
+  return era.fullLabel
 }
 
 export function useTimelineData(pubData: ComputedRef<PublicationData>) {
@@ -29,44 +65,10 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
   const filterType = ref<'all' | 'birth' | 'death'>('all')
   const searchQuery = ref('')
   const selectedGeneration = ref<number | null>(null)
-  const families = computed<Record<string, FamilyUnit>>(() => pubData.value.families ?? {})
 
-  const generationMap = computed(() => {
-    const map = new Map<string, number>()
-    const rootId = pubData.value.focusFamilyId
-    const rootFamily = rootId ? families.value[rootId] : Object.values(families.value)[0]
-    if (!rootFamily) return map
+  const generationMap = computed(() => computeGenerationMap(pubData.value))
 
-    const queue: Array<{ personId: string; generation: number }> = []
-    for (const adultId of rootFamily.adults) {
-      if (adultId && !map.has(adultId)) {
-        map.set(adultId, 1)
-        queue.push({ personId: adultId, generation: 1 })
-      }
-    }
-
-    let head = 0
-    const familyList = Object.values(families.value)
-    while (head < queue.length) {
-      const current = queue[head++]
-      for (const family of familyList) {
-        if (!family.adults.includes(current.personId)) continue
-        for (const spouseId of family.adults) {
-          if (spouseId && !map.has(spouseId)) {
-            map.set(spouseId, current.generation)
-            queue.push({ personId: spouseId, generation: current.generation })
-          }
-        }
-        for (const childId of family.children) {
-          if (childId && !map.has(childId)) {
-            map.set(childId, current.generation + 1)
-            queue.push({ personId: childId, generation: current.generation + 1 })
-          }
-        }
-      }
-    }
-    return map
-  })
+  const totalPeopleCount = computed(() => Object.keys(pubData.value.people ?? {}).length)
 
   const allEvents = computed<TimelineEvent[]>(() => {
     const events: TimelineEvent[] = []
@@ -133,7 +135,7 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
     })
   })
 
-  const centuryGroups = computed(() => {
+  const centuryGroups = computed<TimelineCenturyGroup[]>(() => {
     const groups = new Map<number, TimelineEvent[]>()
     for (const event of filteredEvents.value) {
       if (!groups.has(event.centuryStart)) groups.set(event.centuryStart, [])
@@ -141,14 +143,31 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
     }
     return Array.from(groups.entries())
       .sort((a, b) => a[0] - b[0])
-      .map(([centuryStart, events]) => ({
-        centuryStart,
-        eraName: events[0]?.era.dynasty ?? '',
-        events,
-        births: events.filter(event => event.type === 'birth').length,
-        deaths: events.filter(event => event.type === 'death').length,
-        people: new Set(events.map(event => event.person.id)).size,
-      }))
+      .map(([centuryStart, events]) => {
+        const byYear = new Map<number, TimelineEvent[]>()
+        for (const ev of events) {
+          const list = byYear.get(ev.year)
+          if (list) list.push(ev)
+          else byYear.set(ev.year, [ev])
+        }
+        const yearGroups: TimelineYearGroup[] = Array.from(byYear.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([year, list]) => ({
+            year,
+            eraLabel: formatCleanEraLabel(year, list[0].era),
+            events: list,
+          }))
+
+        return {
+          centuryStart,
+          eraName: events[0]?.era.dynasty ?? '',
+          events,
+          yearGroups,
+          births: events.filter(event => event.type === 'birth').length,
+          deaths: events.filter(event => event.type === 'death').length,
+          people: new Set(events.map(event => event.person.id)).size,
+        }
+      })
   })
 
   const lifespanItems = computed<LifespanItem[]>(() => {
@@ -160,6 +179,7 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
       const deathYear = resolvePersonYear(person.deathYear, person.death)
       const generation = generationMap.value.get(person.id)
       const lifespan = deathYear !== null && deathYear >= birthYear ? deathYear - birthYear : null
+      const isOngoing = deathYear === null && !isPersonDeceased(person)
       if (selectedGeneration.value !== null && generation !== selectedGeneration.value) continue
       if (query) {
         const matchesName = person.name.toLowerCase().includes(query)
@@ -167,7 +187,7 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
           String(birthYear).includes(query) || (deathYear !== null && String(deathYear).includes(query))
         if (!matchesName && !matchesYear) continue
       }
-      items.push({ person, generation, birthYear, deathYear, lifespan, era: getHistoricalEra(birthYear) })
+      items.push({ person, generation, birthYear, deathYear, lifespan, isOngoing, era: getHistoricalEra(birthYear) })
     }
     return items.sort((a, b) => a.birthYear - b.birthYear)
   })
@@ -179,6 +199,30 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
   const span = computed(() => (earliest.value !== null && latest.value !== null ? latest.value - earliest.value : null))
   const totalEvents = computed(() => allEvents.value.length)
   const distinctPeople = computed(() => new Set(allEvents.value.map(event => event.person.id)).size)
+  const coveragePercent = computed(() =>
+    totalPeopleCount.value > 0 ? Math.round((distinctPeople.value / totalPeopleCount.value) * 100) : 0,
+  )
+
+  const spectrumTicks = computed<SpectrumTick[]>(() => {
+    const start = minYear.value
+    const end = maxYear.value
+    const total = end - start
+    if (total <= 0) return []
+
+    const rawStep = total / 4
+    const niceSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500]
+    const step = niceSteps.find(s => s >= rawStep) ?? Math.ceil(rawStep / 100) * 100
+    const firstTick = Math.ceil(start / step) * step
+
+    const ticks: SpectrumTick[] = []
+    for (let y = firstTick; y < end; y += step) {
+      const leftPercent = ((y - start) / total) * 100
+      if (leftPercent >= 4 && leftPercent <= 96) {
+        ticks.push({ year: y, leftPercent })
+      }
+    }
+    return ticks
+  })
 
   function centuryLabel(centuryStart: number): string {
     if (centuryStart < 0) return `公元前 ${Math.abs(centuryStart)} 年代`
@@ -193,8 +237,20 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
 
   function getLifespanBarWidth(item: LifespanItem): number {
     const total = maxYear.value - minYear.value || 1
-    const end = item.deathYear ?? item.birthYear + (item.lifespan ?? 60)
-    return Math.max(1.5, Math.min(100, (Math.max(1, end - item.birthYear) / total) * 100))
+    const currentYear = new Date().getFullYear()
+    let end: number
+    if (item.deathYear !== null) {
+      end = item.deathYear
+    } else if (item.isOngoing && item.birthYear >= currentYear - 110) {
+      // 现代在世族人截断到当前年份与时间轴最大值之间，避免虚构未来年份
+      end = Math.min(Math.max(currentYear, maxYear.value), currentYear)
+      end = Math.min(end, maxYear.value)
+    } else {
+      end = Math.min(item.birthYear + (item.lifespan ?? 60), maxYear.value)
+    }
+    const left = getLifespanBarLeft(item.birthYear)
+    const width = (Math.max(1, end - item.birthYear) / total) * 100
+    return Math.max(1.5, Math.min(100 - left, width))
   }
 
   return {
@@ -202,11 +258,14 @@ export function useTimelineData(pubData: ComputedRef<PublicationData>) {
     filterType,
     searchQuery,
     selectedGeneration,
+    totalPeopleCount,
+    coveragePercent,
     allEvents,
     availableGenerations,
     filteredEvents,
     centuryGroups,
     lifespanItems,
+    spectrumTicks,
     minYear,
     maxYear,
     earliest,

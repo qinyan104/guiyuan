@@ -1,14 +1,41 @@
 import { computed, type ComputedRef } from 'vue'
 import { resolvePersonYear } from '../lib/dateUtils'
-import type { FamilyUnit, Person, PublicationData } from '../types/family'
+import { computeGenerationMap } from '../lib/generationMap'
+import { isPersonDeceased } from '../lib/personStatus'
+import type { Person, PublicationData } from '../types/family'
+
+export interface CompletenessItem {
+  key: string
+  label: string
+  filled: number
+  total: number
+  percent: number
+}
+
+const HONORIFIC_STOP_CHARS = new Set([
+  '氏',
+  '公',
+  '母',
+  '主',
+  '妃',
+  '后',
+  '王',
+  '君',
+  '娘',
+  '姐',
+  '妹',
+  '哥',
+  '弟',
+])
 
 export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
   const people = computed<Person[]>(() => Object.values(pubData.value.people ?? {}))
   const totalCount = computed(() => people.value.length)
 
-  // ── 性别与在世统计 ──
+  // ── 性别与在世统计（统一使用 isPersonDeceased 口径） ──
   const maleCount = computed(() => people.value.filter(p => p.gender === 'male').length)
-  const deceasedCount = computed(() => people.value.filter(p => p.deceased).length)
+  const femaleCount = computed(() => people.value.filter(p => p.gender === 'female').length)
+  const deceasedCount = computed(() => people.value.filter(p => isPersonDeceased(p)).length)
   const aliveCount = computed(() => totalCount.value - deceasedCount.value)
   const malePercent = computed(() => (totalCount.value ? Math.round((maleCount.value / totalCount.value) * 100) : 0))
 
@@ -23,44 +50,8 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
     }
   })
 
-  // ── 世代计算与世代金字塔 ──
-  const families = computed<Record<string, FamilyUnit>>(() => pubData.value.families ?? {})
-  const generationMap = computed(() => {
-    const map = new Map<string, number>()
-    const rootId = pubData.value.focusFamilyId
-    const rootFamily = rootId ? families.value[rootId] : Object.values(families.value)[0]
-    if (!rootFamily) return map
-
-    const queue: Array<{ personId: string; generation: number }> = []
-    for (const adultId of rootFamily.adults) {
-      if (adultId && !map.has(adultId)) {
-        map.set(adultId, 1)
-        queue.push({ personId: adultId, generation: 1 })
-      }
-    }
-
-    let head = 0
-    const famList = Object.values(families.value)
-    while (head < queue.length) {
-      const cur = queue[head++]
-      for (const fam of famList) {
-        if (!fam.adults.includes(cur.personId)) continue
-        for (const sid of fam.adults) {
-          if (sid && !map.has(sid)) {
-            map.set(sid, cur.generation)
-            queue.push({ personId: sid, generation: cur.generation })
-          }
-        }
-        for (const cid of fam.children) {
-          if (cid && !map.has(cid)) {
-            map.set(cid, cur.generation + 1)
-            queue.push({ personId: cid, generation: cur.generation + 1 })
-          }
-        }
-      }
-    }
-    return map
-  })
+  // ── 准确世代计算（复用统一 computeGenerationMap，不受 focusFamilyId 偏移影响） ──
+  const generationMap = computed(() => computeGenerationMap(pubData.value))
 
   const generationDistribution = computed(() => {
     const counts = new Map<number, number>()
@@ -101,8 +92,57 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
       const pInGen = people.value.filter(p => (generationMap.value.get(p.id) ?? 0) === g)
       const m = pInGen.filter(p => p.gender === 'male').length
       const f = pInGen.filter(p => p.gender === 'female').length
-      return { generation: g, count: c, male: m, female: f }
+      const unknown = Math.max(0, c - m - f)
+      return {
+        generation: g,
+        count: c,
+        male: m,
+        female: f,
+        unknown,
+        maleRatio: c > 0 ? (m / c) * 100 : 0,
+        femaleRatio: c > 0 ? (f / c) * 100 : 0,
+      }
     })
+  })
+
+  // ── 编修完整度体检 ──
+  const completenessItems = computed<CompletenessItem[]>(() => {
+    const total = totalCount.value
+    if (total === 0) return []
+
+    const linkedIds = new Set<string>()
+    for (const fam of Object.values(pubData.value.families ?? {})) {
+      if (fam.adults.length >= 2 || fam.children.length > 0) {
+        for (const id of fam.adults) linkedIds.add(id)
+        for (const id of fam.children) linkedIds.add(id)
+      }
+    }
+
+    const withBirth = people.value.filter(p => resolvePersonYear(p.birthYear, p.birth) !== null).length
+    const withRelations = people.value.filter(p => linkedIds.has(p.id)).length
+    const withTitleOrClan = people.value.filter(p => Boolean(p.titleName?.trim() || p.clan?.trim())).length
+    const withNote = people.value.filter(p => Boolean(p.note?.trim())).length
+
+    const toItem = (key: string, label: string, filled: number): CompletenessItem => ({
+      key,
+      label,
+      filled,
+      total,
+      percent: Math.round((filled / total) * 100),
+    })
+
+    return [
+      toItem('birth', '生年记录', withBirth),
+      toItem('relations', '血缘 / 姻亲关联', withRelations),
+      toItem('title', '字号 / 房支', withTitleOrClan),
+      toItem('note', '生平备注', withNote),
+    ]
+  })
+
+  const completenessScore = computed(() => {
+    if (completenessItems.value.length === 0) return 0
+    const sum = completenessItems.value.reduce((acc, item) => acc + item.percent, 0)
+    return Math.round(sum / completenessItems.value.length)
   })
 
   // ── 寿数与历史年代统计 ──
@@ -197,36 +237,51 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
     return latest - earliest
   })
 
-  // ── 昭穆字派高频字 (字辈分析) ──
-  const nameCharDist = computed(() => {
-    const counts = new Map<string, number>()
+  // ── 昭穆字派高频字（过滤称谓停用字，并建立按字查人索引） ──
+  const nameCharPeopleMap = computed(() => {
+    const map = new Map<string, Person[]>()
     for (const p of people.value) {
       const raw = (p.name || '').trim()
       if (raw.length < 2) continue
       const givenName = raw.slice(1)
+      const seenInName = new Set<string>()
       for (const ch of givenName) {
-        if (/^[\u4e00-\u9fa5]$/.test(ch)) {
-          counts.set(ch, (counts.get(ch) ?? 0) + 1)
-        }
+        if (!/^[\u4e00-\u9fa5]$/.test(ch) || HONORIFIC_STOP_CHARS.has(ch) || seenInName.has(ch)) continue
+        seenInName.add(ch)
+        const list = map.get(ch)
+        if (list) list.push(p)
+        else map.set(ch, [p])
       }
     }
-    return Array.from(counts.entries())
+    return map
+  })
+
+  const nameCharDist = computed(() => {
+    return Array.from(nameCharPeopleMap.value.entries())
+      .map(([ch, list]) => [ch, list.length] as [string, number])
       .sort((a, b) => b[1] - a[1])
       .filter(([, c]) => c >= 2)
       .slice(0, 12)
   })
 
-  // ── 姓氏与主要姻亲 ──
-  const surnameDist = computed(() => {
-    const counts = new Map<string, number>()
+  // ── 姓氏与主要姻亲（建立按姓查人索引） ──
+  const surnamePeopleMap = computed(() => {
+    const map = new Map<string, Person[]>()
     for (const p of people.value) {
       const n = (p.name || '').trim()
       if (n.length >= 1) {
         const s = n.charAt(0)
-        counts.set(s, (counts.get(s) ?? 0) + 1)
+        const list = map.get(s)
+        if (list) list.push(p)
+        else map.set(s, [p])
       }
     }
-    return Array.from(counts.entries())
+    return map
+  })
+
+  const surnameDist = computed(() => {
+    return Array.from(surnamePeopleMap.value.entries())
+      .map(([s, list]) => [s, list.length] as [string, number])
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
   })
@@ -254,15 +309,19 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
   return {
     totalCount,
     maleCount,
+    femaleCount,
     deceasedCount,
     aliveCount,
     malePercent,
     clanHallInfo,
+    generationMap,
     generationDistribution,
     maxGenCount,
     generationCount,
     peakGeneration,
     generationDetails,
+    completenessItems,
+    completenessScore,
     lifespans,
     avgLifespan,
     oldestPerson,
@@ -270,7 +329,9 @@ export function usePublicationStats(pubData: ComputedRef<PublicationData>) {
     maxBucket,
     timelineSpan,
     nameCharDist,
+    nameCharPeopleMap,
     surnameDist,
+    surnamePeopleMap,
     maxSurname,
     narrativeSummary,
   }
