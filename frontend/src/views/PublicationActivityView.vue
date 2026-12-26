@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronRight, Loader2 } from 'lucide-vue-next'
+import { ChevronRight, Loader2, RefreshCw, Search } from 'lucide-vue-next'
 import PublicationSubHeader from '../components/PublicationSubHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
+import BaseButton from '../components/BaseButton.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseTag from '../components/BaseTag.vue'
+import FeedbackStrip from '../components/FeedbackStrip.vue'
 import { useAdminHeader } from '../composables/useAdminHeader'
 import { usePublicationShell } from '../composables/usePublicationShell'
+import { getUserErrorMessage } from '../api/http'
 import { getPublicationActivity, type ParsedActivity } from '../api/publication'
 import { PUBLICATION_CONTEXT_KEY } from '../types/family'
 import {
@@ -24,13 +27,40 @@ const router = useRouter()
 const inAdminShell = Boolean(useAdminHeader() || usePublicationShell())
 const context = inject(PUBLICATION_CONTEXT_KEY)!
 const loading = ref(true)
+const errorMessage = ref('')
 const activities = ref<ParsedActivity[]>([])
 const activeFilter = ref<ActivityCategory>('all')
+const searchQuery = ref('')
 
 const publicationTitle = computed(() => context.pub.publication.title || '未命名族谱')
 const publicationSubtitle = computed(() => context.pub.publication.subtitle || '记录成员编辑、资料修改与分享协作历史')
 const summary = computed(() => summarizePublicationActivity(activities.value))
-const filteredActivities = computed(() => filterPublicationActivity(activities.value, activeFilter.value))
+
+const filteredActivities = computed(() => {
+  const byCategory = filterPublicationActivity(activities.value, activeFilter.value)
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return byCategory
+
+  return byCategory.filter(entry => {
+    if (entry.username.toLowerCase().includes(q)) return true
+    if (actionLabel(entry.action).toLowerCase().includes(q)) return true
+    if (entry.detail?.toLowerCase().includes(q)) return true
+    if (entry.parsedDetail) {
+      return entry.parsedDetail.some(
+        p =>
+          p.personName.toLowerCase().includes(q) ||
+          p.changes.some(
+            c =>
+              c.fieldLabel.toLowerCase().includes(q) ||
+              (c.old && c.old.toLowerCase().includes(q)) ||
+              (c.new && c.new.toLowerCase().includes(q)),
+          ),
+      )
+    }
+    return false
+  })
+})
+
 const filterOptions = computed(() =>
   PUBLICATION_ACTIVITY_FILTERS.map(filter => ({
     ...filter,
@@ -40,15 +70,23 @@ const filterOptions = computed(() =>
 
 async function loadActivities() {
   loading.value = true
+  errorMessage.value = ''
   try {
     const id = context.serverPublicationId.value || props.publicationId
     activities.value = await getPublicationActivity(id)
-  } catch {
+  } catch (err) {
     activities.value = []
+    errorMessage.value = `加载协作动态失败：${getUserErrorMessage(err, '请稍后重试')}`
   } finally {
     loading.value = false
   }
 }
+
+watch(() => props.publicationId, () => {
+  activeFilter.value = 'all'
+  searchQuery.value = ''
+  loadActivities()
+})
 
 function goBack() {
   router.back()
@@ -117,10 +155,18 @@ onMounted(loadActivities)
     />
 
     <main :class="inAdminShell ? 'flex flex-col gap-6 pb-12' : 'mx-auto flex max-w-[1000px] flex-col gap-6 px-4 pt-6 pb-20 sm:px-6'">
-      <header class="flex flex-col gap-1">
-        <h1 class="m-0 text-xl font-semibold tracking-tight text-foreground">协作动态</h1>
-        <p class="m-0 text-xs text-muted-foreground">{{ publicationSubtitle }}</p>
+      <header class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex flex-col gap-1">
+          <h1 class="m-0 text-xl font-semibold tracking-tight text-foreground">协作动态</h1>
+          <p class="m-0 text-xs text-muted-foreground">{{ publicationSubtitle }}</p>
+        </div>
+        <BaseButton variant="secondary" size="sm" :disabled="loading" @click="loadActivities">
+          <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
+          <span>刷新</span>
+        </BaseButton>
       </header>
+
+      <FeedbackStrip :errorMessage="errorMessage" @dismiss="errorMessage = ''" />
 
       <div
         v-if="loading"
@@ -152,17 +198,17 @@ onMounted(loadActivities)
           </div>
         </section>
 
-        <BaseEmptyState v-if="activities.length === 0" size="md" icon="history" title="暂无协作动态" />
+        <BaseEmptyState v-if="activities.length === 0 && !errorMessage" size="md" icon="history" title="暂无协作动态" />
 
-        <div v-else class="rounded-xl border border-border bg-card p-5">
-          <!-- Segmented Filter Tabs -->
-          <div class="mb-5 border-b border-border/60 pb-4">
+        <div v-else-if="activities.length > 0" class="rounded-xl border border-border bg-card p-5">
+          <!-- Segmented Filter Tabs & Search -->
+          <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
             <div class="inline-flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5" role="tablist" aria-label="活动筛选">
               <button
                 v-for="filter in filterOptions"
                 :key="filter.key"
                 type="button"
-                class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-xs transition-colors"
+                class="tone-focus inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-xs transition-colors"
                 :class="
                   activeFilter === filter.key
                     ? 'bg-background font-semibold text-foreground shadow-xs'
@@ -172,12 +218,23 @@ onMounted(loadActivities)
                 @click="activeFilter = filter.key"
               >
                 <span>{{ filter.label }}</span>
-                <span class="text-[11px] tabular-nums opacity-70">{{ filter.count }}</span>
+                <span class="text-xs tabular-nums opacity-70">{{ filter.count }}</span>
               </button>
+            </div>
+
+            <div class="relative flex items-center">
+              <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+              <input
+                v-model="searchQuery"
+                data-plain
+                type="search"
+                class="tone-focus h-8 w-52 rounded-md border border-input bg-card pl-8 pr-2.5 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-ring/50 focus:border-ring"
+                placeholder="搜索操作人、人物或修改内容..."
+              />
             </div>
           </div>
 
-          <BaseEmptyState v-if="filteredActivities.length === 0" size="sm" title="该分类下暂无记录" />
+          <BaseEmptyState v-if="filteredActivities.length === 0" size="sm" title="未找到匹配的协作记录" />
 
           <div v-else class="flex flex-col">
             <article v-for="(entry, idx) in filteredActivities" :key="entry.id" class="relative flex gap-3.5">
@@ -190,7 +247,7 @@ onMounted(loadActivities)
                 <div class="mb-2 flex flex-wrap items-center gap-2">
                   <UserAvatar :name="entry.username" :seed="entry.username" size="xs" />
                   <strong class="text-xs font-semibold text-foreground">{{ entry.username }}</strong>
-                  <time :datetime="entry.createdAt" class="font-mono text-[11px] text-muted-foreground">
+                  <time :datetime="entry.createdAt" class="font-mono text-xs text-muted-foreground tabular-nums">
                     {{ formatRelativeTime(entry.createdAt) }}
                   </time>
                   <BaseTag class="sm:ml-auto" size="sm" pill :variant="actionTagVariant(entry.action)">
@@ -208,11 +265,11 @@ onMounted(loadActivities)
                       <button
                         v-if="person.personId"
                         type="button"
-                        class="inline-flex cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                        class="tone-focus inline-flex cursor-pointer items-center gap-0.5 rounded border-0 bg-transparent px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                         @click="goPerson(person.personId)"
                       >
                         <span>画布定位</span>
-                        <ChevronRight class="size-3" />
+                        <ChevronRight class="size-3.5" />
                       </button>
                     </div>
                     <div

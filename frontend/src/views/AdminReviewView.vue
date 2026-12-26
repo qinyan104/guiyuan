@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ExternalLink, Loader2, X } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ExternalLink, Loader2, RefreshCw, X } from 'lucide-vue-next'
 import { listReviews, approveReview, rejectReview, batchReview, type ReviewItem } from '../api/review'
 import { getUserErrorMessage } from '../api/http'
 import BaseDialog from '../components/BaseDialog.vue'
@@ -11,11 +11,13 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import BaseTag from '../components/BaseTag.vue'
 import BaseEmptyState from '../components/BaseEmptyState.vue'
 import BaseButton from '../components/BaseButton.vue'
+import { usePublicationShell } from '../composables/usePublicationShell'
 import { useToast } from '../composables/useToast'
 import { Textarea } from '@/components/ui/textarea'
 
 const props = defineProps<{ pubId: number }>()
 const router = useRouter()
+const inPublicationShell = Boolean(usePublicationShell())
 const { showToast } = useToast()
 
 const reviews = ref<ReviewItem[]>([])
@@ -175,9 +177,17 @@ function fieldLabel(f: string) {
     gender: '性别',
     birth: '出生',
     death: '逝世',
+    birthYear: '出生年份',
+    deathYear: '逝世年份',
+    birthCalendar: '出生历法',
+    deathCalendar: '逝世历法',
+    age: '年龄 / 享年',
+    titleName: '字号 / 尊称',
+    clan: '堂号 / 房支',
     deceased: '在世状态',
-    note: '注记',
+    note: '生平注记',
     avatar: '头像',
+    photoId: '照片',
   }
   return map[f] || f
 }
@@ -190,17 +200,27 @@ function formatTime(t: string | null) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5 text-foreground">
-    <PoeticHeader title="审批中心" :badge="!loading ? `${reviews.length} 条` : undefined">
+  <div class="flex flex-col gap-5 pb-12 text-foreground">
+    <PoeticHeader
+      title="审批中心"
+      subtitle="审核族人提交的人物资料修订申请，通过后立即同步写入族谱"
+      :badge="!loading ? `${reviews.length} 条` : undefined"
+    >
       <template #extra>
-        <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'dashboard' })">
-          <ArrowLeft class="size-3.5" />
-          <span>返回工作台</span>
+        <BaseButton variant="secondary" size="sm" :disabled="loading" @click="loadReviews">
+          <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
+          <span>刷新</span>
         </BaseButton>
-        <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'workbench', params: { id: pubId } })">
-          <ExternalLink class="size-3.5" />
-          <span>打开画布</span>
-        </BaseButton>
+        <template v-if="!inPublicationShell">
+          <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'dashboard' })">
+            <ArrowLeft class="size-3.5" />
+            <span>返回工作台</span>
+          </BaseButton>
+          <BaseButton variant="secondary" size="sm" @click="router.push({ name: 'workbench', params: { id: pubId } })">
+            <ExternalLink class="size-3.5" />
+            <span>打开画布</span>
+          </BaseButton>
+        </template>
       </template>
     </PoeticHeader>
 
@@ -213,7 +233,7 @@ function formatTime(t: string | null) {
           v-for="tab in (['pending', 'all', 'approved', 'rejected'] as const)"
           :key="tab"
           type="button"
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
+          class="tone-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-xs transition-colors"
           :class="
             activeTab === tab
               ? 'bg-background font-semibold text-foreground shadow-xs'
@@ -224,7 +244,7 @@ function formatTime(t: string | null) {
           <span>{{ statusLabel(tab) }}</span>
           <span
             v-if="activeTab === tab && !loading"
-            class="font-mono text-[11px] tabular-nums text-muted-foreground"
+            class="font-mono text-xs tabular-nums text-muted-foreground"
           >
             {{ reviews.length }}
           </span>
@@ -309,14 +329,14 @@ function formatTime(t: string | null) {
         <div v-if="expandedId === item.id" class="border-t border-border/70 bg-muted/25 px-4 py-3.5">
           <div class="grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
             <div class="rounded-lg border border-destructive/20 bg-destructive/8 p-3 text-xs">
-              <div class="mb-1 text-[11px] font-medium text-muted-foreground">修改前</div>
+              <div class="mb-1 text-xs font-medium text-muted-foreground">修改前</div>
               <div class="break-all text-foreground">{{ item.oldValue || '（空）' }}</div>
             </div>
             <div class="hidden text-muted-foreground sm:flex">
               <ArrowRight class="size-4" />
             </div>
             <div class="rounded-lg border border-emerald-500/25 bg-emerald-500/8 p-3 text-xs">
-              <div class="mb-1 text-[11px] font-medium text-muted-foreground">修改后</div>
+              <div class="mb-1 text-xs font-medium text-muted-foreground">修改后</div>
               <div class="break-all text-foreground">{{ item.newValue || '（空）' }}</div>
             </div>
           </div>
@@ -328,14 +348,26 @@ function formatTime(t: string | null) {
             <strong>拒绝原因：</strong>{{ item.rejectReason }}
           </div>
 
-          <div v-if="item.status === 'pending'" class="mt-3.5 flex items-center gap-2">
-            <BaseButton variant="primary" size="sm" :disabled="processing" @click="requestApprove(item.id)">
-              <Check class="size-3.5" />
-              <span>通过</span>
-            </BaseButton>
-            <BaseButton variant="danger" size="sm" :disabled="processing" @click="requestReject(item.id)">
-              <X class="size-3.5" />
-              <span>拒绝</span>
+          <div class="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div v-if="item.status === 'pending'" class="flex items-center gap-2">
+              <BaseButton variant="primary" size="sm" :disabled="processing" @click="requestApprove(item.id)">
+                <Check class="size-3.5" />
+                <span>通过</span>
+              </BaseButton>
+              <BaseButton variant="danger" size="sm" :disabled="processing" @click="requestReject(item.id)">
+                <X class="size-3.5" />
+                <span>拒绝</span>
+              </BaseButton>
+            </div>
+            <span v-else />
+
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              @click="router.push({ name: 'workbench', params: { id: pubId } })"
+            >
+              <ExternalLink class="size-3.5" />
+              <span>前往画布核对</span>
             </BaseButton>
           </div>
         </div>
