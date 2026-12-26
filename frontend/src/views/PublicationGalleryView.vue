@@ -110,7 +110,7 @@ function revokeAllBlobUrls() {
   blobUrls.value = {}
 }
 
-async function ensureBlobUrl(photo: FamilyPhotoItem, generation: number) {
+async function ensureBlobUrl(photo: FamilyPhotoItem, generation = galleryLoadGeneration) {
   if (blobUrls.value[photo.id]) return
   try {
     const objectUrl = await fetchFamilyPhotoBlobUrl(photo.imageUrl)

@@ -119,4 +119,73 @@ class SearchServiceTest {
                 .extracting(SearchResult.PersonHit::getPersonId, SearchResult.PersonHit::getName)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("p-living", "张建国"));
     }
+
+    @Test
+    void handlesMissingUserBlankQueryPublicationTitleAndWildcardEscaping() {
+        when(userRepository.findByUsername("missing")).thenReturn(Optional.empty());
+        SearchResult missingRes = searchService.search("张", "missing");
+        assertThat(missingRes.getPublications()).isEmpty();
+        assertThat(missingRes.getPersons()).isEmpty();
+
+        User admin = new User();
+        admin.setId(1L);
+        admin.setUsername("root");
+        admin.setRole("SUPER_ADMIN");
+        Publication pub = new Publication();
+        pub.setId(5L);
+        pub.setUserId(99L);
+        pub.setTitle("100%_!张氏家谱");
+        pub.setSubtitle("卷一");
+
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(admin));
+        when(publicationRepository.findAccessibleByUserId(1L)).thenReturn(List.of(pub));
+
+        SearchResult blankRes = searchService.search("   ", "root");
+        assertThat(blankRes.getPublications()).isEmpty();
+        assertThat(blankRes.getPersons()).isEmpty();
+
+        Person p = new Person();
+        p.setPublicationId(5L);
+        p.setPersonId("p1");
+        p.setName("100%_!张建国");
+        p.setDeceased(false);
+        when(personRepository.searchByNameInPublications(eq(List.of(5L)), eq("100!%!_!!"), any(Pageable.class)))
+                .thenReturn(List.of(p));
+
+        SearchResult matched = searchService.search(" 100%_! ", "root");
+        assertThat(matched.getPublications()).hasSize(1);
+        assertThat(matched.getPublications().get(0).getTitle()).isEqualTo("100%_!张氏家谱");
+        assertThat(matched.getPersons()).hasSize(1);
+        assertThat(matched.getPersons().get(0).getPublicationTitle()).isEqualTo("100%_!张氏家谱");
+    }
+
+    @Test
+    void capsPersonHitsAtFifty() {
+        User owner = new User();
+        owner.setId(10L);
+        owner.setUsername("owner2");
+        owner.setRole("USER");
+        Publication pub = new Publication();
+        pub.setId(100L);
+        pub.setUserId(10L);
+        pub.setTitle("张氏家谱");
+
+        List<Person> many = java.util.stream.IntStream.range(0, 60).mapToObj(i -> {
+            Person p = new Person();
+            p.setPublicationId(100L);
+            p.setPersonId("p" + i);
+            p.setName("张" + i);
+            p.setDeceased(false);
+            return p;
+        }).toList();
+
+        when(userRepository.findByUsername("owner2")).thenReturn(Optional.of(owner));
+        when(publicationRepository.findAccessibleByUserId(10L)).thenReturn(List.of(pub));
+        when(accessRepository.findByUserId(10L)).thenReturn(List.of());
+        when(personRepository.searchByNameInPublications(eq(List.of(100L)), eq("张"), any(Pageable.class)))
+                .thenReturn(many);
+
+        SearchResult result = searchService.search("张", "owner2");
+        assertThat(result.getPersons()).hasSize(50);
+    }
 }

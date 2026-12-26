@@ -90,7 +90,7 @@ class PublicationAccessControllerTest {
 
         doNothing().when(authorizationService).require(any(), anyLong(), any());
         when(accessRepository.findByPublicationId(100L)).thenReturn(Collections.singletonList(access));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(currentUser));
+        when(userRepository.findAllById(Collections.singletonList(1L))).thenReturn(Collections.singletonList(currentUser));
 
         mockMvc.perform(get("/api/publications/100/access")
                 .requestAttr("currentUsername", "testuser")

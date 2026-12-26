@@ -264,7 +264,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
     })
   }
 
-  async function uploadDraftBase64AvatarsIfNeeded(draft: FileDraft): Promise<boolean> {
+  async function uploadDraftBase64AvatarsIfNeeded(draft: DraftPackage): Promise<boolean> {
     const pubId = serverPublicationId.value
     if (!pubId) return true
     const people = draft.publication.people
