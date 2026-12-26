@@ -264,6 +264,29 @@ export function useFileOperations(deps: FileOperationsDeps) {
     })
   }
 
+  async function uploadDraftBase64AvatarsIfNeeded(draft: FileDraft): Promise<boolean> {
+    const pubId = serverPublicationId.value
+    if (!pubId) return true
+    const people = draft.publication.people
+    const base64Count = people
+      ? Object.values(people).filter((p: unknown) => (p as Person).avatarUrl?.startsWith('data:')).length
+      : 0
+    if (base64Count === 0) return true
+
+    statusMessage.value = `正在处理 ${base64Count} 张头像图片...`
+    try {
+      await processBase64AvatarsInDraft(draft, pubId, (done, total) => {
+        statusMessage.value = `正在处理头像图片 (${done}/${total})...`
+      })
+      return true
+    } catch (error) {
+      // 上传失败必须中止导入，当前族谱保持不变，避免头像被清除后自动保存覆盖服务器数据。
+      errorMessage.value = `导入已取消：${getErrorMessage(error, '头像上传失败')}。当前族谱未作任何修改。`
+      statusMessage.value = ''
+      return false
+    }
+  }
+
   async function openDraftFile() {
     if (!nativeFileAccessSupported) return
 
@@ -278,6 +301,9 @@ export function useFileOperations(deps: FileOperationsDeps) {
         statusMessage.value = ''
         return
       }
+
+      const uploaded = await uploadDraftBase64AvatarsIfNeeded(parsed.value)
+      if (!uploaded) return
 
       applyFileDraft(parsed.value, {
         fileName: openedDraft.name,
@@ -386,7 +412,16 @@ export function useFileOperations(deps: FileOperationsDeps) {
     if (!file) return
     if (!shouldReplaceCurrentDraft()) return
 
-    const parsed = parseDraftJson(await file.text())
+    let content: string
+    try {
+      content = await file.text()
+    } catch (error) {
+      errorMessage.value = getErrorMessage(error, '读取文件失败。')
+      statusMessage.value = ''
+      return
+    }
+
+    const parsed = parseDraftJson(content)
     if (!parsed.ok) {
       errorMessage.value = formatValidationIssues(parsed.issues)
       statusMessage.value = ''
@@ -394,26 +429,8 @@ export function useFileOperations(deps: FileOperationsDeps) {
     }
 
     const draft = parsed.value
-    const pubId = serverPublicationId.value
-    if (pubId) {
-      const people = draft.publication.people
-      const base64Count = people
-        ? Object.values(people).filter((p: unknown) => (p as Person).avatarUrl?.startsWith('data:')).length
-        : 0
-      if (base64Count > 0) {
-        statusMessage.value = `正在处理 ${base64Count} 张头像图片...`
-        try {
-          await processBase64AvatarsInDraft(draft, pubId, (done, total) => {
-            statusMessage.value = `正在处理头像图片 (${done}/${total})...`
-          })
-        } catch (error) {
-          // 上传失败必须中止导入，当前族谱保持不变，避免头像被清除后自动保存覆盖服务器数据。
-          errorMessage.value = `导入已取消：${getErrorMessage(error, '头像上传失败')}。当前族谱未作任何修改。`
-          statusMessage.value = ''
-          return
-        }
-      }
-    }
+    const uploaded = await uploadDraftBase64AvatarsIfNeeded(draft)
+    if (!uploaded) return
 
     applyFileDraft(draft, {
       fileName: file.name,

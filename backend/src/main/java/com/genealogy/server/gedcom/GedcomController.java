@@ -11,22 +11,27 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.constraints.Positive;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Map;
 
 /**
  * GEDCOM 导入/导出 REST 端点
  */
+@Validated
 @RestController
 @Tag(name = "GEDCOM", description = "GEDCOM 5.5 格式导入/导出")
 public class GedcomController {
 
     private static final Logger log = LoggerFactory.getLogger(GedcomController.class);
+    static final long MAX_GEDCOM_BYTES = 20L * 1024 * 1024;
 
     private final GedcomImportService importService;
     private final GedcomExportService exportService;
@@ -53,7 +58,7 @@ public class GedcomController {
     @Operation(summary = "导出 GEDCOM", description = "将族谱导出为 GEDCOM 5.5 格式文件")
     @GetMapping("/api/publications/{pubId}/gedcom")
     public void exportGedcom(
-            @Parameter(description = "族谱ID") @PathVariable Long pubId,
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request,
             HttpServletResponse response) throws IOException {
 
@@ -82,18 +87,16 @@ public class GedcomController {
 
         UserSubject subject = currentUserResolver.requireSubject(request);
 
-        if (file.isEmpty()) {
-            return ApiResponse.error(400, "请上传 GEDCOM 文件");
-        }
-
-        String filename = file.getOriginalFilename();
-        if (filename != null && !filename.toLowerCase().endsWith(".ged")) {
-            return ApiResponse.error(400, "仅支持 .ged 格式的文件");
+        ApiResponse<Map<String, Object>> validationError = validateGedcomUpload(file);
+        if (validationError != null) {
+            return validationError;
         }
 
         Long userId = subject.getUserId();
-        GedcomImportService.ImportResult result = importService.importAsNewPublication(
-            file.getInputStream(), userId);
+        GedcomImportService.ImportResult result;
+        try (InputStream in = file.getInputStream()) {
+            result = importService.importAsNewPublication(in, userId);
+        }
 
         auditLogService.record(subject.getUsername(), "GEDCOM_IMPORT",
             String.format("导入 GEDCOM 文件：%d 人, %d 家庭", result.personCount(), result.familyCount()),
@@ -114,19 +117,22 @@ public class GedcomController {
     @Operation(summary = "合并 GEDCOM", description = "将 GEDCOM 文件合并到现有族谱")
     @PostMapping("/api/publications/{pubId}/gedcom/merge")
     public ApiResponse<Map<String, Object>> mergeGedcom(
-            @Parameter(description = "族谱ID") @PathVariable Long pubId,
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             @RequestParam("file") MultipartFile file,
             HttpServletRequest request) throws IOException {
 
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.EDIT);
 
-        if (file.isEmpty()) {
-            return ApiResponse.error(400, "请上传 GEDCOM 文件");
+        ApiResponse<Map<String, Object>> validationError = validateGedcomUpload(file);
+        if (validationError != null) {
+            return validationError;
         }
 
-        GedcomImportService.ImportResult result = importService.mergeIntoPublication(
-            file.getInputStream(), pubId);
+        GedcomImportService.ImportResult result;
+        try (InputStream in = file.getInputStream()) {
+            result = importService.mergeIntoPublication(in, pubId);
+        }
 
         auditLogService.record(subject.getUsername(), "GEDCOM_MERGE",
             String.format("合并 GEDCOM 文件：新增 %d 人, %d 家庭", result.personCount(), result.familyCount()),
@@ -138,5 +144,19 @@ public class GedcomController {
             "newFamilies", result.familyCount(),
             "warnings", result.warnings()
         ));
+    }
+
+    private ApiResponse<Map<String, Object>> validateGedcomUpload(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return ApiResponse.error(400, "请上传 GEDCOM 文件");
+        }
+        if (file.getSize() > MAX_GEDCOM_BYTES) {
+            return ApiResponse.error(413, "GEDCOM 文件过大，最大支持 20MB");
+        }
+        String filename = file.getOriginalFilename();
+        if (filename != null && !filename.isBlank() && !filename.toLowerCase().endsWith(".ged")) {
+            return ApiResponse.error(400, "仅支持 .ged 格式的文件");
+        }
+        return null;
     }
 }

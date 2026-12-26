@@ -122,6 +122,15 @@ public class GlobalExceptionHandler {
         return ApiResponse.error(400, msg);
     }
 
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> handleConstraintViolation(jakarta.validation.ConstraintViolationException e) {
+        String msg = e.getConstraintViolations().stream()
+                .map(v -> v.getMessage() != null ? v.getMessage() : v.getPropertyPath().toString())
+                .collect(Collectors.joining("; "));
+        return ApiResponse.error(400, msg.isBlank() ? "请求参数校验失败" : msg);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public ApiResponse<Void> handleAccessDenied(AccessDeniedException e) {

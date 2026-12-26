@@ -34,6 +34,27 @@ class UploadContentValidatorTest {
     }
 
     @Test
+    void rejectsDecompressionBombHeaderWithoutDecodingPixels() throws IOException {
+        // 构造合法的 2x2 PNG 后改写 IHDR 宽高为 65535x65535 并重算 CRC，模拟解压炸弹
+        BufferedImage tiny = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ImageIO.write(tiny, "png", output);
+        byte[] png = output.toByteArray();
+        // PNG: 8B signature + 4B length + 4B "IHDR" + 4B width + 4B height
+        png[16] = 0; png[17] = 0; png[18] = (byte) 0xFF; png[19] = (byte) 0xFF;
+        png[20] = 0; png[21] = 0; png[22] = (byte) 0xFF; png[23] = (byte) 0xFF;
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(png, 12, 17);
+        long checksum = crc.getValue();
+        png[29] = (byte) ((checksum >> 24) & 0xFF);
+        png[30] = (byte) ((checksum >> 16) & 0xFF);
+        png[31] = (byte) ((checksum >> 8) & 0xFF);
+        png[32] = (byte) (checksum & 0xFF);
+
+        assertThat(UploadContentValidator.hasValidImageDimensions(png, "image/png")).isFalse();
+    }
+
+    @Test
     void rejectsMismatchedSignatures() {
         assertThat(UploadContentValidator.hasExpectedSignature(
                 "%PDF-1.7".getBytes(), "image/png")).isFalse();

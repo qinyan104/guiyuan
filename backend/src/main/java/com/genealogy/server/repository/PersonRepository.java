@@ -29,6 +29,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     Optional<Person> findByPublicationIdAndPersonIdForUpdate(@Param("publicationId") Long publicationId,
                                                              @Param("personId") String personId);
     boolean existsByIsMountPointTrueAndTargetPublicationId(Long targetPublicationId);
+    boolean existsByPublicationIdAndId(Long publicationId, Long id);
     List<Person> findByIsMountPointTrueAndTargetPublicationId(Long targetPublicationId);
     long countByPublicationId(Long publicationId);
 

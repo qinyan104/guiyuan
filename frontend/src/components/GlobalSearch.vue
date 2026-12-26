@@ -66,9 +66,13 @@ function debouncedSearch() {
   }, 300)
 }
 
-watch(query, () => {
-  debouncedSearch()
-}, { flush: 'sync' })
+watch(
+  query,
+  () => {
+    debouncedSearch()
+  },
+  { flush: 'sync' },
+)
 
 function onFocus() {
   if (query.value.trim() && hasSearched.value) {

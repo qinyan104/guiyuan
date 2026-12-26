@@ -487,6 +487,9 @@ public class PublicationPersonWriter {
             if (targetPublicationId == null || targetRootPersonId == null) {
                 throw new BadRequestException("挂载点必须提供有效的目标族谱 ID 和目标根人物 ID");
             }
+            if (entity.getPublicationId() != null && entity.getPublicationId().equals(targetPublicationId)) {
+                throw new BadRequestException("不能将族谱挂载到自身");
+            }
             entity.setTargetPublicationId(targetPublicationId);
             entity.setTargetRootPersonId(targetRootPersonId);
         } else {

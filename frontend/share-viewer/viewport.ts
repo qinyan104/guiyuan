@@ -19,18 +19,23 @@ export function setupInteraction(viewport: HTMLElement, camera: HTMLElement): Vi
   }
 
   function fitToView(): void {
-    if (width > 0 && height > 0) {
-      zoom = Math.min(viewport.clientWidth / width, viewport.clientHeight / height) * 0.92
+    if (width > 0 && height > 0 && viewport.clientWidth > 0 && viewport.clientHeight > 0) {
+      const fitted = Math.min(viewport.clientWidth / width, viewport.clientHeight / height) * 0.92
+      zoom = Number.isFinite(fitted) && fitted > 0 ? fitted : 1
       panX = (viewport.clientWidth - width * zoom) / 2
       panY = (viewport.clientHeight - height * zoom) / 2
+    } else if (!Number.isFinite(zoom) || zoom <= 0) {
+      zoom = 1
     }
     updateTransform()
   }
 
   function zoomAt(targetZoom: number, x: number, y: number): void {
-    const nextZoom = Math.min(5, Math.max(0.1, targetZoom))
-    panX = x - (x - panX) * (nextZoom / zoom)
-    panY = y - (y - panY) * (nextZoom / zoom)
+    const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+    const safeTarget = Number.isFinite(targetZoom) && targetZoom > 0 ? targetZoom : safeZoom
+    const nextZoom = Math.min(5, Math.max(0.1, safeTarget))
+    panX = x - (x - panX) * (nextZoom / safeZoom)
+    panY = y - (y - panY) * (nextZoom / safeZoom)
     zoom = nextZoom
     updateTransform()
   }

@@ -18,7 +18,11 @@ export interface PublicationOpenTiming {
   milliseconds: number
 }
 
-function elapsed(stamps: Partial<Record<PublicationOpenStage, number>>, start: PublicationOpenStage, end: PublicationOpenStage) {
+function elapsed(
+  stamps: Partial<Record<PublicationOpenStage, number>>,
+  start: PublicationOpenStage,
+  end: PublicationOpenStage,
+) {
   const startTime = stamps[start]
   const endTime = stamps[end]
   return startTime === undefined || endTime === undefined ? null : Math.max(0, endTime - startTime)

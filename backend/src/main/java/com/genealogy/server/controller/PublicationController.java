@@ -191,7 +191,15 @@ public class PublicationController {
         }
         String username = currentUserResolver.requireUser(request).getUsername();
         Long userId = currentUserResolver.requireUserId(request);
-        photoService.requireReadableAvatars(body.getPublication(), currentUserResolver.requireSubject(request));
+        UserSubject subject = currentUserResolver.requireSubject(request);
+        photoService.requireReadableAvatars(body.getPublication(), subject);
+        if (body.getPublication() != null) {
+            publicationService.requireAuthorizedMountTargets(
+                    null,
+                    body.getPublication().people(),
+                    targetPubId -> authorizationService.require(subject, targetPubId, AccessPermission.EDIT)
+            );
+        }
         String settingsJson = serializeSettings(body.getSettings());
         String infoJson = serializeSettings(body.getInfo());
         Long pubId = publicationService.createPublication(userId, body.getTitle(), body.getSubtitle(),
@@ -210,6 +218,13 @@ public class PublicationController {
             throw new BadRequestException("族谱内容不能为空");
         }
         photoService.requireReadableAvatars(body.getPublication(), subject);
+        if (body.getPublication() != null) {
+            publicationService.requireAuthorizedMountTargets(
+                    id,
+                    body.getPublication().people(),
+                    targetPubId -> authorizationService.require(subject, targetPubId, AccessPermission.EDIT)
+            );
+        }
         String settingsJson = serializeSettings(body.getSettings());
         String infoJson = serializeSettings(body.getInfo());
         var result = publicationService.updatePublication(id, body.getRevision(), body.getTitle(), body.getSubtitle(),
@@ -236,6 +251,11 @@ public class PublicationController {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, id, AccessPermission.EDIT);
         photoService.requireReadablePeople(body.getPeople(), subject);
+        publicationService.requireAuthorizedMountTargets(
+                id,
+                body.getPeople(),
+                targetPubId -> authorizationService.require(subject, targetPubId, AccessPermission.EDIT)
+        );
         String settingsJson = body.getSettings() == null ? null : serializeSettings(body.getSettings());
         String infoJson = body.getInfo() == null ? null : serializeSettings(body.getInfo());
         var result = publicationService.patchPublication(id, body, settingsJson, infoJson);
@@ -287,6 +307,15 @@ public class PublicationController {
             throw new BadRequestException("expectedRevision 必须是大于等于 0 的整数");
         }
         photoService.requireReadableAvatar(body.getAvatarUrl(), subject);
+        publicationService.requireAuthorizedMountTarget(
+                pubId,
+                personId,
+                body.getIsMountPoint(),
+                body.getMountPointTarget(),
+                body.getTargetPublicationId(),
+                body.getTargetRootPersonId(),
+                targetPubId -> authorizationService.require(subject, targetPubId, AccessPermission.EDIT)
+        );
         var result = publicationService.updatePerson(pubId, expectedRevision, personId, body);
         Long newRevision = result.newRevision();
         String personDiff = result.personDiff();

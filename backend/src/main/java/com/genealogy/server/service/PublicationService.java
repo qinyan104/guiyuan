@@ -520,6 +520,95 @@ public class PublicationService {
         return branchMergeService.collectSubtreeIds(rootPersonDbId);
     }
 
+    /**
+     * 校验整谱/补丁提交中的挂载点目标：禁止自挂载，新增或变更挂载目标时必须通过目标族谱权限校验且目标人物真实存在。
+     */
+    public void requireAuthorizedMountTargets(Long sourcePublicationId,
+                                              Map<String, com.genealogy.server.types.Person> people,
+                                              java.util.function.Consumer<Long> targetAccessVerifier) {
+        if (people == null || people.isEmpty()) {
+            return;
+        }
+        Map<String, Person> existingByPersonId = null;
+        for (Map.Entry<String, com.genealogy.server.types.Person> entry : people.entrySet()) {
+            String personId = entry.getKey();
+            com.genealogy.server.types.Person person = entry.getValue();
+            if (person == null || !Boolean.TRUE.equals(person.isMountPoint()) || isFederatedId(personId)) {
+                continue;
+            }
+            if (existingByPersonId == null && sourcePublicationId != null) {
+                existingByPersonId = new HashMap<>();
+                for (Person existing : personRepository.findByPublicationId(sourcePublicationId)) {
+                    existingByPersonId.put(existing.getPersonId(), existing);
+                }
+            }
+            Person existing = existingByPersonId == null ? null : existingByPersonId.get(personId);
+            verifySingleMountTarget(
+                    sourcePublicationId,
+                    existing,
+                    person.mountPointTarget(),
+                    person.targetPublicationId(),
+                    person.targetRootPersonId(),
+                    targetAccessVerifier
+            );
+        }
+    }
+
+    /**
+     * 校验单人更新提交中的挂载点目标。
+     */
+    public void requireAuthorizedMountTarget(Long sourcePublicationId,
+                                             String personId,
+                                             Boolean mountPoint,
+                                             com.genealogy.server.types.MountPointTarget target,
+                                             Long flatPublicationId,
+                                             Long flatRootPersonId,
+                                             java.util.function.Consumer<Long> targetAccessVerifier) {
+        if (!Boolean.TRUE.equals(mountPoint)) {
+            return;
+        }
+        Person existing = (sourcePublicationId == null || personId == null)
+                ? null
+                : personRepository.findByPublicationIdAndPersonId(sourcePublicationId, personId).orElse(null);
+        verifySingleMountTarget(
+                sourcePublicationId,
+                existing,
+                target,
+                flatPublicationId,
+                flatRootPersonId,
+                targetAccessVerifier
+        );
+    }
+
+    private void verifySingleMountTarget(Long sourcePublicationId,
+                                         Person existing,
+                                         com.genealogy.server.types.MountPointTarget target,
+                                         Long flatPublicationId,
+                                         Long flatRootPersonId,
+                                         java.util.function.Consumer<Long> targetAccessVerifier) {
+        Long targetPubId = target == null ? null : target.publicationId();
+        Long targetRootId = target == null ? null : target.rootPersonId();
+        if (targetPubId == null) targetPubId = flatPublicationId;
+        if (targetRootId == null) targetRootId = flatRootPersonId;
+        if (targetPubId == null || targetRootId == null) {
+            throw new BadRequestException("挂载点必须提供有效的目标族谱 ID 和目标根人物 ID");
+        }
+        if (sourcePublicationId != null && sourcePublicationId.equals(targetPubId)) {
+            throw new BadRequestException("不能将族谱挂载到自身");
+        }
+        boolean unchangedExistingMount = existing != null
+                && Boolean.TRUE.equals(existing.getIsMountPoint())
+                && targetPubId.equals(existing.getTargetPublicationId())
+                && targetRootId.equals(existing.getTargetRootPersonId());
+        if (unchangedExistingMount) {
+            return;
+        }
+        targetAccessVerifier.accept(targetPubId);
+        if (!personRepository.existsByPublicationIdAndId(targetPubId, targetRootId)) {
+            throw new BadRequestException("挂载目标人物不存在");
+        }
+    }
+
     private Integer parseOptionalYear(Integer value, String fieldName) {
         if (value != null && (value < -9999 || value > 99999)) {
             throw new BadRequestException(fieldName + " 数值超出有效范围");

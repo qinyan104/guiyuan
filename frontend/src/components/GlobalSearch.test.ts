@@ -68,10 +68,13 @@ describe('GlobalSearch', () => {
   it('ignores an older response when a newer search finishes first', async () => {
     let resolveOld!: (value: SearchResult) => void
     let resolveNew!: (value: SearchResult) => void
-    searchApi.mockImplementation((query: string) => new Promise<SearchResult>(resolve => {
-      if (query === 'old') resolveOld = resolve
-      if (query === 'new') resolveNew = resolve
-    }))
+    searchApi.mockImplementation(
+      (query: string) =>
+        new Promise<SearchResult>(resolve => {
+          if (query === 'old') resolveOld = resolve
+          if (query === 'new') resolveNew = resolve
+        }),
+    )
 
     const wrapper = mount(GlobalSearch)
     const input = wrapper.get('input')
@@ -80,9 +83,15 @@ describe('GlobalSearch', () => {
     await input.setValue('new')
     await vi.advanceTimersByTimeAsync(300)
 
-    resolveNew({ publications: [], persons: [{ personId: 'new', name: 'New Person', publicationId: 1, publicationTitle: 'Clan' }] })
+    resolveNew({
+      publications: [],
+      persons: [{ personId: 'new', name: 'New Person', publicationId: 1, publicationTitle: 'Clan' }],
+    })
     await flushPromises()
-    resolveOld({ publications: [], persons: [{ personId: 'old', name: 'Old Person', publicationId: 1, publicationTitle: 'Clan' }] })
+    resolveOld({
+      publications: [],
+      persons: [{ personId: 'old', name: 'Old Person', publicationId: 1, publicationTitle: 'Clan' }],
+    })
     await flushPromises()
 
     expect(wrapper.text()).toContain('New Person')
@@ -91,9 +100,12 @@ describe('GlobalSearch', () => {
 
   it('ignores a late response after the query is cleared', async () => {
     let resolvePending!: (value: SearchResult) => void
-    searchApi.mockImplementation(() => new Promise<SearchResult>(resolve => {
-      resolvePending = resolve
-    }))
+    searchApi.mockImplementation(
+      () =>
+        new Promise<SearchResult>(resolve => {
+          resolvePending = resolve
+        }),
+    )
 
     const wrapper = mount(GlobalSearch)
     const input = wrapper.get('input')
@@ -101,7 +113,10 @@ describe('GlobalSearch', () => {
     await vi.advanceTimersByTimeAsync(300)
     await input.setValue('')
 
-    resolvePending({ publications: [], persons: [{ personId: 'late', name: 'Late Person', publicationId: 1, publicationTitle: 'Clan' }] })
+    resolvePending({
+      publications: [],
+      persons: [{ personId: 'late', name: 'Late Person', publicationId: 1, publicationTitle: 'Clan' }],
+    })
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('Late Person')

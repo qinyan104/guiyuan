@@ -29,10 +29,7 @@ import {
   type PublicationSettings,
 } from '../types/family'
 import { createLayoutWorkerClient } from '../lib/layoutWorkerClient'
-import {
-  createPublicationOpenTimings,
-  type PublicationOpenStage,
-} from '../lib/publicationOpenPerformance'
+import { createPublicationOpenTimings, type PublicationOpenStage } from '../lib/publicationOpenPerformance'
 import { loadCanvasViewport, saveCanvasViewport } from '../features/canvas/viewportMemory'
 import { useActivePublicationStore } from '../stores/activePublication'
 import BaseButton from '../components/BaseButton.vue'

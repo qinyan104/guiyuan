@@ -197,6 +197,14 @@ public class PublicationViewProjector {
         return name;
     }
 
+    /** 判断指定人物的姓名在当前脱敏策略下是否被隐藏或打码。 */
+    public boolean isNameRedacted(String profileJson, Boolean deceased) {
+        RedactionProfile profile = parseProfile(profileJson);
+        boolean isDeceased = Boolean.TRUE.equals(deceased);
+        return shouldRedact(profile.name(), isDeceased)
+                || ("MASK".equals(profile.name()) && !isDeceased);
+    }
+
     /**
      * 该校验消息/审计摘要是否必须对只读成员隐藏：和人物脱敏使用同一份配置，
      * 只要 dates 或 note 对在世者生效，自然语言消息里的生卒年、亲属姓名就会泄露。

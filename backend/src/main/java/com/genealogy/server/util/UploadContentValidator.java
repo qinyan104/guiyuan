@@ -1,14 +1,19 @@
 package com.genealogy.server.util;
 
 import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Iterator;
 
 /** Validates file signatures instead of trusting a client supplied MIME type. */
 public final class UploadContentValidator {
+    private static final int MAX_IMAGE_DIMENSION = 10_000;
+    private static final long MAX_IMAGE_PIXELS = 50_000_000L;
+
     private UploadContentValidator() {}
 
     public static boolean hasExpectedSignature(byte[] data, String mimeType) {
@@ -25,7 +30,8 @@ public final class UploadContentValidator {
     }
 
     /**
-     * Decodes raster images and rejects implausibly large dimensions.
+     * Reads raster image dimensions from the header only (without allocating full pixel buffers)
+     * and rejects implausibly large images to prevent decompression-bomb OOMs.
      * WebP is left to the signature check because the JDK has no built-in WebP reader.
      */
     public static boolean hasValidImageDimensions(byte[] data, String mimeType) {
@@ -33,11 +39,21 @@ public final class UploadContentValidator {
         if (!("image/jpeg".equals(mimeType) || "image/png".equals(mimeType) || "image/gif".equals(mimeType))) {
             return false;
         }
-        try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(data));
-            if (image == null) return false;
-            long pixels = (long) image.getWidth() * image.getHeight();
-            return image.getWidth() <= 10_000 && image.getHeight() <= 10_000 && pixels <= 50_000_000L;
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+            if (iis == null) return false;
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+            if (!readers.hasNext()) return false;
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(iis, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width <= 0 || height <= 0) return false;
+                long pixels = (long) width * height;
+                return width <= MAX_IMAGE_DIMENSION && height <= MAX_IMAGE_DIMENSION && pixels <= MAX_IMAGE_PIXELS;
+            } finally {
+                reader.dispose();
+            }
         } catch (IOException | RuntimeException e) {
             return false;
         }

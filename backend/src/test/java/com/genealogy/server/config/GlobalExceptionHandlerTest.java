@@ -42,4 +42,17 @@ class GlobalExceptionHandlerTest {
         assertNotNull(response.getBody());
         assertEquals(500, response.getBody().getCode());
     }
+
+    @Test
+    void constraintViolationMapsToBadRequest() {
+        @SuppressWarnings("unchecked")
+        jakarta.validation.ConstraintViolation<Object> violation = org.mockito.Mockito.mock(jakarta.validation.ConstraintViolation.class);
+        org.mockito.Mockito.when(violation.getMessage()).thenReturn("族谱 ID 必须为正数");
+        var error = new jakarta.validation.ConstraintViolationException(java.util.Set.of(violation));
+
+        ApiResponse<Void> response = handler.handleConstraintViolation(error);
+
+        assertEquals(400, response.getCode());
+        assertTrue(response.getMessage().contains("族谱 ID 必须为正数"));
+    }
 }

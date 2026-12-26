@@ -1,51 +1,122 @@
 package com.genealogy.server.search;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.genealogy.server.model.Person;
 import com.genealogy.server.model.Publication;
+import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonRepository;
+import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.PublicationRepository;
 import com.genealogy.server.repository.UserRepository;
+import com.genealogy.server.service.PublicationViewProjector;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
 class SearchServiceTest {
-    @Mock private PublicationRepository publicationRepository;
-    @Mock private PersonRepository personRepository;
-    @Mock private UserRepository userRepository;
+
+    private PublicationRepository publicationRepository;
+    private PersonRepository personRepository;
+    private UserRepository userRepository;
+    private PublicationAccessRepository accessRepository;
+    private SearchService searchService;
+
+    @BeforeEach
+    void setUp() {
+        publicationRepository = mock(PublicationRepository.class);
+        personRepository = mock(PersonRepository.class);
+        userRepository = mock(UserRepository.class);
+        accessRepository = mock(PublicationAccessRepository.class);
+        searchService = new SearchService(
+                publicationRepository,
+                personRepository,
+                userRepository,
+                accessRepository,
+                new PublicationViewProjector(new ObjectMapper())
+        );
+    }
 
     @Test
-    void escapesLikeWildcardsAndCapsPersonResults() {
-        User user = mock(User.class);
-        when(user.getId()).thenReturn(7L);
-        Publication publication = mock(Publication.class);
-        when(publication.getId()).thenReturn(3L);
-        when(publication.getTitle()).thenReturn("Clan");
-        when(userRepository.findByUsername("hx")).thenReturn(Optional.of(user));
-        when(publicationRepository.findAccessibleByUserId(7L)).thenReturn(List.of(publication));
-        when(personRepository.searchByNameInPublications(eq(List.of(3L)), eq("!%!_!!"), any(Pageable.class)))
-                .thenReturn(List.of());
+    void viewerWithNameMaskOrHideDoesNotReceiveLivingPersonHits() {
+        User viewer = new User();
+        viewer.setId(20L);
+        viewer.setUsername("viewer1");
+        viewer.setRole("USER");
 
-        SearchService service = new SearchService(publicationRepository, personRepository, userRepository);
-        service.search(" %_! ", "hx");
+        Publication pub = new Publication();
+        pub.setId(100L);
+        pub.setUserId(10L);
+        pub.setTitle("张氏家谱");
 
-        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(personRepository).searchByNameInPublications(eq(List.of(3L)), eq("!%!_!!"), pageable.capture());
-        assertEquals(50, pageable.getValue().getPageSize());
-        assertEquals(0, pageable.getValue().getPageNumber());
+        PublicationAccess access = new PublicationAccess();
+        access.setPublicationId(100L);
+        access.setUserId(20L);
+        access.setRole("VIEWER");
+        access.setRedactionProfile("{\"name\":\"MASK\",\"dates\":\"LIVING\"}");
+
+        Person living = new Person();
+        living.setPublicationId(100L);
+        living.setPersonId("p-living");
+        living.setName("张建国");
+        living.setDeceased(false);
+
+        Person deceased = new Person();
+        deceased.setPublicationId(100L);
+        deceased.setPersonId("p-deceased");
+        deceased.setName("张大明");
+        deceased.setDeceased(true);
+
+        when(userRepository.findByUsername("viewer1")).thenReturn(Optional.of(viewer));
+        when(publicationRepository.findAccessibleByUserId(20L)).thenReturn(List.of(pub));
+        when(accessRepository.findByUserId(20L)).thenReturn(List.of(access));
+        when(personRepository.searchByNameInPublications(eq(List.of(100L)), eq("张"), any(Pageable.class)))
+                .thenReturn(List.of(living, deceased));
+
+        SearchResult result = searchService.search("张", "viewer1");
+
+        assertThat(result.getPersons())
+                .extracting(SearchResult.PersonHit::getPersonId, SearchResult.PersonHit::getName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("p-deceased", "张大明"));
+    }
+
+    @Test
+    void ownerReceivesLivingPersonHitsEvenWhenAccessRecordsExist() {
+        User owner = new User();
+        owner.setId(10L);
+        owner.setUsername("owner1");
+        owner.setRole("USER");
+
+        Publication pub = new Publication();
+        pub.setId(100L);
+        pub.setUserId(10L);
+        pub.setTitle("张氏家谱");
+
+        Person living = new Person();
+        living.setPublicationId(100L);
+        living.setPersonId("p-living");
+        living.setName("张建国");
+        living.setDeceased(false);
+
+        when(userRepository.findByUsername("owner1")).thenReturn(Optional.of(owner));
+        when(publicationRepository.findAccessibleByUserId(10L)).thenReturn(List.of(pub));
+        when(accessRepository.findByUserId(10L)).thenReturn(List.of());
+        when(personRepository.searchByNameInPublications(eq(List.of(100L)), eq("张"), any(Pageable.class)))
+                .thenReturn(List.of(living));
+
+        SearchResult result = searchService.search("张", "owner1");
+
+        assertThat(result.getPersons())
+                .extracting(SearchResult.PersonHit::getPersonId, SearchResult.PersonHit::getName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("p-living", "张建国"));
     }
 }

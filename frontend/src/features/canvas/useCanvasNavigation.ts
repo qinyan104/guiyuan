@@ -375,14 +375,16 @@ export function useCanvasNavigation(options: CanvasNavigationOptions) {
   function handleTouchMove(event: TouchEvent) {
     if (event.touches.length === 2) {
       event.preventDefault()
+      if (pinchStartDist <= 0 || localZoom <= 0) return
       const layout = options.layout()
       const dx = event.touches[0].clientX - event.touches[1].clientX
       const dy = event.touches[0].clientY - event.touches[1].clientY
       const dist = Math.hypot(dx, dy)
+      if (!Number.isFinite(dist) || dist <= 0) return
       const scale = dist / pinchStartDist
       const nextZoom = clamp(Number((pinchStartZoom * scale).toFixed(2)), 0.1, 1.35)
 
-      if (nextZoom === localZoom || !viewportRef.value) return
+      if (!Number.isFinite(nextZoom) || nextZoom === localZoom || !viewportRef.value) return
 
       const rect = viewportRef.value.getBoundingClientRect()
       const midX = pinchMidX - rect.left
