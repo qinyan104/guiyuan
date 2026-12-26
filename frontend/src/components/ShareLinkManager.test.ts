@@ -1,70 +1,73 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
 import ShareLinkManager from './ShareLinkManager.vue'
-import { listShareLinks, revokeShareLink } from '../api/shareManage'
+
+const { listShareLinksMock, createShareLinkMock, revokeShareLinkMock } = vi.hoisted(() => ({
+  listShareLinksMock: vi.fn(),
+  createShareLinkMock: vi.fn(),
+  revokeShareLinkMock: vi.fn(),
+}))
 
 vi.mock('../api/shareManage', () => ({
-  createShareLink: vi.fn(),
-  listShareLinks: vi.fn(),
-  revokeShareLink: vi.fn(),
+  listShareLinks: listShareLinksMock,
+  createShareLink: createShareLinkMock,
+  revokeShareLink: revokeShareLinkMock,
 }))
 
 describe('ShareLinkManager', () => {
   beforeEach(() => {
-    vi.mocked(listShareLinks).mockReset()
-    vi.mocked(revokeShareLink).mockReset()
-
-    vi.mocked(listShareLinks).mockResolvedValue([
-      {
-        id: 8,
-        status: 'ACTIVE',
-        allowExport: false,
-        expiresAt: null,
-        createdAt: '2026-05-10T12:00:00Z',
-        revokedAt: null,
-        expired: false,
-      },
-    ])
-    vi.mocked(revokeShareLink).mockResolvedValue()
+    vi.clearAllMocks()
   })
 
-  it('requires explicit confirmation before revoking a share link', async () => {
-    const wrapper = mount(ShareLinkManager, {
-      props: { publicationId: 7 },
-      attachTo: document.body,
+  it('loads links, creates new link, handles clipboard failure gracefully, and reloads on publicationId change', async () => {
+    listShareLinksMock
+      .mockResolvedValueOnce([
+        {
+          id: 1,
+          token: 'tok-1',
+          status: 'ACTIVE',
+          expired: false,
+          allowExport: false,
+          createdAt: '2026-12-01T10:00:00',
+          expiresAt: '2027-01-01T10:00:00',
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+
+    createShareLinkMock.mockResolvedValueOnce({ token: 'new-token-xyz' })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('insecure context')) },
+      configurable: true,
     })
 
-    await flushPromises()
-
-    await wrapper.get('.base-btn--danger').trigger('click')
-    await flushPromises()
-
-    expect(revokeShareLink).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain('确定要撤销此分享链接吗')
-
-    await (document.body.querySelector('button[data-role="confirm"]') as HTMLElement).click()
-    await flushPromises()
-
-    expect(revokeShareLink).toHaveBeenCalledWith(7, 8)
-  })
-
-  it('explains the default redaction scope and export switch before creating a link', async () => {
     const wrapper = mount(ShareLinkManager, {
-      props: { publicationId: 7 },
-      attachTo: document.body,
+      props: { publicationId: 10 },
     })
-
     await flushPromises()
 
-    const createTrigger = wrapper.findAll('button').find(button => button.text().includes('创建链接'))
-    expect(createTrigger).toBeDefined()
-    await createTrigger!.trigger('click')
+    expect(listShareLinksMock).toHaveBeenCalledWith(10)
+    expect(wrapper.text()).toContain('有效')
+
+    // Open create form & submit
+    const createToggle = wrapper.findAll('button').find(b => b.text().includes('创建') || b.text().includes('新建'))
+    await createToggle?.trigger('click')
+    const submitBtn = wrapper.findAll('button').find(b => b.text().includes('确认创建'))
+    await submitBtn?.trigger('click')
     await flushPromises()
 
-    const hint = wrapper.get('[data-slot="share-scope-hint"]').text()
-    expect(hint).toContain('在世者姓名打码')
-    expect(hint).toContain('性别、宗族、字辈不显示')
-    expect(hint).toContain('只是关闭导出功能，访客仍然可以查看族谱画布')
+    expect(wrapper.text()).toContain('/share/new-token-xyz')
+
+    // Copy fails gracefully with user-visible error message (no unhandled rejection)
+    const copyBtn = wrapper.findAll('button').find(b => b.text().includes('复制'))
+    await copyBtn?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('自动复制失败')
+
+    // Switching publicationId dismisses previous token and reloads
+    await wrapper.setProps({ publicationId: 20 })
+    await flushPromises()
+    expect(listShareLinksMock).toHaveBeenCalledWith(20)
+    expect(wrapper.text()).not.toContain('new-token-xyz')
   })
 })

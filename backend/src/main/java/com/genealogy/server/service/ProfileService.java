@@ -21,6 +21,8 @@ import java.util.Set;
 public class ProfileService {
 
     private static final Logger log = LoggerFactory.getLogger(ProfileService.class);
+    private static final Set<String> ALLOWED_PROFILE_FIELDS = Set.of(
+            "name", "gender", "birth", "death", "deceased", "note", "avatar");
 
     private final PersonClaimRepository personClaimRepository;
     private final PersonRepository personRepository;
@@ -87,6 +89,7 @@ public class ProfileService {
                 .orElseThrow(() -> new NotFoundException("关联的人物记录不存在"));
         person.setName(name.trim());
         personRepository.save(person);
+        publicationRepository.bumpRevision(person.getPublicationId());
     }
 
     @Transactional
@@ -113,6 +116,9 @@ public class ProfileService {
 
         for (Map.Entry<String, Object> entry : changes.entrySet()) {
             String field = entry.getKey();
+            if (!ALLOWED_PROFILE_FIELDS.contains(field)) {
+                throw new BadRequestException("不支持修改字段: " + field);
+            }
             String newValue = entry.getValue() != null ? entry.getValue().toString() : null;
 
             String oldValue = switch (field) {
