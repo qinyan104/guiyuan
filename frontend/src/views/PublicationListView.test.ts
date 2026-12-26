@@ -9,13 +9,14 @@ import { redeemClaimInvite } from '../api/claim'
 import { useLexiconStore } from '../stores/lexicon'
 
 const push = vi.fn()
+const routeQuery: Record<string, string> = {}
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push,
   }),
   useRoute: () => ({
-    query: {},
+    query: routeQuery,
   }),
 }))
 
@@ -63,6 +64,7 @@ describe('PublicationListView', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+    for (const key of Object.keys(routeQuery)) delete routeQuery[key]
     push.mockReset()
     vi.mocked(listPublications).mockReset()
     vi.mocked(deletePublication).mockReset()
@@ -98,6 +100,23 @@ describe('PublicationListView', () => {
     ])
     vi.mocked(deletePublication).mockResolvedValue()
     vi.mocked(createPublication).mockResolvedValue(99)
+  })
+
+  it('tells the user that importing requires a publication and links to creation', async () => {
+    routeQuery.intent = 'import'
+    vi.mocked(listPublications).mockResolvedValue([])
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const hint = wrapper.get('[data-slot="import-hint"]')
+    expect(hint.text()).toContain('导入需要在族谱画布内进行')
+    expect(hint.text()).toContain('JSON 或 GEDCOM')
+
+    await hint.get('button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="dialog"]').some(dialog => dialog.find('#create-pub-title').exists())).toBe(true)
   })
 
   it('renders publication title, subtitle and tags', async () => {

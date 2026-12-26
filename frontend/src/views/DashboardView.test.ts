@@ -182,6 +182,32 @@ describe('DashboardView', () => {
     expect(wrapper.text()).toContain('创建第一个族谱')
   })
 
+  it('splits the empty-state template and import entries into separate actions', async () => {
+    vi.mocked(listPublications).mockResolvedValue([])
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        stubs: {
+          Teleport: {
+            template: '<div><slot /></div>',
+          },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    const templateEntry = wrapper.findAll('button').find(button => button.text().includes('用范本创建'))
+    expect(templateEntry).toBeDefined()
+    await templateEntry!.trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: 'publications', query: { tab: 'templates' } })
+
+    const importEntry = wrapper.findAll('button').find(button => button.text().includes('导入已有家谱'))
+    expect(importEntry).toBeDefined()
+    await importEntry!.trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: 'publications', query: { intent: 'import' } })
+  })
+
   it('renders unified standard dashboard labels consistently', async () => {
     const { useLexiconStore } = await import('../stores/lexicon')
     const store = useLexiconStore()

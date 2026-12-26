@@ -1,26 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
+import { defaultSettings } from '../../src/data/sampleFamily'
 import { authenticatedRequest, loginPage, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
 import { gotoPublicationsList } from '../pages/publications.page'
 import { settingsSelectors } from '../pages/settings.page'
 import { workbenchSelectors } from '../pages/workbench.page'
 
-const DEF_SETTINGS = {
-  paper: 'A3',
-  layoutMode: 'modern',
-  cardWidth: 160,
-  generationGap: 100,
-  siblingGap: 40,
-  partnerGap: 20,
-  fontScale: 1,
-  zoom: 1,
-  showCard: true,
-  showDeath: true,
-  showAge: true,
-  showNote: true,
-  showPhoto: false,
-  paddingX: 40,
-  paddingY: 40,
-}
+// 排版设置必须通过前端 validateSettings：直接复用应用默认值，避免 e2e 里再抄一份会漂移的常量。
+const DEF_SETTINGS = { ...defaultSettings, showPhoto: false }
 
 async function expectNoLoginRedirect(page: Page) {
   await expect(page).not.toHaveURL(/\/login/)
@@ -83,9 +69,11 @@ test('key desktop pages load for a saved publication', async ({ page }) => {
     await expectNoLoginRedirect(page)
 
     await page.goto(`/book-editor/publication/${publicationId}`)
-    await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId('download-word')).toBeVisible()
-    await expect(page.getByTestId('download-markdown')).toBeVisible()
+    // 谱书正文渲染在 srcdoc iframe 里，标题必须在预览文档内断言。
+    const previewFrame = page.frameLocator('[data-testid="modern-preview-frame"]')
+    await expect(previewFrame.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('print-modern')).toBeVisible()
+    await expect(page.getByRole('tab', { name: '文稿预览' })).toBeVisible()
 
     await page.goto('/dashboard/settings')
     await expect(settingsSelectors(page).title).toBeVisible()

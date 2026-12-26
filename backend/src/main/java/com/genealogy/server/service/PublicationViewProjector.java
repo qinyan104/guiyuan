@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.genealogy.server.dto.PublicationDetailResponse;
 import com.genealogy.server.types.Person;
 import com.genealogy.server.types.PersonBuilder;
+import com.genealogy.server.types.PublicationData;
+import com.genealogy.server.types.PublicationInfo;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -29,16 +31,24 @@ public class PublicationViewProjector {
      *
      * <p>photo 默认 LIVING：旧版分享链接/授权（只有 hideLivingSensitive 或干脆没有
      * profile 键）曾经因为 photo 默认 NONE 而在世者照片照旧可下载，现在必须默认收紧。
+     *
+     * <p>{@code infoText} 控制 {@code publication.info} 里的自由文本（description、
+     * revisionNotes、familyMotto、ancestralOrigin、hallName 以及未知的历史扩展键）。
+     * 这些字段是谱书正文/修订说明，作者很容易在里面写进在世者的姓名、住址、近况，
+     * 而它们没有人物那样的 {@code deceased} 标记可供判断，无法做逐字段的在世判定，
+     * 因此这里只提供「整段保留」与「整段剥离」两种取值：公开分享默认剥离（ALL），
+     * 只读协作者默认保留（NONE），协作侧行为保持不变。
      */
     private record RedactionProfile(String dates, String note, String photo, String name,
-                                    String gender, String clan, String titleName, boolean photoProxy) {}
+                                    String gender, String clan, String titleName, boolean photoProxy,
+                                    String infoText) {}
 
     static final RedactionProfile DEFAULT_REDACTION_PROFILE = new RedactionProfile(
-            "LIVING", "LIVING", "LIVING", "NONE", "LIVING", "LIVING", "LIVING", true);
+            "LIVING", "LIVING", "LIVING", "NONE", "LIVING", "LIVING", "LIVING", true, "NONE");
 
-    /** 公开分享链接默认比只读协作者更保守：在世者姓名打码，性别/宗族/字辈隐藏。 */
+    /** 公开分享链接默认比只读协作者更保守：在世者姓名打码，性别/宗族/字辈隐藏，info 自由文本剥离。 */
     static final RedactionProfile DEFAULT_SHARE_REDACTION_PROFILE = new RedactionProfile(
-            "LIVING", "LIVING", "LIVING", "MASK", "LIVING", "LIVING", "LIVING", true);
+            "LIVING", "LIVING", "LIVING", "MASK", "LIVING", "LIVING", "LIVING", true, "ALL");
 
     private final ObjectMapper objectMapper;
 
@@ -60,15 +70,35 @@ public class PublicationViewProjector {
     private PublicationDetailResponse projectRedacted(PublicationDetailResponse fullData, String profileJson,
                                                       String token, RedactionProfile fallback) {
         RedactionProfile profile = parseProfile(profileJson, fallback);
-        Map<String, Person> people = fullData.publication().people();
-        if (people == null) return fullData;
+        PublicationData document = redactInfoFreeText(fullData.publication(), profile);
+        Map<String, Person> people = document.people();
+        if (people == null) return fullData.withPublication(document);
         Map<String, Person> redactedPeople = new LinkedHashMap<>();
         for (Map.Entry<String, Person> entry : people.entrySet()) {
             Person person = redactLivingSensitive(entry.getValue(), profile);
             if (token != null && profile.photoProxy()) person = proxyPhotoUrl(person, token);
             redactedPeople.put(entry.getKey(), person);
         }
-        return fullData.withPublication(fullData.publication().withEntities(redactedPeople, fullData.publication().families()));
+        return fullData.withPublication(document.withEntities(redactedPeople, document.families()));
+    }
+
+    /**
+     * 剥离族谱简介里的自由文本。
+     *
+     * <p>人物脱敏依赖 {@code deceased} 标记，而 {@code info} 里的 description / revisionNotes /
+     * familyMotto 等是一整段自然语言，没有可信的在世标记可以逐字段判定，任何「按在世者过滤」
+     * 的尝试都只能靠正则猜名字，既漏又误伤。因此公开分享默认整段剥离：把这些字段置空
+     * （序列化后这些键不再出现在响应里），未知的历史扩展键也一并丢弃——它们同样是不受控
+     * 的自由 JSON，可能承载同样的文字。只读协作者（{@code DEFAULT_REDACTION_PROFILE}）的
+     * infoText 为 NONE，走不到这里，协作视图保持原样。
+     */
+    private PublicationData redactInfoFreeText(PublicationData document, RedactionProfile profile) {
+        // 与审计摘要同理：这里没有「已故」这一可信信号，LIVING/ALL 一律按敏感处理。
+        if (!shouldRedact(profile.infoText(), false)) return document;
+        PublicationInfo info = document.info();
+        // null 与显式 JSON null 本来就不含任何文字，保留原样以免改动存储语义。
+        if (info == null || info == PublicationInfo.jsonNull()) return document;
+        return document.withInfo(new PublicationInfo(null, null, null, null, null, Map.of()));
     }
 
     private String getRule(JsonNode profile, String key, String legacyKey, String defaultValue) {
@@ -221,7 +251,8 @@ public class PublicationViewProjector {
                     getRule(profile, "gender", "hideLivingSensitive", fallback.gender()),
                     getRule(profile, "clan", "hideLivingSensitive", fallback.clan()),
                     getRule(profile, "titleName", "hideLivingSensitive", fallback.titleName()),
-                    !profile.path("photoProxy").isBoolean() || profile.path("photoProxy").booleanValue());
+                    !profile.path("photoProxy").isBoolean() || profile.path("photoProxy").booleanValue(),
+                    getRule(profile, "infoText", null, fallback.infoText()));
         } catch (JsonProcessingException e) {
             return fallback;
         }

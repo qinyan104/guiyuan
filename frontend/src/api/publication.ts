@@ -1,6 +1,6 @@
 import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
 import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
-import { formatValidationIssues, validatePublicationData } from '../features/validation/draftSchema'
+import { formatValidationIssues, validatePublicationData, validateSettings } from '../features/validation/draftSchema'
 import type { ApiResponse } from '../types/api'
 import type { PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
 import http, { unwrapApiResponse } from './http'
@@ -48,8 +48,9 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
     throw new Error(`服务器返回的族谱数据无效：${formatValidationIssues(issues)}`)
   }
 
-  if (typeof result.settings !== 'object' || result.settings === null || Array.isArray(result.settings)) {
-    throw new Error('服务器返回的排版设置格式无效。')
+  const settingsIssues = validateSettings(result.settings)
+  if (settingsIssues.length > 0) {
+    throw new Error(`服务器返回的排版设置无效：${formatValidationIssues(settingsIssues)}`)
   }
 
   if (typeof result.id !== 'number' || typeof result.revision !== 'number') {

@@ -54,7 +54,9 @@ describe('SettingsView', () => {
     expect(wrapper.text()).toContain('超级管理员')
     expect(wrapper.text()).toContain('个人资料')
     expect(wrapper.text()).toContain('登录密码')
-    expect(wrapper.text()).toContain('数据备份')
+    expect(wrapper.text()).toContain('数据库 SQL 导出')
+    expect(wrapper.text()).toContain('下载数据库 SQL')
+    expect(wrapper.text()).toContain('不含照片；完整备份还需备份上传文件卷')
     expect(wrapper.text()).toContain('数据库还原')
   })
 

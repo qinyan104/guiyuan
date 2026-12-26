@@ -75,6 +75,8 @@ const redeeming = ref(false)
 const dialogError = ref('')
 
 const activeSection = ref<'archive' | 'templates'>(route.query.tab === 'templates' ? 'templates' : 'archive')
+/** 从首页「导入已有家谱」进来时，先说明导入必须在族谱内进行，并给出创建入口 */
+const importIntent = computed(() => route.query.intent === 'import')
 const pinnedOnly = ref(false)
 const { pinnedIds, togglePin, sortWithPinnedFirst } = usePinnedPublications()
 const { searchQuery, sortBy, sortOptions, filteredPublications } = usePublicationListFilters(publications)
@@ -350,6 +352,24 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
       </div>
 
       <template v-if="activeSection === 'archive'">
+        <!-- 导入入口说明：导入发生在族谱画布内，这里给出先创建族谱的直达入口 -->
+        <div
+          v-if="importIntent"
+          data-slot="import-hint"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-3"
+        >
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-foreground">导入已有家谱（JSON / GEDCOM）</div>
+            <p class="mt-0.5 mb-0 text-xs leading-relaxed text-muted-foreground">
+              导入需要在族谱画布内进行：先创建或打开一部族谱，再从画布顶部的「导入」选择 JSON 或 GEDCOM 文件。
+            </p>
+          </div>
+          <BaseButton variant="primary" size="sm" @click="dialogError = ''; showCreateDialog = true">
+            <Plus :stroke-width="1.5" class="size-3.5" />
+            先创建族谱
+          </BaseButton>
+        </div>
+
         <BaseEmptyState
           v-if="publications.length === 0"
           :seal="lexicon.publications.soul"

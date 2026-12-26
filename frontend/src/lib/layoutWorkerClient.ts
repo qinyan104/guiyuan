@@ -35,7 +35,15 @@ export function createLayoutWorkerClient(): LayoutWorkerClient {
     if (typeof Worker === 'undefined') return Promise.resolve(layoutPublication(publication, settings))
 
     cancel()
-    const worker = new Worker(new URL('../workers/publicationLayout.worker.ts', import.meta.url), { type: 'module' })
+
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('../workers/publicationLayout.worker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      // 同步抛错（例如 worker 脚本不可用）：直接在主线程完成布局。
+      return Promise.resolve(layoutPublication(publication, settings))
+    }
+
     activeWorker = worker
 
     return new Promise((resolve, reject) => {
@@ -52,7 +60,15 @@ export function createLayoutWorkerClient(): LayoutWorkerClient {
         detachWorker(worker)
         resolve(layoutPublication(publication, settings))
       }
-      worker.postMessage({ publication, settings })
+
+      try {
+        worker.postMessage({ publication, settings })
+      } catch {
+        // 同步抛错（例如结构化克隆失败或 worker 已失效）：回收 worker 后回退主线程布局。
+        rejectActive = null
+        detachWorker(worker)
+        resolve(layoutPublication(publication, settings))
+      }
     })
   }
 

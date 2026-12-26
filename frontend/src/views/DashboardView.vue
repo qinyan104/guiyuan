@@ -236,9 +236,9 @@ async function handleBackup() {
   backupLoading.value = true
   try {
     await adminBackupDatabase()
-    feedback.setStatus('数据库备份文件已开始下载。')
+    feedback.setStatus('数据库 SQL 文件已开始下载（不含照片）。')
   } catch (err: unknown) {
-    feedback.setError('备份失败: ' + getUserErrorMessage(err, '未知错误'))
+    feedback.setError('下载数据库 SQL 失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
     backupLoading.value = false
   }
@@ -620,10 +620,13 @@ async function handleCreateFromDashboard() {
             </div>
 
             <div v-if="isSuperAdmin()" class="tone-activity-row flex items-center justify-between gap-3">
-              <div class="min-w-0 text-sm font-medium text-[var(--tone-ink)]">{{ lexicon.dashboard.backupTitle }}</div>
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-[var(--tone-ink)]">数据库 SQL 导出</div>
+                <div class="tone-meta-time">不含照片；完整备份还需备份上传文件卷</div>
+              </div>
               <Button variant="outline" size="sm" :disabled="backupLoading" @click="handleBackup">
                 <Download :stroke-width="1.5" class="size-3.5" />
-                {{ backupLoading ? '备份中...' : '备份' }}
+                {{ backupLoading ? '生成中...' : '下载数据库 SQL' }}
               </Button>
             </div>
           </div>
@@ -640,9 +643,13 @@ async function handleCreateFromDashboard() {
           <Plus :stroke-width="1.5" class="size-4" />
           创建第一个族谱
         </BaseButton>
-        <BaseButton variant="secondary" @click="router.push({ name: 'publications' })">
+        <BaseButton variant="secondary" @click="router.push({ name: 'publications', query: { tab: 'templates' } })">
+          <BookMarked :stroke-width="1.5" class="size-4" />
+          用范本创建
+        </BaseButton>
+        <BaseButton variant="secondary" @click="router.push({ name: 'publications', query: { intent: 'import' } })">
           <Upload :stroke-width="1.5" class="size-4" />
-          从范本或导入开始
+          导入已有家谱
         </BaseButton>
       </div>
     </div>

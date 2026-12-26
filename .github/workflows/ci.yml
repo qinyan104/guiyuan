@@ -175,7 +175,8 @@ jobs:
           DB_USERNAME: genealogy
           DB_PASSWORD: testpass
           JWT_SECRET: ci-test-secret-32-characters-long-enough-for-hmac
-          APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
+          # 5173 是 vite dev（功能 e2e），4173 是 vite preview（构建产物冒烟 + 性能门禁）。
+          APP_CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4173
 
       # Frontend
       - uses: actions/setup-node@v7
@@ -233,6 +234,18 @@ jobs:
         run: npm run test:e2e:backup
         env:
           CI: true
+      # 构建产物验证：上面跑的都是 vite dev，这里再针对 dist 跑冒烟与性能门禁，
+      # 确保发布出去的静态资源、前端路由与 /api 代理在真实构建下同样可用。
+      - name: Build production bundle
+        working-directory: frontend
+        run: npm run build
+      - name: Run build-artifact smoke and performance E2E
+        working-directory: frontend
+        run: npm run test:e2e:preview
+        env:
+          CI: true
+          # 打开 performance.spec.ts 的开关：未设置时该用例会整组跳过。
+          E2E_PERF: '1'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

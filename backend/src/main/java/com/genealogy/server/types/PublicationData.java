@@ -34,6 +34,10 @@ public record PublicationData(
         return new PublicationData(title, subtitle, focusFamilyId, people, families, info, settings, revision);
     }
 
+    public PublicationData withInfo(PublicationInfo info) {
+        return new PublicationData(title, subtitle, focusFamilyId, people, families, info, settings, revision);
+    }
+
     /** Adapter retained for GEDCOM and legacy import callers. */
     public static PublicationData fromMap(Map<String, Object> map) {
         PublicationData data = PayloadJson.convert(map, PublicationData.class);

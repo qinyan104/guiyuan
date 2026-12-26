@@ -212,9 +212,9 @@ async function handleBackup() {
   backupLoading.value = true
   try {
     await downloadBackup()
-    feedback.statusMessage.value = '数据库备份文件已开始下载'
+    feedback.statusMessage.value = '数据库 SQL 文件已开始下载（不含照片）'
   } catch (err: unknown) {
-    backupError.value = getUserErrorMessage(err, '备份失败')
+    backupError.value = getUserErrorMessage(err, '下载数据库 SQL 失败')
   } finally {
     backupLoading.value = false
   }
@@ -233,7 +233,7 @@ async function handleRestore() {
     feedback.statusMessage.value = msg
     window.location.reload()
   } catch (e: unknown) {
-    feedback.errorMessage.value = getUserErrorMessage(e, '数据库还原失败')
+    feedback.errorMessage.value = `${getUserErrorMessage(e, '数据库还原失败')}。导入失败时数据库也可能已被部分改动，请勿继续写入，先检查数据。`
   } finally {
     restorePending.value = false
   }
@@ -381,17 +381,17 @@ async function handleRestore() {
 
     <!-- 3. 数据维护（仅超管） -->
     <div v-if="isSuperAdmin()" v-show="activeTab === 'system'" class="flex flex-col gap-4">
-      <!-- 数据备份 -->
+      <!-- 数据库 SQL 导出 -->
       <div class="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-3">
         <div class="min-w-0">
-          <div class="text-sm font-medium text-foreground">数据备份</div>
+          <div class="text-sm font-medium text-foreground">数据库 SQL 导出</div>
           <p class="mt-0.5 mb-0 text-xs" :class="backupError ? 'text-destructive' : 'text-muted-foreground'">
-            {{ backupError || '导出完整 SQL 数据库归档文件' }}
+            {{ backupError || '导出完整数据库 SQL 归档文件。不含照片；完整备份还需备份上传文件卷。' }}
           </p>
         </div>
         <BaseButton variant="secondary" size="sm" :disabled="backupLoading" @click="handleBackup">
           <Download class="size-3.5" />
-          {{ backupLoading ? '生成中...' : '下载备份' }}
+          {{ backupLoading ? '生成中...' : '下载数据库 SQL' }}
         </BaseButton>
       </div>
 
@@ -400,7 +400,7 @@ async function handleRestore() {
         <div>
           <div class="text-sm font-medium text-destructive">数据库还原</div>
           <p class="mt-0.5 mb-0 text-xs text-muted-foreground">
-            上传 `.sql` 文件将覆盖当前数据库，此操作不可撤销。
+            上传 `.sql` 文件将覆盖当前数据库，此操作不可撤销。导入失败时数据库也可能已被部分改动，请勿继续写入，先检查数据。
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -429,7 +429,7 @@ async function handleRestore() {
     <ConfirmDialog
       :modelValue="showRestoreConfirm"
       title="确认还原数据库"
-      message="还原将全量覆盖当前数据库内容，此操作不可逆。确认继续吗？"
+      message="还原将全量覆盖当前数据库内容，此操作不可逆。若导入中途失败，数据库也可能已被部分改动，失败后不要继续写入，请先检查数据。确认继续吗？"
       confirmLabel="确认还原"
       tone="danger"
       @confirm="showRestoreConfirm = false; handleRestore()"

@@ -1,24 +1,23 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page, type Response } from '@playwright/test'
+import { defaultSettings } from '../../src/data/sampleFamily'
 import { authenticatedRequest, loginPage, loginViaApi, TEST_PASSWORD, TEST_USERNAME } from '../helpers/auth'
 import { canvasSelectors } from '../pages/canvas.page'
 import { clickVisiblePersonCard, workbenchSelectors } from '../pages/workbench.page'
 const PEOPLE_COUNT = Number(process.env.PERF_PEOPLE ?? 2000)
+// 排版设置必须通过前端 validateSettings：直接复用应用默认值，避免 e2e 里再抄一份会漂移的常量。
 const SETTINGS = {
-  paper: 'A3',
-  layoutMode: 'modern',
-  cardWidth: 160,
-  generationGap: 100,
-  siblingGap: 40,
-  partnerGap: 20,
-  fontScale: 1,
-  zoom: 1,
-  showCard: true,
-  showDeath: true,
-  showAge: true,
-  showNote: true,
+  ...defaultSettings,
   showPhoto: false,
-  paddingX: 40,
-  paddingY: 40,
+}
+
+// 耗时门禁（宽松上限，只拦明显退化）：2000 人、headless chromium 本地实测
+// navigationToResponseMs≈1.7s、firstCardMs≈2.3s、dragMs≈0.7s、sampledFps≈60。
+// 阈值留了近一个数量级的余量，覆盖 CI runner 与冷启动抖动，不做精细基线比对。
+const PERF_BUDGET = {
+  navigationToResponseMs: 15_000,
+  firstCardMs: 20_000,
+  dragMs: 10_000,
+  minSampledFps: 15,
 }
 
 type PerfMetrics = {
@@ -85,6 +84,30 @@ function makePublication(peopleCount: number) {
   }
 }
 
+type PublicationPayload = {
+  data?: { publication?: { people?: Record<string, unknown>; families?: Record<string, unknown> } }
+}
+
+/**
+ * 读取族谱响应体。大 payload 时 Chromium 会在首卡渲染期间回收响应体，
+ * 直接读浏览器响应会报 "No resource with given identifier found"，
+ * 这时退回到用同一凭证重新请求同一接口，拿到内容一致的 payload。
+ */
+async function readPublicationPayload(
+  response: Response,
+  request: APIRequestContext,
+  token: string,
+  id: number,
+): Promise<PublicationPayload> {
+  try {
+    return await response.json() as PublicationPayload
+  } catch {
+    const fallback = await authenticatedRequest(request, token, `/api/publications/${id}`)
+    expect(fallback.ok()).toBeTruthy()
+    return await fallback.json() as PublicationPayload
+  }
+}
+
 async function sampleFrames(page: Page, durationMs: number) {
   return page.evaluate(async (duration) => {
     return await new Promise<{ frameCount: number; sampledFps: number }>((resolve) => {
@@ -138,7 +161,7 @@ test.describe('Publication browser performance', () => {
     }
   })
 
-  test('reports open, render, and interaction metrics without reducing content', async ({ page, context }, testInfo) => {
+  test('reports open, render, and interaction metrics without reducing content', async ({ page, context, request }, testInfo) => {
     await page.addInitScript(() => {
       window.__publicationPerf = { longTasks: [] }
       if (typeof PerformanceObserver === 'undefined') return
@@ -183,14 +206,13 @@ test.describe('Publication browser performance', () => {
     const publicationResponse = await publicationResponsePromise
     const navigationToResponseMs = Date.now() - apiStartedAt
     expect(publicationResponse.ok()).toBeTruthy()
+    // 立即读取响应体：等到首卡渲染完再读，Chromium 可能已经回收了这份大响应体。
+    const responseBody = await readPublicationPayload(publicationResponse, request, authToken, publicationId)
 
     const firstCard = canvasUi.visiblePersonCards.first()
     await expect(firstCard).toBeVisible({ timeout: 30_000 })
     const firstCardMs = Date.now() - navigationStartedAt
 
-    const responseBody = await publicationResponse.json() as {
-      data?: { publication?: { people?: Record<string, unknown>; families?: Record<string, unknown> } }
-    }
     const publication = responseBody.data?.publication
     const people = Object.keys(publication?.people ?? {}).length
     const families = Object.keys(publication?.families ?? {}).length
@@ -324,5 +346,15 @@ test.describe('Publication browser performance', () => {
     expect(people).toBe(PEOPLE_COUNT)
     expect(await firstCard.count()).toBe(1)
     expect(metrics.frameCount).toBeGreaterThan(0)
+
+    // 内容量不变的前提下，耗时不得超过宽松上限，否则视为明显性能退化。
+    expect(metrics.navigationToResponseMs, `打开族谱接口耗时 ${metrics.navigationToResponseMs}ms 超过上限`)
+      .toBeLessThan(PERF_BUDGET.navigationToResponseMs)
+    expect(metrics.firstCardMs, `首卡渲染耗时 ${metrics.firstCardMs}ms 超过上限`)
+      .toBeLessThan(PERF_BUDGET.firstCardMs)
+    expect(metrics.dragMs, `画布拖拽耗时 ${metrics.dragMs}ms 超过上限`)
+      .toBeLessThan(PERF_BUDGET.dragMs)
+    expect(metrics.sampledFps, `拖拽期间采样帧率 ${metrics.sampledFps}fps 低于下限`)
+      .toBeGreaterThanOrEqual(PERF_BUDGET.minSampledFps)
   })
 })

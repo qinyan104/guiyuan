@@ -4,7 +4,8 @@ export function settingsSelectors(page: Page) {
   const nameInput = page.locator('#settings-profile-name')
   const nameBlock = nameInput.locator('xpath=ancestor::div[contains(@class,"flex-col")][1]')
   return {
-    title: page.getByText('账户设置'),
+    // 页面里同时存在 h1 标题与卡片标题「账户设置」，用 h1 避免严格模式冲突。
+    title: page.getByRole('heading', { name: '账户设置', level: 1 }),
     description: page.getByText('管理个人资料、登录密码与系统数据维护。'),
     profileTab: page.getByRole('tab', { name: '个人资料' }),
     securityTab: page.getByRole('tab', { name: '登录密码' }),

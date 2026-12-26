@@ -48,4 +48,23 @@ describe('ShareLinkManager', () => {
 
     expect(revokeShareLink).toHaveBeenCalledWith(7, 8)
   })
+
+  it('explains the default redaction scope and export switch before creating a link', async () => {
+    const wrapper = mount(ShareLinkManager, {
+      props: { publicationId: 7 },
+      attachTo: document.body,
+    })
+
+    await flushPromises()
+
+    const createTrigger = wrapper.findAll('button').find(button => button.text().includes('创建链接'))
+    expect(createTrigger).toBeDefined()
+    await createTrigger!.trigger('click')
+    await flushPromises()
+
+    const hint = wrapper.get('[data-slot="share-scope-hint"]').text()
+    expect(hint).toContain('在世者姓名打码')
+    expect(hint).toContain('性别、宗族、字辈不显示')
+    expect(hint).toContain('只是关闭导出功能，访客仍然可以查看族谱画布')
+  })
 })

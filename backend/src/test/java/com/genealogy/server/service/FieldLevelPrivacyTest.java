@@ -15,6 +15,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class FieldLevelPrivacyTest {
 
+    /** 模拟作者写进 info 自由文本里的在世者信息，任何分享响应都不该带上它。 */
+    private static final String INFO_LIVING_MARKER = "在世者张三现居上海 13800000000";
+
     private PublicationViewProjector viewProjector;
     private Map<String, Object> testData;
 
@@ -54,6 +57,17 @@ public class FieldLevelPrivacyTest {
         people.put("p2", deceased);
         
         publication.put("people", people);
+
+        // 族谱简介：全部是自由文本，作者很容易把在世者信息写进去（扩展键同理）。
+        Map<String, Object> info = new HashMap<>();
+        info.put("description", "本谱由" + INFO_LIVING_MARKER + "整理");
+        info.put("revisionNotes", "二修说明：" + INFO_LIVING_MARKER);
+        info.put("familyMotto", "敦亲睦族");
+        info.put("ancestralOrigin", "清河");
+        info.put("hallName", "清河堂");
+        info.put("legacyOwnerNote", INFO_LIVING_MARKER);
+        publication.put("info", info);
+
         testData.put("publication", publication);
     }
 
@@ -183,8 +197,93 @@ public class FieldLevelPrivacyTest {
         assertTrue(viewProjector.canExposePhoto(oldDefault, true));
     }
 
+    @Test
+    void shareDefaultStripsInfoFreeTextAndKeepsPersonRedaction() throws Exception {
+        ShareSubject subject = new ShareSubject(1L, 1L, true, null);
+        PublicationDetailResponse projected = viewProjector.projectRedacted(
+                PayloadJson.convert(testData, PublicationDetailResponse.class), subject, "tok");
+
+        // 整个分享响应的序列化结果里都不能出现 info 自由文本中的在世者信息。
+        String json = new ObjectMapper().writeValueAsString(projected);
+        assertFalse(json.contains(INFO_LIVING_MARKER), "公开分享响应不能包含 info 自由文本里的在世者信息");
+        assertFalse(json.contains("13800000000"), "公开分享响应不能包含 info 自由文本里的联系方式");
+
+        Map<String, Object> info = getInfo(PayloadJson.legacyMap(projected));
+        assertNull(info.get("description"), "分享默认必须省略 description");
+        assertNull(info.get("revisionNotes"), "分享默认必须省略 revisionNotes");
+        assertNull(info.get("familyMotto"), "分享默认必须省略自由文本 familyMotto");
+        assertNull(info.get("ancestralOrigin"), "分享默认必须省略自由文本 ancestralOrigin");
+        assertNull(info.get("hallName"), "分享默认必须省略自由文本 hallName");
+        assertNull(info.get("legacyOwnerNote"), "分享默认必须丢弃未知的历史扩展键");
+
+        // 人物脱敏行为不变。
+        Map<String, Object> people = getPeople(PayloadJson.legacyMap(projected));
+        Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
+        assertEquals("张*", p1.get("name"));
+        assertNull(p1.get("gender"));
+        assertNull(p1.get("clan"));
+        assertNull(p1.get("titleName"));
+        assertNull(p1.get("birth"));
+        assertNull(p1.get("note"));
+        assertNull(p1.get("avatarUrl"));
+        Map<String, Object> p2 = (Map<String, Object>) people.get("p2");
+        assertEquals("Deceased Person", p2.get("name"));
+        assertEquals("female", p2.get("gender"));
+        assertEquals("1900-01-01", p2.get("birth"));
+    }
+
+    @Test
+    void storedShareProfileWithoutInfoTextStillStripsInfoFreeText() {
+        // 本次改动之前创建的分享链接，库里存的 profile 没有 infoText 键，必须回落到分享默认（剥离）。
+        String storedShareProfile = "{\"dates\":\"LIVING\",\"note\":\"LIVING\",\"photo\":\"LIVING\","
+                + "\"name\":\"MASK\",\"gender\":\"LIVING\",\"clan\":\"LIVING\",\"titleName\":\"LIVING\",\"photoProxy\":true}";
+        ShareSubject subject = new ShareSubject(1L, 1L, true, storedShareProfile);
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(
+                PayloadJson.convert(testData, PublicationDetailResponse.class), subject, "tok"));
+
+        Map<String, Object> info = getInfo(redacted);
+        assertNull(info.get("description"));
+        assertNull(info.get("revisionNotes"));
+        assertNull(info.get("legacyOwnerNote"));
+
+        Map<String, Object> people = getPeople(redacted);
+        Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
+        assertEquals("张*", p1.get("name"));
+    }
+
+    @Test
+    void collaboratorProfileKeepsInfoFreeText() {
+        // 只读协作者（VIEWER）走 projectRedacted(fullData, profileJson, token)，默认配置 infoText=NONE。
+        PublicationDetailResponse fullData = PayloadJson.convert(testData, PublicationDetailResponse.class);
+
+        Map<String, Object> info = getInfo(PayloadJson.legacyMap(viewProjector.projectRedacted(fullData, (String) null, null)));
+        assertEquals("本谱由" + INFO_LIVING_MARKER + "整理", info.get("description"), "协作视图不应被改动");
+        assertEquals("二修说明：" + INFO_LIVING_MARKER, info.get("revisionNotes"));
+        assertEquals("敦亲睦族", info.get("familyMotto"));
+        assertEquals(INFO_LIVING_MARKER, info.get("legacyOwnerNote"));
+
+        Map<String, Object> storedProfileInfo = getInfo(PayloadJson.legacyMap(
+                viewProjector.projectRedacted(fullData, "{\"dates\":\"LIVING\",\"note\":\"LIVING\"}", null)));
+        assertEquals("本谱由" + INFO_LIVING_MARKER + "整理", storedProfileInfo.get("description"));
+    }
+
+    @Test
+    void shareProfileCanOptOutOfInfoStripping() {
+        String profile = "{\"dates\":\"LIVING\",\"note\":\"LIVING\",\"photo\":\"LIVING\","
+                + "\"name\":\"MASK\",\"gender\":\"LIVING\",\"clan\":\"LIVING\",\"titleName\":\"LIVING\","
+                + "\"photoProxy\":true,\"infoText\":\"NONE\"}";
+        Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(
+                PayloadJson.convert(testData, PublicationDetailResponse.class), profile, "tok"));
+        assertEquals("本谱由" + INFO_LIVING_MARKER + "整理", getInfo(redacted).get("description"));
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> getPeople(Map<String, Object> data) {
         return (Map<String, Object>) ((Map<String, Object>) data.get("publication")).get("people");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getInfo(Map<String, Object> data) {
+        return (Map<String, Object>) ((Map<String, Object>) data.get("publication")).get("info");
     }
 }

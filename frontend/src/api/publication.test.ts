@@ -50,4 +50,31 @@ describe('getPublication', () => {
 
     await expect(getPublication(7)).rejects.toThrow('服务器返回的族谱数据无效')
   })
+
+  it('rejects malformed settings at the API boundary', async () => {
+    vi.mocked(http.get).mockResolvedValue({
+      data: {
+        code: 200,
+        data: {
+          id: 7,
+          revision: 1,
+          publication: samplePublication,
+          settings: { ...defaultSettings, zoom: '0.8' },
+        },
+      },
+    })
+
+    await expect(getPublication(7)).rejects.toThrow('服务器返回的排版设置无效：settings.zoom')
+  })
+
+  it('rejects settings that are missing entirely', async () => {
+    vi.mocked(http.get).mockResolvedValue({
+      data: {
+        code: 200,
+        data: { id: 7, revision: 1, publication: samplePublication },
+      },
+    })
+
+    await expect(getPublication(7)).rejects.toThrow('服务器返回的排版设置无效：settings')
+  })
 })

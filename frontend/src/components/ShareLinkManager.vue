@@ -168,28 +168,33 @@ onMounted(load)
     <!-- Create form -->
     <div
       v-if="showCreateForm"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3"
+      class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
     >
-      <div class="flex flex-wrap items-center gap-4">
-        <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
-          <input v-model="allowExport" type="checkbox" class="accent-primary" />
-          <span>允许访客导出</span>
-        </label>
-        <label class="flex items-center gap-2 text-xs font-medium text-foreground">
-          <span>有效期（天）</span>
-          <input
-            v-model.number="expiresInDays"
-            data-plain
-            type="number"
-            min="1"
-            max="365"
-            class="h-8 w-16 rounded-md border border-border bg-background px-2 text-center text-xs tabular-nums text-foreground outline-none focus:border-ring"
-          />
-        </label>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+            <input v-model="allowExport" type="checkbox" class="accent-primary" />
+            <span>允许访客导出</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-medium text-foreground">
+            <span>有效期（天）</span>
+            <input
+              v-model.number="expiresInDays"
+              data-plain
+              type="number"
+              min="1"
+              max="365"
+              class="h-8 w-16 rounded-md border border-border bg-background px-2 text-center text-xs tabular-nums text-foreground outline-none focus:border-ring"
+            />
+          </label>
+        </div>
+        <BaseButton variant="primary" size="sm" :disabled="creating" @click="handleCreate">
+          {{ creating ? '创建中...' : '确认创建' }}
+        </BaseButton>
       </div>
-      <BaseButton variant="primary" size="sm" :disabled="creating" @click="handleCreate">
-        {{ creating ? '创建中...' : '确认创建' }}
-      </BaseButton>
+      <p data-slot="share-scope-hint" class="m-0 text-xs leading-relaxed text-muted-foreground">
+        分享链接默认脱敏：在世者姓名打码，性别、宗族、字辈不显示。取消勾选「允许访客导出」只是关闭导出功能，访客仍然可以查看族谱画布。
+      </p>
     </div>
 
     <!-- Links list -->

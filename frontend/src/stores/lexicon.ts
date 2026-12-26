@@ -20,7 +20,6 @@ export interface LexiconConfig {
     statUsersLabel: string
     quickActionTitle: string
     recentActivityTitle: string
-    backupTitle: string
     welcomeTitle: string
     welcomeDesc: string
   }
@@ -80,7 +79,6 @@ export const LEXICONS: Record<LexiconId, LexiconConfig> = {
       statUsersLabel: '系统成员',
       quickActionTitle: '新建族谱',
       recentActivityTitle: '最近编辑',
-      backupTitle: '数据备份',
       welcomeTitle: '欢迎使用归源家谱管理系统',
       welcomeDesc: '创建您的第一部族谱，轻松整理家族脉络与档案数据。',
     },
@@ -138,7 +136,6 @@ export const LEXICONS: Record<LexiconId, LexiconConfig> = {
       statUsersLabel: '守藏编委',
       quickActionTitle: '起草新谱',
       recentActivityTitle: '近期活跃',
-      backupTitle: '数据归档',
       welcomeTitle: '欢迎来到数字档案馆',
       welcomeDesc: '创建您的第一个族谱，开启家族编修之旅。',
     },
@@ -196,7 +193,6 @@ export const LEXICONS: Record<LexiconId, LexiconConfig> = {
       statUsersLabel: '执事名录',
       quickActionTitle: '修撰宗谱',
       recentActivityTitle: '堂志留痕',
-      backupTitle: '谱牒封存',
       welcomeTitle: '欢迎归于宗族明堂',
       welcomeDesc: '敬宗收族，修谱以纪世代昭穆尊卑。',
     },
@@ -254,7 +250,6 @@ export const LEXICONS: Record<LexiconId, LexiconConfig> = {
       statUsersLabel: '同道中人',
       quickActionTitle: '溯源立谱',
       recentActivityTitle: '韶华纪事',
-      backupTitle: '典藏封缄',
       welcomeTitle: '欢迎开启寻根溯源之旅',
       welcomeDesc: '树高千丈，落叶归根；万物逆旅，百代过客。',
     },

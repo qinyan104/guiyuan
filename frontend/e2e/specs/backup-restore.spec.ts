@@ -71,7 +71,7 @@ test('downloads a real MySQL backup, restores over drifted data, and keeps login
     await page.getByRole('tab', { name: '数据维护' }).click()
 
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 })
-    await page.getByRole('button', { name: '下载备份' }).click()
+    await page.getByRole('button', { name: '下载数据库 SQL' }).click()
     const download = await downloadPromise
     const sqlPath = testInfo.outputPath('genealogy-backup.sql')
     await download.saveAs(sqlPath)
