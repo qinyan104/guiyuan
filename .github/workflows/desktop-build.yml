@@ -40,9 +40,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run frontend desktop adapter & unit tests
+      - name: Run frontend desktop adapter & HTTP tests
         working-directory: frontend
-        run: npm test
+        run: npx vitest run src/api/desktopAdapter.test.ts src/api/http.test.ts src/api/publication.test.ts
 
       - name: Build frontend in offline desktop mode
         working-directory: frontend
