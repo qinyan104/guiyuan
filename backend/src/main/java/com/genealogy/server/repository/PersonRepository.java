@@ -32,8 +32,13 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findByIsMountPointTrueAndTargetPublicationId(Long targetPublicationId);
     long countByPublicationId(Long publicationId);
 
-    @Query("SELECT p FROM Person p WHERE p.publicationId IN :pubIds AND LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%'))")
-    List<Person> searchByNameInPublications(@Param("pubIds") Collection<Long> pubIds, @Param("query") String query);
+    @Query("SELECT p FROM Person p WHERE p.publicationId IN :pubIds "
+            + "AND LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!' "
+            + "ORDER BY CASE WHEN LOWER(p.name) LIKE LOWER(CONCAT(:query, '%')) ESCAPE '!' THEN 0 ELSE 1 END, "
+            + "LOWER(p.name), p.id")
+    List<Person> searchByNameInPublications(@Param("pubIds") Collection<Long> pubIds,
+                                            @Param("query") String query,
+                                            org.springframework.data.domain.Pageable pageable);
 
     @Modifying
     @Transactional

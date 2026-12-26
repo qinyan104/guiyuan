@@ -14,6 +14,8 @@ import java.util.List;
 @Service
 public class SearchService {
 
+    private static final int MAX_PERSON_HITS = 50;
+
     private final PublicationRepository publicationRepository;
     private final PersonRepository personRepository;
     private final UserRepository userRepository;
@@ -57,7 +59,9 @@ public class SearchService {
 
         // Search persons via a single database query instead of N queries
         if (!pubIds.isEmpty()) {
-            List<Person> matchedPersons = personRepository.searchByNameInPublications(pubIds, trimmedQuery);
+            String escapedQuery = escapeLikeWildcards(trimmedQuery);
+            List<Person> matchedPersons = personRepository.searchByNameInPublications(
+                    pubIds, escapedQuery, org.springframework.data.domain.PageRequest.of(0, MAX_PERSON_HITS));
             // Build a pubId→title map for the hit results
             java.util.Map<Long, String> pubTitleMap = new java.util.HashMap<>();
             for (Publication pub : userPubs) {
@@ -70,16 +74,10 @@ public class SearchService {
             }
         }
 
-        // Sort: prefix matches first
-        personHits.sort((a, b) -> {
-            String aName = a.getName() != null ? a.getName() : "";
-            String bName = b.getName() != null ? b.getName() : "";
-            boolean aPrefix = aName.toLowerCase().startsWith(lowerQuery);
-            boolean bPrefix = bName.toLowerCase().startsWith(lowerQuery);
-            if (aPrefix != bPrefix) return aPrefix ? -1 : 1;
-            return aName.compareToIgnoreCase(bName);
-        });
-
         return new SearchResult(pubHits, personHits);
+    }
+
+    private String escapeLikeWildcards(String query) {
+        return query.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }

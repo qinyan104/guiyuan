@@ -10,10 +10,25 @@ export interface LayoutWorkerClient {
 
 export function createLayoutWorkerClient(): LayoutWorkerClient {
   let activeWorker: Worker | null = null
+  let rejectActive: ((reason: Error) => void) | null = null
+
+  function detachWorker(worker: Worker): void {
+    worker.onmessage = null
+    worker.onerror = null
+    worker.terminate()
+    if (activeWorker === worker) activeWorker = null
+  }
 
   function cancel(): void {
-    activeWorker?.terminate()
-    activeWorker = null
+    const worker = activeWorker
+    const reject = rejectActive
+    rejectActive = null
+    if (worker) detachWorker(worker)
+    if (reject) {
+      const error = new Error('Layout calculation cancelled')
+      error.name = 'AbortError'
+      reject(error)
+    }
   }
 
   function calculate(publication: PublicationData, settings: PublicationSettings): Promise<PublicationLayout> {
@@ -23,15 +38,18 @@ export function createLayoutWorkerClient(): LayoutWorkerClient {
     const worker = new Worker(new URL('../workers/publicationLayout.worker.ts', import.meta.url), { type: 'module' })
     activeWorker = worker
 
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
+      rejectActive = reject
       worker.onmessage = (event: MessageEvent<PublicationLayout>) => {
-        worker.terminate()
-        if (activeWorker === worker) activeWorker = null
+        if (activeWorker !== worker) return
+        rejectActive = null
+        detachWorker(worker)
         resolve(event.data)
       }
       worker.onerror = () => {
-        worker.terminate()
-        if (activeWorker === worker) activeWorker = null
+        if (activeWorker !== worker) return
+        rejectActive = null
+        detachWorker(worker)
         resolve(layoutPublication(publication, settings))
       }
       worker.postMessage({ publication, settings })

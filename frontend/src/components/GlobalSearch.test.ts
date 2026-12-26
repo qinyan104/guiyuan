@@ -16,6 +16,7 @@ vi.mock('../api/search', () => ({
   searchApi,
 }))
 
+import type { SearchResult } from '../api/search'
 import GlobalSearch from './GlobalSearch.vue'
 
 describe('GlobalSearch', () => {
@@ -62,5 +63,48 @@ describe('GlobalSearch', () => {
 
     expect(wrapper.text()).toContain('服务暂时不可用')
     expect(wrapper.text()).not.toContain('无搜索结果')
+  })
+
+  it('ignores an older response when a newer search finishes first', async () => {
+    let resolveOld!: (value: SearchResult) => void
+    let resolveNew!: (value: SearchResult) => void
+    searchApi.mockImplementation((query: string) => new Promise<SearchResult>(resolve => {
+      if (query === 'old') resolveOld = resolve
+      if (query === 'new') resolveNew = resolve
+    }))
+
+    const wrapper = mount(GlobalSearch)
+    const input = wrapper.get('input')
+    await input.setValue('old')
+    await vi.advanceTimersByTimeAsync(300)
+    await input.setValue('new')
+    await vi.advanceTimersByTimeAsync(300)
+
+    resolveNew({ publications: [], persons: [{ personId: 'new', name: 'New Person', publicationId: 1, publicationTitle: 'Clan' }] })
+    await flushPromises()
+    resolveOld({ publications: [], persons: [{ personId: 'old', name: 'Old Person', publicationId: 1, publicationTitle: 'Clan' }] })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('New Person')
+    expect(wrapper.text()).not.toContain('Old Person')
+  })
+
+  it('ignores a late response after the query is cleared', async () => {
+    let resolvePending!: (value: SearchResult) => void
+    searchApi.mockImplementation(() => new Promise<SearchResult>(resolve => {
+      resolvePending = resolve
+    }))
+
+    const wrapper = mount(GlobalSearch)
+    const input = wrapper.get('input')
+    await input.setValue('late')
+    await vi.advanceTimersByTimeAsync(300)
+    await input.setValue('')
+
+    resolvePending({ publications: [], persons: [{ personId: 'late', name: 'Late Person', publicationId: 1, publicationTitle: 'Clan' }] })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Late Person')
+    expect(wrapper.find('.search-dropdown').exists()).toBe(false)
   })
 })

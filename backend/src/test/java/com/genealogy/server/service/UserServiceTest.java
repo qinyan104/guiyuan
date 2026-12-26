@@ -5,6 +5,7 @@ import com.genealogy.server.dto.RegisterRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.exception.UnauthorizedException;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.PersonClaim;
 import com.genealogy.server.model.User;
@@ -496,7 +497,9 @@ class UserServiceTest {
         req.setUsername("ghost");
         req.setPassword("pwd");
 
-        assertThrows(NotFoundException.class, () -> userService.loginAndReturnUser(req));
+        UnauthorizedException error = assertThrows(UnauthorizedException.class,
+                () -> userService.loginAndReturnUser(req));
+        assertEquals("用户名或密码错误", error.getMessage());
     }
 
     @Test
@@ -511,7 +514,9 @@ class UserServiceTest {
         req.setUsername("alice");
         req.setPassword("wrong");
 
-        assertThrows(BadRequestException.class, () -> userService.loginAndReturnUser(req));
+        UnauthorizedException error = assertThrows(UnauthorizedException.class,
+                () -> userService.loginAndReturnUser(req));
+        assertEquals("用户名或密码错误", error.getMessage());
     }
 
     @Test

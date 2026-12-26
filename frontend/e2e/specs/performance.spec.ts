@@ -22,6 +22,7 @@ const SETTINGS = {
 }
 
 type PerfMetrics = {
+  serverTiming: string | null
   people: number
   families: number
   payloadBytes: number
@@ -253,6 +254,7 @@ test.describe('Publication browser performance', () => {
     const layoutPanelMs = Date.now() - panelStartedAt
 
     const metrics: PerfMetrics = {
+      serverTiming: publicationResponse.headers()['server-timing'] ?? null,
       people,
       families,
       payloadBytes,

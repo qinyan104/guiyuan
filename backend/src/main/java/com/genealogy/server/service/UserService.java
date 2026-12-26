@@ -5,6 +5,7 @@ import com.genealogy.server.dto.RegisterRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ForbiddenException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.exception.UnauthorizedException;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.PersonClaim;
 import com.genealogy.server.model.User;
@@ -89,7 +90,7 @@ public class UserService {
      */
     public User loginAndReturnUser(LoginRequest request) {
         User user = userRepository.findByUsername(request.getUsername())
-                .orElseThrow(() -> new NotFoundException("用户不存在"));
+                .orElseThrow(() -> new UnauthorizedException("用户名或密码错误"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             // Legacy SHA-256 fallback + auto-migration
@@ -97,7 +98,7 @@ public class UserService {
                 user.setPassword(passwordEncoder.encode(request.getPassword()));
                 userRepository.save(user);
             } else {
-                throw new BadRequestException("密码错误");
+                throw new UnauthorizedException("用户名或密码错误");
             }
         }
         return user;

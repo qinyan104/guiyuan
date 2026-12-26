@@ -29,6 +29,10 @@ import {
   type PublicationSettings,
 } from '../types/family'
 import { createLayoutWorkerClient } from '../lib/layoutWorkerClient'
+import {
+  createPublicationOpenTimings,
+  type PublicationOpenStage,
+} from '../lib/publicationOpenPerformance'
 import { loadCanvasViewport, saveCanvasViewport } from '../features/canvas/viewportMemory'
 import { useActivePublicationStore } from '../stores/activePublication'
 import BaseButton from '../components/BaseButton.vue'
@@ -200,6 +204,7 @@ function initializeLargeStateAfterPaint(
   myGeneration: number,
   publication: PublicationData,
   settings: PublicationSettings,
+  openPerformance?: OpenPerformanceSession,
 ) {
   clearBaselineInit()
   // ponytail: keep the O(n) JSON snapshot out of the opening critical path.
@@ -207,7 +212,8 @@ function initializeLargeStateAfterPaint(
     baselineInitTimeout = null
     baselineInitIdleCallback = null
     if (myGeneration !== loadGeneration || loading.value) return
-    markOpenPerformance('background-init-start')
+    if (openPerformance) markOpenPerformance(openPerformance, 'background-init-start')
+
     const signature = serializeTrackedState(publication, settings)
     const revision = serverRevision.value ?? publication.revision
     const zoom = settings.zoom
@@ -245,7 +251,7 @@ function initializeLargeStateAfterPaint(
       }
     }
     await detectViewerPerson()
-    markOpenPerformance('background-init-end')
+    if (openPerformance) markOpenPerformance(openPerformance, 'background-init-end')
   }
 
   if (typeof window.requestIdleCallback === 'function') {
@@ -358,15 +364,51 @@ const {
 const OPEN_PERF_MARK_PREFIX = 'publication-open:'
 const isOverlayVisible = ref(true)
 
-function markOpenPerformance(stage: string) {
-  if (import.meta.env.DEV && typeof performance !== 'undefined') {
-    performance.mark(`${OPEN_PERF_MARK_PREFIX}${stage}`)
+function isOpenPerformanceEnabled() {
+  return import.meta.env.DEV && import.meta.env.MODE !== 'test' && typeof performance !== 'undefined'
+}
+type OpenPerformanceSession = {
+  generation: number
+  markNames: string[]
+  stamps: Partial<Record<PublicationOpenStage, number>>
+}
+
+function markOpenPerformance(session: OpenPerformanceSession, stage: PublicationOpenStage) {
+  if (!isOpenPerformanceEnabled()) return
+  const name = `${OPEN_PERF_MARK_PREFIX}${session.generation}:${stage}`
+  performance.mark(name)
+  session.markNames.push(name)
+  session.stamps[stage] = performance.now()
+}
+
+function reportOpenPerformance(session: OpenPerformanceSession, failed = false) {
+  if (!isOpenPerformanceEnabled()) return
+  if (failed) {
+    const start = session.stamps['load-start']
+    const end = session.stamps['load-error']
+    if (start !== undefined && end !== undefined) {
+      console.info('[publication open] failed', `${(end - start).toFixed(2)} ms`)
+    }
+  } else {
+    const rows = createPublicationOpenTimings(session.stamps)
+    if (rows.length) {
+      console.info('[publication open] timing (ms)')
+      console.table(rows)
+    }
   }
+  clearOpenPerformanceMarks(session)
 }
 
 // 加载进度的计算和阶段文案由 usePublicationLoading 统一维护。
 let loadGeneration = 0
 let loadAbortController: AbortController | null = null
+let activeOpenPerformance: OpenPerformanceSession | null = null
+
+function clearOpenPerformanceMarks(session: OpenPerformanceSession | null) {
+  if (!session || typeof performance === 'undefined') return
+  for (const name of session.markNames) performance.clearMarks(name)
+  session.markNames.length = 0
+}
 
 function normalizeAccessRole(raw: string | null | undefined): PublicationAccessRole | null {
   if (raw === 'OWNER' || raw === 'EDITOR' || raw === 'VIEWER') return raw
@@ -401,6 +443,9 @@ async function load(force = false) {
   }
 
   const myGeneration = ++loadGeneration
+  clearOpenPerformanceMarks(activeOpenPerformance)
+  const openPerformance: OpenPerformanceSession = { generation: myGeneration, markNames: [], stamps: {} }
+  activeOpenPerformance = openPerformance
   loadAbortController?.abort()
   loadAbortController = new AbortController()
   const myAbortSignal = loadAbortController.signal
@@ -413,7 +458,7 @@ async function load(force = false) {
   clearBaselineInit()
   resetLoadingProgress()
   isOverlayVisible.value = true
-  markOpenPerformance('load-start')
+  markOpenPerformance(openPerformance, 'load-start')
 
   try {
     const result = await getPublication(
@@ -427,7 +472,7 @@ async function load(force = false) {
     const resolvedRole = await resolveAccessRole(targetId, result.accessRole)
     if (myGeneration !== loadGeneration) return
     currentAccessRole.value = resolvedRole
-    markOpenPerformance('response-received')
+    markOpenPerformance(openPerformance, 'response-received')
 
     loadingProgress.value = 70
     loadingStageText.value = '族谱数据接收完成，正在装载人物与家庭...'
@@ -440,7 +485,7 @@ async function load(force = false) {
     } else {
       viewportPan.value = { x: 0, y: 0 }
     }
-    markOpenPerformance('snapshot-applied')
+    markOpenPerformance(openPerformance, 'snapshot-applied')
 
     if (!pub.selectedPersonId.value || !result.publication.people[pub.selectedPersonId.value]) {
       pub.selectedPersonId.value = Object.keys(result.publication.people)[0] ?? ''
@@ -474,39 +519,46 @@ async function load(force = false) {
     } else {
       loadingStageText.value = '人物与家庭已装载，正在计算世系谱图...'
     }
-    markOpenPerformance('snapshot-render-start')
+    markOpenPerformance(openPerformance, 'snapshot-render-start')
     await paintLoadingStage(isOverlayVisible)
-    markOpenPerformance('snapshot-render-end')
+    markOpenPerformance(openPerformance, 'snapshot-render-end')
 
-    markOpenPerformance('layout-start')
+    markOpenPerformance(openPerformance, 'layout-start')
     const calculatedLayout = await layoutWorker.calculate(result.publication, {
       ...defaultSettings,
       ...result.settings,
     })
     if (myGeneration !== loadGeneration) return
     pub.applyCalculatedLayout(calculatedLayout)
-    markOpenPerformance('layout-ready')
+    markOpenPerformance(openPerformance, 'layout-ready')
 
     const displayedPeople = calculatedLayout.displayedPeople
     loadingProgress.value = 94
     loadingStageText.value = `谱图计算完成，正在渲染 ${displayedPeople} 张人物卡片...`
-    markOpenPerformance('layout-render-start')
+    markOpenPerformance(openPerformance, 'layout-render-start')
     await paintLoadingStage(isOverlayVisible)
-    markOpenPerformance('layout-render-end')
+    markOpenPerformance(openPerformance, 'layout-render-end')
 
     loadingProgress.value = 100
     loadingStageText.value = '族谱首屏已就绪'
-    initializeLargeStateAfterPaint(myGeneration, result.publication, { ...defaultSettings, ...result.settings })
+    initializeLargeStateAfterPaint(
+      myGeneration,
+      result.publication,
+      { ...defaultSettings, ...result.settings },
+      openPerformance,
+    )
     if (myGeneration !== loadGeneration) return
     isOverlayVisible.value = false
     loading.value = false
-    markOpenPerformance('first-screen-ready')
+    markOpenPerformance(openPerformance, 'first-screen-ready')
+    reportOpenPerformance(openPerformance)
   } catch (err: unknown) {
     // Don't show error for stale requests
     if (myGeneration !== loadGeneration) return
     isOverlayVisible.value = false
     loading.value = false
-    markOpenPerformance('load-error')
+    markOpenPerformance(openPerformance, 'load-error')
+    reportOpenPerformance(openPerformance, true)
     const status =
       typeof err === 'object' && err !== null && 'response' in err
         ? (err as { response?: { status?: number } }).response?.status
@@ -668,6 +720,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  loadGeneration++
+  clearOpenPerformanceMarks(activeOpenPerformance)
+  activeOpenPerformance = null
   flushViewportSave()
   loadAbortController?.abort()
   window.removeEventListener('beforeunload', protectBrowserLeave)

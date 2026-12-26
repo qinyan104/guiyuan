@@ -29,9 +29,11 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let searchRequestId = 0
 
 function debouncedSearch() {
   if (debounceTimer) clearTimeout(debounceTimer)
+  const requestId = ++searchRequestId
 
   const trimmed = query.value.trim()
 
@@ -46,24 +48,27 @@ function debouncedSearch() {
   isLoading.value = true
   debounceTimer = setTimeout(async () => {
     try {
-      results.value = await searchApi(trimmed)
+      const nextResults = await searchApi(trimmed)
+      if (requestId !== searchRequestId) return
+      results.value = nextResults
       searchError.value = null
       hasSearched.value = true
       isOpen.value = true
     } catch (err: unknown) {
+      if (requestId !== searchRequestId) return
       results.value = { publications: [], persons: [] }
       searchError.value = getUserErrorMessage(err, '搜索失败，请稍后重试')
       hasSearched.value = true
       isOpen.value = true
     } finally {
-      isLoading.value = false
+      if (requestId === searchRequestId) isLoading.value = false
     }
   }, 300)
 }
 
 watch(query, () => {
   debouncedSearch()
-})
+}, { flush: 'sync' })
 
 function onFocus() {
   if (query.value.trim() && hasSearched.value) {
@@ -154,6 +159,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  searchRequestId += 1
   document.removeEventListener('click', onDocumentClick, { capture: true })
   document.removeEventListener('keydown', onGlobalKeydown)
   if (debounceTimer) clearTimeout(debounceTimer)
