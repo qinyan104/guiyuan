@@ -78,3 +78,11 @@ debug.log
 # Mutation testing reports
 frontend/reports/
 frontend/.stryker-tmp/
+
+# 本地审查 / 验证产物（不入库）
+.cursor/skills/
+.review-work/
+audit-claim-concordance.md
+code-review-report.md
+reviewer-rerun-commands.md
+_bmad-output/implementation-artifacts/defect-audit-*.md
