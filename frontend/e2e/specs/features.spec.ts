@@ -26,16 +26,15 @@ test.describe('Search & Share', () => {
     const { id } = (await resp.json()).data
 
     try {
-      // Global search is in the top action bar
+      // Open global command palette via Ctrl+K
       const ui = dashboardSelectors(page)
+      await page.keyboard.press('Control+k')
+      await expect(ui.searchDropdown).toBeVisible({ timeout: 5000 })
       await expect(ui.searchInput).toBeVisible()
       await ui.searchInput.fill(PUB_TITLE)
 
-      // Wait for debounced search results (300ms debounce + network)
-      await expect(ui.searchDropdown).toBeVisible({ timeout: 8000 })
-
-      // Should find the publication in results
-      await expect(ui.searchResults.filter({ hasText: PUB_TITLE })).toBeVisible()
+      // Should find the publication in command palette results
+      await expect(ui.searchResults.filter({ hasText: PUB_TITLE }).first()).toBeVisible({ timeout: 8000 })
     } finally {
       await authenticatedRequest(page.request, authToken, `/api/publications/${id}`, { method: 'DELETE' }).catch(() => {})
     }

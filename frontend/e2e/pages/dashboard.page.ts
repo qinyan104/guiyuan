@@ -6,8 +6,8 @@ export function dashboardSelectors(page: Page) {
     userProfilePill: page.locator('.user-profile-pill'),
     userPopover: page.locator('.user-popover'),
     logoutMenuItem: page.locator('.menu-item.danger'),
-    searchInput: page.locator('.search-input'),
-    searchDropdown: page.locator('.search-dropdown'),
-    searchResults: page.locator('.search-dropdown .result-item'),
+    searchInput: page.locator('.command-input'),
+    searchDropdown: page.getByRole('dialog', { name: '全局指令面板' }),
+    searchResults: page.locator('.command-item'),
   }
 }

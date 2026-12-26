@@ -1,3 +1,4 @@
+import { defaultSettings } from '../data/sampleFamily'
 import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
 import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
 import { formatValidationIssues, validatePublicationData, validateSettings } from '../features/validation/draftSchema'
@@ -48,7 +49,19 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
     throw new Error(`服务器返回的族谱数据无效：${formatValidationIssues(issues)}`)
   }
 
-  const settingsIssues = validateSettings(result.settings)
+  const rawSettings = result.settings
+  if (
+    rawSettings !== undefined &&
+    rawSettings !== null &&
+    (typeof rawSettings !== 'object' || Array.isArray(rawSettings))
+  ) {
+    throw new Error('服务器返回的排版设置格式无效。')
+  }
+  const mergedSettings = {
+    ...defaultSettings,
+    ...(rawSettings && typeof rawSettings === 'object' ? rawSettings : {}),
+  }
+  const settingsIssues = validateSettings(mergedSettings)
   if (settingsIssues.length > 0) {
     throw new Error(`服务器返回的排版设置无效：${formatValidationIssues(settingsIssues)}`)
   }
@@ -57,7 +70,10 @@ function validatePublicationLoadResult(input: unknown): PublicationLoadResult {
     throw new Error('服务器返回的族谱版本信息无效。')
   }
 
-  return result as PublicationLoadResult
+  return {
+    ...(result as PublicationLoadResult),
+    settings: mergedSettings,
+  }
 }
 
 export async function getPublication(

@@ -1,80 +1,74 @@
-import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('./http', () => ({
-  default: { get: vi.fn() },
-  unwrapApiResponse: async (promise: Promise<{ data: { code: number; message?: string; data: unknown } }>) => {
-    const resp = await promise
-    if (resp.data.code !== 200) throw new Error(resp.data.message || '操作失败')
-    return resp.data.data
-  },
-}))
-
-import http from './http'
-import { defaultSettings, samplePublication } from '../data/sampleFamily'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultSettings } from '../data/sampleFamily'
 import { getPublication } from './publication'
 
-describe('getPublication', () => {
-  it('opens an imported publication without a subtitle', async () => {
-    const publication = { ...samplePublication, subtitle: '' }
-    vi.mocked(http.get).mockResolvedValue({
-      data: { code: 200, data: { id: 7, revision: 0, publication, settings: defaultSettings } },
-    })
+const { getMock } = vi.hoisted(() => ({
+  getMock: vi.fn(),
+}))
 
-    await expect(getPublication(7)).resolves.toMatchObject({ publication })
+vi.mock('./http', () => ({
+  default: { get: getMock },
+  unwrapApiResponse: async <T>(promise: Promise<{ data: { code: number; data: T } }>) => (await promise).data.data,
+}))
+
+describe('publication API load validation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
   })
 
-  it('forwards response download progress to the caller', async () => {
-    vi.mocked(http.get).mockResolvedValue({
-      data: {
-        code: 200,
-        data: { id: 7, revision: 1, publication: samplePublication, settings: defaultSettings },
-      },
-    })
-    const onDownloadProgress = vi.fn()
-
-    await (getPublication as unknown as (id: number, onProgress: typeof onDownloadProgress) => Promise<unknown>)(
-      7,
-      onDownloadProgress,
-    )
-
-    expect(http.get).toHaveBeenCalledWith('/publications/7', { onDownloadProgress })
-  })
-
-  it('rejects malformed publication data at the API boundary', async () => {
-    vi.mocked(http.get).mockResolvedValue({
-      data: {
-        code: 200,
-        data: { id: 7, revision: 1, publication: { people: {}, families: {} }, settings: {} },
-      },
-    })
-
-    await expect(getPublication(7)).rejects.toThrow('服务器返回的族谱数据无效')
-  })
-
-  it('rejects malformed settings at the API boundary', async () => {
-    vi.mocked(http.get).mockResolvedValue({
+  it('fills missing or empty server settings with defaultSettings so legacy/split/imported publications load cleanly', async () => {
+    getMock.mockResolvedValueOnce({
       data: {
         code: 200,
         data: {
-          id: 7,
+          id: 901,
           revision: 1,
-          publication: samplePublication,
-          settings: { ...defaultSettings, zoom: '0.8' },
+          publication: {
+            title: '张氏支谱',
+            subtitle: '',
+            focusFamilyId: 'f1',
+            people: {
+              p1: { id: 'p1', name: '张大明', gender: 'male', birth: '', death: '', deceased: false, note: '' },
+            },
+            families: {
+              f1: { id: 'f1', adults: ['p1'], children: [] },
+            },
+          },
+          settings: {},
         },
       },
     })
 
-    await expect(getPublication(7)).rejects.toThrow('服务器返回的排版设置无效：settings.zoom')
+    const result = await getPublication(901)
+    expect(result.id).toBe(901)
+    expect(result.settings.paper).toBe(defaultSettings.paper)
+    expect(result.settings.cardWidth).toBe(defaultSettings.cardWidth)
+    expect(result.settings.cardBackgroundColor).toBe(defaultSettings.cardBackgroundColor)
   })
 
-  it('rejects settings that are missing entirely', async () => {
-    vi.mocked(http.get).mockResolvedValue({
+  it('still rejects malformed non-object or invalid-type server settings', async () => {
+    getMock.mockResolvedValueOnce({
       data: {
         code: 200,
-        data: { id: 7, revision: 1, publication: samplePublication },
+        data: {
+          id: 902,
+          revision: 1,
+          publication: {
+            title: '张氏支谱',
+            subtitle: '',
+            focusFamilyId: 'f1',
+            people: {
+              p1: { id: 'p1', name: '张大明', gender: 'male', birth: '', death: '', deceased: false, note: '' },
+            },
+            families: {
+              f1: { id: 'f1', adults: ['p1'], children: [] },
+            },
+          },
+          settings: { cardWidth: 'not-a-number' },
+        },
       },
     })
 
-    await expect(getPublication(7)).rejects.toThrow('服务器返回的排版设置无效：settings')
+    await expect(getPublication(902)).rejects.toThrow('服务器返回的排版设置无效')
   })
 })

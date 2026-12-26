@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
 export function claimSelectors(page: Page) {
-  const redeemInput = page.getByPlaceholder('输入 8 位人物认领码')
+  const redeemInput = page.locator('#pub-redeem-code')
   const confirmSubmitDialog = page.getByRole('alertdialog', { name: '确认提交修改' })
   return {
     redeemToggle: page.getByRole('button', { name: '输入认领码' }),

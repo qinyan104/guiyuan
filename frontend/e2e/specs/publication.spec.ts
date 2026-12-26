@@ -71,9 +71,10 @@ test.describe('Publication CRUD', () => {
       ui = await gotoPublicationsList(page)
     }
 
-    // Click the edit button (pencil icon) on the archive card
+    // Open the card's more-actions dropdown menu and click 编辑属性
     const pubCard = ui.card(PUB_TITLE)
-    await ui.editButton(pubCard).click()
+    await ui.moreTrigger(pubCard).click()
+    await ui.menuItem('编辑属性').click()
     await expect(ui.editDialog).toBeVisible()
     await expect(ui.editDialogHeading).toBeVisible()
 
@@ -120,14 +121,18 @@ test.describe('Publication CRUD', () => {
       return
     }
 
-    // Click delete button
-    await ui.deleteButton(targetCard).click()
+    // Open the card's more-actions dropdown menu and click 删除族谱
+    const beforeCount = await ui.archiveCards.filter({ hasText: (await editedCard.count()) > 0 ? PUB_EDITED_TITLE : PUB_TITLE }).count()
+    await ui.moreTrigger(targetCard).click()
+    await ui.menuItem('删除族谱').click()
     await expect(ui.deleteDialog).toBeVisible()
 
     // Confirm deletion
     await ui.deleteConfirmButton.click()
 
-    // Wait for card to disappear
-    await expect(targetCard).not.toBeVisible()
+    // Wait for card count to decrease
+    await expect(
+      ui.archiveCards.filter({ hasText: (await editedCard.count()) > 0 ? PUB_EDITED_TITLE : PUB_TITLE }),
+    ).toHaveCount(beforeCount - 1)
   })
 })
