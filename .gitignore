@@ -67,7 +67,6 @@ backend/tmp-*.json
 index.html
 !frontend/share-viewer/index.html
 !frontend/gallery/index.html
-!desktop/index.html
 
 # 组件画廊构建产物 / 验收产物（可重新生成，不入库）
 frontend/gallery/dist/

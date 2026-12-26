@@ -2,8 +2,10 @@ mod db;
 mod media;
 
 use db::{
-    AddPhotoPayload, CreatePublicationPayload, LocalMediaPhoto, PublicationDocumentRecord,
-    PublicationMetaSummary, SavePublicationPayload,
+    AddGalleryTagPayload, CreatePublicationPayload, CreatedIdResponse, FamilyPhotoItem,
+    FamilyPhotoTagItem, MediaDataResponse, PublicationLoadResult, PublicationSummary,
+    SavePublicationPayload, SavePublicationResponse, UpdateGalleryPhotoPayload,
+    UploadGalleryPhotoPayload, UploadPersonPhotoPayload,
 };
 use rusqlite::Connection;
 use std::fs;
@@ -17,22 +19,22 @@ struct AppState {
 }
 
 #[tauri::command]
-fn list_publications(state: State<'_, AppState>) -> Result<Vec<PublicationMetaSummary>, String> {
+fn list_publications(state: State<'_, AppState>) -> Result<Vec<PublicationSummary>, String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
     db::list_publications(&conn)
 }
 
 #[tauri::command]
-fn load_publication(id: String, state: State<'_, AppState>) -> Result<PublicationDocumentRecord, String> {
+fn load_publication(id: i64, state: State<'_, AppState>) -> Result<PublicationLoadResult, String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
-    db::load_publication(&conn, &id)
+    db::load_publication(&conn, id)
 }
 
 #[tauri::command]
 fn create_publication(
     payload: CreatePublicationPayload,
     state: State<'_, AppState>,
-) -> Result<PublicationDocumentRecord, String> {
+) -> Result<CreatedIdResponse, String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
     db::create_publication(&conn, payload)
 }
@@ -41,40 +43,90 @@ fn create_publication(
 fn save_publication(
     payload: SavePublicationPayload,
     state: State<'_, AppState>,
-) -> Result<PublicationDocumentRecord, String> {
+) -> Result<SavePublicationResponse, String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
     db::save_publication(&conn, payload)
 }
 
 #[tauri::command]
-fn delete_publication(id: String, state: State<'_, AppState>) -> Result<(), String> {
+fn delete_publication(id: i64, state: State<'_, AppState>) -> Result<(), String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
-    db::delete_publication(&conn, &state.media_dir, &id)
+    db::delete_publication(&conn, &state.media_dir, id)
 }
 
 #[tauri::command]
-fn list_photos(
-    publication_id: String,
+fn upload_person_photo(
+    payload: UploadPersonPhotoPayload,
     state: State<'_, AppState>,
-) -> Result<Vec<LocalMediaPhoto>, String> {
+) -> Result<CreatedIdResponse, String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
-    db::list_photos(&conn, &state.media_dir, &publication_id)
+    db::upload_person_photo(&conn, &state.media_dir, payload)
 }
 
 #[tauri::command]
-fn add_photo(payload: AddPhotoPayload, state: State<'_, AppState>) -> Result<LocalMediaPhoto, String> {
+fn get_person_photo(photo_id: i64, state: State<'_, AppState>) -> Result<MediaDataResponse, String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
-    db::add_photo(&conn, &state.media_dir, payload)
+    db::get_person_photo(&conn, &state.media_dir, photo_id)
 }
 
 #[tauri::command]
-fn delete_photo(
-    publication_id: String,
-    photo_id: String,
+fn list_gallery_photos(pub_id: i64, state: State<'_, AppState>) -> Result<Vec<FamilyPhotoItem>, String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::list_gallery_photos(&conn, pub_id)
+}
+
+#[tauri::command]
+fn upload_gallery_photo(
+    payload: UploadGalleryPhotoPayload,
+    state: State<'_, AppState>,
+) -> Result<FamilyPhotoItem, String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::upload_gallery_photo(&conn, &state.media_dir, payload)
+}
+
+#[tauri::command]
+fn update_gallery_photo(
+    payload: UpdateGalleryPhotoPayload,
+    state: State<'_, AppState>,
+) -> Result<FamilyPhotoItem, String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::update_gallery_photo(&conn, payload)
+}
+
+#[tauri::command]
+fn delete_gallery_photo(pub_id: i64, photo_id: i64, state: State<'_, AppState>) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::delete_gallery_photo(&conn, &state.media_dir, pub_id, photo_id)
+}
+
+#[tauri::command]
+fn get_gallery_photo_image(
+    pub_id: i64,
+    photo_id: i64,
+    state: State<'_, AppState>,
+) -> Result<MediaDataResponse, String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::get_gallery_photo_image(&conn, &state.media_dir, pub_id, photo_id)
+}
+
+#[tauri::command]
+fn add_gallery_tag(
+    payload: AddGalleryTagPayload,
+    state: State<'_, AppState>,
+) -> Result<FamilyPhotoTagItem, String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::add_gallery_tag(&conn, payload)
+}
+
+#[tauri::command]
+fn delete_gallery_tag(
+    pub_id: i64,
+    photo_id: i64,
+    tag_id: i64,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
-    db::delete_photo(&conn, &state.media_dir, &publication_id, &photo_id)
+    db::delete_gallery_tag(&conn, pub_id, photo_id, tag_id)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -88,7 +140,7 @@ pub fn run() {
             fs::create_dir_all(&app_dir)?;
             let media_dir = app_dir.join("media");
             fs::create_dir_all(&media_dir)?;
-            let db_path = app_dir.join("guiyuan.db");
+            let db_path = app_dir.join("guiyuan_v2.db");
             let conn = Connection::open(db_path)?;
             db::init_schema(&conn)?;
             app.manage(AppState {
@@ -103,9 +155,15 @@ pub fn run() {
             create_publication,
             save_publication,
             delete_publication,
-            list_photos,
-            add_photo,
-            delete_photo
+            upload_person_photo,
+            get_person_photo,
+            list_gallery_photos,
+            upload_gallery_photo,
+            update_gallery_photo,
+            delete_gallery_photo,
+            get_gallery_photo_image,
+            add_gallery_tag,
+            delete_gallery_tag
         ])
         .run(tauri::generate_context!())
         .expect("error while running Guiyuan Desktop");

@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { isAdmin } from '../api/auth'
+import { isDesktopMode } from '../api/desktopMode'
 import BrandMark from '../components/BrandMark.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { providePublicationShell } from '../composables/usePublicationShell'
@@ -148,7 +149,10 @@ const tabItems = computed<PublicationTabItem[]>(() => {
       buildParams: pubId => ({ pubId }),
     },
   ]
-  return items.filter(item => !item.adminOnly || isAdmin())
+  return items.filter(item => {
+    if (isDesktopMode() && (item.key === 'activity' || item.adminOnly)) return false
+    return !item.adminOnly || isAdmin()
+  })
 })
 
 watch(

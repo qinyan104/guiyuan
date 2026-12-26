@@ -1,0 +1,896 @@
+import { createStarterPublication } from '@guiyuan/core'
+
+export interface DesktopRequestConfig {
+  method?: string
+  url?: string
+  data?: unknown
+  params?: unknown
+  headers?: unknown
+}
+
+export interface DesktopResponse<T = unknown> {
+  data: T
+  status: number
+  statusText: string
+  headers: Record<string, string>
+  config: DesktopRequestConfig
+}
+
+export type DesktopRequestAdapter = (config: DesktopRequestConfig) => Promise<DesktopResponse>
+import { defaultSettings } from '../data/sampleFamily'
+import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
+import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
+import type { PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
+import { isTauriDesktop, tauriInvoke } from './desktopMode'
+import type { FamilyPhotoItem, FamilyPhotoTagItem } from './gallery'
+import type { PublicationLoadResult, PublicationSummary } from './publication'
+
+interface StoredPublication {
+  id: number
+  revision: number
+  title: string
+  subtitle: string
+  info?: PublicationInfo | null
+  publication: PublicationData
+  settings: PublicationSettings
+  createdAt: string
+  updatedAt: string
+}
+
+interface StoredPersonPhoto {
+  id: number
+  publicationId: number
+  personId: string
+  mimeType: string
+  dataUrl: string
+}
+
+interface StoredGalleryPhoto extends FamilyPhotoItem {
+  mimeType: string
+  dataUrl: string
+}
+
+export interface DesktopStorageBackend {
+  listPublications(): Promise<PublicationSummary[]>
+  loadPublication(id: number): Promise<PublicationLoadResult>
+  createPublication(payload: {
+    title: string
+    subtitle: string
+    publication: PublicationData
+    settings: PublicationSettings
+    info?: PublicationInfo | null
+  }): Promise<{ id: number }>
+  savePublication(
+    id: number,
+    payload: {
+      title: string
+      subtitle: string
+      publication: PublicationData
+      settings: PublicationSettings
+      info?: PublicationInfo | null
+    },
+  ): Promise<{ newRevision: number; personVersions: Record<string, number> }>
+  deletePublication(id: number): Promise<void>
+  uploadPersonPhoto(payload: {
+    publicationId: number
+    personId: string
+    mimeType: string
+    dataUrl: string
+  }): Promise<{ id: number }>
+  getPersonPhoto(photoId: number): Promise<{ mimeType: string; dataUrl: string }>
+  listGalleryPhotos(pubId: number): Promise<FamilyPhotoItem[]>
+  uploadGalleryPhoto(
+    pubId: number,
+    payload: {
+      title: string
+      takenYear: number | null
+      takenDate: string
+      location: string
+      story: string
+      mimeType: string
+      dataUrl: string
+    },
+  ): Promise<FamilyPhotoItem>
+  updateGalleryPhoto(
+    pubId: number,
+    photoId: number,
+    payload: {
+      title?: string
+      takenYear?: number | null
+      takenDate?: string
+      location?: string
+      story?: string
+    },
+  ): Promise<FamilyPhotoItem>
+  deleteGalleryPhoto(pubId: number, photoId: number): Promise<void>
+  getGalleryPhotoImage(pubId: number, photoId: number): Promise<{ mimeType: string; dataUrl: string }>
+  addGalleryTag(
+    pubId: number,
+    photoId: number,
+    payload: { personId: string; personName: string; posX: number; posY: number },
+  ): Promise<FamilyPhotoTagItem>
+  deleteGalleryTag(pubId: number, photoId: number, tagId: number): Promise<void>
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function collectPersonVersions(pub: PublicationData): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [pid, person] of Object.entries(pub.people || {})) {
+    out[pid] = typeof person.rowVersion === 'number' ? person.rowVersion : 1
+  }
+  return out
+}
+
+function toSummary(record: StoredPublication): PublicationSummary {
+  return {
+    id: record.id,
+    revision: record.revision,
+    title: record.title || record.publication.title || '未命名族谱',
+    subtitle: record.subtitle || record.publication.subtitle || '',
+    description: record.info?.description || record.publication.info?.description || '',
+    info: record.info ?? record.publication.info,
+    accessRole: 'OWNER',
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    lastUpdatedBy: '本地用户',
+  }
+}
+
+export class MemoryDesktopBackend implements DesktopStorageBackend {
+  private nextPubId = 1
+  private nextPhotoId = 1
+  private nextGalleryId = 1
+  private nextTagId = 1
+  private pubs = new Map<number, StoredPublication>()
+  private personPhotos = new Map<number, StoredPersonPhoto>()
+  private galleryPhotos = new Map<number, StoredGalleryPhoto>()
+
+  private ensureSeeded() {
+    if (this.pubs.size > 0) return
+    const now = new Date().toISOString()
+    const starter = createStarterPublication('张氏家谱', '本地离线版')
+    const id = this.nextPubId++
+    this.pubs.set(id, {
+      id,
+      revision: 1,
+      title: starter.title,
+      subtitle: starter.subtitle,
+      info: starter.info ?? null,
+      publication: starter,
+      settings: { ...defaultSettings },
+      createdAt: now,
+      updatedAt: now,
+    })
+  }
+
+  async listPublications(): Promise<PublicationSummary[]> {
+    this.ensureSeeded()
+    return Array.from(this.pubs.values())
+      .map(toSummary)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  async loadPublication(id: number): Promise<PublicationLoadResult> {
+    this.ensureSeeded()
+    const found = this.pubs.get(id)
+    if (!found) throw new Error(`未找到族谱 #${id}`)
+    return {
+      id: found.id,
+      revision: found.revision,
+      publication: clone(found.publication),
+      settings: clone(found.settings),
+      accessRole: 'OWNER',
+    }
+  }
+
+  async createPublication(payload: {
+    title: string
+    subtitle: string
+    publication: PublicationData
+    settings: PublicationSettings
+    info?: PublicationInfo | null
+  }): Promise<{ id: number }> {
+    const now = new Date().toISOString()
+    const id = this.nextPubId++
+    const pub = clone(payload.publication)
+    pub.title = payload.title || pub.title || '未命名族谱'
+    pub.subtitle = payload.subtitle ?? pub.subtitle ?? ''
+    if (payload.info) pub.info = clone(payload.info)
+    this.pubs.set(id, {
+      id,
+      revision: 1,
+      title: pub.title,
+      subtitle: pub.subtitle,
+      info: pub.info ?? null,
+      publication: pub,
+      settings: { ...defaultSettings, ...clone(payload.settings) },
+      createdAt: now,
+      updatedAt: now,
+    })
+    return { id }
+  }
+
+  async savePublication(
+    id: number,
+    payload: {
+      title: string
+      subtitle: string
+      publication: PublicationData
+      settings: PublicationSettings
+      info?: PublicationInfo | null
+    },
+  ): Promise<{ newRevision: number; personVersions: Record<string, number> }> {
+    const existing = this.pubs.get(id)
+    if (!existing) throw new Error(`未找到族谱 #${id}`)
+    const nextRevision = existing.revision + 1
+    const pub = clone(payload.publication)
+    pub.title = payload.title || pub.title || existing.title
+    pub.subtitle = payload.subtitle ?? pub.subtitle ?? ''
+    if (payload.info !== undefined) {
+      pub.info = payload.info ? clone(payload.info) : undefined
+    }
+    this.pubs.set(id, {
+      ...existing,
+      revision: nextRevision,
+      title: pub.title,
+      subtitle: pub.subtitle,
+      info: pub.info ?? null,
+      publication: pub,
+      settings: { ...defaultSettings, ...clone(payload.settings) },
+      updatedAt: new Date().toISOString(),
+    })
+    return { newRevision: nextRevision, personVersions: collectPersonVersions(pub) }
+  }
+
+  async deletePublication(id: number): Promise<void> {
+    this.pubs.delete(id)
+    for (const [pid, photo] of this.personPhotos.entries()) {
+      if (photo.publicationId === id) this.personPhotos.delete(pid)
+    }
+    for (const [gid, photo] of this.galleryPhotos.entries()) {
+      if (photo.publicationId === id) this.galleryPhotos.delete(gid)
+    }
+  }
+
+  async uploadPersonPhoto(payload: {
+    publicationId: number
+    personId: string
+    mimeType: string
+    dataUrl: string
+  }): Promise<{ id: number }> {
+    const id = this.nextPhotoId++
+    this.personPhotos.set(id, { id, ...payload })
+    return { id }
+  }
+
+  async getPersonPhoto(photoId: number): Promise<{ mimeType: string; dataUrl: string }> {
+    const found = this.personPhotos.get(photoId)
+    if (!found) throw new Error(`未找到照片 #${photoId}`)
+    return { mimeType: found.mimeType, dataUrl: found.dataUrl }
+  }
+
+  async listGalleryPhotos(pubId: number): Promise<FamilyPhotoItem[]> {
+    return Array.from(this.galleryPhotos.values())
+      .filter(p => p.publicationId === pubId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(({ mimeType: _m, dataUrl: _d, ...item }) => clone(item))
+  }
+
+  async uploadGalleryPhoto(
+    pubId: number,
+    payload: {
+      title: string
+      takenYear: number | null
+      takenDate: string
+      location: string
+      story: string
+      mimeType: string
+      dataUrl: string
+    },
+  ): Promise<FamilyPhotoItem> {
+    const id = this.nextGalleryId++
+    const stored: StoredGalleryPhoto = {
+      id,
+      publicationId: pubId,
+      imageUrl: `/api/publications/${pubId}/gallery/${id}/image`,
+      title: payload.title || '家族照片',
+      takenYear: payload.takenYear,
+      takenDate: payload.takenDate,
+      location: payload.location,
+      story: payload.story,
+      uploadedBy: '本地用户',
+      createdAt: new Date().toISOString(),
+      tags: [],
+      mimeType: payload.mimeType,
+      dataUrl: payload.dataUrl,
+    }
+    this.galleryPhotos.set(id, stored)
+    const { mimeType: _m, dataUrl: _d, ...item } = stored
+    return clone(item)
+  }
+
+  async updateGalleryPhoto(
+    pubId: number,
+    photoId: number,
+    payload: {
+      title?: string
+      takenYear?: number | null
+      takenDate?: string
+      location?: string
+      story?: string
+    },
+  ): Promise<FamilyPhotoItem> {
+    const existing = this.galleryPhotos.get(photoId)
+    if (!existing || existing.publicationId !== pubId) throw new Error('未找到相册照片')
+    Object.assign(existing, payload)
+    const { mimeType: _m, dataUrl: _d, ...item } = existing
+    return clone(item)
+  }
+
+  async deleteGalleryPhoto(pubId: number, photoId: number): Promise<void> {
+    const existing = this.galleryPhotos.get(photoId)
+    if (existing && existing.publicationId === pubId) {
+      this.galleryPhotos.delete(photoId)
+    }
+  }
+
+  async getGalleryPhotoImage(pubId: number, photoId: number): Promise<{ mimeType: string; dataUrl: string }> {
+    const existing = this.galleryPhotos.get(photoId)
+    if (!existing || existing.publicationId !== pubId) throw new Error('未找到相册照片')
+    return { mimeType: existing.mimeType, dataUrl: existing.dataUrl }
+  }
+
+  async addGalleryTag(
+    pubId: number,
+    photoId: number,
+    payload: { personId: string; personName: string; posX: number; posY: number },
+  ): Promise<FamilyPhotoTagItem> {
+    const existing = this.galleryPhotos.get(photoId)
+    if (!existing || existing.publicationId !== pubId) throw new Error('未找到相册照片')
+    const tag: FamilyPhotoTagItem = { id: this.nextTagId++, ...payload }
+    existing.tags.push(tag)
+    return clone(tag)
+  }
+
+  async deleteGalleryTag(pubId: number, photoId: number, tagId: number): Promise<void> {
+    const existing = this.galleryPhotos.get(photoId)
+    if (!existing || existing.publicationId !== pubId) return
+    existing.tags = existing.tags.filter(t => t.id !== tagId)
+  }
+}
+
+class TauriSqliteBackend implements DesktopStorageBackend {
+  async listPublications(): Promise<PublicationSummary[]> {
+    const list = await tauriInvoke<PublicationSummary[]>('list_publications')
+    if (list.length > 0) return list
+    const starter = createStarterPublication('张氏家谱', '本地离线版')
+    await this.createPublication({
+      title: starter.title,
+      subtitle: starter.subtitle,
+      publication: starter,
+      settings: { ...defaultSettings },
+      info: starter.info ?? null,
+    })
+    return tauriInvoke<PublicationSummary[]>('list_publications')
+  }
+
+  loadPublication(id: number): Promise<PublicationLoadResult> {
+    return tauriInvoke<PublicationLoadResult>('load_publication', { id })
+  }
+
+  createPublication(payload: {
+    title: string
+    subtitle: string
+    publication: PublicationData
+    settings: PublicationSettings
+    info?: PublicationInfo | null
+  }): Promise<{ id: number }> {
+    return tauriInvoke<{ id: number }>('create_publication', { payload })
+  }
+
+  savePublication(
+    id: number,
+    payload: {
+      title: string
+      subtitle: string
+      publication: PublicationData
+      settings: PublicationSettings
+      info?: PublicationInfo | null
+    },
+  ): Promise<{ newRevision: number; personVersions: Record<string, number> }> {
+    return tauriInvoke<{ newRevision: number; personVersions: Record<string, number> }>('save_publication', {
+      payload: { id, ...payload },
+    })
+  }
+
+  deletePublication(id: number): Promise<void> {
+    return tauriInvoke<void>('delete_publication', { id })
+  }
+
+  uploadPersonPhoto(payload: {
+    publicationId: number
+    personId: string
+    mimeType: string
+    dataUrl: string
+  }): Promise<{ id: number }> {
+    return tauriInvoke<{ id: number }>('upload_person_photo', { payload })
+  }
+
+  getPersonPhoto(photoId: number): Promise<{ mimeType: string; dataUrl: string }> {
+    return tauriInvoke<{ mimeType: string; dataUrl: string }>('get_person_photo', { photoId })
+  }
+
+  listGalleryPhotos(pubId: number): Promise<FamilyPhotoItem[]> {
+    return tauriInvoke<FamilyPhotoItem[]>('list_gallery_photos', { pubId })
+  }
+
+  uploadGalleryPhoto(
+    pubId: number,
+    payload: {
+      title: string
+      takenYear: number | null
+      takenDate: string
+      location: string
+      story: string
+      mimeType: string
+      dataUrl: string
+    },
+  ): Promise<FamilyPhotoItem> {
+    return tauriInvoke<FamilyPhotoItem>('upload_gallery_photo', { payload: { pubId, ...payload } })
+  }
+
+  updateGalleryPhoto(
+    pubId: number,
+    photoId: number,
+    payload: {
+      title?: string
+      takenYear?: number | null
+      takenDate?: string
+      location?: string
+      story?: string
+    },
+  ): Promise<FamilyPhotoItem> {
+    return tauriInvoke<FamilyPhotoItem>('update_gallery_photo', {
+      payload: { pubId, photoId, ...payload },
+    })
+  }
+
+  deleteGalleryPhoto(pubId: number, photoId: number): Promise<void> {
+    return tauriInvoke<void>('delete_gallery_photo', { pubId, photoId })
+  }
+
+  getGalleryPhotoImage(pubId: number, photoId: number): Promise<{ mimeType: string; dataUrl: string }> {
+    return tauriInvoke<{ mimeType: string; dataUrl: string }>('get_gallery_photo_image', { pubId, photoId })
+  }
+
+  addGalleryTag(
+    pubId: number,
+    photoId: number,
+    payload: { personId: string; personName: string; posX: number; posY: number },
+  ): Promise<FamilyPhotoTagItem> {
+    return tauriInvoke<FamilyPhotoTagItem>('add_gallery_tag', {
+      payload: { pubId, photoId, ...payload },
+    })
+  }
+
+  deleteGalleryTag(pubId: number, photoId: number, tagId: number): Promise<void> {
+    return tauriInvoke<void>('delete_gallery_tag', { pubId, photoId, tagId })
+  }
+}
+
+function fileToDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => reject(reader.error ?? new Error('读取本地文件失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function dataUrlToBlob(dataUrl: string, fallbackMime: string): Blob {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.*)$/)
+  const mime = match?.[1] || fallbackMime || 'application/octet-stream'
+  const b64 = match?.[2] || ''
+  const binary = atob(b64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return new Blob([bytes], { type: mime })
+}
+
+function parseJsonBody<T>(data: unknown): T {
+  if (typeof data === 'string') {
+    return JSON.parse(data) as T
+  }
+  return (data ?? {}) as T
+}
+
+function normalizePath(config: DesktopRequestConfig): { path: string; searchParams: URLSearchParams } {
+  const rawUrl = config.url || ''
+  const [pathnamePart, queryPart = ''] = rawUrl.split('?')
+  let path = pathnamePart
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    try {
+      path = new URL(path).pathname
+    } catch {
+      // Keep original path.
+    }
+  }
+  if (path.startsWith('/api/')) {
+    path = path.slice(4)
+  } else if (path === '/api') {
+    path = '/'
+  }
+  if (!path.startsWith('/')) {
+    path = `/${path}`
+  }
+  const searchParams = new URLSearchParams(queryPart)
+  if (config.params && typeof config.params === 'object') {
+    for (const [k, v] of Object.entries(config.params as Record<string, unknown>)) {
+      if (v !== undefined && v !== null) searchParams.set(k, String(v))
+    }
+  }
+  return { path, searchParams }
+}
+
+function okResponse<T>(config: DesktopRequestConfig, data: T, message = 'ok'): DesktopResponse {
+  return {
+    data: { code: 200, message, data },
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+  }
+}
+
+function rawResponse<T>(config: DesktopRequestConfig, data: T): DesktopResponse {
+  return {
+    data,
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+  }
+}
+
+export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): DesktopRequestAdapter {
+  const store: DesktopStorageBackend =
+    backend ?? (isTauriDesktop() ? new TauriSqliteBackend() : new MemoryDesktopBackend())
+
+  return async (config: DesktopRequestConfig): Promise<DesktopResponse> => {
+    const method = (config.method || 'get').toUpperCase()
+    const { path, searchParams } = normalizePath(config)
+
+    // 1. Auth & local profile (auto-signed-in local user)
+    if (method === 'POST' && path === '/auth/refresh') {
+      return okResponse(config, {
+        token: 'desktop-local-session',
+        username: '本地用户',
+        role: 'USER',
+      })
+    }
+    if (method === 'POST' && path === '/auth/logout') {
+      return okResponse(config, null)
+    }
+    if (method === 'GET' && (path === '/auth/me' || path === '/profile')) {
+      return okResponse(config, {
+        id: 1,
+        username: '本地用户',
+        displayName: '本地用户',
+        role: 'USER',
+        avatarUrl: '',
+      })
+    }
+    if (method === 'GET' && path === '/profile/avatars') {
+      return okResponse(config, {})
+    }
+
+    // 2. Publications list / create
+    if (method === 'GET' && path === '/publications') {
+      return okResponse(config, await store.listPublications())
+    }
+    if (method === 'POST' && path === '/publications') {
+      const body = parseJsonBody<{
+        title: string
+        subtitle?: string
+        publication: PublicationData
+        settings?: PublicationSettings
+        info?: PublicationInfo | null
+      }>(config.data)
+      return okResponse(
+        config,
+        await store.createPublication({
+          title: body.title,
+          subtitle: body.subtitle ?? '',
+          publication: body.publication,
+          settings: body.settings ?? { ...defaultSettings },
+          info: body.info ?? null,
+        }),
+      )
+    }
+
+    // 3. Single publication CRUD / patch / atomic person / metadata
+    const pubMatch = path.match(/^\/publications\/(\d+)$/)
+    if (pubMatch) {
+      const pubId = Number(pubMatch[1])
+      if (method === 'GET') {
+        return okResponse(config, await store.loadPublication(pubId))
+      }
+      if (method === 'PUT') {
+        const body = parseJsonBody<{
+          title: string
+          subtitle?: string
+          publication: PublicationData
+          settings: PublicationSettings
+          info?: PublicationInfo | null
+        }>(config.data)
+        return okResponse(
+          config,
+          await store.savePublication(pubId, {
+            title: body.title,
+            subtitle: body.subtitle ?? '',
+            publication: body.publication,
+            settings: body.settings,
+            info: body.info ?? null,
+          }),
+        )
+      }
+      if (method === 'DELETE') {
+        await store.deletePublication(pubId)
+        return okResponse(config, null)
+      }
+    }
+
+    const patchMatch = path.match(/^\/publications\/(\d+)\/patch$/)
+    if (patchMatch && method === 'PUT') {
+      const pubId = Number(patchMatch[1])
+      const patch = parseJsonBody<PublicationPatchBody>(config.data)
+      const current = await store.loadPublication(pubId)
+      const nextPub: PublicationData = clone(current.publication)
+      nextPub.title = patch.title
+      nextPub.subtitle = patch.subtitle
+      nextPub.focusFamilyId = patch.focusFamilyId
+      nextPub.info = patch.info ?? undefined
+      for (const pid of patch.deletedPersonIds || []) delete nextPub.people[pid]
+      for (const fid of patch.deletedFamilyIds || []) delete nextPub.families[fid]
+      Object.assign(nextPub.people, patch.people || {})
+      Object.assign(nextPub.families, patch.families || {})
+      return okResponse(
+        config,
+        await store.savePublication(pubId, {
+          title: nextPub.title,
+          subtitle: nextPub.subtitle,
+          publication: nextPub,
+          settings: patch.settings,
+          info: nextPub.info ?? null,
+        }),
+      )
+    }
+
+    const personMatch = path.match(/^\/publications\/(\d+)\/people\/([^/]+)$/)
+    if (personMatch && method === 'PUT') {
+      const pubId = Number(personMatch[1])
+      const personId = decodeURIComponent(personMatch[2])
+      const payload = parseJsonBody<PersonAtomicPayload>(config.data)
+      const current = await store.loadPublication(pubId)
+      const nextPub: PublicationData = clone(current.publication)
+      const target = nextPub.people[personId]
+      if (!target) {
+        throw new Error(`未找到人物：${personId}`)
+      }
+      const nextVersion = (target.rowVersion ?? 1) + 1
+      nextPub.people[personId] = {
+        ...target,
+        name: payload.name,
+        gender: payload.gender as PublicationData['people'][string]['gender'],
+        birth: payload.birth ?? undefined,
+        death: payload.death ?? undefined,
+        birthYear: payload.birthYear ?? undefined,
+        deathYear: payload.deathYear ?? undefined,
+        birthCalendar: (payload.birthCalendar as PublicationData['people'][string]['birthCalendar']) ?? undefined,
+        deathCalendar: (payload.deathCalendar as PublicationData['people'][string]['deathCalendar']) ?? undefined,
+        deceased: payload.deceased ?? false,
+        age: payload.age ?? undefined,
+        titleName: payload.titleName ?? undefined,
+        clan: payload.clan ?? undefined,
+        note: payload.note ?? undefined,
+        highlightRole: (payload.highlightRole as PublicationData['people'][string]['highlightRole']) ?? undefined,
+        avatarUrl: payload.avatarUrl || undefined,
+        rowVersion: nextVersion,
+      }
+      const saved = await store.savePublication(pubId, {
+        title: nextPub.title,
+        subtitle: nextPub.subtitle,
+        publication: nextPub,
+        settings: current.settings,
+        info: nextPub.info ?? null,
+      })
+      return okResponse(config, { newRevision: saved.newRevision, personVersion: nextVersion })
+    }
+
+    const metaMatch = path.match(/^\/publications\/(\d+)\/metadata$/)
+    if (metaMatch && method === 'PUT') {
+      const pubId = Number(metaMatch[1])
+      const body = parseJsonBody<{ title: string; subtitle: string; info: PublicationInfo | null }>(config.data)
+      const current = await store.loadPublication(pubId)
+      const nextPub: PublicationData = {
+        ...current.publication,
+        title: body.title,
+        subtitle: body.subtitle,
+        info: body.info ?? undefined,
+      }
+      const saved = await store.savePublication(pubId, {
+        title: body.title,
+        subtitle: body.subtitle,
+        publication: nextPub,
+        settings: current.settings,
+        info: body.info,
+      })
+      return okResponse(config, { newRevision: saved.newRevision })
+    }
+
+    // 4. Person portrait photos
+    if (method === 'POST' && path === '/photos' && config.data instanceof FormData) {
+      const file = config.data.get('file')
+      const personId = String(config.data.get('personId') || '')
+      const publicationId = Number(config.data.get('publicationId') || 0)
+      if (!(file instanceof Blob)) throw new Error('缺少图片文件')
+      const dataUrl = await fileToDataUrl(file)
+      return okResponse(
+        config,
+        await store.uploadPersonPhoto({
+          publicationId,
+          personId,
+          mimeType: file.type || 'image/png',
+          dataUrl,
+        }),
+      )
+    }
+
+    const photoGetMatch = path.match(/^\/photos\/(\d+)$/)
+    if (photoGetMatch && method === 'GET') {
+      const photo = await store.getPersonPhoto(Number(photoGetMatch[1]))
+      return rawResponse(config, dataUrlToBlob(photo.dataUrl, photo.mimeType))
+    }
+
+    // 5. Family Gallery
+    const galleryMatch = path.match(/^\/publications\/(\d+)\/gallery$/)
+    if (galleryMatch) {
+      const pubId = Number(galleryMatch[1])
+      if (method === 'GET') {
+        return okResponse(config, await store.listGalleryPhotos(pubId))
+      }
+      if (method === 'POST' && config.data instanceof FormData) {
+        const file = config.data.get('file')
+        if (!(file instanceof Blob)) throw new Error('缺少照片文件')
+        const dataUrl = await fileToDataUrl(file)
+        const takenYearRaw = config.data.get('takenYear')
+        const takenYear = takenYearRaw ? Number(takenYearRaw) : null
+        return okResponse(
+          config,
+          await store.uploadGalleryPhoto(pubId, {
+            title: String(
+              config.data.get('title') || (file instanceof File ? file.name.replace(/\.[^.]+$/, '') : '家族照片'),
+            ),
+            takenYear: takenYear !== null && Number.isFinite(takenYear) ? takenYear : null,
+            takenDate: String(config.data.get('takenDate') || ''),
+            location: String(config.data.get('location') || ''),
+            story: String(config.data.get('story') || ''),
+            mimeType: file.type || 'image/png',
+            dataUrl,
+          }),
+        )
+      }
+    }
+
+    const galleryItemMatch = path.match(/^\/publications\/(\d+)\/gallery\/(\d+)$/)
+    if (galleryItemMatch) {
+      const pubId = Number(galleryItemMatch[1])
+      const photoId = Number(galleryItemMatch[2])
+      if (method === 'PUT') {
+        const body = parseJsonBody<{
+          title?: string
+          takenYear?: number | null
+          takenDate?: string
+          location?: string
+          story?: string
+        }>(config.data)
+        return okResponse(config, await store.updateGalleryPhoto(pubId, photoId, body))
+      }
+      if (method === 'DELETE') {
+        await store.deleteGalleryPhoto(pubId, photoId)
+        return okResponse(config, null)
+      }
+    }
+
+    const galleryImgMatch = path.match(/^\/publications\/(\d+)\/gallery\/(\d+)\/image$/)
+    if (galleryImgMatch && method === 'GET') {
+      const photo = await store.getGalleryPhotoImage(Number(galleryImgMatch[1]), Number(galleryImgMatch[2]))
+      return rawResponse(config, dataUrlToBlob(photo.dataUrl, photo.mimeType))
+    }
+
+    const galleryTagCreate = path.match(/^\/publications\/(\d+)\/gallery\/(\d+)\/tags$/)
+    if (galleryTagCreate && method === 'POST') {
+      const body = parseJsonBody<{ personId: string; personName: string; posX: number; posY: number }>(config.data)
+      return okResponse(
+        config,
+        await store.addGalleryTag(Number(galleryTagCreate[1]), Number(galleryTagCreate[2]), body),
+      )
+    }
+
+    const galleryTagDelete = path.match(/^\/publications\/(\d+)\/gallery\/(\d+)\/tags\/(\d+)$/)
+    if (galleryTagDelete && method === 'DELETE') {
+      await store.deleteGalleryTag(
+        Number(galleryTagDelete[1]),
+        Number(galleryTagDelete[2]),
+        Number(galleryTagDelete[3]),
+      )
+      return okResponse(config, null)
+    }
+
+    // 6. Local search (Ctrl+K CommandKPalette)
+    if (method === 'GET' && path === '/search') {
+      const q = (searchParams.get('q') || '').trim().toLowerCase()
+      const allPubs = await store.listPublications()
+      const matchedPubs = allPubs.filter(
+        p => !q || p.title.toLowerCase().includes(q) || (p.subtitle || '').toLowerCase().includes(q),
+      )
+      const matchedPeople: Array<{
+        publicationId: number
+        publicationTitle: string
+        personId: string
+        name: string
+        gender: string
+        birth?: string
+        death?: string
+        note?: string
+      }> = []
+      if (q) {
+        for (const summary of allPubs) {
+          const loaded = await store.loadPublication(summary.id)
+          for (const person of Object.values(loaded.publication.people || {})) {
+            if (
+              person.name.toLowerCase().includes(q) ||
+              (person.note || '').toLowerCase().includes(q) ||
+              (person.titleName || '').toLowerCase().includes(q)
+            ) {
+              matchedPeople.push({
+                publicationId: summary.id,
+                publicationTitle: summary.title,
+                personId: person.id,
+                name: person.name,
+                gender: person.gender,
+                birth: person.birth,
+                death: person.death,
+                note: person.note,
+              })
+            }
+          }
+        }
+      }
+      return okResponse(config, { publications: matchedPubs, people: matchedPeople })
+    }
+
+    // 7. Graceful offline stubs for online-only endpoints
+    if (method === 'GET' && (path.includes('/activity') || path.includes('/audit-logs'))) {
+      return okResponse(config, { items: [], content: [], totalElements: 0, total: 0 })
+    }
+    if (
+      method === 'GET' &&
+      (path.includes('/access') ||
+        path.includes('/shares') ||
+        path.includes('/change-requests') ||
+        path.includes('/claims') ||
+        path.includes('/branch') ||
+        path.includes('/validation'))
+    ) {
+      return okResponse(config, [])
+    }
+
+    return okResponse(config, null)
+  }
+}

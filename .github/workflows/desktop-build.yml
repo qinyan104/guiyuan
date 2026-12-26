@@ -7,11 +7,13 @@ on:
       - main
     paths:
       - 'packages/core/**'
+      - 'frontend/**'
       - 'desktop/**'
       - '.github/workflows/desktop-build.yml'
   pull_request:
     paths:
       - 'packages/core/**'
+      - 'frontend/**'
       - 'desktop/**'
       - '.github/workflows/desktop-build.yml'
   workflow_dispatch:
@@ -26,7 +28,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -34,17 +36,17 @@ jobs:
         with:
           workspaces: './desktop/src-tauri -> target'
 
-      - name: Install desktop frontend dependencies
-        working-directory: desktop
+      - name: Install frontend dependencies
+        working-directory: frontend
         run: npm ci
 
-      - name: Run desktop frontend unit tests
-        working-directory: desktop
+      - name: Run frontend desktop adapter & unit tests
+        working-directory: frontend
         run: npm test
 
-      - name: Build desktop frontend
-        working-directory: desktop
-        run: npm run build
+      - name: Build frontend in offline desktop mode
+        working-directory: frontend
+        run: npm run build:desktop
 
       - name: Run Rust SQLite & media unit tests
         working-directory: desktop/src-tauri
@@ -52,7 +54,7 @@ jobs:
 
       - name: Build Tauri v2 Windows installer
         working-directory: desktop
-        run: npx tauri build --bundles nsis
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4

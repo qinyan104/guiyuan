@@ -1,4 +1,6 @@
-import axios, { type AxiosRequestConfig } from 'axios'
+import axios, { type AxiosAdapter, type AxiosRequestConfig } from 'axios'
+import { createDesktopAxiosAdapter } from './desktopAdapter'
+import { isDesktopMode } from './desktopMode'
 import { clearSession, getAccessToken, setAccessToken } from './tokenStore'
 import { classifyError, getUserErrorMessage } from './errorClassifier'
 import type { ClassifiedError } from './errorClassifier'
@@ -8,6 +10,7 @@ const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 30000,
   withCredentials: true,
+  ...(isDesktopMode() ? { adapter: createDesktopAxiosAdapter() as unknown as AxiosAdapter } : {}),
 })
 
 http.defaults.xsrfCookieName = 'XSRF-TOKEN'
@@ -203,7 +206,7 @@ function isPublicShareResourceUrl(url: string): boolean {
  */
 export async function fetchBinaryResource(url: string): Promise<Blob> {
   const config: PublicRequestConfig = { baseURL: '', responseType: 'blob' }
-  if (!isSameOriginUrl(url) || isPublicShareResourceUrl(url)) {
+  if (!isDesktopMode() && (!isSameOriginUrl(url) || isPublicShareResourceUrl(url))) {
     config.skipAuth = true
     // XHR 的 withCredentials=false 仍会发送同源 Cookie；fetch 可真正省略凭证。
     config.adapter = 'fetch'

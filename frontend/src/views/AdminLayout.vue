@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { getRole, getUsername, isAdmin, logout } from '../api/auth'
+import { isDesktopMode } from '../api/desktopMode'
 import AccountSettingsDialog from '../components/AccountSettingsDialog.vue'
 import BrandMark from '../components/BrandMark.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
@@ -53,7 +54,12 @@ const navItems = computed<NavItem[]>(() => [
   { key: 'logs', label: lexicon.value.logs.label, routeName: 'admin-logs', adminOnly: true },
 ])
 
-const visibleNavItems = computed(() => navItems.value.filter(item => !item.adminOnly || isAdmin()))
+const visibleNavItems = computed(() =>
+  navItems.value.filter(item => {
+    if (isDesktopMode() && item.adminOnly) return false
+    return !item.adminOnly || isAdmin()
+  }),
+)
 const activeRouteName = computed(() => route.name as string)
 
 const fallbackRouteTitle = computed(() => {

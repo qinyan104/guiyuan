@@ -2,34 +2,35 @@ use chrono::Utc;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::Path;
-use ulid::Ulid;
 
 use crate::media;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PublicationMetaSummary {
-    pub id: String,
+pub struct PublicationSummary {
+    pub id: i64,
+    pub revision: i64,
     pub title: String,
     pub subtitle: String,
-    pub person_count: usize,
-    pub revision: i64,
-    pub created_at: String,
-    pub updated_at: String,
+    pub description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub info: Option<Value>,
+    pub access_role: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub last_updated_by: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PublicationDocumentRecord {
-    pub id: String,
+pub struct PublicationLoadResult {
+    pub id: i64,
     pub revision: i64,
-    pub created_at: String,
-    pub updated_at: String,
     pub publication: Value,
     pub settings: Value,
+    pub access_role: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,40 +40,109 @@ pub struct CreatePublicationPayload {
     pub subtitle: String,
     pub publication: Value,
     pub settings: Value,
+    pub info: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavePublicationPayload {
-    pub id: String,
+    pub id: i64,
+    pub title: String,
+    pub subtitle: String,
     pub publication: Value,
     pub settings: Value,
+    pub info: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LocalMediaPhoto {
-    pub id: String,
-    pub publication_id: String,
-    pub title: String,
-    pub caption: String,
-    pub taken_at: String,
+pub struct CreatedIdResponse {
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavePublicationResponse {
+    pub new_revision: i64,
+    pub person_versions: HashMap<String, i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadPersonPhotoPayload {
+    pub publication_id: i64,
+    pub person_id: String,
     pub mime_type: String,
     pub data_url: String,
-    pub person_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaDataResponse {
+    pub mime_type: String,
+    pub data_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FamilyPhotoTagItem {
+    pub id: i64,
+    pub person_id: String,
+    pub person_name: String,
+    pub pos_x: f64,
+    pub pos_y: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FamilyPhotoItem {
+    pub id: i64,
+    pub publication_id: i64,
+    pub image_url: String,
+    pub title: String,
+    pub taken_year: Option<i64>,
+    pub taken_date: String,
+    pub location: String,
+    pub story: String,
+    pub uploaded_by: String,
     pub created_at: String,
+    pub tags: Vec<FamilyPhotoTagItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AddPhotoPayload {
-    pub publication_id: String,
+pub struct UploadGalleryPhotoPayload {
+    pub pub_id: i64,
     pub title: String,
-    pub caption: String,
-    pub taken_at: String,
+    pub taken_year: Option<i64>,
+    pub taken_date: String,
+    pub location: String,
+    pub story: String,
     pub mime_type: String,
     pub data_url: String,
-    pub person_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateGalleryPhotoPayload {
+    pub pub_id: i64,
+    pub photo_id: i64,
+    pub title: Option<String>,
+    pub taken_year: Option<i64>,
+    pub taken_date: Option<String>,
+    pub location: Option<String>,
+    pub story: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddGalleryTagPayload {
+    pub pub_id: i64,
+    pub photo_id: i64,
+    pub person_id: String,
+    pub person_name: String,
+    pub pos_x: f64,
+    pub pos_y: f64,
 }
 
 pub fn init_schema(conn: &Connection) -> Result<(), String> {
@@ -80,115 +150,144 @@ pub fn init_schema(conn: &Connection) -> Result<(), String> {
         "PRAGMA journal_mode = WAL;
          PRAGMA foreign_keys = ON;
          CREATE TABLE IF NOT EXISTS publications (
-             id TEXT PRIMARY KEY,
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
              title TEXT NOT NULL,
              subtitle TEXT NOT NULL DEFAULT '',
              revision INTEGER NOT NULL DEFAULT 1,
              publication_json TEXT NOT NULL,
              settings_json TEXT NOT NULL,
+             info_json TEXT,
              created_at TEXT NOT NULL,
              updated_at TEXT NOT NULL
          );
-         CREATE TABLE IF NOT EXISTS photos (
-             id TEXT PRIMARY KEY,
-             publication_id TEXT NOT NULL,
-             title TEXT NOT NULL,
-             caption TEXT NOT NULL DEFAULT '',
-             taken_at TEXT NOT NULL DEFAULT '',
+         CREATE TABLE IF NOT EXISTS person_photos (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             publication_id INTEGER NOT NULL,
+             person_id TEXT NOT NULL,
              mime_type TEXT NOT NULL,
              file_path TEXT NOT NULL,
              sha256 TEXT NOT NULL,
-             person_ids_json TEXT NOT NULL DEFAULT '[]',
              created_at TEXT NOT NULL,
              FOREIGN KEY (publication_id) REFERENCES publications(id) ON DELETE CASCADE
          );
-         CREATE INDEX IF NOT EXISTS idx_photos_publication_id ON photos(publication_id);",
+         CREATE TABLE IF NOT EXISTS gallery_photos (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             publication_id INTEGER NOT NULL,
+             title TEXT NOT NULL,
+             taken_year INTEGER,
+             taken_date TEXT NOT NULL DEFAULT '',
+             location TEXT NOT NULL DEFAULT '',
+             story TEXT NOT NULL DEFAULT '',
+             mime_type TEXT NOT NULL,
+             file_path TEXT NOT NULL,
+             sha256 TEXT NOT NULL,
+             created_at TEXT NOT NULL,
+             FOREIGN KEY (publication_id) REFERENCES publications(id) ON DELETE CASCADE
+         );
+         CREATE TABLE IF NOT EXISTS gallery_photo_tags (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             photo_id INTEGER NOT NULL,
+             person_id TEXT NOT NULL,
+             person_name TEXT NOT NULL,
+             pos_x REAL NOT NULL,
+             pos_y REAL NOT NULL,
+             FOREIGN KEY (photo_id) REFERENCES gallery_photos(id) ON DELETE CASCADE
+         );
+         CREATE INDEX IF NOT EXISTS idx_gallery_pub ON gallery_photos(publication_id);
+         CREATE INDEX IF NOT EXISTS idx_gallery_tags_photo ON gallery_photo_tags(photo_id);",
     )
     .map_err(|e| format!("初始化 SQLite 失败：{e}"))
 }
 
-fn count_people(publication: &Value) -> usize {
-    publication
-        .get("people")
-        .and_then(Value::as_object)
-        .map(|m| m.len())
-        .unwrap_or(0)
+fn collect_person_versions(publication: &Value) -> HashMap<String, i64> {
+    let mut out = HashMap::new();
+    if let Some(people) = publication.get("people").and_then(Value::as_object) {
+        for (pid, p) in people {
+            let rv = p.get("rowVersion").and_then(Value::as_i64).unwrap_or(1);
+            out.insert(pid.clone(), rv);
+        }
+    }
+    out
 }
 
-pub fn list_publications(conn: &Connection) -> Result<Vec<PublicationMetaSummary>, String> {
+pub fn list_publications(conn: &Connection) -> Result<Vec<PublicationSummary>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, title, subtitle, revision, publication_json, created_at, updated_at
+            "SELECT id, revision, title, subtitle, info_json, created_at, updated_at
              FROM publications ORDER BY updated_at DESC",
         )
         .map_err(|e| format!("查询族谱列表失败：{e}"))?;
 
     let rows = stmt
         .query_map([], |row| {
-            let id: String = row.get(0)?;
-            let title: String = row.get(1)?;
-            let subtitle: String = row.get(2)?;
-            let revision: i64 = row.get(3)?;
-            let pub_json: String = row.get(4)?;
+            let id: i64 = row.get(0)?;
+            let revision: i64 = row.get(1)?;
+            let title: String = row.get(2)?;
+            let subtitle: String = row.get(3)?;
+            let info_json: Option<String> = row.get(4)?;
             let created_at: String = row.get(5)?;
             let updated_at: String = row.get(6)?;
-            let parsed: Value = serde_json::from_str(&pub_json).unwrap_or(Value::Null);
-            let person_count = count_people(&parsed);
-            let info = parsed.get("info").cloned();
-            Ok(PublicationMetaSummary {
+            let info: Option<Value> = info_json
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok());
+            let description = info
+                .as_ref()
+                .and_then(|v| v.get("description"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            Ok(PublicationSummary {
                 id,
+                revision,
                 title,
                 subtitle,
-                person_count,
-                revision,
+                description,
+                info,
+                access_role: "OWNER".to_string(),
                 created_at,
                 updated_at,
-                info,
+                last_updated_by: "本地用户".to_string(),
             })
         })
         .map_err(|e| format!("读取族谱列表失败：{e}"))?;
 
-    let mut result = Vec::new();
+    let mut out = Vec::new();
     for row in rows {
-        result.push(row.map_err(|e| format!("解析族谱行失败：{e}"))?);
+        out.push(row.map_err(|e| format!("解析族谱行失败：{e}"))?);
     }
-    Ok(result)
+    Ok(out)
 }
 
-pub fn load_publication(conn: &Connection, id: &str) -> Result<PublicationDocumentRecord, String> {
+pub fn load_publication(conn: &Connection, id: i64) -> Result<PublicationLoadResult, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, revision, publication_json, settings_json, created_at, updated_at
+            "SELECT id, revision, publication_json, settings_json
              FROM publications WHERE id = ?1",
         )
         .map_err(|e| format!("查询族谱失败：{e}"))?;
 
     stmt.query_row(params![id], |row| {
-        let id: String = row.get(0)?;
+        let id: i64 = row.get(0)?;
         let revision: i64 = row.get(1)?;
         let pub_json: String = row.get(2)?;
         let settings_json: String = row.get(3)?;
-        let created_at: String = row.get(4)?;
-        let updated_at: String = row.get(5)?;
         let publication: Value = serde_json::from_str(&pub_json).unwrap_or(Value::Null);
         let settings: Value = serde_json::from_str(&settings_json).unwrap_or(Value::Null);
-        Ok(PublicationDocumentRecord {
+        Ok(PublicationLoadResult {
             id,
             revision,
-            created_at,
-            updated_at,
             publication,
             settings,
+            access_role: "OWNER".to_string(),
         })
     })
-    .map_err(|_| format!("未找到族谱：{id}"))
+    .map_err(|_| format!("未找到族谱 #{id}"))
 }
 
 pub fn create_publication(
     conn: &Connection,
     payload: CreatePublicationPayload,
-) -> Result<PublicationDocumentRecord, String> {
-    let id = format!("pub_{}", Ulid::new());
+) -> Result<CreatedIdResponse, String> {
     let now = Utc::now().to_rfc3339();
     let title = if payload.title.trim().is_empty() {
         "未命名族谱".to_string()
@@ -199,224 +298,382 @@ pub fn create_publication(
         serde_json::to_string(&payload.publication).map_err(|e| format!("序列化族谱失败：{e}"))?;
     let settings_json =
         serde_json::to_string(&payload.settings).map_err(|e| format!("序列化设置失败：{e}"))?;
+    let info_json = payload
+        .info
+        .as_ref()
+        .and_then(|v| serde_json::to_string(v).ok());
 
     conn.execute(
-        "INSERT INTO publications (id, title, subtitle, revision, publication_json, settings_json, created_at, updated_at)
-         VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7)",
-        params![id, title, payload.subtitle, pub_json, settings_json, now, now],
+        "INSERT INTO publications (title, subtitle, revision, publication_json, settings_json, info_json, created_at, updated_at)
+         VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7)",
+        params![title, payload.subtitle, pub_json, settings_json, info_json, now, now],
     )
     .map_err(|e| format!("创建族谱失败：{e}"))?;
 
-    Ok(PublicationDocumentRecord {
-        id,
-        revision: 1,
-        created_at: now.clone(),
-        updated_at: now,
-        publication: payload.publication,
-        settings: payload.settings,
+    Ok(CreatedIdResponse {
+        id: conn.last_insert_rowid(),
     })
 }
 
 pub fn save_publication(
     conn: &Connection,
     payload: SavePublicationPayload,
-) -> Result<PublicationDocumentRecord, String> {
-    let existing = load_publication(conn, &payload.id)?;
+) -> Result<SavePublicationResponse, String> {
+    let existing = load_publication(conn, payload.id)?;
     let next_revision = existing.revision + 1;
     let now = Utc::now().to_rfc3339();
-    let title = payload
-        .publication
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or("未命名族谱")
-        .to_string();
-    let subtitle = payload
-        .publication
-        .get("subtitle")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
     let pub_json =
         serde_json::to_string(&payload.publication).map_err(|e| format!("序列化族谱失败：{e}"))?;
     let settings_json =
         serde_json::to_string(&payload.settings).map_err(|e| format!("序列化设置失败：{e}"))?;
+    let info_json = payload
+        .info
+        .as_ref()
+        .and_then(|v| serde_json::to_string(v).ok());
 
     conn.execute(
         "UPDATE publications
-         SET title = ?2, subtitle = ?3, revision = ?4, publication_json = ?5, settings_json = ?6, updated_at = ?7
+         SET title = ?2, subtitle = ?3, revision = ?4, publication_json = ?5, settings_json = ?6, info_json = ?7, updated_at = ?8
          WHERE id = ?1",
         params![
             payload.id,
-            title,
-            subtitle,
+            payload.title,
+            payload.subtitle,
             next_revision,
             pub_json,
             settings_json,
+            info_json,
             now
         ],
     )
     .map_err(|e| format!("保存族谱失败：{e}"))?;
 
-    Ok(PublicationDocumentRecord {
-        id: payload.id,
-        revision: next_revision,
-        created_at: existing.created_at,
-        updated_at: now,
-        publication: payload.publication,
-        settings: payload.settings,
+    Ok(SavePublicationResponse {
+        new_revision: next_revision,
+        person_versions: collect_person_versions(&payload.publication),
     })
 }
 
 fn cleanup_unreferenced_file(conn: &Connection, media_dir: &Path, file_path: &str) {
-    let count: i64 = conn
+    let c1: i64 = conn
         .query_row(
-            "SELECT COUNT(1) FROM photos WHERE file_path = ?1",
+            "SELECT COUNT(1) FROM person_photos WHERE file_path = ?1",
             params![file_path],
-            |row| row.get(0),
+            |r| r.get(0),
         )
         .unwrap_or(1);
-    if count == 0 {
+    let c2: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM gallery_photos WHERE file_path = ?1",
+            params![file_path],
+            |r| r.get(0),
+        )
+        .unwrap_or(1);
+    if c1 + c2 == 0 {
         media::remove_media_file(media_dir, file_path);
     }
 }
 
-pub fn delete_publication(conn: &Connection, media_dir: &Path, id: &str) -> Result<(), String> {
-    let mut stmt = conn
-        .prepare("SELECT file_path FROM photos WHERE publication_id = ?1")
-        .map_err(|e| format!("查询照片失败：{e}"))?;
-    let files: Vec<String> = stmt
-        .query_map(params![id], |row| row.get(0))
-        .map_err(|e| format!("读取照片路径失败：{e}"))?
-        .filter_map(Result::ok)
-        .collect();
-    drop(stmt);
+pub fn delete_publication(conn: &Connection, media_dir: &Path, id: i64) -> Result<(), String> {
+    let mut files = Vec::new();
+    if let Ok(mut stmt) = conn.prepare("SELECT file_path FROM person_photos WHERE publication_id = ?1") {
+        if let Ok(rows) = stmt.query_map(params![id], |r| r.get::<_, String>(0)) {
+            files.extend(rows.filter_map(Result::ok));
+        }
+    }
+    if let Ok(mut stmt) = conn.prepare("SELECT file_path FROM gallery_photos WHERE publication_id = ?1") {
+        if let Ok(rows) = stmt.query_map(params![id], |r| r.get::<_, String>(0)) {
+            files.extend(rows.filter_map(Result::ok));
+        }
+    }
 
     conn.execute("DELETE FROM publications WHERE id = ?1", params![id])
         .map_err(|e| format!("删除族谱失败：{e}"))?;
 
-    for file_path in files {
-        cleanup_unreferenced_file(conn, media_dir, &file_path);
+    for fp in files {
+        cleanup_unreferenced_file(conn, media_dir, &fp);
     }
     Ok(())
 }
 
-pub fn list_photos(
+pub fn upload_person_photo(
     conn: &Connection,
     media_dir: &Path,
-    publication_id: &str,
-) -> Result<Vec<LocalMediaPhoto>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, publication_id, title, caption, taken_at, mime_type, file_path, person_ids_json, created_at
-             FROM photos WHERE publication_id = ?1 ORDER BY created_at DESC",
-        )
-        .map_err(|e| format!("查询相册失败：{e}"))?;
-
-    let rows = stmt
-        .query_map(params![publication_id], |row| {
-            let id: String = row.get(0)?;
-            let pub_id: String = row.get(1)?;
-            let title: String = row.get(2)?;
-            let caption: String = row.get(3)?;
-            let taken_at: String = row.get(4)?;
-            let mime_type: String = row.get(5)?;
-            let file_path: String = row.get(6)?;
-            let person_ids_json: String = row.get(7)?;
-            let created_at: String = row.get(8)?;
-            let person_ids: Vec<String> =
-                serde_json::from_str(&person_ids_json).unwrap_or_default();
-            Ok((
-                id, pub_id, title, caption, taken_at, mime_type, file_path, person_ids, created_at,
-            ))
-        })
-        .map_err(|e| format!("读取相册失败：{e}"))?;
-
-    let mut result = Vec::new();
-    for item in rows {
-        let (id, pub_id, title, caption, taken_at, mime_type, file_path, person_ids, created_at) =
-            item.map_err(|e| format!("解析照片记录失败：{e}"))?;
-        let data_url =
-            media::load_as_data_url(media_dir, &file_path, &mime_type).unwrap_or_default();
-        result.push(LocalMediaPhoto {
-            id,
-            publication_id: pub_id,
-            title,
-            caption,
-            taken_at,
-            mime_type,
-            data_url,
-            person_ids,
-            created_at,
-        });
-    }
-    Ok(result)
-}
-
-pub fn add_photo(
-    conn: &Connection,
-    media_dir: &Path,
-    payload: AddPhotoPayload,
-) -> Result<LocalMediaPhoto, String> {
+    payload: UploadPersonPhotoPayload,
+) -> Result<CreatedIdResponse, String> {
     let stored = media::save_data_url(media_dir, &payload.data_url, &payload.mime_type)?;
-    let id = format!("pho_{}", Ulid::new());
     let now = Utc::now().to_rfc3339();
-    let person_ids_json =
-        serde_json::to_string(&payload.person_ids).map_err(|e| format!("序列化标签失败：{e}"))?;
-
     conn.execute(
-        "INSERT INTO photos (id, publication_id, title, caption, taken_at, mime_type, file_path, sha256, person_ids_json, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO person_photos (publication_id, person_id, mime_type, file_path, sha256, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
-            id,
             payload.publication_id,
-            payload.title,
-            payload.caption,
-            payload.taken_at,
+            payload.person_id,
             stored.mime_type,
             stored.relative_path,
             stored.sha256,
-            person_ids_json,
             now
         ],
     )
-    .map_err(|e| format!("写入照片记录失败：{e}"))?;
-
-    Ok(LocalMediaPhoto {
-        id,
-        publication_id: payload.publication_id,
-        title: payload.title,
-        caption: payload.caption,
-        taken_at: payload.taken_at,
-        mime_type: stored.mime_type,
-        data_url: payload.data_url,
-        person_ids: payload.person_ids,
-        created_at: now,
+    .map_err(|e| format!("保存人物照片失败：{e}"))?;
+    Ok(CreatedIdResponse {
+        id: conn.last_insert_rowid(),
     })
 }
 
-pub fn delete_photo(
+pub fn get_person_photo(
     conn: &Connection,
     media_dir: &Path,
-    publication_id: &str,
-    photo_id: &str,
+    photo_id: i64,
+) -> Result<MediaDataResponse, String> {
+    let (mime_type, file_path): (String, String) = conn
+        .query_row(
+            "SELECT mime_type, file_path FROM person_photos WHERE id = ?1",
+            params![photo_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|_| format!("未找到照片 #{photo_id}"))?;
+    let data_url = media::load_as_data_url(media_dir, &file_path, &mime_type)?;
+    Ok(MediaDataResponse { mime_type, data_url })
+}
+
+fn load_tags_for_photo(conn: &Connection, photo_id: i64) -> Result<Vec<FamilyPhotoTagItem>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, person_id, person_name, pos_x, pos_y
+             FROM gallery_photo_tags WHERE photo_id = ?1 ORDER BY id ASC",
+        )
+        .map_err(|e| format!("查询照片标签失败：{e}"))?;
+    let rows = stmt
+        .query_map(params![photo_id], |r| {
+            Ok(FamilyPhotoTagItem {
+                id: r.get(0)?,
+                person_id: r.get(1)?,
+                person_name: r.get(2)?,
+                pos_x: r.get(3)?,
+                pos_y: r.get(4)?,
+            })
+        })
+        .map_err(|e| format!("读取照片标签失败：{e}"))?;
+    let mut tags = Vec::new();
+    for row in rows {
+        tags.push(row.map_err(|e| format!("解析照片标签失败：{e}"))?);
+    }
+    Ok(tags)
+}
+
+pub fn list_gallery_photos(conn: &Connection, pub_id: i64) -> Result<Vec<FamilyPhotoItem>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, publication_id, title, taken_year, taken_date, location, story, created_at
+             FROM gallery_photos WHERE publication_id = ?1 ORDER BY created_at DESC",
+        )
+        .map_err(|e| format!("查询家族相册失败：{e}"))?;
+
+    let rows = stmt
+        .query_map(params![pub_id], |r| {
+            let id: i64 = r.get(0)?;
+            let publication_id: i64 = r.get(1)?;
+            Ok(FamilyPhotoItem {
+                id,
+                publication_id,
+                image_url: format!("/api/publications/{publication_id}/gallery/{id}/image"),
+                title: r.get(2)?,
+                taken_year: r.get(3)?,
+                taken_date: r.get(4)?,
+                location: r.get(5)?,
+                story: r.get(6)?,
+                uploaded_by: "本地用户".to_string(),
+                created_at: r.get(7)?,
+                tags: Vec::new(),
+            })
+        })
+        .map_err(|e| format!("读取家族相册失败：{e}"))?;
+
+    let mut out = Vec::new();
+    for row in rows {
+        let mut item = row.map_err(|e| format!("解析相册照片失败：{e}"))?;
+        item.tags = load_tags_for_photo(conn, item.id)?;
+        out.push(item);
+    }
+    Ok(out)
+}
+
+pub fn upload_gallery_photo(
+    conn: &Connection,
+    media_dir: &Path,
+    payload: UploadGalleryPhotoPayload,
+) -> Result<FamilyPhotoItem, String> {
+    let stored = media::save_data_url(media_dir, &payload.data_url, &payload.mime_type)?;
+    let now = Utc::now().to_rfc3339();
+    let title = if payload.title.trim().is_empty() {
+        "家族照片".to_string()
+    } else {
+        payload.title.trim().to_string()
+    };
+    conn.execute(
+        "INSERT INTO gallery_photos (publication_id, title, taken_year, taken_date, location, story, mime_type, file_path, sha256, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            payload.pub_id,
+            title,
+            payload.taken_year,
+            payload.taken_date,
+            payload.location,
+            payload.story,
+            stored.mime_type,
+            stored.relative_path,
+            stored.sha256,
+            now
+        ],
+    )
+    .map_err(|e| format!("保存相册照片失败：{e}"))?;
+
+    let id = conn.last_insert_rowid();
+    Ok(FamilyPhotoItem {
+        id,
+        publication_id: payload.pub_id,
+        image_url: format!("/api/publications/{}/gallery/{id}/image", payload.pub_id),
+        title,
+        taken_year: payload.taken_year,
+        taken_date: payload.taken_date,
+        location: payload.location,
+        story: payload.story,
+        uploaded_by: "本地用户".to_string(),
+        created_at: now,
+        tags: Vec::new(),
+    })
+}
+
+pub fn update_gallery_photo(
+    conn: &Connection,
+    payload: UpdateGalleryPhotoPayload,
+) -> Result<FamilyPhotoItem, String> {
+    let existing = list_gallery_photos(conn, payload.pub_id)?
+        .into_iter()
+        .find(|p| p.id == payload.photo_id)
+        .ok_or_else(|| "未找到相册照片".to_string())?;
+
+    let title = payload.title.unwrap_or(existing.title);
+    let taken_year = payload.taken_year.or(existing.taken_year);
+    let taken_date = payload.taken_date.unwrap_or(existing.taken_date);
+    let location = payload.location.unwrap_or(existing.location);
+    let story = payload.story.unwrap_or(existing.story);
+
+    conn.execute(
+        "UPDATE gallery_photos SET title = ?3, taken_year = ?4, taken_date = ?5, location = ?6, story = ?7
+         WHERE id = ?1 AND publication_id = ?2",
+        params![
+            payload.photo_id,
+            payload.pub_id,
+            title,
+            taken_year,
+            taken_date,
+            location,
+            story
+        ],
+    )
+    .map_err(|e| format!("更新相册照片失败：{e}"))?;
+
+    Ok(FamilyPhotoItem {
+        title,
+        taken_year,
+        taken_date,
+        location,
+        story,
+        ..existing
+    })
+}
+
+pub fn delete_gallery_photo(
+    conn: &Connection,
+    media_dir: &Path,
+    pub_id: i64,
+    photo_id: i64,
 ) -> Result<(), String> {
     let file_path: Option<String> = conn
         .query_row(
-            "SELECT file_path FROM photos WHERE id = ?1 AND publication_id = ?2",
-            params![photo_id, publication_id],
-            |row| row.get(0),
+            "SELECT file_path FROM gallery_photos WHERE id = ?1 AND publication_id = ?2",
+            params![photo_id, pub_id],
+            |r| r.get(0),
         )
         .ok();
-
     conn.execute(
-        "DELETE FROM photos WHERE id = ?1 AND publication_id = ?2",
-        params![photo_id, publication_id],
+        "DELETE FROM gallery_photos WHERE id = ?1 AND publication_id = ?2",
+        params![photo_id, pub_id],
     )
-    .map_err(|e| format!("删除照片失败：{e}"))?;
-
+    .map_err(|e| format!("删除相册照片失败：{e}"))?;
     if let Some(fp) = file_path {
         cleanup_unreferenced_file(conn, media_dir, &fp);
     }
+    Ok(())
+}
+
+pub fn get_gallery_photo_image(
+    conn: &Connection,
+    media_dir: &Path,
+    pub_id: i64,
+    photo_id: i64,
+) -> Result<MediaDataResponse, String> {
+    let (mime_type, file_path): (String, String) = conn
+        .query_row(
+            "SELECT mime_type, file_path FROM gallery_photos WHERE id = ?1 AND publication_id = ?2",
+            params![photo_id, pub_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|_| "未找到相册照片".to_string())?;
+    let data_url = media::load_as_data_url(media_dir, &file_path, &mime_type)?;
+    Ok(MediaDataResponse { mime_type, data_url })
+}
+
+pub fn add_gallery_tag(
+    conn: &Connection,
+    payload: AddGalleryTagPayload,
+) -> Result<FamilyPhotoTagItem, String> {
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM gallery_photos WHERE id = ?1 AND publication_id = ?2",
+            params![payload.photo_id, payload.pub_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    if exists == 0 {
+        return Err("未找到相册照片".to_string());
+    }
+    conn.execute(
+        "INSERT INTO gallery_photo_tags (photo_id, person_id, person_name, pos_x, pos_y)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            payload.photo_id,
+            payload.person_id,
+            payload.person_name,
+            payload.pos_x,
+            payload.pos_y
+        ],
+    )
+    .map_err(|e| format!("添加照片标签失败：{e}"))?;
+    Ok(FamilyPhotoTagItem {
+        id: conn.last_insert_rowid(),
+        person_id: payload.person_id,
+        person_name: payload.person_name,
+        pos_x: payload.pos_x,
+        pos_y: payload.pos_y,
+    })
+}
+
+pub fn delete_gallery_tag(
+    conn: &Connection,
+    pub_id: i64,
+    photo_id: i64,
+    tag_id: i64,
+) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM gallery_photo_tags
+         WHERE id = ?1 AND photo_id = ?2
+         AND EXISTS (SELECT 1 FROM gallery_photos WHERE id = ?2 AND publication_id = ?3)",
+        params![tag_id, photo_id, pub_id],
+    )
+    .map_err(|e| format!("删除照片标签失败：{e}"))?;
     Ok(())
 }
 
@@ -427,7 +684,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn full_crud_and_foreign_key_cascade_cleanup() {
+    fn full_crud_gallery_tags_and_cascade_cleanup() {
         let dir = tempdir().unwrap();
         let conn = Connection::open_in_memory().unwrap();
         init_schema(&conn).unwrap();
@@ -436,39 +693,53 @@ mod tests {
             &conn,
             CreatePublicationPayload {
                 title: "张氏家谱".to_string(),
-                subtitle: "测试".to_string(),
+                subtitle: "离线版".to_string(),
                 publication: json!({
                     "title": "张氏家谱",
-                    "subtitle": "测试",
+                    "subtitle": "离线版",
                     "focusFamilyId": "f1",
-                    "people": { "p1": { "id": "p1", "name": "张大明", "gender": "male" } },
+                    "people": { "p1": { "id": "p1", "name": "张大明", "gender": "male", "rowVersion": 1 } },
                     "families": { "f1": { "id": "f1", "adults": ["p1"], "children": [] } }
                 }),
                 settings: json!({ "paper": "A3" }),
+                info: Some(json!({ "description": "测试家谱" })),
             },
         )
         .unwrap();
-        assert_eq!(created.revision, 1);
+        assert_eq!(created.id, 1);
 
-        let photo = add_photo(
+        let photo = upload_gallery_photo(
             &conn,
             dir.path(),
-            AddPhotoPayload {
-                publication_id: created.id.clone(),
-                title: "合影".to_string(),
-                caption: "".to_string(),
-                taken_at: "2026".to_string(),
+            UploadGalleryPhotoPayload {
+                pub_id: created.id,
+                title: "春节全家福".to_string(),
+                taken_year: Some(2026),
+                taken_date: "2026-01".to_string(),
+                location: "杭州".to_string(),
+                story: "".to_string(),
                 mime_type: "image/png".to_string(),
                 data_url: "data:image/png;base64,iVBORw0KGgo=".to_string(),
-                person_ids: vec!["p1".to_string()],
             },
         )
         .unwrap();
-        assert_eq!(list_photos(&conn, dir.path(), &created.id).unwrap().len(), 1);
-        assert!(photo.id.starts_with("pho_"));
+        let tag = add_gallery_tag(
+            &conn,
+            AddGalleryTagPayload {
+                pub_id: created.id,
+                photo_id: photo.id,
+                person_id: "p1".to_string(),
+                person_name: "张大明".to_string(),
+                pos_x: 0.5,
+                pos_y: 0.4,
+            },
+        )
+        .unwrap();
+        assert_eq!(tag.person_name, "张大明");
+        assert_eq!(list_gallery_photos(&conn, created.id).unwrap()[0].tags.len(), 1);
 
-        delete_publication(&conn, dir.path(), &created.id).unwrap();
+        delete_publication(&conn, dir.path(), created.id).unwrap();
         assert!(list_publications(&conn).unwrap().is_empty());
-        assert!(list_photos(&conn, dir.path(), &created.id).unwrap().is_empty());
+        assert!(list_gallery_photos(&conn, created.id).unwrap().is_empty());
     }
 }
