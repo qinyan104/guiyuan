@@ -15,7 +15,8 @@
     "incremental": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@guiyuan/core": ["../packages/core/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "share-viewer/**/*.ts", "perf/**/*.ts", "vite.config.ts", "vitest.performance.config.ts"]
