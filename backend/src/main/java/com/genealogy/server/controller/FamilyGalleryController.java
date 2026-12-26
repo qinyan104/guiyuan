@@ -96,8 +96,13 @@ public class FamilyGalleryController {
                 .stream()
                 .collect(Collectors.groupingBy(FamilyPhotoTag::getPhotoId));
 
+        Map<String, Person> personMap = access.isPresent()
+                ? personRepository.findByPublicationId(pubId).stream()
+                        .collect(Collectors.toMap(Person::getPersonId, p -> p, (a, b) -> a))
+                : Map.of();
+
         List<Map<String, Object>> result = photos.stream()
-                .filter(photo -> canExposeGalleryPhoto(pubId, tagsByPhoto.getOrDefault(photo.getId(), List.of()), access))
+                .filter(photo -> canExposeGalleryPhoto(pubId, tagsByPhoto.getOrDefault(photo.getId(), List.of()), access, personMap))
                 .map(photo -> toDto(photo, tagsByPhoto.getOrDefault(photo.getId(), List.of()), access))
                 .toList();
         return ApiResponse.success(result);
@@ -184,7 +189,12 @@ public class FamilyGalleryController {
             throw new com.genealogy.server.exception.ForbiddenException("无权访问该照片");
         }
 
-        byte[] data = binaryStorage.get(photo.getStorageKey());
+        byte[] data;
+        try {
+            data = binaryStorage.get(photo.getStorageKey());
+        } catch (java.nio.file.NoSuchFileException e) {
+            return ResponseEntity.notFound().build();
+        }
         if (data == null) {
             return ResponseEntity.notFound().build();
         }
@@ -256,9 +266,14 @@ public class FamilyGalleryController {
         photoRepository.findByIdAndPublicationId(photoId, pubId)
                 .orElseThrow(() -> new NotFoundException("照片不存在"));
 
+        String normalizedPersonId = body.personId().trim();
+        if (personRepository.findByPublicationIdAndPersonId(pubId, normalizedPersonId).isEmpty()) {
+            throw new BadRequestException("标注的人物不属于当前族谱");
+        }
+
         FamilyPhotoTag tag = new FamilyPhotoTag();
         tag.setPhotoId(photoId);
-        tag.setPersonId(body.personId().trim());
+        tag.setPersonId(normalizedPersonId);
         tag.setPersonName(body.personName().trim());
         tag.setPosX(body.posX());
         tag.setPosY(body.posY());
@@ -294,11 +309,18 @@ public class FamilyGalleryController {
     }
 
     private boolean canExposeGalleryPhoto(Long pubId, List<FamilyPhotoTag> tags, Optional<PublicationAccess> access) {
+        return canExposeGalleryPhoto(pubId, tags, access, null);
+    }
+
+    private boolean canExposeGalleryPhoto(Long pubId, List<FamilyPhotoTag> tags, Optional<PublicationAccess> access,
+                                          Map<String, Person> personCache) {
         if (access.isEmpty()) return true;
         if (tags.isEmpty()) return false;
         for (FamilyPhotoTag tag : tags) {
-            Optional<Person> person = personRepository.findByPublicationIdAndPersonId(pubId, tag.getPersonId());
-            if (person.isEmpty() || !viewProjector.canExposePhoto(access.get().getRedactionProfile(), person.get().getDeceased())) {
+            Person person = personCache != null
+                    ? personCache.get(tag.getPersonId())
+                    : personRepository.findByPublicationIdAndPersonId(pubId, tag.getPersonId()).orElse(null);
+            if (person == null || !viewProjector.canExposePhoto(access.get().getRedactionProfile(), person.getDeceased())) {
                 return false;
             }
         }

@@ -96,9 +96,11 @@ const canConfirmResetPassword = computed(
 
 function generateRandomPassword() {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$'
+  const randomBytes = new Uint32Array(8)
+  globalThis.crypto.getRandomValues(randomBytes)
   let pwd = 'Gy'
   for (let i = 0; i < 8; i++) {
-    pwd += chars.charAt(Math.floor(Math.random() * chars.length))
+    pwd += chars.charAt(randomBytes[i] % chars.length)
   }
   resetNewPassword.value = pwd
   showPasswordPlain.value = true
@@ -127,6 +129,7 @@ async function loadUsers(page = 0) {
     users.value = []
     totalUsers.value = 0
     totalPages.value = 0
+    showToast('加载用户列表失败，请稍后重试', 'error')
   } finally {
     if (requestId === usersRequestId) loading.value = false
   }

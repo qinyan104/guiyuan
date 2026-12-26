@@ -68,17 +68,25 @@ const filterOptions = computed(() =>
   })),
 )
 
+let activityLoadGeneration = 0
+
 async function loadActivities() {
+  const myGeneration = ++activityLoadGeneration
   loading.value = true
   errorMessage.value = ''
   try {
     const id = context.serverPublicationId.value || props.publicationId
-    activities.value = await getPublicationActivity(id)
+    const items = await getPublicationActivity(id)
+    if (myGeneration !== activityLoadGeneration) return
+    activities.value = items
   } catch (err) {
+    if (myGeneration !== activityLoadGeneration) return
     activities.value = []
     errorMessage.value = `加载协作动态失败：${getUserErrorMessage(err, '请稍后重试')}`
   } finally {
-    loading.value = false
+    if (myGeneration === activityLoadGeneration) {
+      loading.value = false
+    }
   }
 }
 

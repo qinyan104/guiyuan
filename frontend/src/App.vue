@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { bootstrapAuthSession } from './api/authSession'
 import { getAccessToken } from './api/tokenStore'
@@ -19,11 +19,13 @@ function handleReload() {
   browserWindow.location.reload()
 }
 
+function handleConcurrencyConflict(event: Event) {
+  const conflictEvent = event as CustomEvent<{ message?: string }>
+  conflictMessage.value = conflictEvent.detail?.message || '数据已被他人修改。'
+}
+
 onMounted(async () => {
-  browserWindow.addEventListener('concurrency-conflict', (event: Event) => {
-    const conflictEvent = event as CustomEvent<{ message?: string }>
-    conflictMessage.value = conflictEvent.detail?.message || '数据已被他人修改。'
-  })
+  browserWindow.addEventListener('concurrency-conflict', handleConcurrencyConflict)
 
   const sessionTokenAtStart = getAccessToken()
   const restored = sessionTokenAtStart ? true : await bootstrapAuthSession()
@@ -35,6 +37,10 @@ onMounted(async () => {
   }
 
   authReady.value = true
+})
+
+onBeforeUnmount(() => {
+  browserWindow.removeEventListener('concurrency-conflict', handleConcurrencyConflict)
 })
 </script>
 

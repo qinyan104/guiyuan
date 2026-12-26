@@ -143,7 +143,7 @@ class ControllerContractGuardTest {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
         List<Class<?>> result = new ArrayList<>();
-        for (BeanDefinition candidate : scanner.findCandidateComponents("com.genealogy.server.controller")) {
+        for (BeanDefinition candidate : scanner.findCandidateComponents("com.genealogy.server")) {
             result.add(Class.forName(candidate.getBeanClassName()));
         }
         return result;

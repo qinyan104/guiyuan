@@ -36,6 +36,7 @@ const form = ref<MyProfilePerson>({
 const avatarPreview = ref<string | null>(null)
 const avatarFile = ref<File | null>(null)
 let previewObjectUrl: string | null = null
+let isUnmounted = false
 
 function revokePreviewUrl() {
   if (previewObjectUrl) {
@@ -44,7 +45,10 @@ function revokePreviewUrl() {
   }
 }
 
-onBeforeUnmount(revokePreviewUrl)
+onBeforeUnmount(() => {
+  isUnmounted = true
+  revokePreviewUrl()
+})
 
 const submitting = ref(false)
 const showConfirm = ref(false)
@@ -113,12 +117,14 @@ function handleAvatarChange(e: Event) {
   }
   compressImage(file)
     .then(blob => {
+      if (isUnmounted) return
       revokePreviewUrl()
       avatarFile.value = new File([blob], file.name, { type: 'image/jpeg' })
       previewObjectUrl = URL.createObjectURL(blob)
       avatarPreview.value = previewObjectUrl
     })
     .catch(err => {
+      if (isUnmounted) return
       actionError.value = err instanceof Error ? err.message : '图片处理失败'
     })
 }

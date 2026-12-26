@@ -45,17 +45,25 @@ const isAllPendingSelected = computed(
   () => pendingReviews.value.length > 0 && pendingReviews.value.every(r => selectedIds.value.has(r.id)),
 )
 
+let reviewLoadGeneration = 0
+
 async function loadReviews() {
+  const myGeneration = ++reviewLoadGeneration
   loading.value = true
   errorMessage.value = ''
   try {
     const statusParam = activeTab.value === 'all' ? undefined : activeTab.value
-    reviews.value = await listReviews(props.pubId, statusParam)
+    const items = await listReviews(props.pubId, statusParam)
+    if (myGeneration !== reviewLoadGeneration) return
+    reviews.value = items
   } catch (err) {
+    if (myGeneration !== reviewLoadGeneration) return
     reviews.value = []
     errorMessage.value = `加载审批列表失败：${getUserErrorMessage(err, '未知错误')}`
   } finally {
-    loading.value = false
+    if (myGeneration === reviewLoadGeneration) {
+      loading.value = false
+    }
   }
 }
 

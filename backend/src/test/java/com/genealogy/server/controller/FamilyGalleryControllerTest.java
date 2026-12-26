@@ -23,9 +23,11 @@ import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfi
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.file.NoSuchFileException;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,8 +36,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -103,6 +106,7 @@ class FamilyGalleryControllerTest {
         when(tagRepository.findByPhotoIdInOrderByIdAsc(List.of(20L))).thenReturn(List.of(tag()));
         when(tagRepository.findByPhotoIdOrderByIdAsc(20L)).thenReturn(List.of(tag()));
         when(photoRepository.findByIdAndPublicationId(20L, 10L)).thenReturn(Optional.of(photo()));
+        when(personRepository.findByPublicationId(10L)).thenReturn(List.of(person(false)));
         when(personRepository.findByPublicationIdAndPersonId(10L, "p1")).thenReturn(Optional.of(person(false)));
         when(viewProjector.canExposePhoto("{\"photo\":\"LIVING\"}", false)).thenReturn(false);
 
@@ -117,6 +121,7 @@ class FamilyGalleryControllerTest {
     void viewerMasksTagNameWhileOwnerAndEditorKeepOriginalName() throws Exception {
         when(photoRepository.findByPublicationIdOrderByTakenYearDescCreatedAtDesc(10L)).thenReturn(List.of(photo()));
         when(tagRepository.findByPhotoIdInOrderByIdAsc(List.of(20L))).thenReturn(List.of(tag()));
+        when(personRepository.findByPublicationId(10L)).thenReturn(List.of(person(true)));
         when(personRepository.findByPublicationIdAndPersonId(10L, "p1")).thenReturn(Optional.of(person(true)));
         when(viewProjector.canExposePhoto(any(), eq(true))).thenReturn(true);
         when(viewProjector.projectName("张三", "{\"name\":\"MASK\",\"photo\":\"NONE\"}")).thenReturn("张*");
@@ -132,5 +137,40 @@ class FamilyGalleryControllerTest {
         when(authorizationService.getAccess(7L, 10L)).thenReturn(Optional.of(access("OWNER", "{\"name\":\"MASK\",\"photo\":\"NONE\"}")));
         mockMvc.perform(get("/api/publications/10/gallery").requestAttr("currentUsername", "user"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].tags[0].personName").value("张三"));
+    }
+
+    @Test
+    void getImageReturns404WhenDiskBinaryIsMissing() throws Exception {
+        when(authorizationService.getAccess(7L, 10L)).thenReturn(Optional.empty());
+        when(photoRepository.findByIdAndPublicationId(20L, 10L)).thenReturn(Optional.of(photo()));
+        when(tagRepository.findByPhotoIdOrderByIdAsc(20L)).thenReturn(List.of());
+        when(binaryStorage.get("gallery/10/photo.jpg")).thenThrow(new NoSuchFileException("gallery/10/photo.jpg"));
+
+        mockMvc.perform(get("/api/publications/10/gallery/20/image").requestAttr("currentUsername", "user"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void addTagRejectsPersonNotInPublication() throws Exception {
+        when(photoRepository.findByIdAndPublicationId(20L, 10L)).thenReturn(Optional.of(photo()));
+        when(personRepository.findByPublicationIdAndPersonId(10L, "foreign-person")).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/api/publications/10/gallery/20/tags")
+                        .requestAttr("currentUsername", "user")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"personId\":\"foreign-person\",\"personName\":\"外族人\",\"posX\":0.5,\"posY\":0.5}"))
+                .andExpect(status().isBadRequest());
+        verify(tagRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteRemovesTagsAndPhoto() throws Exception {
+        FamilyPhoto existing = photo();
+        when(photoRepository.findByIdAndPublicationId(20L, 10L)).thenReturn(Optional.of(existing));
+
+        mockMvc.perform(delete("/api/publications/10/gallery/20").requestAttr("currentUsername", "user"))
+                .andExpect(status().isOk());
+        verify(tagRepository).deleteByPhotoId(20L);
+        verify(photoRepository).delete(existing);
     }
 }

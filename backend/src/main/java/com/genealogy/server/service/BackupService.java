@@ -68,9 +68,13 @@ public class BackupService {
             Files.deleteIfExists(errorFile);
             InputStream inputStream = Files.newInputStream(backupFile, StandardOpenOption.READ, StandardOpenOption.DELETE_ON_CLOSE);
             return new BackupResult(filename, inputStream, exitCode);
-        } catch (IOException | InterruptedException e) {
-            Files.deleteIfExists(backupFile);
-            Files.deleteIfExists(errorFile);
+        } catch (Throwable e) {
+            try {
+                Files.deleteIfExists(backupFile);
+                Files.deleteIfExists(errorFile);
+            } catch (IOException ignored) {
+                // ignore cleanup failure so the original exception surfaces
+            }
             throw e;
         }
     }

@@ -84,6 +84,7 @@ async function loadLogs(reset = true) {
     if (reset) {
       errorMsg.value = '暂无法加载操作日志，请确认当前账号具备管理员权限。'
     } else {
+      currentPage.value = Math.max(0, currentPage.value - 1)
       showToast('加载更多日志失败', 'error')
     }
   } finally {
@@ -204,7 +205,7 @@ function handleExportJson() {
   a.href = url
   a.download = `guiyuan-audit-logs-${new Date().toISOString().slice(0, 10)}.json`
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 0)
   showToast(`已导出 ${exportData.length} 条日志`, 'success')
 }
 </script>

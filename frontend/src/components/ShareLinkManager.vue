@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { Check, Copy, Link2, Loader2, Plus } from 'lucide-vue-next'
 import ConfirmDialog from './ConfirmDialog.vue'
 import BaseEmptyState from './BaseEmptyState.vue'
@@ -27,11 +27,16 @@ const newToken = ref<string | null>(null)
 const newTokenCopied = ref(false)
 const newShareUrl = computed(() => (newToken.value ? `${window.location.origin}/share/${newToken.value}` : ''))
 
+let shareLinkLoadGeneration = 0
+
 async function load() {
+  const myGeneration = ++shareLinkLoadGeneration
   loading.value = true
   error.value = null
   try {
-    links.value = await listShareLinks(props.publicationId)
+    const items = await listShareLinks(props.publicationId)
+    if (myGeneration !== shareLinkLoadGeneration) return
+    links.value = items
   } catch (err: unknown) {
     error.value = getUserErrorMessage(err, '加载失败')
   } finally {
@@ -82,12 +87,21 @@ function cancelRevoke() {
 function copyShareUrl() {
   if (!newToken.value) return
   const url = `${window.location.origin}/share/${newToken.value}`
-  navigator.clipboard.writeText(url).then(() => {
-    newTokenCopied.value = true
-    setTimeout(() => {
-      newTokenCopied.value = false
-    }, 2000)
-  })
+  if (!navigator.clipboard?.writeText) {
+    error.value = '当前浏览器不支持自动复制，请手动复制上方链接'
+    return
+  }
+  navigator.clipboard
+    .writeText(url)
+    .then(() => {
+      newTokenCopied.value = true
+      setTimeout(() => {
+        newTokenCopied.value = false
+      }, 2000)
+    })
+    .catch(() => {
+      error.value = '自动复制失败，请手动复制上方链接'
+    })
 }
 
 function dismissNewToken() {
@@ -113,6 +127,13 @@ function statusVariant(link: ShareLinkSummary): 'error' | 'warning' | 'success' 
 }
 
 onMounted(load)
+watch(
+  () => props.publicationId,
+  () => {
+    dismissNewToken()
+    void load()
+  },
+)
 </script>
 
 <template>

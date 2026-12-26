@@ -63,8 +63,17 @@ public class PublicationAccessController {
     public ApiResponse<List<Map<String, Object>>> listAccess(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, HttpServletRequest request) {
         authorizationService.require(currentUserResolver.requireSubject(request), id, AccessPermission.MANAGE_ACCESS);
 
-        List<Map<String, Object>> result = accessRepository.findByPublicationId(id).stream()
-                .filter(access -> userRepository.findById(access.getUserId()).isPresent())
+        List<PublicationAccess> accessList = accessRepository.findByPublicationId(id);
+        List<Long> userIds = accessList.stream().map(PublicationAccess::getUserId).distinct().toList();
+        Map<Long, User> usersById = new LinkedHashMap<>();
+        if (!userIds.isEmpty()) {
+            for (User user : userRepository.findAllById(userIds)) {
+                usersById.put(user.getId(), user);
+            }
+        }
+
+        List<Map<String, Object>> result = accessList.stream()
+                .filter(access -> usersById.containsKey(access.getUserId()))
                 .map(access -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", access.getId());
@@ -72,7 +81,7 @@ public class PublicationAccessController {
                     m.put("role", access.getRole());
                     m.put("redactionProfile", access.getRedactionProfile());
                     m.put("createdAt", access.getCreatedAt());
-                    User user = userRepository.findById(access.getUserId()).orElseThrow();
+                    User user = usersById.get(access.getUserId());
                     m.put("username", user.getUsername());
                     m.put("nickname", user.getNickname() != null ? user.getNickname() : user.getUsername());
                     return m;

@@ -148,6 +148,9 @@ public class PhotoController {
 
         Photo photo = photoRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("照片不存在"));
+        if (photo.getPersonDbId() == null) {
+            throw new NotFoundException("关联人物不存在");
+        }
         Person person = personRepository.findById(photo.getPersonDbId())
                 .orElseThrow(() -> new NotFoundException("关联人物不存在"));
 

@@ -215,7 +215,10 @@ watch(
   { flush: 'sync' },
 )
 
+let publicationLoadGeneration = 0
+
 async function loadPublication() {
+  const myGeneration = ++publicationLoadGeneration
   loading.value = true
   loadError.value = ''
   clearFeedback()
@@ -227,12 +230,17 @@ async function loadPublication() {
   }
 
   try {
-    publication.value = (await getPublication(publicationId.value)).publication
+    const detail = await getPublication(publicationId.value)
+    if (myGeneration !== publicationLoadGeneration) return
+    publication.value = detail.publication
   } catch (e) {
+    if (myGeneration !== publicationLoadGeneration) return
     publication.value = null
     loadError.value = e instanceof Error ? e.message : '族谱数据加载失败'
   } finally {
-    loading.value = false
+    if (myGeneration === publicationLoadGeneration) {
+      loading.value = false
+    }
   }
 }
 

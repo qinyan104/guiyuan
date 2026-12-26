@@ -11,6 +11,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.Positive;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,6 +22,7 @@ import java.util.Optional;
 /**
  * 智能校验 REST 端点
  */
+@Validated
 @RestController
 @RequestMapping("/api/publications/{pubId}/validation")
 @Tag(name = "校验", description = "族谱数据质量校验")
@@ -47,7 +50,7 @@ public class GenealogyValidationController {
     @Operation(summary = "全量校验", description = "运行所有校验规则，返回校验发现列表")
     @GetMapping
     public ApiResponse<List<ValidationFinding>> validate(
-            @Parameter(description = "族谱ID") @PathVariable Long pubId,
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
@@ -61,7 +64,7 @@ public class GenealogyValidationController {
     @Operation(summary = "校验摘要", description = "返回校验问题的数量统计")
     @GetMapping("/summary")
     public ApiResponse<Map<String, Object>> summary(
-            @Parameter(description = "族谱ID") @PathVariable Long pubId,
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
@@ -75,7 +78,7 @@ public class GenealogyValidationController {
     @Operation(summary = "单人校验", description = "只运行与指定人物相关的校验规则")
     @GetMapping("/person/{personId}")
     public ApiResponse<List<ValidationFinding>> validatePerson(
-            @Parameter(description = "族谱ID") @PathVariable Long pubId,
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             @Parameter(description = "人物ID") @PathVariable String personId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
@@ -90,7 +93,7 @@ public class GenealogyValidationController {
     @Operation(summary = "规则列表", description = "返回所有已注册的校验规则")
     @GetMapping("/rules")
     public ApiResponse<List<Map<String, Object>>> listRules(
-            @Parameter(description = "族谱ID") @PathVariable Long pubId,
+            @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
         authorizationService.require(subject, pubId, AccessPermission.READ_FULL);

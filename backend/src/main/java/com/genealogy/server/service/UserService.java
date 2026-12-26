@@ -278,10 +278,17 @@ public class UserService {
         }
 
         Map<Long, String> result = new HashMap<>();
+        for (User user : userRepository.findAllById(userIds)) {
+            if (user.getAvatarUrl() != null && !user.getAvatarUrl().isBlank()) {
+                result.put(user.getId(), user.getAvatarUrl());
+            }
+        }
         personIdByUserId.forEach((userId, personId) -> {
-            String avatarUrl = photoUrlByPersonId.get(personId);
-            if (avatarUrl != null) {
-                result.put(userId, avatarUrl);
+            if (!result.containsKey(userId)) {
+                String avatarUrl = photoUrlByPersonId.get(personId);
+                if (avatarUrl != null) {
+                    result.put(userId, avatarUrl);
+                }
             }
         });
         return result;

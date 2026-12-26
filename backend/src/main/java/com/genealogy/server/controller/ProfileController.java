@@ -123,14 +123,14 @@ public class ProfileController {
             return ApiResponse.error(400, "图片内容无效或尺寸超出限制");
         }
 
-        // Always store a public avatar file under avatars/ and persist it on User
-        String extension = Optional.ofNullable(file.getOriginalFilename())
-                .map(f -> f.contains(".") ? f.substring(f.lastIndexOf(".")) : ".jpg")
-                .orElse(".jpg");
-        if (!Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp").contains(extension.toLowerCase())) {
-            extension = ".jpg";
-        }
-        String filename = UUID.randomUUID() + extension.toLowerCase();
+        // Always derive extension from validated contentType rather than untrusted filename
+        String extension = switch (contentType) {
+            case "image/png" -> ".png";
+            case "image/gif" -> ".gif";
+            case "image/webp" -> ".webp";
+            default -> ".jpg";
+        };
+        String filename = UUID.randomUUID() + extension;
         String avatarUrl = "/api/photos/avatars/" + filename;
         StorageTransactions.put(binaryStorage, "avatars/" + filename, data);
 

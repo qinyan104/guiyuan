@@ -100,6 +100,9 @@ function getAgeAtPhoto(personId: string, takenYear: number | null): string | nul
 }
 
 // ─── 加载照片与鉴权图片缓存 ──────────────────────────────────
+let isUnmounted = false
+let galleryLoadGeneration = 0
+
 function revokeAllBlobUrls() {
   for (const url of Object.values(blobUrls.value)) {
     URL.revokeObjectURL(url)
@@ -107,10 +110,14 @@ function revokeAllBlobUrls() {
   blobUrls.value = {}
 }
 
-async function ensureBlobUrl(photo: FamilyPhotoItem) {
+async function ensureBlobUrl(photo: FamilyPhotoItem, generation: number) {
   if (blobUrls.value[photo.id]) return
   try {
     const objectUrl = await fetchFamilyPhotoBlobUrl(photo.imageUrl)
+    if (isUnmounted || generation !== galleryLoadGeneration) {
+      URL.revokeObjectURL(objectUrl)
+      return
+    }
     blobUrls.value = { ...blobUrls.value, [photo.id]: objectUrl }
   } catch {
     /* ignore broken image */
@@ -118,21 +125,38 @@ async function ensureBlobUrl(photo: FamilyPhotoItem) {
 }
 
 async function loadGallery() {
+  const myGeneration = ++galleryLoadGeneration
   loading.value = true
   try {
     const pubId = context.serverPublicationId.value || props.publicationId
-    photos.value = await listFamilyPhotos(pubId)
-    void Promise.all(photos.value.map(photo => ensureBlobUrl(photo)))
+    const items = await listFamilyPhotos(pubId)
+    if (isUnmounted || myGeneration !== galleryLoadGeneration) return
+    photos.value = items
+    void Promise.all(items.map(photo => ensureBlobUrl(photo, myGeneration)))
   } catch (err: unknown) {
+    if (isUnmounted || myGeneration !== galleryLoadGeneration) return
     feedback.setError('加载家族相册失败：' + getUserErrorMessage(err, '未知错误'))
     photos.value = []
   } finally {
-    loading.value = false
+    if (!isUnmounted && myGeneration === galleryLoadGeneration) {
+      loading.value = false
+    }
   }
 }
 
+watch(
+  () => props.publicationId,
+  () => {
+    activePhotoId.value = null
+    revokeAllBlobUrls()
+    void loadGallery()
+  },
+)
+
 onMounted(loadGallery)
 onBeforeUnmount(() => {
+  isUnmounted = true
+  galleryLoadGeneration += 1
   revokeAllBlobUrls()
   if (uploadPreviewUrl.value) {
     URL.revokeObjectURL(uploadPreviewUrl.value)

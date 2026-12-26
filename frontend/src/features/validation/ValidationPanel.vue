@@ -60,16 +60,29 @@ function severityAccentBorder(severity: Severity): string {
   return 'border-l-[3px] border-l-info'
 }
 
+let validationLoadGeneration = 0
+
 async function runValidation() {
-  if (!props.pubId) return
+  const myGeneration = ++validationLoadGeneration
+  if (!props.pubId) {
+    findings.value = []
+    error.value = null
+    loading.value = false
+    return
+  }
   loading.value = true
   error.value = null
   try {
-    findings.value = await validatePublication(props.pubId)
+    const result = await validatePublication(props.pubId)
+    if (myGeneration !== validationLoadGeneration) return
+    findings.value = result
   } catch (err: unknown) {
+    if (myGeneration !== validationLoadGeneration) return
     error.value = err instanceof Error ? err.message : '校验失败'
   } finally {
-    loading.value = false
+    if (myGeneration === validationLoadGeneration) {
+      loading.value = false
+    }
   }
 }
 

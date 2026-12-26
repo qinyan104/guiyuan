@@ -264,8 +264,8 @@ public class AdminController {
         }
 
         String username = currentUserResolver.authenticatedUsername(request);
-        try {
-            backupService.restoreDatabase(file.getInputStream());
+        try (java.io.InputStream sqlStream = file.getInputStream()) {
+            backupService.restoreDatabase(sqlStream);
             auditLogService.record(username, "RESTORE_DB", "从文件 " + filename + " 还原数据库", null, null);
             return ApiResponse.success("数据库已还原", Map.of("filename", filename));
         } catch (Exception e) {

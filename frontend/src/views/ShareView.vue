@@ -122,6 +122,7 @@ async function load() {
 
 onMounted(load)
 onBeforeUnmount(() => {
+  loadGeneration += 1
   layoutWorker.cancel()
   cancelLayoutApply()
 })
