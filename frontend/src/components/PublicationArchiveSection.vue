@@ -10,6 +10,8 @@ defineProps<{
   title: string
   publications: PublicationSummary[]
   filteredPublications: PublicationSummary[]
+  pinnedIds?: number[]
+  pinnedOnly?: boolean
   searchQuery: string
   sortBy: string
   sortOptions: AppSelectOption[]
@@ -20,6 +22,8 @@ defineProps<{
 defineEmits<{
   (event: 'update:searchQuery', value: string): void
   (event: 'update:sortBy', value: string): void
+  (event: 'update:pinnedOnly', value: boolean): void
+  (event: 'toggle-pin', id: number): void
   (event: 'open', id: number): void
   (event: 'open-book-editor', id: number): void
   (event: 'open-activity', id: number): void
@@ -59,12 +63,42 @@ defineEmits<{
         </button>
       </div>
 
-      <div class="sort-select-wrapper min-w-[132px]">
-        <AppSelect
-          :modelValue="sortBy"
-          :options="sortOptions"
-          @update:model-value="$emit('update:sortBy', $event)"
-        />
+      <div class="flex items-center gap-2">
+        <div
+          v-if="pinnedIds && pinnedIds.length > 0"
+          class="inline-flex h-9 items-center rounded-lg bg-muted p-0.5"
+          role="tablist"
+          aria-label="置顶筛选"
+        >
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="!pinnedOnly"
+            class="tone-focus h-8 cursor-pointer rounded-md border-0 px-2.5 text-xs transition-colors"
+            :class="!pinnedOnly ? 'bg-background font-semibold text-foreground shadow-xs' : 'bg-transparent text-muted-foreground hover:text-foreground'"
+            @click="$emit('update:pinnedOnly', false)"
+          >
+            全部
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="Boolean(pinnedOnly)"
+            class="tone-focus h-8 cursor-pointer rounded-md border-0 px-2.5 text-xs tabular-nums transition-colors"
+            :class="pinnedOnly ? 'bg-background font-semibold text-foreground shadow-xs' : 'bg-transparent text-muted-foreground hover:text-foreground'"
+            @click="$emit('update:pinnedOnly', true)"
+          >
+            已置顶 {{ pinnedIds.length }}
+          </button>
+        </div>
+
+        <div class="sort-select-wrapper min-w-[132px]">
+          <AppSelect
+            :modelValue="sortBy"
+            :options="sortOptions"
+            @update:model-value="$emit('update:sortBy', $event)"
+          />
+        </div>
       </div>
     </div>
 
@@ -84,8 +118,10 @@ defineEmits<{
         v-for="pub in filteredPublications"
         :key="pub.id"
         :publication="pub"
+        :pinned="Boolean(pinnedIds?.includes(pub.id))"
         :openingId="openingId"
         :deletingId="deletingId"
+        @toggle-pin="$emit('toggle-pin', $event)"
         @open="$emit('open', $event)"
         @open-book-editor="$emit('open-book-editor', $event)"
         @open-activity="$emit('open-activity', $event)"

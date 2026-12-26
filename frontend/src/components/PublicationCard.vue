@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   PanelLeft,
   Pencil,
+  Star,
   Trash2,
   Users,
 } from 'lucide-vue-next'
@@ -30,6 +31,7 @@ defineProps<{
   publication: PublicationSummary
   openingId: number | null
   deletingId: number | null
+  pinned?: boolean
 }>()
 
 defineEmits<{
@@ -41,6 +43,7 @@ defineEmits<{
   (event: 'open-collaborators', id: number): void
   (event: 'open-share', id: number): void
   (event: 'request-delete', id: number): void
+  (event: 'toggle-pin', id: number): void
 }>()
 
 function getSurnameSeal(title: string): string {
@@ -122,6 +125,21 @@ function formatRelativeTime(dateStr: string) {
           {{ getSurnameSeal(publication.title) }}
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            class="tone-focus inline-flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent transition-opacity"
+            :class="
+              pinned
+                ? 'text-foreground opacity-100'
+                : 'text-muted-foreground opacity-100 hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+            "
+            :title="pinned ? '取消置顶' : '星标置顶'"
+            :aria-label="pinned ? '取消置顶' : '星标置顶'"
+            :aria-pressed="Boolean(pinned)"
+            @click.stop="$emit('toggle-pin', publication.id)"
+          >
+            <Star :stroke-width="1.6" :class="cn('size-3.5', pinned && 'fill-current')" />
+          </button>
           <BaseTag size="sm" :variant="getRoleBadge(publication.accessRole).variant">
             {{ getRoleBadge(publication.accessRole).label }}
           </BaseTag>

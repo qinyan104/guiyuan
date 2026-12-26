@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowRight,
   BarChart3,
+  BookMarked,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   Loader2,
   Plus,
   ShieldCheck,
+  Star,
   Upload,
   UserCheck,
 } from 'lucide-vue-next'
@@ -46,6 +48,7 @@ import PoeticHeader from '../components/PoeticHeader.vue'
 import UserAvatar from '../components/UserAvatar.vue'
 import { useFeedback } from '../composables/useFeedback'
 import { blankPublication, defaultSettings } from '../data/sampleFamily'
+import { usePinnedPublications } from '../features/publications/pinnedPublications'
 import { useActivePublicationStore } from '../stores/activePublication'
 import { useLexiconStore } from '../stores/lexicon'
 import { auditToneToTagVariant, formatAuditLogDetail, getAuditActionMeta } from '../utils/auditFormat'
@@ -67,7 +70,9 @@ const lexicon = computed(() => lexiconStore.lexicon)
 const feedback = useFeedback()
 
 const pubCount = ref(0)
-const recentPubs = ref<PublicationSummary[]>([])
+const allPubs = ref<PublicationSummary[]>([])
+const { isPinned, sortWithPinnedFirst } = usePinnedPublications()
+const recentPubs = computed(() => sortWithPinnedFirst(allPubs.value).slice(0, 5))
 const activityLogs = ref<AuditLogEntry[]>([])
 const inboxItems = ref<DashboardInboxItem[]>([])
 const loading = ref(true)
@@ -128,7 +133,7 @@ async function loadSecondaryData(pubs: PublicationSummary[]) {
           manageablePubs.map(async pub => {
             const collected: DashboardInboxItem[] = []
             const [reviewsRes, syncRes, claimsRes] = await Promise.allSettled([
-              isAdmin() ? listReviews(pub.id, 'PENDING') : Promise.resolve([]),
+              isAdmin() ? listReviews(pub.id, 'pending') : Promise.resolve([]),
               listBranchSyncRequests(pub.id),
               listClaims(pub.id),
             ])
@@ -203,7 +208,7 @@ async function loadDashboard() {
     const pubs = await listPublications()
     activePublicationStore.syncPublications(pubs)
     pubCount.value = pubs.length
-    recentPubs.value = pubs.slice(0, 4)
+    allPubs.value = pubs
     await loadSecondaryData(pubs)
   } catch (e: unknown) {
     pageError.value = getUserErrorMessage(e, '加载失败，请检查后端服务是否正常运行')
@@ -509,7 +514,15 @@ async function handleCreateFromDashboard() {
                   {{ (pub.title || '谱').slice(0, 1) }}
                 </span>
                 <div class="min-w-0 flex-1">
-                  <div class="truncate text-sm font-medium text-[var(--tone-ink)]">{{ pub.title || '未命名族谱' }}</div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="truncate text-sm font-medium text-[var(--tone-ink)]">{{ pub.title || '未命名族谱' }}</span>
+                    <Star
+                      v-if="isPinned(pub.id)"
+                      :stroke-width="1.5"
+                      class="size-3 shrink-0 fill-current text-[var(--tone-ink)]"
+                      aria-label="已置顶"
+                    />
+                  </div>
                   <div class="tone-meta-time truncate tabular-nums">
                     v{{ pub.revision }} · {{ formatRelativeTime(pub.updatedAt) }}
                   </div>
@@ -518,6 +531,19 @@ async function handleCreateFromDashboard() {
               <ChevronRight :stroke-width="1.5" class="size-3.5 shrink-0 text-[var(--tone-ink-faint)]" />
             </button>
           </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            class="mt-1 w-full justify-between text-xs text-[var(--tone-ink-muted)] hover:text-[var(--tone-ink)]"
+            @click="router.push({ name: 'publications', query: { tab: 'templates' } })"
+          >
+            <span class="inline-flex items-center gap-1.5">
+              <BookMarked :stroke-width="1.5" class="size-3.5" />
+              <span>浏览官方范本（谱例馆）</span>
+            </span>
+            <ChevronRight :stroke-width="1.5" class="size-3.5" />
+          </Button>
         </section>
 
         <!-- 待处理事项 -->

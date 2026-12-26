@@ -11,6 +11,7 @@ defineProps<{
   expanded: boolean
   cloningSampleId: string | null
   title: string
+  flat?: boolean
 }>()
 
 defineEmits<{
@@ -25,8 +26,12 @@ function getSamplePersonCount(sample: BuiltinSample): number {
 </script>
 
 <template>
-  <section class="tone-tpl-section">
+  <section :class="flat ? 'flex flex-col gap-3' : 'tone-tpl-section'">
+    <p v-if="flat" class="m-0 text-xs text-[var(--tone-ink-muted)]">
+      内置经典世系范本，支持直接在线浏览画布与出版效果，或一键拓印为自己的新族谱。
+    </p>
     <button
+      v-else
       data-slot="disclosure-trigger"
       type="button"
       class="tone-btn tone-tpl-toggle tone-focus flex cursor-pointer items-center gap-1.5"
@@ -37,7 +42,7 @@ function getSamplePersonCount(sample: BuiltinSample): number {
       <span>{{ title }}</span>
     </button>
 
-    <div v-show="expanded" class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div v-show="flat || expanded" :class="flat ? 'grid grid-cols-1 gap-3 md:grid-cols-2' : 'mt-3 grid grid-cols-1 gap-3 md:grid-cols-2'">
       <article
         v-for="sample in samples"
         :key="sample.id"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Loader2, Plus } from 'lucide-vue-next'
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { BookMarked, Loader2, Plus } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -28,11 +28,13 @@ import { useFeedback } from '../composables/useFeedback'
 import { useToast } from '../composables/useToast'
 import { builtinSamples } from '../data/builtinDynastySamples'
 import { blankPublication, defaultSettings } from '../data/sampleFamily'
+import { usePinnedPublications } from '../features/publications/pinnedPublications'
 import { usePublicationListFilters } from '../features/publications/usePublicationListFilters'
 import { useActivePublicationStore } from '../stores/activePublication'
 import { useLexiconStore } from '../stores/lexicon'
 import type { PublicationInfo } from '../types/family'
 
+const route = useRoute()
 const router = useRouter()
 const feedback = useFeedback()
 const { showToast } = useToast()
@@ -71,25 +73,43 @@ const showRedeemDialog = ref(false)
 const redeemCode = ref('')
 const redeeming = ref(false)
 
-const templatesExpanded = ref(false)
-let templatesInitialized = false
+const activeSection = ref<'archive' | 'templates'>(route.query.tab === 'templates' ? 'templates' : 'archive')
+const pinnedOnly = ref(false)
+const { pinnedIds, togglePin, sortWithPinnedFirst } = usePinnedPublications()
 const { searchQuery, sortBy, sortOptions, filteredPublications } = usePublicationListFilters(publications)
 
-function setTemplatesExpanded(value: boolean) {
-  templatesExpanded.value = value
-  templatesInitialized = true
+const activePinnedIds = computed(() => {
+  const existing = new Set(publications.value.map(p => p.id))
+  return pinnedIds.value.filter(id => existing.has(id))
+})
+
+const displayedPublications = computed(() => {
+  const ordered = sortWithPinnedFirst(filteredPublications.value)
+  if (!pinnedOnly.value) return ordered
+  return ordered.filter(p => activePinnedIds.value.includes(p.id))
+})
+
+function handleTogglePin(pubId: number) {
+  const nowPinned = togglePin(pubId)
+  if (activePinnedIds.value.length === 0) {
+    pinnedOnly.value = false
+  }
+  showToast(nowPinned ? '已置顶该族谱' : '已取消置顶', 'success')
 }
+
+watch(
+  () => route.query.tab,
+  tab => {
+    if (tab === 'templates') activeSection.value = 'templates'
+    else if (tab === 'archive') activeSection.value = 'archive'
+  },
+)
 
 async function loadPublications() {
   loading.value = true
   try {
     publications.value = await listPublications()
     activePublicationStore.syncPublications(publications.value)
-    // 用户已有族谱时默认收起范例模板，把「我的族谱档案」提到首屏；空列表时保持展开用于开箱引导。
-    if (!templatesInitialized) {
-      templatesExpanded.value = publications.value.length === 0
-      templatesInitialized = true
-    }
   } catch (err) {
     publications.value = []
     feedback.setError('加载族谱列表失败: ' + getUserErrorMessage(err, '未知错误'))
@@ -289,46 +309,94 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
       <span>{{ lexicon.publications.loadingText }}</span>
     </div>
 
-    <div v-else class="flex flex-col gap-10">
-      <BaseEmptyState
-        v-if="publications.length === 0"
-        :seal="lexicon.publications.soul"
-        size="lg"
-        :title="lexicon.publications.emptyTitle"
-        :description="lexicon.publications.emptyDesc"
-      >
-        <BaseButton variant="primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
-      </BaseEmptyState>
+    <div v-else class="flex flex-col gap-6">
+      <!-- 我的族谱 / 官方范本（谱例馆）双标签切换 -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
+        <div class="inline-flex h-9 items-center rounded-lg bg-muted p-0.5" role="tablist" aria-label="族谱库视图">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeSection === 'archive'"
+            class="tone-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 text-xs transition-colors"
+            :class="
+              activeSection === 'archive'
+                ? 'bg-background font-semibold text-foreground shadow-xs'
+                : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+            "
+            @click="activeSection = 'archive'"
+          >
+            <span>我的族谱</span>
+            <span class="tabular-nums opacity-70">{{ publications.length }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeSection === 'templates'"
+            class="tone-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 text-xs transition-colors"
+            :class="
+              activeSection === 'templates'
+                ? 'bg-background font-semibold text-foreground shadow-xs'
+                : 'bg-transparent font-medium text-muted-foreground hover:text-foreground'
+            "
+            @click="activeSection = 'templates'"
+          >
+            <BookMarked :stroke-width="1.5" class="size-3.5" />
+            <span>官方范本</span>
+            <span class="tabular-nums opacity-70">{{ builtinSamples.length }}</span>
+          </button>
+        </div>
+      </div>
 
-      <PublicationArchiveSection
-        v-else
-        :title="lexicon.publications.archiveSectionTitle"
-        :publications="publications"
-        :filteredPublications="filteredPublications"
-        :searchQuery="searchQuery"
-        :sortBy="sortBy"
-        :sortOptions="sortOptions"
-        :openingId="openingId"
-        :deletingId="deletingId"
-        @update:search-query="searchQuery = $event"
-        @update:sort-by="sortBy = $event"
-        @open="openPublication"
-        @open-book-editor="openBookEditor"
-        @open-activity="openActivity"
-        @open-stats="openStats"
-        @edit="openEditDialog"
-        @open-collaborators="openCollabDialog"
-        @open-share="openShareDialog"
-        @request-delete="deleteConfirmId = $event"
-      />
+      <template v-if="activeSection === 'archive'">
+        <BaseEmptyState
+          v-if="publications.length === 0"
+          :seal="lexicon.publications.soul"
+          size="lg"
+          :title="lexicon.publications.emptyTitle"
+          :description="lexicon.publications.emptyDesc"
+        >
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <BaseButton variant="primary" @click="showCreateDialog = true">{{ lexicon.publications.createBtn }}</BaseButton>
+            <BaseButton variant="secondary" @click="activeSection = 'templates'">浏览官方范本</BaseButton>
+          </div>
+        </BaseEmptyState>
 
-      <!-- 范例模板置后折叠展示，不抢首屏 -->
+        <PublicationArchiveSection
+          v-else
+          :title="lexicon.publications.archiveSectionTitle"
+          :publications="publications"
+          :filteredPublications="displayedPublications"
+          :pinnedIds="activePinnedIds"
+          :pinnedOnly="pinnedOnly"
+          :searchQuery="searchQuery"
+          :sortBy="sortBy"
+          :sortOptions="sortOptions"
+          :openingId="openingId"
+          :deletingId="deletingId"
+          @update:search-query="searchQuery = $event"
+          @update:sort-by="sortBy = $event"
+          @update:pinned-only="pinnedOnly = $event"
+          @toggle-pin="handleTogglePin"
+          @open="openPublication"
+          @open-book-editor="openBookEditor"
+          @open-activity="openActivity"
+          @open-stats="openStats"
+          @edit="openEditDialog"
+          @open-collaborators="openCollabDialog"
+          @open-share="openShareDialog"
+          @request-delete="deleteConfirmId = $event"
+        />
+      </template>
+
+      <!-- 官方范本（谱例馆）：独立平铺展示，支持预览与一键以此建谱 -->
       <PublicationTemplateSection
+        v-else
+        flat
         :samples="builtinSamples"
-        :expanded="templatesExpanded"
+        :expanded="true"
         :cloningSampleId="cloningSampleId"
         :title="lexicon.publications.templateSectionTitle"
-        @update:expanded="setTemplatesExpanded"
+        @update:expanded="() => {}"
         @preview="previewSample"
         @clone="handleViewSample"
       />
