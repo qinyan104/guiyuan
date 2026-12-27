@@ -23,5 +23,10 @@ export async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>
   if (!internals?.invoke) {
     throw new Error(`Tauri runtime unavailable for command: ${cmd}`)
   }
-  return internals.invoke<T>(cmd, args)
+  try {
+    return await internals.invoke<T>(cmd, args)
+  } catch (err) {
+    if (err instanceof Error) throw err
+    throw new Error(typeof err === 'string' && err.trim() ? err : `桌面端命令 ${cmd} 执行失败`)
+  }
 }
