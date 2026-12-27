@@ -425,6 +425,8 @@ public class BranchStewardshipService {
             throw new ConflictException("总谱与支谱同时修改了" + detail + suffix + "，请先在总谱或支谱中统一后再归宗");
         }
         Map<String, List<FamilyMember>> currentMasterMembersByFamilyId = loadFamilyMembersByFamilyId(masterPubId);
+        Map<Long, String> branchPersonIds = personIdsByDbId(sourcePeople);
+        Map<Long, String> masterPersonIds = personIdsByDbId(personRepository.findByPublicationId(masterPubId));
         for (Family source : sourceFamilies) {
             Optional<Family> existingFamily = familyRepository.findByPublicationIdAndFamilyId(masterPubId, source.getFamilyId());
             if (existingFamily.isEmpty() || (!masterSubtreeFamilyIds.isEmpty() && !masterSubtreeFamilyIds.contains(existingFamily.get().getId()))) {
@@ -439,11 +441,11 @@ public class BranchStewardshipService {
                 continue;
             }
             String baseSignature = familyBase.get(FAMILY_MEMBERS_FIELD);
-            String branchSignature = familyRelationSignature(sourceMembers.getOrDefault(source.getId(), List.of()), sourcePeople,
+            String branchSignature = familyRelationSignature(sourceMembers.getOrDefault(source.getId(), List.of()), branchPersonIds,
                     source.getBranchMode());
             Family masterFamily = existingFamily.get();
             String masterSignature = familyRelationSignature(currentMasterMembersByFamilyId.getOrDefault(source.getFamilyId(), List.of()),
-                    personRepository.findByPublicationId(masterPubId), masterFamily.getBranchMode());
+                    masterPersonIds, masterFamily.getBranchMode());
             boolean masterChanged = !Objects.equals(masterSignature, baseSignature);
             boolean branchChanged = !Objects.equals(branchSignature, baseSignature);
             if (masterChanged && branchChanged && !Objects.equals(masterSignature, branchSignature)) {
@@ -701,10 +703,11 @@ public class BranchStewardshipService {
         for (Person person : persons) {
             snapshot.put(person.getPersonId(), fieldValues(person));
         }
+        Map<Long, String> personIds = personIdsByDbId(people);
         for (Family family : families) {
             Map<String, String> familySnapshot = new LinkedHashMap<>();
             familySnapshot.put(FAMILY_MEMBERS_FIELD,
-                    familyRelationSignature(membersByFamily.getOrDefault(family.getId(), List.of()), people, family.getBranchMode()));
+                    familyRelationSignature(membersByFamily.getOrDefault(family.getId(), List.of()), personIds, family.getBranchMode()));
             familySnapshot.put(FAMILY_MODE_FIELD, family.getBranchMode());
             snapshot.put(FAMILY_BASE_PREFIX + family.getFamilyId(), familySnapshot);
         }
@@ -731,9 +734,13 @@ public class BranchStewardshipService {
         return result;
     }
 
-    private String familyRelationSignature(List<FamilyMember> members, List<Person> people, String branchMode) {
+    private Map<Long, String> personIdsByDbId(List<Person> people) {
         Map<Long, String> personIds = new HashMap<>();
         for (Person person : people) personIds.put(person.getId(), person.getPersonId());
+        return personIds;
+    }
+
+    private String familyRelationSignature(List<FamilyMember> members, Map<Long, String> personIds, String branchMode) {
         List<String> entries = new ArrayList<>();
         for (FamilyMember member : members) {
             String personId = personIds.get(member.getPersonDbId());
