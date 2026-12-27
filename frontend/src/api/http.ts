@@ -176,9 +176,28 @@ export function isSameOriginUrl(url: string): boolean {
 
 /** 仅同源人物私有照片需要走认证下载（用于显示层判断）。 */
 export function isPrivatePersonPhotoUrl(url: string): boolean {
+  if (/^\/api\/photos\/\d+(?:[?#].*)?$/.test(url)) return true
   try {
     const parsed = new URL(url, window.location.href)
-    return parsed.origin === window.location.origin && /^\/api\/photos\/\d+$/.test(parsed.pathname)
+    return (
+      (parsed.origin === window.location.origin || parsed.protocol === 'tauri:') &&
+      /^\/api\/photos\/\d+$/.test(parsed.pathname)
+    )
+  } catch {
+    return false
+  }
+}
+
+/** 桌面模式下只有本地 /api/* 资源走离线 adapter，blob:/data:/字体/外链走浏览器原生 fetch。 */
+function isDesktopApiBinaryUrl(url: string): boolean {
+  if (url.startsWith('/api/')) return true
+  try {
+    const parsed = new URL(url, window.location.href)
+    if (!parsed.pathname.startsWith('/api/')) return false
+    return (
+      parsed.protocol === 'tauri:' ||
+      ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === window.location.origin)
+    )
   } catch {
     return false
   }
@@ -206,7 +225,13 @@ function isPublicShareResourceUrl(url: string): boolean {
  */
 export async function fetchBinaryResource(url: string): Promise<Blob> {
   const config: PublicRequestConfig = { baseURL: '', responseType: 'blob' }
-  if (!isDesktopMode() && (!isSameOriginUrl(url) || isPublicShareResourceUrl(url))) {
+  if (isDesktopMode()) {
+    if (!isDesktopApiBinaryUrl(url)) {
+      config.skipAuth = true
+      config.adapter = 'fetch'
+      config.withCredentials = false
+    }
+  } else if (!isSameOriginUrl(url) || isPublicShareResourceUrl(url)) {
     config.skipAuth = true
     // XHR 的 withCredentials=false 仍会发送同源 Cookie；fetch 可真正省略凭证。
     config.adapter = 'fetch'

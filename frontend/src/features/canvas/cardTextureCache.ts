@@ -102,8 +102,15 @@ export async function inlineImages(element: Element, dataUrlCache: Map<string, P
   const images = Array.from(element.querySelectorAll('image'))
   await Promise.all(
     images.map(async image => {
-      const href = image.getAttribute('href') || image.getAttributeNS('http://www.w3.org/1999/xlink', 'href')
-      if (!href || href.startsWith('data:')) return
+      // 优先读取原始照片地址（如 /api/photos/:id），避免依赖尚未完成或可能被释放的 blob: 显示租约。
+      const originalUrl = image.getAttribute('data-original-photo-url')?.trim()
+      const href =
+        originalUrl || image.getAttribute('href') || image.getAttributeNS('http://www.w3.org/1999/xlink', 'href')
+      if (!href) return
+      if (href.startsWith('data:')) {
+        image.setAttribute('href', href)
+        return
+      }
       let pending = dataUrlCache.get(href)
       if (!pending) {
         // 缓存必须有上限：不同人物照片各自占一条，长队列连续栅格化时不能无限增长。

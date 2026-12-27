@@ -167,6 +167,24 @@ describe('desktopAdapter (offline SQLite/Memory HTTP bridge)', () => {
     const svgResp = await adapter(req('GET', `/photos/${svgId.id}`))
     expect(svgResp.data).toBeInstanceOf(Blob)
     expect(await (svgResp.data as Blob).text()).toBe('<svg></svg>')
+
+    // Verify full Tauri origins (tauri://localhost and http://tauri.localhost) resolve cleanly
+    const tauriSchemeResp = await adapter(req('GET', `tauri://localhost/api/photos/${uploaded.data.id}`))
+    expect(tauriSchemeResp.data).toBeInstanceOf(Blob)
+    expect((tauriSchemeResp.data as Blob).size).toBe(6)
+
+    const tauriHttpResp = await adapter(req('GET', `http://tauri.localhost/api/photos/${uploaded.data.id}`))
+    expect(tauriHttpResp.data).toBeInstanceOf(Blob)
+    expect((tauriHttpResp.data as Blob).size).toBe(6)
+
+    // Verify empty/malformed dataUrl throws instead of returning an empty 0-byte blob
+    const brokenId = await backend.uploadPersonPhoto({
+      publicationId: 1,
+      personId: 'p3',
+      mimeType: 'image/png',
+      dataUrl: '',
+    })
+    await expect(adapter(req('GET', `/api/photos/${brokenId.id}`))).rejects.toThrow('照片数据无效或文件已丢失')
   })
 
   it('runs real local genealogy validation and person-scoped validation', async () => {

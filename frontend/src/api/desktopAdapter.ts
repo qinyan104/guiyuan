@@ -516,8 +516,11 @@ function fileToDataUrl(file: Blob): Promise<string> {
 
 function dataUrlToBlob(dataUrl: string, fallbackMime: string): Blob {
   const match = dataUrl.match(/^data:([^;,]+)(?:;[^,]*)?;base64,([\s\S]*)$/)
-  const mime = match?.[1] || fallbackMime || 'application/octet-stream'
   const b64 = (match?.[2] || '').replace(/\s+/g, '')
+  if (!match || !b64) {
+    throw new Error('照片数据无效或文件已丢失')
+  }
+  const mime = match[1] || fallbackMime || 'application/octet-stream'
   const binary = atob(b64)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) {
@@ -670,7 +673,7 @@ function normalizePath(config: DesktopRequestConfig): { path: string; searchPara
   const rawUrl = config.url || ''
   const [pathnamePart, queryPart = ''] = rawUrl.split('?')
   let path = pathnamePart
-  if (path.startsWith('http://') || path.startsWith('https://')) {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) {
     try {
       path = new URL(path).pathname
     } catch {

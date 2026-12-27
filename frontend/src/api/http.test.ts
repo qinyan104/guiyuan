@@ -68,6 +68,46 @@ describe('fetchBinaryResource', () => {
       withCredentials: false,
     })
   })
+
+  it('routes blob/static URLs via native fetch and local /api URLs via desktop adapter in desktop mode', async () => {
+    const tauriWindow = window as unknown as { __TAURI_INTERNALS__?: { invoke: () => Promise<unknown> } }
+    const previous = tauriWindow.__TAURI_INTERNALS__
+    tauriWindow.__TAURI_INTERNALS__ = { invoke: vi.fn() }
+    const getSpy = vi.spyOn(http, 'get').mockResolvedValue({ data: new Blob(['x']) } as never)
+
+    try {
+      await fetchBinaryResource('/api/photos/7')
+      await fetchBinaryResource('tauri://localhost/api/photos/7')
+      await fetchBinaryResource('blob:http://tauri.localhost/abc-123')
+      await fetchBinaryResource('/fonts/NotoSerifSC.ttf')
+
+      expect(getSpy).toHaveBeenNthCalledWith(1, '/api/photos/7', {
+        baseURL: '',
+        responseType: 'blob',
+      })
+      expect(getSpy).toHaveBeenNthCalledWith(2, 'tauri://localhost/api/photos/7', {
+        baseURL: '',
+        responseType: 'blob',
+      })
+      expect(getSpy).toHaveBeenNthCalledWith(3, 'blob:http://tauri.localhost/abc-123', {
+        baseURL: '',
+        responseType: 'blob',
+        skipAuth: true,
+        adapter: 'fetch',
+        withCredentials: false,
+      })
+      expect(getSpy).toHaveBeenNthCalledWith(4, '/fonts/NotoSerifSC.ttf', {
+        baseURL: '',
+        responseType: 'blob',
+        skipAuth: true,
+        adapter: 'fetch',
+        withCredentials: false,
+      })
+    } finally {
+      if (previous === undefined) delete tauriWindow.__TAURI_INTERNALS__
+      else tauriWindow.__TAURI_INTERNALS__ = previous
+    }
+  })
 })
 
 describe('公开图片凭证边界', () => {
@@ -164,6 +204,7 @@ describe('isPrivatePersonPhotoUrl', () => {
     expect(isPrivatePersonPhotoUrl('/api/photos/42')).toBe(true)
     expect(isPrivatePersonPhotoUrl('/api/photos/42?v=2')).toBe(true)
     expect(isPrivatePersonPhotoUrl(`${window.location.origin}/api/photos/42?v=2#top`)).toBe(true)
+    expect(isPrivatePersonPhotoUrl('tauri://localhost/api/photos/42')).toBe(true)
     expect(isPrivatePersonPhotoUrl('https://cdn.example.com/api/photos/42')).toBe(false)
     expect(isPrivatePersonPhotoUrl('/api/shares/tok/photos/42')).toBe(false)
   })
