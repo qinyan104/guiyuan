@@ -37,7 +37,7 @@
 1. **分房裂变**：`POST /api/publications/{masterPubId}/branches/split` 复制指定人物子树生成支谱，原节点变为挂载点，并写入支谱 `branchBaseJson` 基线。
 2. **支谱修订与提交**：支谱编辑人员保存修改（修订号递增），在工作台人物抽屉的「支谱归宗同步」面板提交 `POST /api/publications/{branchPubId}/sync-requests`。
 3. **验收合并**：总谱主修人/管理员在「验收申请」中采纳 `POST /api/publications/{masterPubId}/sync-requests/{id}/accept`：
-   - 按基线做字段级三方合并（总谱现值 / 支谱值 / 基线）：单侧改动自动并入，双侧同字段改成不同值则返回 409 并列出冲突字段；
+   - 按基线做人物字段和家庭关系三方比较（总谱现值 / 支谱值 / 基线）：人物单侧字段改动自动并入；家庭成员、角色、关系类型、顺序或家庭模式出现分歧时返回 409 并列出冲突家庭，避免整组重写静默丢失关系；
    - 缺少分房基线的旧支谱默认拒绝自动合并，需要人工核对后使用 `force=true` 强制覆盖；强制覆盖会写入审计日志 `BRANCH_FORCE_OVERWRITE`；
    - 同时校验支谱修订号未变化、挂载关系未变化、支谱子树没有引用子树外人物，失败时整体回滚。
 4. **驳回**：`POST .../sync-requests/{id}/reject` 将申请置为 `REJECTED`。
