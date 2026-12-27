@@ -37,7 +37,7 @@ const activeTab = ref<SettingsTabId>(isDesktopMode() ? 'system' : 'profile')
 
 const tabs = computed(() => {
   if (isDesktopMode()) {
-    return [{ id: 'system' as SettingsTabId, label: '本地 SQL 备份与还原', icon: Database }]
+    return [{ id: 'system' as SettingsTabId, label: '本地备份与还原', icon: Database }]
   }
   const list: { id: SettingsTabId; label: string; icon: typeof User }[] = [
     { id: 'profile', label: '个人资料', icon: User },
@@ -218,9 +218,11 @@ async function handleBackup() {
   backupLoading.value = true
   try {
     await downloadBackup()
-    feedback.statusMessage.value = '数据库 SQL 文件已开始下载（不含照片）'
+    feedback.statusMessage.value = isDesktopMode()
+      ? '完整备份文件已开始下载（含数据库与全部照片）'
+      : '数据库 SQL 文件已开始下载（不含照片）'
   } catch (err: unknown) {
-    backupError.value = getUserErrorMessage(err, '下载数据库 SQL 失败')
+    backupError.value = getUserErrorMessage(err, '下载备份失败')
   } finally {
     backupLoading.value = false
   }
@@ -239,7 +241,9 @@ async function handleRestore() {
     feedback.statusMessage.value = msg
     window.location.reload()
   } catch (e: unknown) {
-    feedback.errorMessage.value = `${getUserErrorMessage(e, '数据库还原失败')}。导入失败时数据库也可能已被部分改动，请勿继续写入，先检查数据。`
+    feedback.errorMessage.value = isDesktopMode()
+      ? `${getUserErrorMessage(e, '备份还原失败')}。原有数据未被改动。`
+      : `${getUserErrorMessage(e, '数据库还原失败')}。导入失败时数据库也可能已被部分改动，请勿继续写入，先检查数据。`
   } finally {
     restorePending.value = false
   }
@@ -387,42 +391,56 @@ async function handleRestore() {
 
     <!-- 3. 数据维护（超管或桌面离线模式） -->
     <div v-if="isSuperAdmin() || isDesktopMode()" v-show="activeTab === 'system'" class="flex flex-col gap-4">
-      <!-- 数据库 SQL 导出 -->
+      <!-- 备份导出 -->
       <div class="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-3">
         <div class="min-w-0">
-          <div class="text-sm font-medium text-foreground">数据库 SQL 导出</div>
+          <div class="text-sm font-medium text-foreground">
+            {{ isDesktopMode() ? '完整备份' : '数据库 SQL 导出' }}
+          </div>
           <p class="mt-0.5 mb-0 text-xs" :class="backupError ? 'text-destructive' : 'text-muted-foreground'">
             {{
               backupError ||
                 (isDesktopMode()
-                  ? '导出本地离线数据库完整 SQL 归档文件。'
+                  ? '导出数据库与全部照片的完整备份（.gybackup），换电脑也能完整还原。'
                   : '导出完整数据库 SQL 归档文件。不含照片；完整备份还需备份上传文件卷。')
             }}
           </p>
         </div>
         <BaseButton variant="secondary" size="sm" :disabled="backupLoading" @click="handleBackup">
           <Download class="size-3.5" />
-          {{ backupLoading ? '生成中...' : '下载数据库 SQL' }}
+          {{ backupLoading ? '生成中...' : isDesktopMode() ? '下载完整备份' : '下载数据库 SQL' }}
         </BaseButton>
       </div>
 
-      <!-- 数据库还原 -->
+      <!-- 备份还原 -->
       <div class="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-3">
         <div>
-          <div class="text-sm font-medium text-destructive">数据库还原</div>
+          <div class="text-sm font-medium text-destructive">
+            {{ isDesktopMode() ? '还原备份' : '数据库还原' }}
+          </div>
           <p class="mt-0.5 mb-0 text-xs text-muted-foreground">
-            上传 `.sql` 文件将覆盖当前数据库，此操作不可撤销。导入失败时数据库也可能已被部分改动，请勿继续写入，先检查数据。
+            {{
+              isDesktopMode()
+                ? '上传 .gybackup 完整备份（含照片）或旧 .sql 文件将覆盖当前本地数据，此操作不可撤销；还原失败时原有数据不会被改动。'
+                : '上传 `.sql` 文件将覆盖当前数据库，此操作不可撤销。导入失败时数据库也可能已被部分改动，请勿继续写入，先检查数据。'
+            }}
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-2">
-            <input ref="restoreInputRef" type="file" accept=".sql" hidden @change="onFileSelected" />
+            <input
+              ref="restoreInputRef"
+              type="file"
+              :accept="isDesktopMode() ? '.gybackup,.json,.sql' : '.sql'"
+              hidden
+              @change="onFileSelected"
+            />
             <Button type="button" variant="outline" size="sm" @click="restoreInputRef?.click()">
               <Upload class="size-3.5" />
               选择文件
             </Button>
             <span class="max-w-[180px] truncate font-mono text-xs text-muted-foreground">
-              {{ restoreFile ? restoreFile.name : '未选择 .sql 文件' }}
+              {{ restoreFile ? restoreFile.name : isDesktopMode() ? '未选择 .gybackup / .sql 文件' : '未选择 .sql 文件' }}
             </span>
           </div>
           <BaseButton
@@ -431,7 +449,7 @@ async function handleRestore() {
             :disabled="!restoreFile || restorePending"
             @click="showRestoreConfirm = true"
           >
-            {{ restorePending ? '还原中...' : '还原数据库' }}
+            {{ restorePending ? '还原中...' : isDesktopMode() ? '还原备份' : '还原数据库' }}
           </BaseButton>
         </div>
       </div>
@@ -439,8 +457,12 @@ async function handleRestore() {
 
     <ConfirmDialog
       :modelValue="showRestoreConfirm"
-      title="确认还原数据库"
-      message="还原将全量覆盖当前数据库内容，此操作不可逆。若导入中途失败，数据库也可能已被部分改动，失败后不要继续写入，请先检查数据。确认继续吗？"
+      :title="isDesktopMode() ? '确认还原备份' : '确认还原数据库'"
+      :message="
+        isDesktopMode()
+          ? '还原将全量覆盖当前本地数据（含照片），此操作不可逆。还原失败时原有数据不会被改动。确认继续吗？'
+          : '还原将全量覆盖当前数据库内容，此操作不可逆。若导入中途失败，数据库也可能已被部分改动，失败后不要继续写入，请先检查数据。确认继续吗？'
+      "
       confirmLabel="确认还原"
       tone="danger"
       @confirm="showRestoreConfirm = false; handleRestore()"

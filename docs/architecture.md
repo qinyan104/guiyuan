@@ -4,8 +4,9 @@
 
 ## 1. 形态与边界
 
-- 仅面向**桌面浏览器的自部署 Web 工作台**：Vue 3 + Vite 前端、Spring Boot 3.3 后端（Java 17）、MySQL 8。
-- 不提供移动端 App / 手机专门适配，也不提供 Windows 便携包或桌面客户端。
+- 主形态是**桌面浏览器的自部署 Web 工作台**：Vue 3 + Vite 前端、Spring Boot 3.3 后端（Java 17）、MySQL 8。
+- 另提供 **Windows 单机离线桌面版**：Tauri 2 壳 + 本地 SQLite + 本地照片目录，复用同一套前端并通过 `frontend/src/api/desktopAdapter.ts` 把 HTTP 接口映射到 Tauri 命令；不含协作、支谱、GEDCOM 等在线能力，详见 [desktop/README.md](../desktop/README.md)。
+- 不提供移动端 App / 手机专门适配，也不提供 Windows 便携包。
 - 后端单元测试使用 H2 内存库（`ddl-auto=create-drop`）；生产与集成测试统一使用 MySQL 8，数据库结构的唯一事实来源是 `backend/src/main/resources/db/migration/`。
 
 ## 2. 领域词汇

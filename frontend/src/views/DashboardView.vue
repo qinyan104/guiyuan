@@ -243,9 +243,11 @@ async function handleBackup() {
   backupLoading.value = true
   try {
     await adminBackupDatabase()
-    feedback.setStatus('数据库 SQL 文件已开始下载（不含照片）。')
+    feedback.setStatus(
+      isDesktopMode() ? '完整备份文件已开始下载（含数据库与全部照片）。' : '数据库 SQL 文件已开始下载（不含照片）。',
+    )
   } catch (err: unknown) {
-    feedback.setError('下载数据库 SQL 失败: ' + getUserErrorMessage(err, '未知错误'))
+    feedback.setError('下载备份失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
     backupLoading.value = false
   }
@@ -628,14 +630,16 @@ async function handleCreateFromDashboard() {
 
             <div v-if="isSuperAdmin() || isDesktopMode()" class="tone-activity-row flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="text-sm font-medium text-[var(--tone-ink)]">数据库 SQL 导出</div>
+                <div class="text-sm font-medium text-[var(--tone-ink)]">
+                  {{ isDesktopMode() ? '完整备份' : '数据库 SQL 导出' }}
+                </div>
                 <div class="tone-meta-time">
-                  {{ isDesktopMode() ? '导出本地离线数据库 SQL 备份文件' : '不含照片；完整备份还需备份上传文件卷' }}
+                  {{ isDesktopMode() ? '导出数据库与全部照片，换电脑也能完整还原' : '不含照片；完整备份还需备份上传文件卷' }}
                 </div>
               </div>
               <Button variant="outline" size="sm" :disabled="backupLoading" @click="handleBackup">
                 <Download :stroke-width="1.5" class="size-3.5" />
-                {{ backupLoading ? '生成中...' : '下载数据库 SQL' }}
+                {{ backupLoading ? '生成中...' : isDesktopMode() ? '下载完整备份' : '下载数据库 SQL' }}
               </Button>
             </div>
           </div>

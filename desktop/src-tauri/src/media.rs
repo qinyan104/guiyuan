@@ -153,6 +153,96 @@ pub fn load_as_data_url(
     Ok(format!("data:{mime_type};base64,{}", STANDARD.encode(bytes)))
 }
 
+/// 读取一张被数据库引用的媒体文件并校验 sha256，返回标准 base64 供完整备份使用。
+pub fn read_verified_base64(
+    media_dir: &Path,
+    relative_path: &str,
+    expected_sha256: &str,
+) -> Result<String, String> {
+    let path = resolve_safe_media_path(media_dir, relative_path)?;
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|_| format!("缺少照片文件：{relative_path}"))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("照片文件无效：{relative_path}"));
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("读取照片文件失败（{relative_path}）：{e}"))?;
+    let hash = format!("{:x}", Sha256::digest(&bytes));
+    if !hash.eq_ignore_ascii_case(expected_sha256.trim()) {
+        return Err(format!("照片文件校验失败（内容与记录不一致）：{relative_path}"));
+    }
+    Ok(STANDARD.encode(bytes))
+}
+
+/// 校验并解码备份中的一个媒体条目。文件名必须是应用生成的内容寻址名 `{sha256}.{ext}`。
+pub fn decode_backup_media(filename: &str, base64_data: &str) -> Result<(String, Vec<u8>), String> {
+    if filename.is_empty()
+        || filename.contains('/')
+        || filename.contains('\\')
+        || filename.contains('\0')
+        || filename.starts_with('.')
+    {
+        return Err(format!("备份中的照片文件名非法：{filename}"));
+    }
+    let Some((stem, ext)) = filename.split_once('.') else {
+        return Err(format!("备份中的照片文件名非法：{filename}"));
+    };
+    if ext.is_empty() || ext.contains('.') || stem.len() != 64 || !stem.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("备份中的照片文件名非法：{filename}"));
+    }
+    if base64_data.len() > MAX_BASE64_LEN + 4096 {
+        return Err(format!("备份中的照片超过 10MB 限制：{filename}"));
+    }
+    let compact: String = base64_data.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.is_empty() {
+        return Err(format!("备份中的照片内容为空：{filename}"));
+    }
+    let bytes = STANDARD
+        .decode(compact.as_bytes())
+        .map_err(|_| format!("备份中的照片数据损坏：{filename}"))?;
+    if bytes.is_empty() {
+        return Err(format!("备份中的照片内容为空：{filename}"));
+    }
+    if bytes.len() > MAX_PHOTO_BYTES {
+        return Err(format!("备份中的照片超过 10MB 限制：{filename}"));
+    }
+    let hash = format!("{:x}", Sha256::digest(&bytes));
+    if !stem.eq_ignore_ascii_case(&hash) {
+        return Err(format!("备份中的照片内容与文件名校验不一致：{filename}"));
+    }
+    Ok((filename.to_string(), bytes))
+}
+
+/// 将备份中的媒体字节写入媒体目录（内容寻址；已存在则跳过）。
+pub fn write_media_bytes(media_dir: &Path, filename: &str, bytes: &[u8]) -> Result<(), String> {
+    if filename.is_empty()
+        || filename.contains('/')
+        || filename.contains('\\')
+        || filename.contains('\0')
+        || filename.starts_with('.')
+    {
+        return Err(format!("备份中的照片文件名非法：{filename}"));
+    }
+    fs::create_dir_all(media_dir).map_err(|e| format!("无法创建媒体目录：{e}"))?;
+    let target = media_dir.join(filename);
+    if target.exists() {
+        return Ok(());
+    }
+    let tmp_name = format!(".{filename}.{}.restore.tmp", std::process::id());
+    let tmp_path = media_dir.join(tmp_name);
+    fs::write(&tmp_path, bytes).map_err(|e| format!("写入照片失败：{e}"))?;
+    match fs::rename(&tmp_path, &target) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            if target.exists() {
+                Ok(())
+            } else {
+                Err(format!("写入照片失败：{err}"))
+            }
+        }
+    }
+}
+
 pub fn remove_media_file(media_dir: &Path, relative_path: &str) {
     let Ok(path) = resolve_safe_media_path(media_dir, relative_path) else {
         return;

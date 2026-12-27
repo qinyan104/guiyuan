@@ -1,7 +1,6 @@
 import { nextTick, ref, shallowRef, type Ref } from 'vue'
-import { isDesktopMode } from '../api/desktopMode'
 
-import type { DraftPackage, Person, PublicationLayout } from '../types/family'
+import type { DraftGalleryPhoto, DraftPackage, Person, PublicationLayout } from '../types/family'
 import {
   createStandalonePublicationSvg,
   rasterizeSvgToPngBlob,
@@ -25,10 +24,31 @@ import {
 } from '../features/persistence/draftFileAccess'
 import { formatValidationIssues } from '../features/validation/draftSchema'
 import { uploadPhoto, getPhotoUrl } from '../api/photo'
+import { addFamilyPhotoTag, listFamilyPhotos, uploadFamilyPhoto } from '../api/gallery'
+import { fetchBinaryResource } from '../api/http'
 import { layoutPublication } from '../lib/layout'
 import { useUiStore, type ThemeMode } from '../stores/ui'
 
 import type { PublicationStateReturn } from './usePublicationState'
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+function extensionForImageMime(mime: string): string {
+  const lower = mime.toLowerCase()
+  if (lower.includes('png')) return 'png'
+  if (lower.includes('webp')) return 'webp'
+  if (lower.includes('gif')) return 'gif'
+  if (lower.includes('bmp')) return 'bmp'
+  if (lower.includes('avif')) return 'avif'
+  return 'jpg'
+}
 interface FileOperationsDeps {
   pub: PublicationStateReturn
   statusMessage: Ref<string>
@@ -228,7 +248,6 @@ export function useFileOperations(deps: FileOperationsDeps) {
   }
 
   function shouldReplaceCurrentDraft(action = '导入文件'): boolean {
-    if (isDesktopMode()) return true
     if (serverPublicationId.value) {
       return window.confirm(
         `${action}会完整替换当前族谱“${publication.title || '未命名族谱'}”，并自动保存到服务器。确定继续吗？`,
@@ -266,6 +285,41 @@ export function useFileOperations(deps: FileOperationsDeps) {
     })
   }
 
+  /**
+   * 处理便携草稿里内嵌的相册照片：逐张上传到当前族谱并恢复人物标签。
+   * 照片追加到当前族谱的相册中（不删除原有相册照片）；任何一张失败都抛错中止导入。
+   */
+  async function processDraftGalleryPhotos(
+    draft: DraftPackage,
+    pubId: number,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<void> {
+    const photos = draft.galleryPhotos ?? []
+    let done = 0
+    for (const photo of photos) {
+      const mime = photo.mimeType || photo.dataUrl.slice(5).split(';')[0] || 'image/png'
+      const file = base64DataUrlToFile(photo.dataUrl, `gallery-${done + 1}.${extensionForImageMime(mime)}`)
+      const uploaded = await uploadFamilyPhoto(pubId, {
+        file,
+        title: photo.title,
+        takenYear: photo.takenYear,
+        takenDate: photo.takenDate,
+        location: photo.location,
+        story: photo.story,
+      })
+      for (const tag of photo.tags) {
+        await addFamilyPhotoTag(pubId, uploaded.id, {
+          personId: tag.personId,
+          personName: tag.personName,
+          posX: tag.posX,
+          posY: tag.posY,
+        })
+      }
+      done++
+      onProgress?.(done, photos.length)
+    }
+  }
+
   async function uploadDraftBase64AvatarsIfNeeded(draft: DraftPackage): Promise<boolean> {
     const pubId = serverPublicationId.value
     if (!pubId) return true
@@ -273,17 +327,26 @@ export function useFileOperations(deps: FileOperationsDeps) {
     const base64Count = people
       ? Object.values(people).filter((p: unknown) => (p as Person).avatarUrl?.startsWith('data:')).length
       : 0
-    if (base64Count === 0) return true
+    const galleryCount = draft.galleryPhotos?.length ?? 0
+    if (base64Count === 0 && galleryCount === 0) return true
 
-    statusMessage.value = `正在处理 ${base64Count} 张头像图片...`
     try {
-      await processBase64AvatarsInDraft(draft, pubId, (done, total) => {
-        statusMessage.value = `正在处理头像图片 (${done}/${total})...`
-      })
+      if (base64Count > 0) {
+        statusMessage.value = `正在处理 ${base64Count} 张头像图片...`
+        await processBase64AvatarsInDraft(draft, pubId, (done, total) => {
+          statusMessage.value = `正在处理头像图片 (${done}/${total})...`
+        })
+      }
+      if (galleryCount > 0) {
+        statusMessage.value = `正在导入 ${galleryCount} 张相册照片...`
+        await processDraftGalleryPhotos(draft, pubId, (done, total) => {
+          statusMessage.value = `正在导入相册照片 (${done}/${total})...`
+        })
+      }
       return true
     } catch (error) {
       // 上传失败必须中止导入，当前族谱保持不变，避免头像被清除后自动保存覆盖服务器数据。
-      errorMessage.value = `导入已取消：${getErrorMessage(error, '头像上传失败')}。当前族谱未作任何修改。`
+      errorMessage.value = `导入已取消：${getErrorMessage(error, '头像或相册照片上传失败')}。当前族谱未作任何修改。`
       statusMessage.value = ''
       return false
     }
@@ -389,17 +452,57 @@ export function useFileOperations(deps: FileOperationsDeps) {
     })
   }
 
+  /** 把当前族谱的相册照片（含标签）转成可内嵌到 JSON 草稿的 data URL，供换设备/换端迁移。 */
+  async function collectPortableGalleryPhotos(pubId: number): Promise<DraftGalleryPhoto[]> {
+    const items = await listFamilyPhotos(pubId)
+    const failures: string[] = []
+    const photos: DraftGalleryPhoto[] = []
+    for (const item of items) {
+      try {
+        const blob = await fetchBinaryResource(item.imageUrl)
+        const dataUrl = await blobToDataUrl(blob)
+        photos.push({
+          title: item.title,
+          takenYear: item.takenYear,
+          takenDate: item.takenDate ?? '',
+          location: item.location ?? '',
+          story: item.story ?? '',
+          mimeType: blob.type || 'image/png',
+          dataUrl,
+          tags: (item.tags || []).map(tag => ({
+            personId: tag.personId,
+            personName: tag.personName,
+            posX: tag.posX,
+            posY: tag.posY,
+          })),
+        })
+      } catch {
+        failures.push(item.title || `#${item.id}`)
+      }
+    }
+    if (failures.length > 0) {
+      const preview = failures.slice(0, 5).join('、') + (failures.length > 5 ? ` 等 ${failures.length} 张` : '')
+      throw new Error(`以下相册照片无法内嵌：${preview}。请确认照片可以访问后重试。`)
+    }
+    return photos
+  }
+
   async function exportJson() {
     statusMessage.value = '正在导出JSON...'
     try {
       const portablePub = await createPortablePublication(publication)
       const draft = createDraftPackage(portablePub, settings)
+      const pubId = serverPublicationId.value
+      if (pubId) {
+        const galleryPhotos = await collectPortableGalleryPhotos(pubId)
+        if (galleryPhotos.length > 0) draft.galleryPhotos = galleryPhotos
+      }
       downloadTextFile(
         `${sanitizeFileName(publication.title)}.json`,
         serializeDraftPackage(draft),
         'application/json;charset=utf-8',
       )
-      statusMessage.value = '已导出包含图片的JSON包。'
+      statusMessage.value = '已导出包含照片的 JSON 包（含人物头像与相册照片）。'
       errorMessage.value = ''
     } catch (err) {
       errorMessage.value = getErrorMessage(err, '导出失败')

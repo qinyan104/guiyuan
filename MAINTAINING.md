@@ -32,7 +32,7 @@ cd backend && ./mvnw test -Pmysql-it
 # 4) 手动部署、更新与回滚命令见 release/README.md
 ```
 
-不提供 Windows 便携包、桌面客户端或移动端 App。
+Web 端不提供 Windows 便携包或移动端 App。另有独立的 Windows 单机离线桌面版（Tauri + 本地 SQLite），由 `.github/workflows/desktop-build.yml` 构建安装包；发版前按 [桌面版说明](desktop/README.md) 的发版检查清单验证，桌面版的数据库迁移与备份约定见同文。
 
 ## 3. 架构地图
 
@@ -81,7 +81,7 @@ CI 四关：ESLint / Frontend Tests / Backend Tests / E2E Tests，全绿才允�
 
 - 复杂跨代/交叉血缘在部分传统布局下仍需人工核对；GEDCOM 导入是**追加**语义，重复导入会产生重复人物。
 - 协作冲突：同一人物支持字段级对比解决；家庭结构或整谱版本冲突需人工处理后再保存。
-- 仅提供自部署 Web 工作台，不含移动端专门适配、桌面客户端或 Windows 便携包。
+- Web 工作台不含移动端专门适配或 Windows 便携包；Windows 单机离线桌面版单独维护，只支持单人离线使用，不含协作、支谱、GEDCOM 等在线能力。
 
 ## 7. 出问题先看哪里
 

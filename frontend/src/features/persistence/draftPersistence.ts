@@ -2,6 +2,8 @@ import { defaultSettings } from '../../data/sampleFamily'
 import { fetchBinaryResource } from '../../api/http'
 import {
   DRAFT_PACKAGE_VERSION,
+  type DraftGalleryPhoto,
+  type DraftGalleryPhotoTag,
   type DraftPackage,
   type LocalDraftState,
   type PublicationData,
@@ -49,6 +51,63 @@ function parseJson(raw: string): ValidationResult<unknown> {
   }
 }
 
+/**
+ * 校验便携草稿里可选内嵌的相册照片。
+ *
+ * 旧版 JSON 草稿没有 galleryPhotos 字段；有该字段时每一项都必须有效，
+ * 否则整包报错，避免出现「看着导入成功、相册却少了照片」。
+ */
+function coerceGalleryPhotos(raw: unknown, issues: ValidationIssue[]): DraftGalleryPhoto[] | null {
+  if (!Array.isArray(raw)) {
+    issues.push(issue('invalid-gallery', 'galleryPhotos', '相册照片必须是数组。'))
+    return null
+  }
+  const before = issues.length
+  const photos: DraftGalleryPhoto[] = []
+  raw.forEach((item, index) => {
+    const path = `galleryPhotos[${index}]`
+    if (!isRecord(item) || typeof item.dataUrl !== 'string' || !item.dataUrl.startsWith('data:image/')) {
+      issues.push(issue('invalid-gallery', path, '相册照片缺少有效的图片数据。'))
+      return
+    }
+    const rawTags = item.tags
+    if (rawTags !== undefined && !Array.isArray(rawTags)) {
+      issues.push(issue('invalid-gallery', `${path}.tags`, '相册照片标签必须是数组。'))
+      return
+    }
+    const tags: DraftGalleryPhotoTag[] = []
+    let tagsValid = true
+    for (const [tagIndex, tag] of (rawTags ?? []).entries()) {
+      if (
+        !isRecord(tag) ||
+        typeof tag.personId !== 'string' ||
+        typeof tag.personName !== 'string' ||
+        typeof tag.posX !== 'number' ||
+        typeof tag.posY !== 'number' ||
+        !Number.isFinite(tag.posX) ||
+        !Number.isFinite(tag.posY)
+      ) {
+        issues.push(issue('invalid-gallery', `${path}.tags[${tagIndex}]`, '相册照片标签数据无效。'))
+        tagsValid = false
+        continue
+      }
+      tags.push({ personId: tag.personId, personName: tag.personName, posX: tag.posX, posY: tag.posY })
+    }
+    if (!tagsValid) return
+    photos.push({
+      title: typeof item.title === 'string' ? item.title : '',
+      takenYear: typeof item.takenYear === 'number' && Number.isFinite(item.takenYear) ? item.takenYear : null,
+      takenDate: typeof item.takenDate === 'string' ? item.takenDate : '',
+      location: typeof item.location === 'string' ? item.location : '',
+      story: typeof item.story === 'string' ? item.story : '',
+      mimeType: typeof item.mimeType === 'string' ? item.mimeType : '',
+      dataUrl: item.dataUrl,
+      tags,
+    })
+  })
+  return issues.length === before ? photos : null
+}
+
 function coerceDraftPackage(input: unknown, savedAt = new Date().toISOString()): ValidationResult<DraftPackage> {
   if (!isRecord(input)) {
     return {
@@ -73,6 +132,7 @@ function coerceDraftPackage(input: unknown, savedAt = new Date().toISOString()):
   const settings = normalizeSettings(mergeSettings(rawSettings))
   const settingsIssues = validateSettings(settings)
   const issues = [...publicationIssues, ...settingsIssues]
+  const galleryPhotos = input.galleryPhotos === undefined ? null : coerceGalleryPhotos(input.galleryPhotos, issues)
 
   if (issues.length > 0) {
     return {
@@ -88,6 +148,7 @@ function coerceDraftPackage(input: unknown, savedAt = new Date().toISOString()):
       savedAt: typeof input.savedAt === 'string' ? input.savedAt : savedAt,
       publication: normalizePublicationData(cloneJson(rawPublication as PublicationData)),
       settings: cloneJson(settings),
+      ...(galleryPhotos ? { galleryPhotos } : {}),
     },
   }
 }

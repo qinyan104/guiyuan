@@ -325,7 +325,7 @@ test.describe('Desktop Offline Mode E2E', () => {
     await expect(palette).toBeHidden()
   })
 
-  test('opens Dashboard and Settings, downloads SQL backup, and restores SQL upload', async ({ page }, testInfo) => {
+  test('opens Dashboard and Settings, downloads full backup, and restores it', async ({ page }, testInfo) => {
     await page.goto('/dashboard')
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.locator('main')).toBeVisible()
@@ -333,26 +333,27 @@ test.describe('Desktop Offline Mode E2E', () => {
     await page.goto('/dashboard/settings')
     const settings = settingsSelectors(page)
     await expect(settings.title).toBeVisible()
-    await expect(page.getByRole('tab', { name: '本地 SQL 备份与还原' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: '本地备份与还原' })).toBeVisible()
 
-    // Download SQL backup
+    // Download full backup (database + photos)
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 })
-    await page.getByRole('button', { name: '下载数据库 SQL' }).click()
+    await page.getByRole('button', { name: '下载完整备份' }).click()
     const download = await downloadPromise
-    const sqlPath = testInfo.outputPath('desktop-offline-backup.sql')
-    await download.saveAs(sqlPath)
+    const backupPath = testInfo.outputPath('desktop-offline-backup.gybackup')
+    await download.saveAs(backupPath)
 
-    expect(download.suggestedFilename()).toMatch(/\.sql$/)
-    const sqlContent = readFileSync(sqlPath, 'utf8')
-    expect(sqlContent).toContain('BEGIN TRANSACTION;')
-    expect(sqlContent).toContain('COMMIT;')
+    expect(download.suggestedFilename()).toMatch(/\.gybackup$/)
+    const backup = JSON.parse(readFileSync(backupPath, 'utf8')) as { format?: string; sql?: string }
+    expect(backup.format).toBe('guiyuan-desktop-backup')
+    expect(backup.sql).toContain('BEGIN TRANSACTION;')
+    expect(backup.sql).toContain('COMMIT;')
 
-    // Upload SQL backup for restore
-    const fileInput = page.locator('input[type="file"][accept=".sql"]')
-    await fileInput.setInputFiles(sqlPath)
-    await page.getByRole('button', { name: '还原数据库' }).click()
+    // Upload full backup for restore
+    const fileInput = page.locator('input[type="file"][accept*="gybackup"]')
+    await fileInput.setInputFiles(backupPath)
+    await page.getByRole('button', { name: '还原备份' }).click()
 
-    const confirmDialog = page.getByRole('alertdialog', { name: '确认还原数据库' })
+    const confirmDialog = page.getByRole('alertdialog', { name: '确认还原备份' })
     await expect(confirmDialog).toBeVisible()
 
     const navigationPromise = page.waitForEvent('load', { timeout: 15_000 }).catch(() => undefined)

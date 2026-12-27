@@ -1,11 +1,47 @@
 use chrono::Utc;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use crate::media;
+
+/// 当前 SQLite 结构版本；每次变更表结构都要递增并追加一个迁移步骤。
+pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+
+pub const BACKUP_FORMAT: &str = "guiyuan-desktop-backup";
+pub const BACKUP_VERSION: u32 = 1;
+
+pub const CONFLICT_REVISION_MESSAGE: &str = "数据已过期，请刷新页面。";
+pub const CONFLICT_PERSON_MESSAGE: &str = "该人物已被他人修改，请刷新后重试。";
+
+/// 供 Tauri 命令返回的结构化错误。前端据 `code` 区分并发冲突（409）与普通失败。
+#[derive(Debug, Clone, Serialize)]
+pub struct CommandError {
+    pub code: u16,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+}
+
+impl CommandError {
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self {
+            code: 500,
+            message: message.into(),
+            data: None,
+        }
+    }
+
+    pub fn conflict(message: impl Into<String>, data: Option<Value>) -> Self {
+        Self {
+            code: 409,
+            message: message.into(),
+            data,
+        }
+    }
+}
 
 fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
@@ -73,8 +109,17 @@ pub struct SavePublicationPayload {
     pub subtitle: String,
     pub publication: Value,
     pub settings: Value,
+    /// 省略 = 保留原 info；显式 null = 清空；有值 = 覆盖。
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    pub info: Option<Option<Value>>,
+    /// 整谱保存的乐观锁期望版本；不传则跳过检查（仅用于兼容旧调用与内部写入）。
     #[serde(default)]
-    pub info: Option<Value>,
+    pub expected_revision: Option<i64>,
+    /// 人物行级乐观锁：与 expected_person_version 一起传入时只校验这一个人物。
+    #[serde(default)]
+    pub expected_person_id: Option<String>,
+    #[serde(default)]
+    pub expected_person_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,11 +225,8 @@ pub struct AddGalleryTagPayload {
     pub pos_y: f64,
 }
 
-pub fn init_schema(conn: &Connection) -> Result<(), String> {
-    conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
-         PRAGMA busy_timeout = 5000;
-         PRAGMA foreign_keys = ON;
+/// 版本 1 基线结构（0.1.0 发行版即此结构，且当时未写 user_version）。
+const SCHEMA_V1_SQL: &str = "
          CREATE TABLE IF NOT EXISTS publications (
              id INTEGER PRIMARY KEY AUTOINCREMENT,
              title TEXT NOT NULL,
@@ -231,9 +273,83 @@ pub fn init_schema(conn: &Connection) -> Result<(), String> {
          );
          CREATE INDEX IF NOT EXISTS idx_person_photos_pub ON person_photos(publication_id);
          CREATE INDEX IF NOT EXISTS idx_gallery_pub ON gallery_photos(publication_id);
-         CREATE INDEX IF NOT EXISTS idx_gallery_tags_photo ON gallery_photo_tags(photo_id);",
+         CREATE INDEX IF NOT EXISTS idx_gallery_tags_photo ON gallery_photo_tags(photo_id);";
+
+/// 初始化数据库并按 `PRAGMA user_version` 逐步迁移到 {@link CURRENT_SCHEMA_VERSION}。
+///
+/// 旧版 0.1.0 的数据库从未写过 user_version（为 0），但 4 张业务表已经存在；
+/// 这里把 user_version=0 统一视为版本 1 基线，再往上迁移，保证旧资料可直接沿用。
+pub fn init_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA busy_timeout = 5000;
+         PRAGMA foreign_keys = ON;",
     )
-    .map_err(|e| format!("初始化 SQLite 失败：{e}"))
+    .map_err(|e| format!("初始化 SQLite 失败：{e}"))?;
+
+    let mut version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(|e| format!("读取数据库版本失败：{e}"))?;
+
+    if version > CURRENT_SCHEMA_VERSION {
+        return Err(format!(
+            "数据库版本（{version}）高于当前程序支持的版本（{CURRENT_SCHEMA_VERSION}），请升级归源后再打开"
+        ));
+    }
+
+    if version == 0 {
+        conn.execute_batch(&format!(
+            "BEGIN IMMEDIATE;{SCHEMA_V1_SQL}
+             PRAGMA user_version = 1;
+             COMMIT;"
+        ))
+        .map_err(|e| {
+            let _ = conn.execute_batch("ROLLBACK;");
+            format!("初始化数据库结构失败：{e}")
+        })?;
+        version = 1;
+    }
+
+    if version < 2 {
+        // 迁移 1 -> 2：应用元数据表（记录首次种子是否已创建等）。
+        conn.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE IF NOT EXISTS app_meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );
+             PRAGMA user_version = 2;
+             COMMIT;",
+        )
+        .map_err(|e| {
+            let _ = conn.execute_batch("ROLLBACK;");
+            format!("迁移数据库到版本 2 失败：{e}")
+        })?;
+        version = 2;
+    }
+
+    debug_assert_eq!(version, CURRENT_SCHEMA_VERSION);
+    Ok(())
+}
+
+pub fn get_app_meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+    conn.query_row(
+        "SELECT value FROM app_meta WHERE key = ?1",
+        params![key],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+    .map_err(|e| format!("读取应用元数据失败：{e}"))
+}
+
+pub fn set_app_meta(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO app_meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+    .map_err(|e| format!("写入应用元数据失败：{e}"))?;
+    Ok(())
 }
 
 fn collect_person_versions(publication: &Value) -> HashMap<String, i64> {
@@ -296,29 +412,29 @@ pub fn list_publications(conn: &Connection) -> Result<Vec<PublicationSummary>, S
 }
 
 pub fn load_publication(conn: &Connection, id: i64) -> Result<PublicationLoadResult, String> {
-    let mut stmt = conn
-        .prepare(
+    let (id, revision, pub_json, settings_json): (i64, i64, String, String) = conn
+        .query_row(
             "SELECT id, revision, publication_json, settings_json
              FROM publications WHERE id = ?1",
+            params![id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
-        .map_err(|e| format!("查询族谱失败：{e}"))?;
+        .map_err(|_| format!("未找到族谱 #{id}"))?;
 
-    stmt.query_row(params![id], |row| {
-        let id: i64 = row.get(0)?;
-        let revision: i64 = row.get(1)?;
-        let pub_json: String = row.get(2)?;
-        let settings_json: String = row.get(3)?;
-        let publication: Value = serde_json::from_str(&pub_json).unwrap_or(Value::Null);
-        let settings: Value = serde_json::from_str(&settings_json).unwrap_or(Value::Null);
-        Ok(PublicationLoadResult {
-            id,
-            revision,
-            publication,
-            settings,
-            access_role: "OWNER".to_string(),
-        })
+    // 解析失败必须显式报错：绝不能把损坏的数据当作空族谱返回，
+    // 否则界面的自动保存可能用空内容覆盖掉唯一一份原始数据。
+    let publication: Value = serde_json::from_str(&pub_json)
+        .map_err(|e| format!("族谱 #{id} 的数据已损坏，无法读取：{e}"))?;
+    let settings: Value = serde_json::from_str(&settings_json)
+        .map_err(|e| format!("族谱 #{id} 的版式设置已损坏，无法读取：{e}"))?;
+
+    Ok(PublicationLoadResult {
+        id,
+        revision,
+        publication,
+        settings,
+        access_role: "OWNER".to_string(),
     })
-    .map_err(|_| format!("未找到族谱 #{id}"))
 }
 
 pub fn create_publication(
@@ -355,14 +471,56 @@ pub fn create_publication(
 pub fn save_publication(
     conn: &Connection,
     payload: SavePublicationPayload,
-) -> Result<SavePublicationResponse, String> {
-    let (existing_revision, existing_title): (i64, String) = conn
+) -> Result<SavePublicationResponse, CommandError> {
+    let (existing_revision, existing_title, existing_info_json, existing_pub_json): (
+        i64,
+        String,
+        Option<String>,
+        String,
+    ) = conn
         .query_row(
-            "SELECT revision, title FROM publications WHERE id = ?1",
+            "SELECT revision, title, info_json, publication_json FROM publications WHERE id = ?1",
             params![payload.id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
-        .map_err(|_| format!("未找到族谱 #{}", payload.id))?;
+        .map_err(|_| CommandError::internal(format!("未找到族谱 #{}", payload.id)))?;
+
+    // 人物行级乐观锁：只锁这一个人物，与后端 PublicationService.updatePerson 语义一致。
+    if let (Some(person_id), Some(expected_version)) =
+        (payload.expected_person_id.as_deref(), payload.expected_person_version)
+    {
+        let existing_pub: Value = serde_json::from_str(&existing_pub_json)
+            .map_err(|e| CommandError::internal(format!("族谱 #{} 的数据已损坏，无法读取：{e}", payload.id)))?;
+        let stored_person = existing_pub
+            .get("people")
+            .and_then(|people| people.get(person_id))
+            .cloned();
+        let Some(mut person) = stored_person else {
+            return Err(CommandError::internal(format!("未找到人物：{person_id}")));
+        };
+        let current_version = person.get("rowVersion").and_then(Value::as_i64).unwrap_or(1);
+        if current_version != expected_version {
+            if let Some(obj) = person.as_object_mut() {
+                obj.insert("rowVersion".to_string(), Value::from(current_version));
+            }
+            return Err(CommandError::conflict(
+                CONFLICT_PERSON_MESSAGE,
+                Some(serde_json::json!({
+                    "personId": person_id,
+                    "personVersion": current_version,
+                    "person": person
+                })),
+            ));
+        }
+    }
+
+    // 整谱乐观锁：客户端带回的 revision 必须等于数据库当前 revision。
+    if let Some(expected_revision) = payload.expected_revision {
+        if expected_revision != existing_revision {
+            return Err(CommandError::conflict(CONFLICT_REVISION_MESSAGE, None));
+        }
+    }
+
     let next_revision = existing_revision + 1;
     let now = Utc::now().to_rfc3339();
     let title = if payload.title.trim().is_empty() {
@@ -374,31 +532,40 @@ pub fn save_publication(
     } else {
         payload.title.trim().to_string()
     };
-    let pub_json =
-        serde_json::to_string(&payload.publication).map_err(|e| format!("序列化族谱失败：{e}"))?;
-    let settings_json =
-        serde_json::to_string(&payload.settings).map_err(|e| format!("序列化设置失败：{e}"))?;
-    let info_json = payload
-        .info
-        .as_ref()
-        .and_then(|v| serde_json::to_string(v).ok());
+    let pub_json = serde_json::to_string(&payload.publication)
+        .map_err(|e| CommandError::internal(format!("序列化族谱失败：{e}")))?;
+    let settings_json = serde_json::to_string(&payload.settings)
+        .map_err(|e| CommandError::internal(format!("序列化设置失败：{e}")))?;
+    let info_json = match payload.info {
+        None => existing_info_json,
+        Some(None) => None,
+        Some(Some(v)) => Some(
+            serde_json::to_string(&v)
+                .map_err(|e| CommandError::internal(format!("序列化族谱信息失败：{e}")))?,
+        ),
+    };
 
-    conn.execute(
-        "UPDATE publications
-         SET title = ?2, subtitle = ?3, revision = ?4, publication_json = ?5, settings_json = ?6, info_json = ?7, updated_at = ?8
-         WHERE id = ?1",
-        params![
-            payload.id,
-            title,
-            payload.subtitle,
-            next_revision,
-            pub_json,
-            settings_json,
-            info_json,
-            now
-        ],
-    )
-    .map_err(|e| format!("保存族谱失败：{e}"))?;
+    let changed = conn
+        .execute(
+            "UPDATE publications
+             SET title = ?2, subtitle = ?3, revision = ?4, publication_json = ?5, settings_json = ?6, info_json = ?7, updated_at = ?8
+             WHERE id = ?1 AND revision = ?9",
+            params![
+                payload.id,
+                title,
+                payload.subtitle,
+                next_revision,
+                pub_json,
+                settings_json,
+                info_json,
+                now,
+                existing_revision
+            ],
+        )
+        .map_err(|e| CommandError::internal(format!("保存族谱失败：{e}")))?;
+    if changed != 1 {
+        return Err(CommandError::conflict(CONFLICT_REVISION_MESSAGE, None));
+    }
 
     Ok(SavePublicationResponse {
         new_revision: next_revision,
@@ -759,14 +926,15 @@ fn sql_opt_i64(value: Option<i64>) -> String {
 
 pub fn export_sql_backup(conn: &Connection) -> Result<String, String> {
     let mut out = String::new();
-    out.push_str("-- Guiyuan Desktop SQLite Backup\n");
+    out.push_str("-- Guiyuan Desktop SQLite Backup (database only; photo files are not included)\n");
     out.push_str(&format!("-- Exported at {}\n\n", Utc::now().to_rfc3339()));
     out.push_str("PRAGMA foreign_keys = OFF;\n");
     out.push_str("BEGIN TRANSACTION;\n");
     out.push_str("DELETE FROM gallery_photo_tags;\n");
     out.push_str("DELETE FROM gallery_photos;\n");
     out.push_str("DELETE FROM person_photos;\n");
-    out.push_str("DELETE FROM publications;\n\n");
+    out.push_str("DELETE FROM publications;\n");
+    out.push_str("DELETE FROM app_meta;\n\n");
 
     {
         let mut stmt = conn
@@ -914,6 +1082,23 @@ pub fn export_sql_backup(conn: &Connection) -> Result<String, String> {
         }
     }
 
+    {
+        let mut stmt = conn
+            .prepare("SELECT key, value FROM app_meta ORDER BY key ASC")
+            .map_err(|e| format!("导出应用元数据表失败：{e}"))?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|e| format!("读取应用元数据表失败：{e}"))?;
+        for row in rows {
+            let (key, value) = row.map_err(|e| format!("解析应用元数据行失败：{e}"))?;
+            out.push_str(&format!(
+                "INSERT INTO app_meta (key, value) VALUES ({}, {});\n",
+                sql_quote(&key),
+                sql_quote(&value)
+            ));
+        }
+    }
+
     out.push_str("COMMIT;\n");
     out.push_str("PRAGMA foreign_keys = ON;\n");
     Ok(out)
@@ -1009,7 +1194,62 @@ fn split_sql_statements(sql: &str) -> Result<Vec<String>, String> {
     Ok(stmts)
 }
 
-pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, String> {
+/// 备份 SQL 中允许出现的表及其固定列清单（规范化：去空白、全大写）。
+const BACKUP_TABLE_COLUMNS: [(&str, &str); 5] = [
+    (
+        "PUBLICATIONS",
+        "ID,TITLE,SUBTITLE,REVISION,PUBLICATION_JSON,SETTINGS_JSON,INFO_JSON,CREATED_AT,UPDATED_AT",
+    ),
+    (
+        "PERSON_PHOTOS",
+        "ID,PUBLICATION_ID,PERSON_ID,MIME_TYPE,FILE_PATH,SHA256,CREATED_AT",
+    ),
+    (
+        "GALLERY_PHOTOS",
+        "ID,PUBLICATION_ID,TITLE,TAKEN_YEAR,TAKEN_DATE,LOCATION,STORY,MIME_TYPE,FILE_PATH,SHA256,CREATED_AT",
+    ),
+    (
+        "GALLERY_PHOTO_TAGS",
+        "ID,PHOTO_ID,PERSON_ID,PERSON_NAME,POS_X,POS_Y",
+    ),
+    ("APP_META", "KEY,VALUE"),
+];
+
+fn normalize_sql_fragment(stmt: &str) -> String {
+    stmt.chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_ascii_uppercase()
+}
+
+/// 严格校验单条备份语句：只允许固定表的全量 DELETE 和固定列清单的 INSERT ... VALUES。
+///
+/// 备份文件是用户从磁盘挑选的，不能把其中任意 SQL 交给 SQLite 执行；
+/// 任何白名单之外的语句（UPDATE/DROP/ATTACH/PRAGMA 等）都会被拒绝。
+fn validate_backup_statement(stmt: &str) -> Result<(), String> {
+    let compact = normalize_sql_fragment(stmt);
+    if let Some(table) = compact.strip_prefix("DELETEFROM") {
+        if BACKUP_TABLE_COLUMNS.iter().any(|(name, _)| *name == table) {
+            return Ok(());
+        }
+        return Err(format!("SQL 备份包含对未知表的 DELETE 语句：{table}"));
+    }
+    if let Some(rest) = compact.strip_prefix("INSERTINTO") {
+        for (table, columns) in BACKUP_TABLE_COLUMNS {
+            let prefix = format!("{table}({columns})VALUES(");
+            if let Some(values) = rest.strip_prefix(&prefix) {
+                if !values.is_empty() && rest.ends_with(')') {
+                    return Ok(());
+                }
+            }
+        }
+        return Err("SQL 备份包含不在白名单内的 INSERT 语句".to_string());
+    }
+    let snippet: String = stmt.chars().take(60).collect();
+    Err(format!("SQL 备份包含不支持的语句：{snippet}"))
+}
+
+fn parse_backup_statements(sql: &str) -> Result<Vec<String>, String> {
     let trimmed = sql.trim_start_matches('\u{feff}').trim();
     if trimmed.is_empty() {
         return Err("SQL 文件内容为空".to_string());
@@ -1022,11 +1262,7 @@ pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, St
     let mut has_dml = false;
 
     for stmt in statements {
-        let compact_upper: String = stmt
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>()
-            .to_ascii_uppercase();
+        let compact_upper = normalize_sql_fragment(&stmt);
         if compact_upper == "PRAGMAFOREIGN_KEYS=OFF" || compact_upper == "PRAGMAFOREIGN_KEYS=ON" {
             continue;
         }
@@ -1044,15 +1280,14 @@ pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, St
                 saw_commit = true;
                 continue;
             }
-            "ROLLBACK" => {
-                return Err("SQL 备份包含异常的 ROLLBACK 语句".to_string());
-            }
             "INSERT" | "DELETE" => {
+                validate_backup_statement(&stmt)?;
                 has_dml = true;
                 executable_stmts.push(stmt);
             }
             _ => {
-                executable_stmts.push(stmt);
+                let snippet: String = stmt.chars().take(60).collect();
+                return Err(format!("SQL 备份包含不支持的语句：{snippet}"));
             }
         }
     }
@@ -1063,7 +1298,10 @@ pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, St
     if !has_dml || executable_stmts.is_empty() {
         return Err("未识别到有效的归源 SQLite 备份语句".to_string());
     }
+    Ok(executable_stmts)
+}
 
+fn execute_backup_statements(conn: &mut Connection, executable_stmts: &[String]) -> Result<(), String> {
     conn.execute_batch("PRAGMA foreign_keys = OFF;")
         .map_err(|e| format!("关闭外键检查失败：{e}"))?;
 
@@ -1071,7 +1309,7 @@ pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, St
         let tx = conn
             .transaction()
             .map_err(|e| format!("开启还原事务失败：{e}"))?;
-        for stmt in &executable_stmts {
+        for stmt in executable_stmts {
             tx.execute_batch(&format!("{stmt};"))
                 .map_err(|e| format!("还原 SQL 失败：{e}"))?;
         }
@@ -1088,11 +1326,142 @@ pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, St
     let fk_restore = conn.execute_batch("PRAGMA foreign_keys = ON;");
     exec_result?;
     fk_restore.map_err(|e| format!("恢复外键约束失败：{e}"))?;
+    Ok(())
+}
+
+pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, String> {
+    let executable_stmts = parse_backup_statements(sql)?;
+    execute_backup_statements(conn, &executable_stmts)?;
 
     let count: i64 = conn
         .query_row("SELECT COUNT(1) FROM publications", [], |r| r.get(0))
         .unwrap_or(0);
-    Ok(format!("数据库还原成功，当前共 {count} 部族谱"))
+    Ok(format!(
+        "数据库还原成功，当前共 {count} 部族谱（仅数据库，不含照片文件）"
+    ))
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupBundle {
+    pub format: String,
+    pub version: u32,
+    #[serde(default)]
+    pub app_version: String,
+    #[serde(default)]
+    pub exported_at: String,
+    #[serde(default)]
+    pub schema_version: i64,
+    pub sql: String,
+    #[serde(default)]
+    pub media: BTreeMap<String, String>,
+}
+
+/// 生成完整备份（数据库 SQL + 全部被引用的照片文件，内容寻址并校验 sha256）。
+pub fn export_full_backup(conn: &Connection, media_dir: &Path) -> Result<String, String> {
+    let sql = export_sql_backup(conn)?;
+
+    let mut refs: BTreeMap<String, String> = BTreeMap::new();
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT file_path, sha256 FROM person_photos
+                 UNION
+                 SELECT file_path, sha256 FROM gallery_photos
+                 ORDER BY 1 ASC",
+            )
+            .map_err(|e| format!("读取照片索引失败：{e}"))?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|e| format!("查询照片索引失败：{e}"))?;
+        for row in rows {
+            let (file_path, sha256) = row.map_err(|e| format!("解析照片索引失败：{e}"))?;
+            refs.insert(file_path, sha256);
+        }
+    }
+
+    let mut media_files: BTreeMap<String, String> = BTreeMap::new();
+    let mut errors: Vec<String> = Vec::new();
+    for (file_path, sha256) in refs {
+        match media::read_verified_base64(media_dir, &file_path, &sha256) {
+            Ok(encoded) => {
+                media_files.insert(file_path, encoded);
+            }
+            Err(err) => errors.push(err),
+        }
+    }
+    if !errors.is_empty() {
+        let preview = errors.iter().take(3).cloned().collect::<Vec<_>>().join("；");
+        let suffix = if errors.len() > 3 {
+            format!(" 等共 {} 处问题", errors.len())
+        } else {
+            String::new()
+        };
+        return Err(format!("无法生成完整备份：{preview}{suffix}"));
+    }
+
+    let bundle = BackupBundle {
+        format: BACKUP_FORMAT.to_string(),
+        version: BACKUP_VERSION,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        exported_at: Utc::now().to_rfc3339(),
+        schema_version: CURRENT_SCHEMA_VERSION,
+        sql,
+        media: media_files,
+    };
+    serde_json::to_string(&bundle).map_err(|e| format!("序列化完整备份失败：{e}"))
+}
+
+/// 还原完整备份：先校验 SQL 与照片（含 sha256），全部通过后才写照片并事务化还原数据库。
+pub fn restore_full_backup(
+    conn: &mut Connection,
+    media_dir: &Path,
+    payload: &str,
+) -> Result<String, String> {
+    let trimmed = payload.trim_start_matches('\u{feff}').trim();
+    if trimmed.is_empty() {
+        return Err("备份文件内容为空".to_string());
+    }
+    if !trimmed.starts_with('{') {
+        return Err("备份文件不是归源完整备份（应为 .gybackup JSON 文件）".to_string());
+    }
+    let bundle: BackupBundle =
+        serde_json::from_str(trimmed).map_err(|e| format!("备份文件不是有效的归源完整备份：{e}"))?;
+    if bundle.format != BACKUP_FORMAT {
+        return Err(format!("无法识别的备份格式：{}", bundle.format));
+    }
+    if bundle.version != BACKUP_VERSION {
+        return Err(format!(
+            "不支持的备份版本：{}（当前程序支持版本 {BACKUP_VERSION}）",
+            bundle.version
+        ));
+    }
+
+    // 先完整校验数据库语句与全部照片内容，任何一项不合格都不写入。
+    let executable_stmts = parse_backup_statements(&bundle.sql)?;
+    let mut decoded: Vec<(String, Vec<u8>)> = Vec::with_capacity(bundle.media.len());
+    for (name, encoded) in &bundle.media {
+        decoded.push(media::decode_backup_media(name, encoded)?);
+    }
+
+    // 照片是内容寻址的：先落盘，即使随后数据库还原失败也只是多出未被引用的文件。
+    for (name, bytes) in &decoded {
+        media::write_media_bytes(media_dir, name, bytes)?;
+    }
+
+    execute_backup_statements(conn, &executable_stmts)?;
+
+    let count: i64 = conn
+        .query_row("SELECT COUNT(1) FROM publications", [], |r| r.get(0))
+        .unwrap_or(0);
+    if count > 0 && get_app_meta(conn, "starter_seeded")?.is_none() {
+        set_app_meta(conn, "starter_seeded", "1")?;
+    }
+
+    Ok(format!(
+        "完整备份还原成功：共 {count} 部族谱、{} 张照片",
+        decoded.len()
+    ))
 }
 
 #[cfg(test)]
@@ -1589,7 +1958,18 @@ mod tests {
         .unwrap();
         assert_eq!(save_nulls.title, "");
         assert_eq!(save_nulls.subtitle, "");
-        assert!(save_nulls.info.is_none());
+        // 显式 null 表示清空 info；字段省略才是保留原值（None）。
+        assert_eq!(save_nulls.info, Some(None));
+
+        let save_omitted: SavePublicationPayload = serde_json::from_value(json!({
+            "id": 1,
+            "title": "t",
+            "subtitle": "",
+            "publication": {},
+            "settings": {}
+        }))
+        .unwrap();
+        assert_eq!(save_omitted.info, None);
 
         // UploadGalleryPhotoPayload: omitted optional fields
         let upload_omitted: UploadGalleryPhotoPayload = serde_json::from_value(json!({
@@ -1662,5 +2042,438 @@ mod tests {
         .unwrap();
         let updated2 = update_gallery_photo(&conn, upd_clear).unwrap();
         assert_eq!(updated2.taken_year, None);
+    }
+
+    fn save_payload_for(
+        id: i64,
+        title: &str,
+        publication: Value,
+        info: Option<Option<Value>>,
+    ) -> SavePublicationPayload {
+        SavePublicationPayload {
+            id,
+            title: title.to_string(),
+            subtitle: String::new(),
+            publication,
+            settings: json!({}),
+            info,
+            expected_revision: None,
+            expected_person_id: None,
+            expected_person_version: None,
+        }
+    }
+
+    #[test]
+    fn schema_migration_from_legacy_v0_database_preserves_data() {
+        let conn = Connection::open_in_memory().unwrap();
+        // 模拟 0.1.0 旧库：4 张业务表存在、user_version 从未写入（为 0）、没有 app_meta。
+        conn.execute_batch(
+            "CREATE TABLE publications (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '',
+                 revision INTEGER NOT NULL DEFAULT 1, publication_json TEXT NOT NULL, settings_json TEXT NOT NULL,
+                 info_json TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+             CREATE TABLE person_photos (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT, publication_id INTEGER NOT NULL, person_id TEXT NOT NULL,
+                 mime_type TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL,
+                 FOREIGN KEY (publication_id) REFERENCES publications(id) ON DELETE CASCADE);
+             CREATE TABLE gallery_photos (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT, publication_id INTEGER NOT NULL, title TEXT NOT NULL,
+                 taken_year INTEGER, taken_date TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '',
+                 story TEXT NOT NULL DEFAULT '', mime_type TEXT NOT NULL, file_path TEXT NOT NULL,
+                 sha256 TEXT NOT NULL, created_at TEXT NOT NULL,
+                 FOREIGN KEY (publication_id) REFERENCES publications(id) ON DELETE CASCADE);
+             CREATE TABLE gallery_photo_tags (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT, photo_id INTEGER NOT NULL, person_id TEXT NOT NULL,
+                 person_name TEXT NOT NULL, pos_x REAL NOT NULL, pos_y REAL NOT NULL,
+                 FOREIGN KEY (photo_id) REFERENCES gallery_photos(id) ON DELETE CASCADE);
+             INSERT INTO publications (title, subtitle, revision, publication_json, settings_json, info_json, created_at, updated_at)
+             VALUES ('旧库家谱', '', 3, '{\"title\":\"旧库家谱\",\"people\":{},\"families\":{}}', '{}', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');",
+        )
+        .unwrap();
+        let before: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(before, 0);
+
+        init_schema(&conn).unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
+
+        let loaded = load_publication(&conn, 1).unwrap();
+        assert_eq!(loaded.revision, 3);
+        assert_eq!(loaded.publication["title"], json!("旧库家谱"));
+
+        // app_meta 已可用，重复迁移幂等。
+        set_app_meta(&conn, "starter_seeded", "1").unwrap();
+        assert_eq!(get_app_meta(&conn, "starter_seeded").unwrap(), Some("1".to_string()));
+        init_schema(&conn).unwrap();
+        let version_after: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version_after, CURRENT_SCHEMA_VERSION);
+        assert_eq!(get_app_meta(&conn, "starter_seeded").unwrap(), Some("1".to_string()));
+    }
+
+    #[test]
+    fn load_publication_reports_corrupted_json_instead_of_returning_null() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO publications (title, subtitle, revision, publication_json, settings_json, info_json, created_at, updated_at)
+             VALUES ('坏库', '', 1, '{not-json', '{}', NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        let err = load_publication(&conn, 1).unwrap_err();
+        assert!(err.contains("已损坏"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn save_publication_optimistic_locks_and_info_preservation() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let created = create_publication(
+            &conn,
+            CreatePublicationPayload {
+                title: "赵氏家谱".to_string(),
+                subtitle: "".to_string(),
+                publication: json!({
+                    "title": "赵氏家谱",
+                    "people": { "p1": { "id": "p1", "name": "赵一", "rowVersion": 1 } }
+                }),
+                settings: json!({}),
+                info: Some(json!({ "description": "原始简介" })),
+            },
+        )
+        .unwrap();
+
+        // 期望版本过期 → 409，数据库不变。
+        let mut stale = save_payload_for(created.id, "赵氏家谱", json!({ "people": {} }), None);
+        stale.expected_revision = Some(0);
+        let err = save_publication(&conn, stale).unwrap_err();
+        assert_eq!(err.code, 409);
+        assert_eq!(err.message, CONFLICT_REVISION_MESSAGE);
+        let loaded = load_publication(&conn, created.id).unwrap();
+        assert_eq!(loaded.revision, 1);
+        assert_eq!(loaded.publication["people"]["p1"]["name"], json!("赵一"));
+
+        // 正确版本 → 递增；省略 info 时保留原有 info。
+        let mut ok = save_payload_for(
+            created.id,
+            "赵氏家谱",
+            json!({ "title": "赵氏家谱", "people": { "p1": { "id": "p1", "name": "赵二", "rowVersion": 2 } } }),
+            None,
+        );
+        ok.expected_revision = Some(1);
+        let saved = save_publication(&conn, ok).unwrap();
+        assert_eq!(saved.new_revision, 2);
+        assert_eq!(saved.person_versions.get("p1"), Some(&2));
+        let loaded = load_publication(&conn, created.id).unwrap();
+        assert_eq!(loaded.revision, 2);
+        assert_eq!(loaded.publication["people"]["p1"]["name"], json!("赵二"));
+        let info: Option<String> = conn
+            .query_row("SELECT info_json FROM publications WHERE id = ?1", params![created.id], |r| r.get(0))
+            .unwrap();
+        assert!(info.unwrap().contains("原始简介"));
+
+        // 显式 null 清空 info。
+        let mut clear = save_payload_for(
+            created.id,
+            "赵氏家谱",
+            json!({ "title": "赵氏家谱", "people": { "p1": { "id": "p1", "name": "赵二", "rowVersion": 2 } } }),
+            Some(None),
+        );
+        clear.expected_revision = Some(2);
+        save_publication(&conn, clear).unwrap();
+        let info: Option<String> = conn
+            .query_row("SELECT info_json FROM publications WHERE id = ?1", params![created.id], |r| r.get(0))
+            .unwrap();
+        assert!(info.is_none());
+
+        // 人物行级冲突 → 409，data 携带服务器最新人物快照。
+        let mut person_stale = save_payload_for(
+            created.id,
+            "赵氏家谱",
+            json!({ "people": { "p1": { "id": "p1", "name": "本地改写", "rowVersion": 2 } } }),
+            None,
+        );
+        person_stale.expected_person_id = Some("p1".to_string());
+        person_stale.expected_person_version = Some(9);
+        let err = save_publication(&conn, person_stale).unwrap_err();
+        assert_eq!(err.code, 409);
+        assert_eq!(err.message, CONFLICT_PERSON_MESSAGE);
+        let data = err.data.expect("person conflict payload");
+        assert_eq!(data["personId"], json!("p1"));
+        assert_eq!(data["personVersion"], json!(2));
+        assert_eq!(data["person"]["name"], json!("赵二"));
+        assert_eq!(data["person"]["rowVersion"], json!(2));
+
+        // 人物版本匹配 → 成功。
+        let mut person_ok = save_payload_for(
+            created.id,
+            "赵氏家谱",
+            json!({ "people": { "p1": { "id": "p1", "name": "赵三", "rowVersion": 3 } } }),
+            None,
+        );
+        person_ok.expected_person_id = Some("p1".to_string());
+        person_ok.expected_person_version = Some(2);
+        let saved = save_publication(&conn, person_ok).unwrap();
+        assert_eq!(saved.new_revision, 4);
+        let loaded = load_publication(&conn, created.id).unwrap();
+        assert_eq!(loaded.publication["people"]["p1"]["name"], json!("赵三"));
+    }
+
+    #[test]
+    fn full_backup_round_trip_restores_photos_and_metadata_on_new_device() {
+        let src_dir = tempdir().unwrap();
+        let mut src = Connection::open_in_memory().unwrap();
+        init_schema(&src).unwrap();
+        let pub1 = create_publication(
+            &src,
+            CreatePublicationPayload {
+                title: "钱氏家谱".to_string(),
+                subtitle: "完整备份".to_string(),
+                publication: json!({
+                    "title": "钱氏家谱",
+                    "people": { "p1": { "id": "p1", "name": "钱学森", "rowVersion": 3 } }
+                }),
+                settings: json!({ "paper": "A3" }),
+                info: Some(json!({ "description": "含照片" })),
+            },
+        )
+        .unwrap();
+        let png_url = "data:image/png;base64,iVBORw0KGgo=";
+        let person_photo = upload_person_photo(
+            &src,
+            src_dir.path(),
+            UploadPersonPhotoPayload {
+                publication_id: pub1.id,
+                person_id: "p1".to_string(),
+                mime_type: "image/png".to_string(),
+                data_url: png_url.to_string(),
+            },
+        )
+        .unwrap();
+        let gallery_photo = upload_gallery_photo(
+            &src,
+            src_dir.path(),
+            UploadGalleryPhotoPayload {
+                pub_id: pub1.id,
+                title: "合影".to_string(),
+                taken_year: Some(2020),
+                taken_date: "".to_string(),
+                location: "".to_string(),
+                story: "".to_string(),
+                mime_type: "image/png".to_string(),
+                data_url: png_url.to_string(),
+            },
+        )
+        .unwrap();
+        add_gallery_tag(
+            &src,
+            AddGalleryTagPayload {
+                pub_id: pub1.id,
+                photo_id: gallery_photo.id,
+                person_id: "p1".to_string(),
+                person_name: "钱学森".to_string(),
+                pos_x: 0.25,
+                pos_y: 0.75,
+            },
+        )
+        .unwrap();
+        set_app_meta(&src, "starter_seeded", "1").unwrap();
+
+        let payload = export_full_backup(&src, src_dir.path()).unwrap();
+        let parsed: Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(parsed["format"], json!(BACKUP_FORMAT));
+        assert_eq!(parsed["version"], json!(BACKUP_VERSION));
+        // 两张照片内容相同、内容寻址去重，媒体目录里只有一个文件。
+        assert_eq!(parsed["media"].as_object().unwrap().len(), 1);
+
+        // 还原到全新设备（全新数据库 + 空媒体目录）。
+        let dst_dir = tempdir().unwrap();
+        let mut dst = Connection::open_in_memory().unwrap();
+        init_schema(&dst).unwrap();
+        let msg = restore_full_backup(&mut dst, dst_dir.path(), &payload).unwrap();
+        assert!(msg.contains("1 部族谱"));
+        assert!(msg.contains("1 张照片"));
+
+        let loaded = load_publication(&dst, pub1.id).unwrap();
+        assert_eq!(loaded.revision, 1);
+        assert_eq!(loaded.publication["people"]["p1"]["rowVersion"], json!(3));
+        assert_eq!(
+            get_person_photo(&dst, dst_dir.path(), person_photo.id).unwrap().data_url,
+            png_url
+        );
+        let gallery = list_gallery_photos(&dst, pub1.id).unwrap();
+        assert_eq!(gallery.len(), 1);
+        assert_eq!(gallery[0].tags.len(), 1);
+        assert_eq!(
+            get_gallery_photo_image(&dst, dst_dir.path(), pub1.id, gallery_photo.id)
+                .unwrap()
+                .data_url,
+            png_url
+        );
+        assert_eq!(get_app_meta(&dst, "starter_seeded").unwrap(), Some("1".to_string()));
+    }
+
+    #[test]
+    fn full_backup_export_fails_when_referenced_photo_file_is_missing() {
+        let dir = tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let created = create_publication(
+            &conn,
+            CreatePublicationPayload {
+                title: "孙氏家谱".to_string(),
+                subtitle: "".to_string(),
+                publication: json!({ "people": {} }),
+                settings: json!({}),
+                info: None,
+            },
+        )
+        .unwrap();
+        upload_gallery_photo(
+            &conn,
+            dir.path(),
+            UploadGalleryPhotoPayload {
+                pub_id: created.id,
+                title: "老照片".to_string(),
+                taken_year: None,
+                taken_date: "".to_string(),
+                location: "".to_string(),
+                story: "".to_string(),
+                mime_type: "image/png".to_string(),
+                data_url: "data:image/png;base64,iVBORw0KGgo=".to_string(),
+            },
+        )
+        .unwrap();
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            std::fs::remove_file(entry.unwrap().path()).unwrap();
+        }
+        let err = export_full_backup(&conn, dir.path()).unwrap_err();
+        assert!(err.contains("缺少照片文件"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn full_backup_restore_rejects_tampered_payload_without_touching_existing_data() {
+        let src_dir = tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let created = create_publication(
+            &conn,
+            CreatePublicationPayload {
+                title: "周氏家谱".to_string(),
+                subtitle: "".to_string(),
+                publication: json!({ "people": {} }),
+                settings: json!({}),
+                info: None,
+            },
+        )
+        .unwrap();
+        upload_gallery_photo(
+            &conn,
+            src_dir.path(),
+            UploadGalleryPhotoPayload {
+                pub_id: created.id,
+                title: "照片".to_string(),
+                taken_year: None,
+                taken_date: "".to_string(),
+                location: "".to_string(),
+                story: "".to_string(),
+                mime_type: "image/png".to_string(),
+                data_url: "data:image/png;base64,iVBORw0KGgo=".to_string(),
+            },
+        )
+        .unwrap();
+        let payload = export_full_backup(&conn, src_dir.path()).unwrap();
+        let mut bundle: Value = serde_json::from_str(&payload).unwrap();
+        let good_name = bundle["media"].as_object().unwrap().keys().next().unwrap().clone();
+
+        let dst_dir = tempdir().unwrap();
+        let mut dst = Connection::open_in_memory().unwrap();
+        init_schema(&dst).unwrap();
+        let existing = create_publication(
+            &dst,
+            CreatePublicationPayload {
+                title: "现有族谱".to_string(),
+                subtitle: "".to_string(),
+                publication: json!({ "people": {} }),
+                settings: json!({}),
+                info: None,
+            },
+        )
+        .unwrap();
+
+        // 1) 媒体文件名穿越
+        let mut bad = bundle.clone();
+        let b64 = bad["media"][&good_name].clone();
+        bad["media"].as_object_mut().unwrap().remove(&good_name);
+        bad["media"]["../evil.png"] = b64;
+        assert!(restore_full_backup(&mut dst, dst_dir.path(), &bad.to_string()).is_err());
+
+        // 2) 照片内容与文件名（sha256）不一致
+        let mut bad = bundle.clone();
+        let other_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        bad["media"][&good_name] = json!(other_b64);
+        assert!(restore_full_backup(&mut dst, dst_dir.path(), &bad.to_string()).is_err());
+
+        // 3) 格式/版本不匹配
+        let mut bad = bundle.clone();
+        bad["format"] = json!("other-format");
+        assert!(restore_full_backup(&mut dst, dst_dir.path(), &bad.to_string()).is_err());
+        let mut bad = bundle.clone();
+        bad["version"] = json!(99);
+        assert!(restore_full_backup(&mut dst, dst_dir.path(), &bad.to_string()).is_err());
+
+        // 4) 备份 SQL 中夹带 UPDATE 语句
+        let mut bad = bundle.clone();
+        let sql = bad["sql"].as_str().unwrap().to_string();
+        bad["sql"] = json!(format!(
+            "{sql}\nUPDATE publications SET title = '被篡改';\n"
+        ));
+        let err = restore_full_backup(&mut dst, dst_dir.path(), &bad.to_string()).unwrap_err();
+        assert!(err.contains("不支持的语句"), "unexpected error: {err}");
+
+        // 目标设备原有数据丝毫未动。
+        let pubs = list_publications(&dst).unwrap();
+        assert_eq!(pubs.len(), 1);
+        assert_eq!(pubs[0].id, existing.id);
+        assert_eq!(pubs[0].title, "现有族谱");
+        // 被拒绝的媒体文件没有落盘（文件名穿越/内容不符都在写盘前拦下）。
+        assert!(std::fs::read_dir(dst_dir.path()).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn sql_restore_rejects_dangerous_statements_and_keeps_foreign_keys_on() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let existing = create_publication(
+            &conn,
+            CreatePublicationPayload {
+                title: "吴氏家谱".to_string(),
+                subtitle: "".to_string(),
+                publication: json!({ "people": {} }),
+                settings: json!({}),
+                info: None,
+            },
+        )
+        .unwrap();
+
+        let dangerous = [
+            "DELETE FROM publications; DROP TABLE publications;",
+            "DELETE FROM publications; ATTACH DATABASE '/tmp/x.db' AS x;",
+            "DELETE FROM publications; PRAGMA writable_schema = ON;",
+            "DELETE FROM publications; UPDATE publications SET title = 'hacked';",
+            "DELETE FROM publications; INSERT INTO evil VALUES (1);",
+            "DELETE FROM publications WHERE id = 1;",
+            "DELETE FROM publications; INSERT INTO publications (id, title) VALUES (1, 'x');",
+        ];
+        for sql in dangerous {
+            assert!(restore_sql_backup(&mut conn, sql).is_err(), "should reject: {sql}");
+        }
+
+        let pubs = list_publications(&conn).unwrap();
+        assert_eq!(pubs.len(), 1);
+        assert_eq!(pubs[0].id, existing.id);
+        assert_eq!(pubs[0].title, "吴氏家谱");
+        let fk_enabled: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).unwrap();
+        assert_eq!(fk_enabled, 1);
     }
 }

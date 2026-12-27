@@ -19,12 +19,12 @@ export interface DesktopResponse<T = unknown> {
 export type DesktopRequestAdapter = (config: DesktopRequestConfig) => Promise<DesktopResponse>
 import { defaultSettings } from '../data/sampleFamily'
 import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
-import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
+import { computePersonSignature, type PublicationPatchBody } from '../features/persistence/publicationPatch'
 import type { ValidationFinding } from '../features/validation/validationApi'
 import { findUnreachedPeople } from '../lib/unreachedPeople'
 import type { Person, PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
 import type { ConsistencyIssue, ConsistencyReport } from './admin'
-import { isTauriDesktop, tauriInvoke } from './desktopMode'
+import { DesktopCommandError, isTauriDesktop, tauriInvoke } from './desktopMode'
 import type { FamilyPhotoItem, FamilyPhotoTagItem } from './gallery'
 import type { PublicationLoadResult, PublicationSummary } from './publication'
 
@@ -71,6 +71,11 @@ export interface DesktopStorageBackend {
       publication: PublicationData
       settings: PublicationSettings
       info?: PublicationInfo | null
+      /** 整谱乐观锁：必须等于数据库当前 revision，否则以 409 拒绝。 */
+      expectedRevision?: number
+      /** 人物行级乐观锁：与 expectedPersonVersion 一起传入时只校验该人物。 */
+      expectedPersonId?: string
+      expectedPersonVersion?: number
     },
   ): Promise<{ newRevision: number; personVersions: Record<string, number> }>
   deletePublication(id: number): Promise<void>
@@ -115,6 +120,28 @@ export interface DesktopStorageBackend {
   deleteGalleryTag(pubId: number, photoId: number, tagId: number): Promise<void>
   exportSqlBackup(): Promise<string>
   restoreSqlBackup(sql: string): Promise<string>
+  /** 完整备份（数据库 + 全部照片文件）的 JSON 文本。 */
+  exportFullBackup(): Promise<string>
+  restoreFullBackup(payload: string): Promise<string>
+  getAppMeta(key: string): Promise<string | null>
+  setAppMeta(key: string, value: string): Promise<void>
+}
+
+const STARTER_SEEDED_META_KEY = 'starter_seeded'
+const FULL_BACKUP_FORMAT = 'guiyuan-desktop-backup'
+const FULL_BACKUP_VERSION = 1
+const CONFLICT_REVISION_MESSAGE = '数据已过期，请刷新页面。'
+const CONFLICT_PERSON_MESSAGE = '该人物已被他人修改，请刷新后重试。'
+
+interface SavePublicationRequest {
+  title: string
+  subtitle: string
+  publication: PublicationData
+  settings: PublicationSettings
+  info?: PublicationInfo | null
+  expectedRevision?: number
+  expectedPersonId?: string
+  expectedPersonVersion?: number
 }
 
 function clone<T>(value: T): T {
@@ -149,12 +176,16 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
   private nextPhotoId = 1
   private nextGalleryId = 1
   private nextTagId = 1
+  private pubSeeded = false
+  private meta = new Map<string, string>()
   private pubs = new Map<number, StoredPublication>()
   private personPhotos = new Map<number, StoredPersonPhoto>()
   private galleryPhotos = new Map<number, StoredGalleryPhoto>()
 
+  /** 首次启动时创建示例族谱；用户删光族谱后不再复活。 */
   private ensureSeeded() {
-    if (this.pubs.size > 0) return
+    if (this.pubSeeded || this.pubs.size > 0) return
+    this.pubSeeded = true
     const now = new Date().toISOString()
     const starter = createStarterPublication('张氏家谱', '本地离线版')
     const id = this.nextPubId++
@@ -220,20 +251,32 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
 
   async savePublication(
     id: number,
-    payload: {
-      title: string
-      subtitle: string
-      publication: PublicationData
-      settings: PublicationSettings
-      info?: PublicationInfo | null
-    },
+    payload: SavePublicationRequest,
   ): Promise<{ newRevision: number; personVersions: Record<string, number> }> {
     const existing = this.pubs.get(id)
     if (!existing) throw new Error(`未找到族谱 #${id}`)
+
+    if (payload.expectedPersonId && typeof payload.expectedPersonVersion === 'number') {
+      const stored = existing.publication.people?.[payload.expectedPersonId]
+      if (!stored) throw new Error(`未找到人物：${payload.expectedPersonId}`)
+      const currentVersion = typeof stored.rowVersion === 'number' ? stored.rowVersion : 1
+      if (currentVersion !== payload.expectedPersonVersion) {
+        throw new DesktopCommandError(409, CONFLICT_PERSON_MESSAGE, {
+          personId: payload.expectedPersonId,
+          personVersion: currentVersion,
+          person: clone({ ...stored, rowVersion: currentVersion }),
+        })
+      }
+    }
+    if (typeof payload.expectedRevision === 'number' && payload.expectedRevision !== existing.revision) {
+      throw new DesktopCommandError(409, CONFLICT_REVISION_MESSAGE)
+    }
+
     const nextRevision = existing.revision + 1
     const pub = clone(payload.publication)
     pub.title = payload.title || pub.title || existing.title
     pub.subtitle = payload.subtitle ?? pub.subtitle ?? ''
+    // undefined = 保留原有 info；null = 清空；有值 = 覆盖。
     if (payload.info !== undefined) {
       pub.info = payload.info ? clone(payload.info) : undefined
     }
@@ -242,7 +285,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
       revision: nextRevision,
       title: pub.title,
       subtitle: pub.subtitle,
-      info: pub.info ?? null,
+      info: payload.info !== undefined ? (pub.info ?? null) : existing.info,
       publication: pub,
       settings: { ...defaultSettings, ...clone(payload.settings) },
       updatedAt: new Date().toISOString(),
@@ -376,12 +419,88 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
     if (!sql.trim()) throw new Error('SQL 文件内容为空')
     return '数据库还原成功'
   }
+
+  async exportFullBackup(): Promise<string> {
+    this.ensureSeeded()
+    const sql = await this.exportSqlBackup()
+    return JSON.stringify({
+      format: FULL_BACKUP_FORMAT,
+      version: FULL_BACKUP_VERSION,
+      appVersion: 'memory',
+      exportedAt: new Date().toISOString(),
+      schemaVersion: 2,
+      sql,
+      media: {},
+      memoryState: {
+        nextPubId: this.nextPubId,
+        nextPhotoId: this.nextPhotoId,
+        nextGalleryId: this.nextGalleryId,
+        nextTagId: this.nextTagId,
+        pubSeeded: this.pubSeeded,
+        meta: Array.from(this.meta.entries()),
+        pubs: Array.from(this.pubs.values()),
+        personPhotos: Array.from(this.personPhotos.values()),
+        galleryPhotos: Array.from(this.galleryPhotos.values()),
+      },
+    })
+  }
+
+  async restoreFullBackup(payload: string): Promise<string> {
+    let parsed: {
+      format?: unknown
+      version?: unknown
+      memoryState?: {
+        nextPubId?: number
+        nextPhotoId?: number
+        nextGalleryId?: number
+        nextTagId?: number
+        pubSeeded?: boolean
+        meta?: Array<[string, string]>
+        pubs?: StoredPublication[]
+        personPhotos?: StoredPersonPhoto[]
+        galleryPhotos?: StoredGalleryPhoto[]
+      }
+    }
+    try {
+      parsed = JSON.parse(payload) as typeof parsed
+    } catch {
+      throw new Error('备份文件不是有效的归源完整备份')
+    }
+    if (parsed.format !== FULL_BACKUP_FORMAT) throw new Error('无法识别的备份格式')
+    if (parsed.version !== FULL_BACKUP_VERSION) throw new Error(`不支持的备份版本：${String(parsed.version)}`)
+    const state = parsed.memoryState
+    if (!state || !Array.isArray(state.pubs)) {
+      throw new Error('内存模式无法还原 SQLite 完整备份')
+    }
+    this.pubs = new Map(clone(state.pubs).map(pub => [pub.id, pub]))
+    this.personPhotos = new Map(clone(state.personPhotos ?? []).map(photo => [photo.id, photo]))
+    this.galleryPhotos = new Map(clone(state.galleryPhotos ?? []).map(photo => [photo.id, photo]))
+    this.meta = new Map(clone(state.meta ?? []))
+    this.nextPubId = state.nextPubId ?? this.pubs.size + 1
+    this.nextPhotoId = state.nextPhotoId ?? this.personPhotos.size + 1
+    this.nextGalleryId = state.nextGalleryId ?? this.galleryPhotos.size + 1
+    this.nextTagId = state.nextTagId ?? 1
+    this.pubSeeded = state.pubSeeded ?? this.pubs.size > 0
+    return `完整备份还原成功：共 ${this.pubs.size} 部族谱`
+  }
+
+  async getAppMeta(key: string): Promise<string | null> {
+    return this.meta.has(key) ? (this.meta.get(key) as string) : null
+  }
+
+  async setAppMeta(key: string, value: string): Promise<void> {
+    this.meta.set(key, value)
+  }
 }
 
 class TauriSqliteBackend implements DesktopStorageBackend {
   async listPublications(): Promise<PublicationSummary[]> {
     const list = await tauriInvoke<PublicationSummary[]>('list_publications')
     if (list.length > 0) return list
+    // 仅在首次运行（从未写过 starter_seeded 标记）时创建示例族谱；
+    // 用户主动删光族谱后不再复活。
+    const seeded = await tauriInvoke<string | null>('get_app_meta', { key: STARTER_SEEDED_META_KEY })
+    if (seeded) return list
     const starter = createStarterPublication('张氏家谱', '本地离线版')
     await this.createPublication({
       title: starter.title,
@@ -390,6 +509,7 @@ class TauriSqliteBackend implements DesktopStorageBackend {
       settings: { ...defaultSettings },
       info: starter.info ?? null,
     })
+    await tauriInvoke<void>('set_app_meta', { key: STARTER_SEEDED_META_KEY, value: '1' })
     return tauriInvoke<PublicationSummary[]>('list_publications')
   }
 
@@ -409,13 +529,7 @@ class TauriSqliteBackend implements DesktopStorageBackend {
 
   savePublication(
     id: number,
-    payload: {
-      title: string
-      subtitle: string
-      publication: PublicationData
-      settings: PublicationSettings
-      info?: PublicationInfo | null
-    },
+    payload: SavePublicationRequest,
   ): Promise<{ newRevision: number; personVersions: Record<string, number> }> {
     return tauriInvoke<{ newRevision: number; personVersions: Record<string, number> }>('save_publication', {
       payload: { id, ...payload },
@@ -502,6 +616,22 @@ class TauriSqliteBackend implements DesktopStorageBackend {
 
   restoreSqlBackup(sql: string): Promise<string> {
     return tauriInvoke<string>('restore_sql_backup', { sql })
+  }
+
+  exportFullBackup(): Promise<string> {
+    return tauriInvoke<string>('export_full_backup')
+  }
+
+  restoreFullBackup(payload: string): Promise<string> {
+    return tauriInvoke<string>('restore_full_backup', { payload })
+  }
+
+  getAppMeta(key: string): Promise<string | null> {
+    return tauriInvoke<string | null>('get_app_meta', { key })
+  }
+
+  async setAppMeta(key: string, value: string): Promise<void> {
+    await tauriInvoke<void>('set_app_meta', { key, value })
   }
 }
 
@@ -727,6 +857,54 @@ function rawResponse<T>(config: DesktopRequestConfig, data: T): DesktopResponse 
   }
 }
 
+interface DesktopHttpError extends Error {
+  isAxiosError: true
+  config: DesktopRequestConfig
+  response: {
+    status: number
+    statusText: string
+    data: { code: number; message: string; data: unknown }
+    headers: Record<string, string>
+    config: DesktopRequestConfig
+  }
+}
+
+/**
+ * 构造「axios 风格」的错误。自定义 adapter 返回的响应不会自动按状态码 reject，
+ * 必须主动抛出带 response.status 的错误，asPublicationConflict / classifyError 才能识别 409。
+ */
+function buildHttpError(
+  config: DesktopRequestConfig,
+  status: number,
+  message: string,
+  data?: unknown,
+): DesktopHttpError {
+  const statusText = status === 409 ? 'Conflict' : 'Error'
+  return Object.assign(new Error(message), {
+    isAxiosError: true as const,
+    config,
+    response: {
+      status,
+      statusText,
+      data: { code: status, message, data: data ?? null },
+      headers: {},
+      config,
+    },
+  })
+}
+
+/** 把 Rust 端 CommandError(409) 转成 axios 风格的冲突错误；其它错误原样抛出。 */
+async function withConflictTranslation<T>(config: DesktopRequestConfig, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (err) {
+    if (err instanceof DesktopCommandError && err.code === 409) {
+      throw buildHttpError(config, 409, err.message || CONFLICT_REVISION_MESSAGE, err.data)
+    }
+    throw err
+  }
+}
+
 export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): DesktopRequestAdapter {
   const store: DesktopStorageBackend =
     backend ?? (isTauriDesktop() ? new TauriSqliteBackend() : new MemoryDesktopBackend())
@@ -799,6 +977,7 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       }
       if (method === 'PUT') {
         const body = parseJsonBody<{
+          revision?: number
           title: string
           subtitle?: string
           publication: PublicationData
@@ -807,13 +986,17 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
         }>(config.data)
         return okResponse(
           config,
-          await store.savePublication(pubId, {
-            title: body.title,
-            subtitle: body.subtitle ?? '',
-            publication: body.publication,
-            settings: body.settings,
-            info: body.info ?? null,
-          }),
+          await withConflictTranslation(config, () =>
+            store.savePublication(pubId, {
+              title: body.title,
+              subtitle: body.subtitle ?? '',
+              publication: body.publication,
+              settings: body.settings,
+              // undefined = 保留原 info；null = 清空。
+              info: body.info,
+              ...(typeof body.revision === 'number' ? { expectedRevision: body.revision } : {}),
+            }),
+          ),
         )
       }
       if (method === 'DELETE') {
@@ -831,20 +1014,40 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       nextPub.title = patch.title
       nextPub.subtitle = patch.subtitle
       nextPub.focusFamilyId = patch.focusFamilyId
-      nextPub.info = patch.info ?? undefined
+      if (patch.info !== undefined) nextPub.info = patch.info ?? undefined
       for (const pid of patch.deletedPersonIds || []) delete nextPub.people[pid]
       for (const fid of patch.deletedFamilyIds || []) delete nextPub.families[fid]
-      Object.assign(nextPub.people, patch.people || {})
+      // 被修改的人物行级版本 +1（与后端 JPA @Version 每次 UPDATE 递增一致），
+      // 否则后续单人原子保存会拿着旧版本号误报冲突。
+      for (const [pid, incoming] of Object.entries(patch.people || {})) {
+        const existing = nextPub.people[pid]
+        if (!existing) {
+          nextPub.people[pid] = {
+            ...incoming,
+            rowVersion: typeof incoming.rowVersion === 'number' ? incoming.rowVersion : 1,
+          }
+        } else {
+          const existingVersion = typeof existing.rowVersion === 'number' ? existing.rowVersion : 1
+          const changed = computePersonSignature(existing) !== computePersonSignature(incoming)
+          nextPub.people[pid] = {
+            ...incoming,
+            rowVersion: changed ? existingVersion + 1 : existingVersion,
+          }
+        }
+      }
       Object.assign(nextPub.families, patch.families || {})
       return okResponse(
         config,
-        await store.savePublication(pubId, {
-          title: String(nextPub.title || '未命名族谱'),
-          subtitle: String(nextPub.subtitle ?? ''),
-          publication: nextPub,
-          settings: patch.settings,
-          info: nextPub.info ?? null,
-        }),
+        await withConflictTranslation(config, () =>
+          store.savePublication(pubId, {
+            title: String(nextPub.title || '未命名族谱'),
+            subtitle: String(nextPub.subtitle ?? ''),
+            publication: nextPub,
+            settings: patch.settings,
+            info: patch.info === undefined ? undefined : patch.info,
+            expectedRevision: patch.revision,
+          }),
+        ),
       )
     }
 
@@ -853,13 +1056,16 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       const pubId = Number(personMatch[1])
       const personId = decodeURIComponent(personMatch[2])
       const payload = parseJsonBody<PersonAtomicPayload>(config.data)
+      if (typeof payload.expectedPersonVersion !== 'number' || !Number.isFinite(payload.expectedPersonVersion)) {
+        return businessErrorResponse(config, 400, '缺少人物版本号，无法保存')
+      }
       const current = await store.loadPublication(pubId)
       const nextPub: PublicationData = clone(current.publication)
       const target = nextPub.people[personId]
       if (!target) {
         throw new Error(`未找到人物：${personId}`)
       }
-      const nextVersion = (target.rowVersion ?? 1) + 1
+      const nextVersion = payload.expectedPersonVersion + 1
       nextPub.people[personId] = {
         ...target,
         name: payload.name,
@@ -879,20 +1085,28 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
         avatarUrl: payload.avatarUrl || undefined,
         rowVersion: nextVersion,
       }
-      const saved = await store.savePublication(pubId, {
-        title: nextPub.title,
-        subtitle: nextPub.subtitle,
-        publication: nextPub,
-        settings: current.settings,
-        info: nextPub.info ?? null,
-      })
+      const saved = await withConflictTranslation(config, () =>
+        store.savePublication(pubId, {
+          title: nextPub.title,
+          subtitle: nextPub.subtitle,
+          publication: nextPub,
+          settings: current.settings,
+          expectedPersonId: personId,
+          expectedPersonVersion: payload.expectedPersonVersion,
+        }),
+      )
       return okResponse(config, { newRevision: saved.newRevision, personVersion: nextVersion })
     }
 
     const metaMatch = path.match(/^\/publications\/(\d+)\/metadata$/)
     if (metaMatch && method === 'PUT') {
       const pubId = Number(metaMatch[1])
-      const body = parseJsonBody<{ title: string; subtitle: string; info: PublicationInfo | null }>(config.data)
+      const body = parseJsonBody<{
+        revision?: number
+        title: string
+        subtitle: string
+        info: PublicationInfo | null
+      }>(config.data)
       const current = await store.loadPublication(pubId)
       const nextPub: PublicationData = {
         ...current.publication,
@@ -900,13 +1114,16 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
         subtitle: body.subtitle,
         info: body.info ?? undefined,
       }
-      const saved = await store.savePublication(pubId, {
-        title: body.title,
-        subtitle: body.subtitle,
-        publication: nextPub,
-        settings: current.settings,
-        info: body.info,
-      })
+      const saved = await withConflictTranslation(config, () =>
+        store.savePublication(pubId, {
+          title: body.title,
+          subtitle: body.subtitle,
+          publication: nextPub,
+          settings: current.settings,
+          info: body.info ?? null,
+          ...(typeof body.revision === 'number' ? { expectedRevision: body.revision } : {}),
+        }),
+      )
       return okResponse(config, { newRevision: saved.newRevision })
     }
 
@@ -1052,17 +1269,18 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       return okResponse(config, { publications: matchedPubs, people: matchedPeople })
     }
 
-    // 6.5 Local SQLite SQL Backup & Restore
+    // 6.5 Local Backup & Restore（完整备份包含数据库与全部照片；旧 .sql 仅数据库）
     if (method === 'GET' && path === '/admin/backup') {
-      const sql = await store.exportSqlBackup()
-      return rawResponse(config, new Blob([sql], { type: 'application/sql;charset=utf-8' }))
+      const payload = await store.exportFullBackup()
+      return rawResponse(config, new Blob([payload], { type: 'application/json;charset=utf-8' }))
     }
     if (method === 'POST' && path === '/admin/restore' && config.data instanceof FormData) {
       const file = config.data.get('file')
-      if (!(file instanceof Blob)) throw new Error('请选择 .sql 备份文件')
-      const sqlText = await file.text()
-      const msg = await store.restoreSqlBackup(sqlText)
-      return okResponse(config, { filename: file instanceof File ? file.name : 'backup.sql' }, msg)
+      if (!(file instanceof Blob)) throw new Error('请选择备份文件（.gybackup 或 .sql）')
+      const text = await file.text()
+      const trimmed = text.replace(/^\uFEFF/, '').trim()
+      const msg = trimmed.startsWith('{') ? await store.restoreFullBackup(trimmed) : await store.restoreSqlBackup(text)
+      return okResponse(config, { filename: file instanceof File ? file.name : 'backup.gybackup' }, msg)
     }
     if (method === 'GET' && path === '/admin/check-consistency') {
       return okResponse(config, await checkLocalConsistency(store))
@@ -1084,6 +1302,9 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
     }
 
     // 7. Graceful offline stubs for online-only endpoints
+    if (path === '/publications/import' || /^\/publications\/\d+\/gedcom(\/merge)?$/.test(path)) {
+      return businessErrorResponse(config, 400, '离线桌面模式不支持 GEDCOM 导入导出')
+    }
     if (method === 'GET' && /^\/publications\/\d+\/mount-source$/.test(path)) {
       return businessErrorResponse(config, 404, '离线桌面模式不支持支谱挂载')
     }
@@ -1115,6 +1336,6 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       return businessErrorResponse(config, 400, '离线桌面模式不支持此在线协作功能')
     }
 
-    return okResponse(config, null)
+    return businessErrorResponse(config, 404, '离线桌面模式不支持此操作')
   }
 }

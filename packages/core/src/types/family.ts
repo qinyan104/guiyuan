@@ -132,11 +132,32 @@ export interface PublicationLayout {
 
 export const DRAFT_PACKAGE_VERSION = 1
 
+/** 便携草稿中内嵌的相册照片（照片本体为 data URL，标签随照片一起迁移）。 */
+export interface DraftGalleryPhotoTag {
+  personId: string
+  personName: string
+  posX: number
+  posY: number
+}
+
+export interface DraftGalleryPhoto {
+  title: string
+  takenYear: number | null
+  takenDate: string
+  location: string
+  story: string
+  mimeType: string
+  dataUrl: string
+  tags: DraftGalleryPhotoTag[]
+}
+
 export interface DraftPackage {
   version: typeof DRAFT_PACKAGE_VERSION
   savedAt: string
   publication: PublicationData
   settings: PublicationSettings
+  /** 可选：旧版 JSON 草稿没有该字段；导入到已有族谱时会把这些相册照片追加进去。 */
+  galleryPhotos?: DraftGalleryPhoto[]
 }
 
 export interface LocalDraftState extends DraftPackage {
@@ -156,6 +177,7 @@ export type ValidationIssueCode =
   | 'missing-person-reference'
   | 'duplicate-family-member'
   | 'invalid-settings'
+  | 'invalid-gallery'
   | 'unsupported-draft-version'
   | 'operation-conflict'
   | 'cross-family-duplicate-adult'

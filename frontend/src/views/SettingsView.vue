@@ -12,7 +12,7 @@ import AccountSettingsPanel from '../components/AccountSettingsPanel.vue'
           {{ isDesktopMode() ? '本地数据维护' : '账户设置' }}
         </CardTitle>
         <CardDescription class="mt-0.5 text-xs">
-          {{ isDesktopMode() ? '导出或还原本地离线数据库 SQL 备份文件。' : '管理个人资料、登录密码与系统数据维护。' }}
+          {{ isDesktopMode() ? '导出或还原本地完整备份（含数据库与全部照片）。' : '管理个人资料、登录密码与系统数据维护。' }}
         </CardDescription>
       </CardHeader>
       <CardContent class="py-5">

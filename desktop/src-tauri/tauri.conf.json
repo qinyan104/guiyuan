@@ -5,23 +5,14 @@
   "identifier": "com.guiyuan.desktop",
   "build": {
     "beforeDevCommand": "npm --prefix ../frontend run dev:desktop",
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm --prefix ../frontend run build:desktop",
     "frontendDist": "../../frontend/dist"
   },
   "app": {
-    "windows": [
-      {
-        "title": "归源 · 桌面版",
-        "width": 1360,
-        "height": 860,
-        "minWidth": 1024,
-        "minHeight": 680,
-        "resizable": true
-      }
-    ],
+    "windows": [],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1420; frame-src 'self' blob:; object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {

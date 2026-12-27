@@ -126,18 +126,232 @@ describe('desktopAdapter (offline SQLite/Memory HTTP bridge)', () => {
     expect((imgResp.data as Blob).size).toBeGreaterThan(0)
   })
 
-  it('exports and restores SQL backups offline', async () => {
-    const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
+  it('exports full backups (with photos) and restores them, while still accepting legacy .sql', async () => {
+    const backend = new MemoryDesktopBackend()
+    const adapter = createDesktopAxiosAdapter(backend)
+    const list = envelope<Array<{ id: number }>>(await adapter(req('GET', '/publications')))
+    const pubId = list.data[0].id
+
+    const galleryForm = new FormData()
+    galleryForm.append('file', new File([new Uint8Array([137, 80, 78, 71])], 'family.png', { type: 'image/png' }))
+    galleryForm.append('title', '备份里的照片')
+    await adapter(req('POST', `/publications/${pubId}/gallery`, galleryForm))
+
     const backupResp = await adapter(req('GET', '/admin/backup'))
     expect(backupResp.data).toBeInstanceOf(Blob)
-    const sqlText = await (backupResp.data as Blob).text()
-    expect(sqlText).toContain('BEGIN TRANSACTION;')
+    const backupText = await (backupResp.data as Blob).text()
+    const bundle = JSON.parse(backupText) as { format: string; version: number; sql: string }
+    expect(bundle.format).toBe('guiyuan-desktop-backup')
+    expect(bundle.version).toBe(1)
+    expect(bundle.sql).toContain('BEGIN TRANSACTION;')
 
     const form = new FormData()
-    form.append('file', new File([sqlText], 'backup.sql', { type: 'application/sql' }))
+    form.append('file', new File([backupText], 'backup.gybackup', { type: 'application/json' }))
     const restoreResp = envelope<{ filename: string }>(await adapter(req('POST', '/admin/restore', form)))
     expect(restoreResp.code).toBe(200)
-    expect(restoreResp.data.filename).toBe('backup.sql')
+    expect(restoreResp.data.filename).toBe('backup.gybackup')
+
+    // 旧 .sql（仅数据库，不含照片）仍可还原
+    const sqlForm = new FormData()
+    sqlForm.append('file', new File([bundle.sql], 'legacy.sql', { type: 'application/sql' }))
+    const legacyResp = envelope<{ filename: string }>(await adapter(req('POST', '/admin/restore', sqlForm)))
+    expect(legacyResp.code).toBe(200)
+    expect(legacyResp.data.filename).toBe('legacy.sql')
+  })
+
+  it('rejects unknown desktop endpoints instead of reporting success', async () => {
+    const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
+
+    const unknown = envelope<null>(await adapter(req('POST', '/publications/1/some-future-endpoint', {})))
+    expect(unknown.code).toBe(404)
+
+    const gedcomImport = envelope<null>(await adapter(req('POST', '/publications/import')))
+    expect(gedcomImport.code).toBe(400)
+    expect(gedcomImport.message).toContain('GEDCOM')
+  })
+
+  it('returns axios-style 409 conflicts for stale publication revisions and person versions', async () => {
+    const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
+    const created = envelope<{ id: number }>(
+      await adapter(
+        req('POST', '/publications', {
+          title: '冲突测试',
+          subtitle: '',
+          publication: {
+            title: '冲突测试',
+            people: { p1: { id: 'p1', name: '甲', gender: 'male', rowVersion: 1 } },
+            families: {},
+          },
+          settings: defaultSettings,
+        }),
+      ),
+    )
+    const pubId = created.data.id
+
+    // revision 冲突：请求体带过期 revision
+    await expect(
+      adapter(
+        req('PUT', `/publications/${pubId}`, {
+          revision: 99,
+          title: '冲突测试',
+          subtitle: '',
+          publication: { title: '冲突测试', people: {}, families: {} },
+          settings: defaultSettings,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      response: { status: 409, data: { message: '数据已过期，请刷新页面。' } },
+    })
+
+    // 正确 revision 可以保存
+    const okResp = envelope<{ newRevision: number }>(
+      await adapter(
+        req('PUT', `/publications/${pubId}`, {
+          revision: 1,
+          title: '冲突测试',
+          subtitle: '',
+          publication: {
+            title: '冲突测试',
+            people: { p1: { id: 'p1', name: '甲', gender: 'male', rowVersion: 1 } },
+            families: {},
+          },
+          settings: defaultSettings,
+        }),
+      ),
+    )
+    expect(okResp.data.newRevision).toBe(2)
+
+    // 人物版本冲突：使用过期 expectedPersonVersion
+    const stalePerson = adapter(
+      req('PUT', `/publications/${pubId}/people/p1`, {
+        name: '乙',
+        gender: 'male',
+        birth: null,
+        death: null,
+        birthYear: null,
+        deathYear: null,
+        birthCalendar: null,
+        deathCalendar: null,
+        deceased: false,
+        age: null,
+        titleName: null,
+        clan: null,
+        note: null,
+        highlightRole: null,
+        avatarUrl: '',
+        expectedPersonVersion: 99,
+      }),
+    )
+    const conflict = await stalePerson.then(
+      () => null,
+      err => err as { response?: { status?: number; data?: { message?: string; data?: unknown } } },
+    )
+    expect(conflict?.response?.status).toBe(409)
+    expect(conflict?.response?.data?.message).toBe('该人物已被他人修改，请刷新后重试。')
+    expect(conflict?.response?.data?.data).toMatchObject({ personId: 'p1', personVersion: 1 })
+  })
+
+  it('bumps rowVersion only for people actually changed by a patch and requires expectedPersonVersion', async () => {
+    const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
+    const created = envelope<{ id: number }>(
+      await adapter(
+        req('POST', '/publications', {
+          title: '补丁测试',
+          subtitle: '',
+          publication: {
+            title: '补丁测试',
+            focusFamilyId: 'f1',
+            people: {
+              p1: { id: 'p1', name: '甲', gender: 'male', rowVersion: 1 },
+              p2: { id: 'p2', name: '乙', gender: 'female', rowVersion: 1 },
+            },
+            families: { f1: { id: 'f1', adults: ['p1'], children: [] } },
+          },
+          settings: defaultSettings,
+        }),
+      ),
+    )
+    const pubId = created.data.id
+
+    const patchResp = envelope<{ newRevision: number; personVersions: Record<string, number> }>(
+      await adapter(
+        req('PUT', `/publications/${pubId}/patch`, {
+          revision: 1,
+          title: '补丁测试',
+          subtitle: '',
+          focusFamilyId: 'f1',
+          info: null,
+          settings: defaultSettings,
+          people: {
+            p1: { id: 'p1', name: '甲改', gender: 'male', rowVersion: 1 },
+            p2: { id: 'p2', name: '乙', gender: 'female', rowVersion: 1 },
+          },
+          families: {},
+          deletedPersonIds: [],
+          deletedFamilyIds: [],
+        }),
+      ),
+    )
+    expect(patchResp.data.newRevision).toBe(2)
+    expect(patchResp.data.personVersions.p1).toBe(2)
+    expect(patchResp.data.personVersions.p2).toBe(1)
+
+    const atomicPayload = {
+      name: '丙',
+      gender: 'male',
+      birth: null,
+      death: null,
+      birthYear: null,
+      deathYear: null,
+      birthCalendar: null,
+      deathCalendar: null,
+      deceased: false,
+      age: null,
+      titleName: null,
+      clan: null,
+      note: null,
+      highlightRole: null,
+      avatarUrl: '',
+    }
+    // 缺少人物版本号 → 400
+    const missingVersion = envelope<null>(await adapter(req('PUT', `/publications/${pubId}/people/p1`, atomicPayload)))
+    expect(missingVersion.code).toBe(400)
+
+    // 用补丁返回的新版本可以保存成功
+    const saved = envelope<{ newRevision: number; personVersion: number }>(
+      await adapter(req('PUT', `/publications/${pubId}/people/p1`, { ...atomicPayload, expectedPersonVersion: 2 })),
+    )
+    expect(saved.data.personVersion).toBe(3)
+    expect(saved.data.newRevision).toBe(3)
+
+    // 过期的 patch revision 会被 409 拒绝
+    await expect(
+      adapter(
+        req('PUT', `/publications/${pubId}/patch`, {
+          revision: 1,
+          title: '补丁测试',
+          subtitle: '',
+          focusFamilyId: 'f1',
+          info: null,
+          settings: defaultSettings,
+          people: {},
+          families: {},
+          deletedPersonIds: [],
+          deletedFamilyIds: [],
+        }),
+      ),
+    ).rejects.toMatchObject({ response: { status: 409 } })
+  })
+
+  it('does not resurrect the starter publication after all publications are deleted', async () => {
+    const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
+    const seeded = envelope<Array<{ id: number }>>(await adapter(req('GET', '/publications')))
+    expect(seeded.data).toHaveLength(1)
+
+    await adapter(req('DELETE', `/publications/${seeded.data[0].id}`))
+
+    const after = envelope<Array<{ id: number }>>(await adapter(req('GET', '/publications')))
+    expect(after.data).toEqual([])
   })
 
   it('uploads and fetches person photos including parameterized data URLs', async () => {
