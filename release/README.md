@@ -156,34 +156,28 @@ http://localhost:5173
 - `mysql-data` 卷：数据库数据
 - `backend-uploads` 卷：上传的照片文件
 - 常规更新或 `down` 不会删除数据；不要对生产数据执行 `down -v`。
-- 请将 `release/.env` 和备份放到安全的异地存储。数据库卷备份前先停服，保证文件一致；以下命令从仓库根目录运行。
+- 请将 `release/.env` 和备份放到安全的异地存储。仓库脚本会在归档卷前暂停当时运行的 Compose 服务，完成后恢复原运行状态，并生成 SHA-256 清单。
 - 超级管理员还可在「设置 → 数据维护」中在线下载 SQL 备份并上传还原；该功能依赖后端容器内的 `mysqldump`/`mysql` 客户端，不建议替代上述卷级完整备份（上传照片文件需另行备份）。
 
 生产发布使用带提交 SHA 的镜像标签。部署脚本会在更新失败时恢复到旧镜像；不要在发布后手动删除旧镜像，保留至少一个可回滚版本。
 
-Linux/macOS 备份：
+Linux/macOS 备份与校验：
 
 ```bash
-mkdir -p release/backups
-BACKUP_DIR="$PWD/release/backups"
-docker compose --env-file release/.env -f release/docker-compose.yml down
-docker run --rm -v guiyuan_mysql-data:/data:ro -v "$BACKUP_DIR:/backup" alpine sh -c 'tar -czf /backup/mysql-data.tar.gz -C /data .'
-docker run --rm -v guiyuan_backend-uploads:/data:ro -v "$BACKUP_DIR:/backup" alpine sh -c 'tar -czf /backup/uploads.tar.gz -C /data .'
-docker compose --env-file release/.env -f release/docker-compose.yml up -d
+bash release/backup-volumes.sh backup
+bash release/backup-volumes.sh verify release/backups/guiyuan-<时间戳>
 ```
 
-Windows PowerShell 备份：
+Windows PowerShell 备份与校验：
 
 ```powershell
-New-Item -ItemType Directory -Force release/backups | Out-Null
-$backupDir = "$(Get-Location)\release\backups"
-docker compose --env-file release/.env -f release/docker-compose.yml down
-docker run --rm -v guiyuan_mysql-data:/data:ro -v "${backupDir}:/backup" alpine sh -c "tar -czf /backup/mysql-data.tar.gz -C /data ."
-docker run --rm -v guiyuan_backend-uploads:/data:ro -v "${backupDir}:/backup" alpine sh -c "tar -czf /backup/uploads.tar.gz -C /data ."
-docker compose --env-file release/.env -f release/docker-compose.yml up -d
+.\release\backup-volumes.ps1 -Action Backup
+.\release\backup-volumes.ps1 -Action Verify -Path .\release\backups\guiyuan-<时间戳>
 ```
 
-恢复时先执行 `down` 并确认服务已停止，再把每个备份解压到同名卷；例如 Linux/macOS：
+每个备份目录包含数据库卷归档、照片卷归档、`SHA256SUMS` 和不含密钥的 `backup-info.txt`。校验会检查哈希和 tar 归档目录结构；校验通过后再复制到异地存储。
+
+恢复会覆盖当前数据。先对备份目录运行对应的 `verify` 命令，确认哈希和归档有效，再确认 Compose 服务已停止，然后把每个备份解压到同名卷；例如 Linux/macOS：
 
 ```bash
 docker compose --env-file release/.env -f release/docker-compose.yml down
