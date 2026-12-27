@@ -17,6 +17,7 @@ import {
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { cn } from '@/lib/utils'
+import { isDesktopMode } from '../api/desktopMode'
 import ExportDialog from '../features/export/ExportDialog.vue'
 import type { ThemeMode } from '../features/export/exportTheme'
 import type { PngExportQuality } from '../features/export/publicationExport'
@@ -278,8 +279,9 @@ onBeforeUnmount(() => {
               <Upload class="size-3.5 text-muted-foreground" />
               导入 JSON
             </button>
-            <div class="my-1 h-px bg-border/60" />
+            <div v-if="!isDesktopMode()" class="my-1 h-px bg-border/60" />
             <button
+              v-if="!isDesktopMode()"
               class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; showGedcomImport = true"
@@ -291,7 +293,7 @@ onBeforeUnmount(() => {
         </div>
 
         <BaseButton
-          v-if="isOwner"
+          v-if="isOwner && !isDesktopMode()"
           size="sm"
           variant="ghost"
           class="h-8 px-2.5 text-xs text-foreground/80 hover:text-foreground"
@@ -339,6 +341,7 @@ onBeforeUnmount(() => {
               导出 JSON
             </button>
             <button
+              v-if="!isDesktopMode()"
               class="flex w-full cursor-pointer items-center gap-2 rounded-tone-sm px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
               type="button"
               @click="activeMenu = null; emit('export-gedcom')"

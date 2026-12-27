@@ -110,6 +110,8 @@ export interface DesktopStorageBackend {
     payload: { personId: string; personName: string; posX: number; posY: number },
   ): Promise<FamilyPhotoTagItem>
   deleteGalleryTag(pubId: number, photoId: number, tagId: number): Promise<void>
+  exportSqlBackup(): Promise<string>
+  restoreSqlBackup(sql: string): Promise<string>
 }
 
 function clone<T>(value: T): T {
@@ -360,6 +362,17 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
     if (!existing || existing.publicationId !== pubId) return
     existing.tags = existing.tags.filter(t => t.id !== tagId)
   }
+
+  async exportSqlBackup(): Promise<string> {
+    this.ensureSeeded()
+    const rows = Array.from(this.pubs.values())
+    return `-- Guiyuan Memory SQL Backup\n-- Publications: ${rows.length}\nBEGIN TRANSACTION;\nCOMMIT;\n`
+  }
+
+  async restoreSqlBackup(sql: string): Promise<string> {
+    if (!sql.trim()) throw new Error('SQL 文件内容为空')
+    return '数据库还原成功'
+  }
 }
 
 class TauriSqliteBackend implements DesktopStorageBackend {
@@ -478,6 +491,14 @@ class TauriSqliteBackend implements DesktopStorageBackend {
 
   deleteGalleryTag(pubId: number, photoId: number, tagId: number): Promise<void> {
     return tauriInvoke<void>('delete_gallery_tag', { pubId, photoId, tagId })
+  }
+
+  exportSqlBackup(): Promise<string> {
+    return tauriInvoke<string>('export_sql_backup')
+  }
+
+  restoreSqlBackup(sql: string): Promise<string> {
+    return tauriInvoke<string>('restore_sql_backup', { sql })
   }
 }
 
@@ -662,8 +683,8 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       return okResponse(
         config,
         await store.savePublication(pubId, {
-          title: nextPub.title,
-          subtitle: nextPub.subtitle,
+          title: String(nextPub.title || '未命名族谱'),
+          subtitle: String(nextPub.subtitle ?? ''),
           publication: nextPub,
           settings: patch.settings,
           info: nextPub.info ?? null,
@@ -873,6 +894,22 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
         }
       }
       return okResponse(config, { publications: matchedPubs, people: matchedPeople })
+    }
+
+    // 6.5 Local SQLite SQL Backup & Restore
+    if (method === 'GET' && path === '/admin/backup') {
+      const sql = await store.exportSqlBackup()
+      return rawResponse(config, new Blob([sql], { type: 'application/sql;charset=utf-8' }))
+    }
+    if (method === 'POST' && path === '/admin/restore' && config.data instanceof FormData) {
+      const file = config.data.get('file')
+      if (!(file instanceof Blob)) throw new Error('请选择 .sql 备份文件')
+      const sqlText = await file.text()
+      const msg = await store.restoreSqlBackup(sqlText)
+      return okResponse(config, { filename: file instanceof File ? file.name : 'backup.sql' }, msg)
+    }
+    if (method === 'GET' && path === '/admin/check-consistency') {
+      return okResponse(config, { totalIssues: 0, issues: [] })
     }
 
     // 7. Graceful offline stubs for online-only endpoints

@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { adminBackupDatabase, adminCheckConsistency, type ConsistencyReport } from '../api/admin'
 import { listLogs, type AuditLogEntry } from '../api/audit'
 import { isAdmin, isSuperAdmin } from '../api/auth'
+import { isDesktopMode } from '../api/desktopMode'
 import { listBranchSyncRequests } from '../api/branchStewardship'
 import { listClaims } from '../api/claim'
 import { getUserErrorMessage } from '../api/http'
@@ -593,8 +594,8 @@ async function handleCreateFromDashboard() {
           </div>
         </section>
 
-        <!-- 系统维护（管理员可见） -->
-        <section v-if="isAdmin()" class="tone-side-panel flex flex-col gap-3">
+        <!-- 系统维护（管理员或桌面离线模式可见） -->
+        <section v-if="isAdmin() || isDesktopMode()" class="tone-side-panel flex flex-col gap-3">
           <button
             data-slot="disclosure-trigger"
             type="button"
@@ -619,7 +620,7 @@ async function handleCreateFromDashboard() {
               </Button>
             </div>
 
-            <div v-if="isSuperAdmin()" class="tone-activity-row flex items-center justify-between gap-3">
+            <div v-if="isSuperAdmin() || isDesktopMode()" class="tone-activity-row flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-medium text-[var(--tone-ink)]">数据库 SQL 导出</div>
                 <div class="tone-meta-time">不含照片；完整备份还需备份上传文件卷</div>

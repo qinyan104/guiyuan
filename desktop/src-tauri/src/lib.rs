@@ -129,6 +129,18 @@ fn delete_gallery_tag(
     db::delete_gallery_tag(&conn, pub_id, photo_id, tag_id)
 }
 
+#[tauri::command]
+fn export_sql_backup(state: State<'_, AppState>) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::export_sql_backup(&conn)
+}
+
+#[tauri::command]
+fn restore_sql_backup(sql: String, state: State<'_, AppState>) -> Result<String, String> {
+    let mut conn = state.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+    db::restore_sql_backup(&mut conn, &sql)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -163,7 +175,9 @@ pub fn run() {
             delete_gallery_photo,
             get_gallery_photo_image,
             add_gallery_tag,
-            delete_gallery_tag
+            delete_gallery_tag,
+            export_sql_backup,
+            restore_sql_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Guiyuan Desktop");

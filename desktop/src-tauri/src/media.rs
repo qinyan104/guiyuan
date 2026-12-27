@@ -15,8 +15,11 @@ pub struct StoredMedia {
 fn extension_for_mime(mime: &str) -> Result<&'static str, String> {
     match mime.to_ascii_lowercase().as_str() {
         "image/png" => Ok("png"),
-        "image/jpeg" | "image/jpg" => Ok("jpg"),
+        "image/jpeg" | "image/jpg" | "image/pjpeg" => Ok("jpg"),
         "image/webp" => Ok("webp"),
+        "image/gif" => Ok("gif"),
+        "image/bmp" => Ok("bmp"),
+        "image/avif" => Ok("avif"),
         other => Err(format!("不支持的图片格式：{other}")),
     }
 }

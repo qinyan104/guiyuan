@@ -1,4 +1,5 @@
 import { nextTick, ref, shallowRef, type Ref } from 'vue'
+import { isDesktopMode } from '../api/desktopMode'
 
 import type { DraftPackage, Person, PublicationLayout } from '../types/family'
 import {
@@ -227,6 +228,7 @@ export function useFileOperations(deps: FileOperationsDeps) {
   }
 
   function shouldReplaceCurrentDraft(action = '导入文件'): boolean {
+    if (isDesktopMode()) return true
     if (serverPublicationId.value) {
       return window.confirm(
         `${action}会完整替换当前族谱“${publication.title || '未命名族谱'}”，并自动保存到服务器。确定继续吗？`,

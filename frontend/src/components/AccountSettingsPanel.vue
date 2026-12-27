@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { adminRestoreDatabase, downloadBackup } from '../api/admin'
 import { getRole, getUsername, isSuperAdmin } from '../api/auth'
+import { isDesktopMode } from '../api/desktopMode'
 import { getUserErrorMessage } from '../api/http'
 import {
   changeNickname,
@@ -32,9 +33,12 @@ const feedback = useFeedback()
 const uiStore = useUiStore()
 
 type SettingsTabId = 'profile' | 'security' | 'system'
-const activeTab = ref<SettingsTabId>('profile')
+const activeTab = ref<SettingsTabId>(isDesktopMode() ? 'system' : 'profile')
 
 const tabs = computed(() => {
+  if (isDesktopMode()) {
+    return [{ id: 'system' as SettingsTabId, label: '本地 SQL 备份与还原', icon: Database }]
+  }
   const list: { id: SettingsTabId; label: string; icon: typeof User }[] = [
     { id: 'profile', label: '个人资料', icon: User },
     { id: 'security', label: '登录密码', icon: Lock },
@@ -379,8 +383,8 @@ async function handleRestore() {
       </div>
     </div>
 
-    <!-- 3. 数据维护（仅超管） -->
-    <div v-if="isSuperAdmin()" v-show="activeTab === 'system'" class="flex flex-col gap-4">
+    <!-- 3. 数据维护（超管或桌面离线模式） -->
+    <div v-if="isSuperAdmin() || isDesktopMode()" v-show="activeTab === 'system'" class="flex flex-col gap-4">
       <!-- 数据库 SQL 导出 -->
       <div class="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-3">
         <div class="min-w-0">

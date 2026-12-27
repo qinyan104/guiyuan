@@ -39,7 +39,7 @@ function parseJson(raw: string): ValidationResult<unknown> {
   try {
     return {
       ok: true,
-      value: JSON.parse(raw) as unknown,
+      value: JSON.parse(raw.replace(/^\uFEFF/, '')) as unknown,
     }
   } catch {
     return {

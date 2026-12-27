@@ -36,10 +36,13 @@ pub struct PublicationLoadResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatePublicationPayload {
+    #[serde(default)]
     pub title: String,
+    #[serde(default)]
     pub subtitle: String,
     pub publication: Value,
     pub settings: Value,
+    #[serde(default)]
     pub info: Option<Value>,
 }
 
@@ -47,10 +50,13 @@ pub struct CreatePublicationPayload {
 #[serde(rename_all = "camelCase")]
 pub struct SavePublicationPayload {
     pub id: i64,
+    #[serde(default)]
     pub title: String,
+    #[serde(default)]
     pub subtitle: String,
     pub publication: Value,
     pub settings: Value,
+    #[serde(default)]
     pub info: Option<Value>,
 }
 
@@ -677,6 +683,205 @@ pub fn delete_gallery_tag(
     Ok(())
 }
 
+fn sql_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn sql_opt_quote(value: &Option<String>) -> String {
+    match value {
+        Some(v) => sql_quote(v),
+        None => "NULL".to_string(),
+    }
+}
+
+fn sql_opt_i64(value: Option<i64>) -> String {
+    match value {
+        Some(v) => v.to_string(),
+        None => "NULL".to_string(),
+    }
+}
+
+pub fn export_sql_backup(conn: &Connection) -> Result<String, String> {
+    let mut out = String::new();
+    out.push_str("-- Guiyuan Desktop SQLite Backup\n");
+    out.push_str(&format!("-- Exported at {}\n\n", Utc::now().to_rfc3339()));
+    out.push_str("PRAGMA foreign_keys = OFF;\n");
+    out.push_str("BEGIN TRANSACTION;\n");
+    out.push_str("DELETE FROM gallery_photo_tags;\n");
+    out.push_str("DELETE FROM gallery_photos;\n");
+    out.push_str("DELETE FROM person_photos;\n");
+    out.push_str("DELETE FROM publications;\n\n");
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, subtitle, revision, publication_json, settings_json, info_json, created_at, updated_at
+                 FROM publications ORDER BY id ASC",
+            )
+            .map_err(|e| format!("导出族谱表失败：{e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                    r.get::<_, String>(7)?,
+                    r.get::<_, String>(8)?,
+                ))
+            })
+            .map_err(|e| format!("读取族谱表失败：{e}"))?;
+        for row in rows {
+            let (id, title, subtitle, rev, pub_json, settings_json, info_json, created_at, updated_at) =
+                row.map_err(|e| format!("解析族谱行失败：{e}"))?;
+            out.push_str(&format!(
+                "INSERT INTO publications (id, title, subtitle, revision, publication_json, settings_json, info_json, created_at, updated_at) VALUES ({id}, {}, {}, {rev}, {}, {}, {}, {}, {});\n",
+                sql_quote(&title),
+                sql_quote(&subtitle),
+                sql_quote(&pub_json),
+                sql_quote(&settings_json),
+                sql_opt_quote(&info_json),
+                sql_quote(&created_at),
+                sql_quote(&updated_at)
+            ));
+        }
+    }
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, publication_id, person_id, mime_type, file_path, sha256, created_at
+                 FROM person_photos ORDER BY id ASC",
+            )
+            .map_err(|e| format!("导出人物照片表失败：{e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                ))
+            })
+            .map_err(|e| format!("读取人物照片表失败：{e}"))?;
+        for row in rows {
+            let (id, pub_id, person_id, mime, file_path, sha, created_at) =
+                row.map_err(|e| format!("解析人物照片行失败：{e}"))?;
+            out.push_str(&format!(
+                "INSERT INTO person_photos (id, publication_id, person_id, mime_type, file_path, sha256, created_at) VALUES ({id}, {pub_id}, {}, {}, {}, {}, {});\n",
+                sql_quote(&person_id),
+                sql_quote(&mime),
+                sql_quote(&file_path),
+                sql_quote(&sha),
+                sql_quote(&created_at)
+            ));
+        }
+    }
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, publication_id, title, taken_year, taken_date, location, story, mime_type, file_path, sha256, created_at
+                 FROM gallery_photos ORDER BY id ASC",
+            )
+            .map_err(|e| format!("导出家族相册表失败：{e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                    r.get::<_, String>(7)?,
+                    r.get::<_, String>(8)?,
+                    r.get::<_, String>(9)?,
+                    r.get::<_, String>(10)?,
+                ))
+            })
+            .map_err(|e| format!("读取家族相册表失败：{e}"))?;
+        for row in rows {
+            let (id, pub_id, title, taken_year, taken_date, loc, story, mime, file_path, sha, created_at) =
+                row.map_err(|e| format!("解析家族相册行失败：{e}"))?;
+            out.push_str(&format!(
+                "INSERT INTO gallery_photos (id, publication_id, title, taken_year, taken_date, location, story, mime_type, file_path, sha256, created_at) VALUES ({id}, {pub_id}, {}, {}, {}, {}, {}, {}, {}, {}, {});\n",
+                sql_quote(&title),
+                sql_opt_i64(taken_year),
+                sql_quote(&taken_date),
+                sql_quote(&loc),
+                sql_quote(&story),
+                sql_quote(&mime),
+                sql_quote(&file_path),
+                sql_quote(&sha),
+                sql_quote(&created_at)
+            ));
+        }
+    }
+
+    {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, photo_id, person_id, person_name, pos_x, pos_y
+                 FROM gallery_photo_tags ORDER BY id ASC",
+            )
+            .map_err(|e| format!("导出照片标签表失败：{e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, f64>(4)?,
+                    r.get::<_, f64>(5)?,
+                ))
+            })
+            .map_err(|e| format!("读取照片标签表失败：{e}"))?;
+        for row in rows {
+            let (id, photo_id, person_id, person_name, pos_x, pos_y) =
+                row.map_err(|e| format!("解析照片标签行失败：{e}"))?;
+            out.push_str(&format!(
+                "INSERT INTO gallery_photo_tags (id, photo_id, person_id, person_name, pos_x, pos_y) VALUES ({id}, {photo_id}, {}, {}, {pos_x}, {pos_y});\n",
+                sql_quote(&person_id),
+                sql_quote(&person_name)
+            ));
+        }
+    }
+
+    out.push_str("COMMIT;\n");
+    out.push_str("PRAGMA foreign_keys = ON;\n");
+    Ok(out)
+}
+
+pub fn restore_sql_backup(conn: &mut Connection, sql: &str) -> Result<String, String> {
+    let trimmed = sql.trim_start_matches('\u{feff}').trim();
+    if trimmed.is_empty() {
+        return Err("SQL 文件内容为空".to_string());
+    }
+    if !trimmed.contains("INSERT INTO") && !trimmed.contains("DELETE FROM") {
+        return Err("未识别到有效的归源 SQLite 备份语句".to_string());
+    }
+    // Execute batch; rollback if an open transaction failed mid-way.
+    let result = conn.execute_batch(trimmed);
+    if let Err(err) = result {
+        let _ = conn.execute_batch("ROLLBACK; PRAGMA foreign_keys = ON;");
+        return Err(format!("还原 SQL 失败：{err}"));
+    }
+    let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
+    let count: i64 = conn
+        .query_row("SELECT COUNT(1) FROM publications", [], |r| r.get(0))
+        .unwrap_or(0);
+    Ok(format!("数据库还原成功，当前共 {count} 部族谱"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -741,5 +946,42 @@ mod tests {
         delete_publication(&conn, dir.path(), created.id).unwrap();
         assert!(list_publications(&conn).unwrap().is_empty());
         assert!(list_gallery_photos(&conn, created.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn exports_and_restores_sql_backup_round_trip() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+
+        create_publication(
+            &conn,
+            CreatePublicationPayload {
+                title: "王氏家谱".to_string(),
+                subtitle: "备份测试".to_string(),
+                publication: json!({
+                    "title": "王氏家谱",
+                    "subtitle": "备份测试",
+                    "focusFamilyId": "f1",
+                    "people": { "p1": { "id": "p1", "name": "王建国", "gender": "male" } },
+                    "families": { "f1": { "id": "f1", "adults": ["p1"], "children": [] } }
+                }),
+                settings: json!({ "paper": "A3" }),
+                info: None,
+            },
+        )
+        .unwrap();
+
+        let sql = export_sql_backup(&conn).unwrap();
+        assert!(sql.contains("INSERT INTO publications"));
+        assert!(sql.contains("王氏家谱"));
+
+        conn.execute("DELETE FROM publications", []).unwrap();
+        assert!(list_publications(&conn).unwrap().is_empty());
+
+        let msg = restore_sql_backup(&mut conn, &sql).unwrap();
+        assert!(msg.contains("1"));
+        let restored = list_publications(&conn).unwrap();
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].title, "王氏家谱");
     }
 }

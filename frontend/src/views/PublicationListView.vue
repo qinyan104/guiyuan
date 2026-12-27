@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { redeemClaimInvite } from '../api/claim'
+import { isDesktopMode } from '../api/desktopMode'
 import { getUserErrorMessage } from '../api/http'
 import {
   createPublication,
@@ -298,7 +299,7 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
       :badge="!loading ? `${publications.length} 部` : undefined"
     >
       <template #extra>
-        <BaseButton variant="ghost" size="sm" @click="dialogError = ''; showRedeemDialog = true">
+        <BaseButton v-if="!isDesktopMode()" variant="ghost" size="sm" @click="dialogError = ''; showRedeemDialog = true">
           输入认领码
         </BaseButton>
         <BaseButton variant="primary" size="sm" @click="dialogError = ''; showCreateDialog = true">

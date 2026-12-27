@@ -125,4 +125,18 @@ describe('desktopAdapter (offline SQLite/Memory HTTP bridge)', () => {
     expect(imgResp.data).toBeInstanceOf(Blob)
     expect((imgResp.data as Blob).size).toBeGreaterThan(0)
   })
+
+  it('exports and restores SQL backups offline', async () => {
+    const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
+    const backupResp = await adapter(req('GET', '/admin/backup'))
+    expect(backupResp.data).toBeInstanceOf(Blob)
+    const sqlText = await (backupResp.data as Blob).text()
+    expect(sqlText).toContain('BEGIN TRANSACTION;')
+
+    const form = new FormData()
+    form.append('file', new File([sqlText], 'backup.sql', { type: 'application/sql' }))
+    const restoreResp = envelope<{ filename: string }>(await adapter(req('POST', '/admin/restore', form)))
+    expect(restoreResp.code).toBe(200)
+    expect(restoreResp.data.filename).toBe('backup.sql')
+  })
 })
