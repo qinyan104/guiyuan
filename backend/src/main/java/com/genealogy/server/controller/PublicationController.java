@@ -262,7 +262,7 @@ public class PublicationController {
         String personDiff = result.personDiff();
         String detail = (personDiff != null && !personDiff.equals("[]"))
                 ? personDiff
-                : "增量保存族谱「" + (body.getTitle() != null ? body.getTitle() : "未命名") + "」";
+                : "增量保存族谱" + (body.getTitle() != null ? "「" + body.getTitle() + "」" : " #" + id);
         auditLogService.record(username, "UPDATE_PUB_PATCH", detail, id);
         return ApiResponse.success("族谱已保存", RevisionResponse.ofSave(result.newRevision(), result.personVersions()));
     }

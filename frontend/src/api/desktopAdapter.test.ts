@@ -23,6 +23,216 @@ function envelope<T>(resp: DesktopResponse): ApiResponse<T> {
 }
 
 describe('desktopAdapter (offline SQLite/Memory HTTP bridge)', () => {
+  async function createTestTree() {
+    const store = new MemoryDesktopBackend()
+    const publication = {
+      title: '新谱名',
+      subtitle: '副标题',
+      focusFamilyId: 'f1',
+      info: { description: '简介' },
+      people: {
+        a: { id: 'a', name: '甲', gender: 'male' as const, rowVersion: 1 },
+        b: {
+          id: 'b',
+          name: '乙',
+          gender: 'female' as const,
+          rowVersion: 1,
+          dbId: 9,
+          primaryParentFamilyId: 'f1',
+          note: '旧',
+        },
+      },
+      families: { f1: { id: 'f1', adults: ['a'], children: ['b'] } },
+    }
+    const settings = { ...defaultSettings, cardWidth: 234 }
+    const { id } = await store.createPublication({ ...publication, publication, settings })
+    return { id, store, publication, settings }
+  }
+
+  it('仅改家庭的补丁保留元数据，显式清空副标题和简介仍然生效', async () => {
+    const { id, store, publication, settings } = await createTestTree()
+    const adapter = createDesktopAxiosAdapter(store)
+    const path = `/publications/${id}/patch`
+    await adapter(req('PUT', path, { revision: 1, families: { f2: { id: 'f2', adults: ['b'], children: [] } } }))
+    const first = await store.loadPublication(id)
+    expect(first).toMatchObject({ revision: 2, publication, settings })
+    expect(first.publication.families.f2).toEqual({ id: 'f2', adults: ['b'], children: [] })
+    await adapter(req('PUT', path, { revision: 2, subtitle: '', info: null }))
+    const loaded = await store.loadPublication(id)
+    expect(loaded.publication).toMatchObject({ title: '新谱名', focusFamilyId: 'f1', subtitle: '' })
+    expect(loaded.publication.info).toBeUndefined()
+    expect(loaded.settings).toEqual(settings)
+    await adapter(
+      req('PUT', path, {
+        revision: 3,
+        title: '改谱名',
+        focusFamilyId: 'f2',
+        settings: { ...settings, cardWidth: 321 },
+      }),
+    )
+    expect(await store.loadPublication(id)).toMatchObject({
+      revision: 4,
+      publication: { title: '改谱名', focusFamilyId: 'f2', subtitle: '' },
+      settings: { cardWidth: 321 },
+    })
+  })
+
+  it('反复删除并恢复相同 ID，跨备份仍使用比删除前更大的令牌', async () => {
+    const { id, store, publication, settings } = await createTestTree()
+    let db = store
+    for (const oldVersion of [1, 2]) {
+      const before = await db.loadPublication(id)
+      await createDesktopAxiosAdapter(db)(
+        req('PUT', `/publications/${id}/patch`, {
+          revision: before.revision,
+          deletedPersonIds: ['b'],
+          families: { f1: { ...publication.families.f1, children: [] } },
+        }),
+      )
+      const backup = await db.exportFullBackup()
+      db = new MemoryDesktopBackend()
+      await db.restoreFullBackup(backup)
+      const deleted = await db.loadPublication(id)
+      expect(deleted.publication.people).not.toHaveProperty('b')
+      expect(deleted.publication).not.toHaveProperty('__deletedPersonVersions')
+      const restored = {
+        ...publication,
+        __deletedPersonVersions: { b: 0 },
+        people: {
+          ...publication.people,
+          b: { ...publication.people.b, rowVersion: 999 },
+        },
+      }
+      const result = await db.savePublication(id, {
+        ...publication,
+        publication: restored,
+        settings,
+        expectedRevision: deleted.revision,
+      })
+      expect(result.personVersions.b).toBe(oldVersion + 1)
+      const after = await db.loadPublication(id)
+      expect(after.publication).not.toHaveProperty('__deletedPersonVersions')
+      expect(after.publication.people.b.rowVersion).toBe(oldVersion + 1)
+      await expect(
+        db.savePublication(id, {
+          ...publication,
+          publication: before.publication,
+          settings,
+          expectedPersonId: 'b',
+          expectedPersonVersion: oldVersion,
+        }),
+      ).rejects.toMatchObject({ code: 409 })
+      expect(await db.loadPublication(id)).toEqual(after)
+    }
+  })
+
+  it('新增人物从 1 起算，单独修改小传保留原文，重复提交旧版本不写入', async () => {
+    const { id, store } = await createTestTree()
+    const adapter = createDesktopAxiosAdapter(store)
+    const child = { id: 'c', name: '丙', gender: 'unknown', rowVersion: 999 }
+    await adapter(req('PUT', `/publications/${id}/patch`, { revision: 1, people: { c: child } }))
+    expect((await store.loadPublication(id)).publication.people.c.rowVersion).toBe(1)
+    const note = '  小传\n原样保留  '
+    const save = () => adapter(req('PUT', `/publications/${id}/people/c`, { ...child, note, expectedPersonVersion: 1 }))
+    await save()
+    const after = await store.loadPublication(id)
+    expect(after.publication.people.c).toMatchObject({ ...child, note, rowVersion: 2 })
+    await expect(save()).rejects.toMatchObject({ response: { status: 409 } })
+    expect(await store.loadPublication(id)).toEqual(after)
+  })
+
+  it('无效人物表、空资料或缺少已有性别时拒绝写入', async () => {
+    const { id, store, publication, settings } = await createTestTree()
+    const before = await store.loadPublication(id)
+    for (const people of [
+      undefined,
+      null,
+      [],
+      '错误',
+      { a: {} },
+      { a: { name: '甲' } },
+      { a: { name: ' ', gender: 'male' } },
+    ]) {
+      const bad = { ...publication, people } as unknown as typeof publication
+      const request = { ...publication, publication: bad, settings }
+      await expect(store.savePublication(id, request)).rejects.toThrow()
+      await expect(
+        store.savePublication(id, { ...request, expectedPersonId: 'a', expectedPersonVersion: 1 }),
+      ).rejects.toThrow()
+    }
+    expect(await store.loadPublication(id)).toEqual(before)
+  })
+
+  it.each([
+    '1',
+    1.5,
+    -1,
+    Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])('旧版本 %s 不可拼接或溢出', async version => {
+    const { store, publication, settings } = await createTestTree()
+    Object.assign(publication.people.a, { rowVersion: version })
+    const { id } = await store.createPublication({ ...publication, publication, settings })
+    const before = await store.loadPublication(id)
+    publication.people.a.name = '改名'
+    const request = { ...publication, publication, settings }
+    await expect(store.savePublication(id, request)).rejects.toThrow()
+    await expect(
+      store.savePublication(id, { ...request, expectedPersonId: 'a', expectedPersonVersion: Number(version) }),
+    ).rejects.toThrow()
+    expect(await store.loadPublication(id)).toEqual(before)
+  })
+
+  it('整谱写入不能回退或伪造人物令牌，旧的单人请求随后冲突', async () => {
+    const { id, store, publication, settings } = await createTestTree()
+    const old = await store.loadPublication(id)
+    publication.people.a.name = '甲改'
+    publication.people.a.rowVersion = 1
+    publication.people.b.rowVersion = 999
+    const saved = await store.savePublication(id, { ...publication, publication, settings, expectedRevision: 1 })
+    expect(saved.personVersions).toEqual({ a: 2, b: 1 })
+    await expect(
+      store.savePublication(id, {
+        ...old.publication,
+        publication: old.publication,
+        settings,
+        expectedPersonId: 'a',
+        expectedPersonVersion: 1,
+      }),
+    ).rejects.toMatchObject({ code: 409 })
+  })
+
+  it('交错的单人写入只合并资料，令牌由存储端递增且拒绝过期请求', async () => {
+    const { id, store, publication, settings } = await createTestTree()
+    const first = await store.loadPublication(id)
+    const second = await store.loadPublication(id)
+    first.publication.people.a.name = '甲改'
+    second.publication.title = '旧谱名'
+    second.publication.families = {}
+    second.publication.people.b = { id: '错', name: '乙改', gender: 'female', rowVersion: 999, isMountPoint: true }
+    const stale = { title: '旧谱名', subtitle: '', settings: defaultSettings, info: null, expectedPersonVersion: 1 }
+    await store.savePublication(id, { ...stale, publication: first.publication, expectedPersonId: 'a' })
+    const request = { ...stale, publication: second.publication, expectedPersonId: 'b' }
+    const result = await store.savePublication(id, request)
+    expect(result.personVersions.b).toBe(2)
+    const after = await store.loadPublication(id)
+    expect(after).toMatchObject({
+      revision: 3,
+      settings,
+      publication: {
+        ...publication,
+        people: {
+          a: { name: '甲改', rowVersion: 2 },
+          b: { id: 'b', dbId: 9, primaryParentFamilyId: 'f1', name: '乙改', rowVersion: 2 },
+        },
+      },
+    })
+    expect(after.publication.people.b.note).toBeUndefined()
+    expect(after.publication.people.b.isMountPoint).toBeUndefined()
+    await expect(store.savePublication(id, request)).rejects.toMatchObject({ code: 409 })
+    expect(await store.loadPublication(id)).toEqual(after)
+  })
+
   it('auto-authenticates local user and bootstraps starter publication', async () => {
     const adapter = createDesktopAxiosAdapter(new MemoryDesktopBackend())
 

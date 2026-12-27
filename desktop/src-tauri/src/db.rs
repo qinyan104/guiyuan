@@ -412,19 +412,40 @@ pub fn list_publications(conn: &Connection) -> Result<Vec<PublicationSummary>, S
 }
 
 pub fn load_publication(conn: &Connection, id: i64) -> Result<PublicationLoadResult, String> {
-    let (id, revision, pub_json, settings_json): (i64, i64, String, String) = conn
+    let (revision, title, subtitle, pub_json, settings_json): (
+        i64,
+        String,
+        String,
+        String,
+        String,
+    ) = conn
         .query_row(
-            "SELECT id, revision, publication_json, settings_json
+            "SELECT revision, title, subtitle, publication_json, settings_json
              FROM publications WHERE id = ?1",
             params![id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
         )
         .map_err(|_| format!("未找到族谱 #{id}"))?;
 
     // 解析失败必须显式报错：绝不能把损坏的数据当作空族谱返回，
     // 否则界面的自动保存可能用空内容覆盖掉唯一一份原始数据。
-    let publication: Value = serde_json::from_str(&pub_json)
+    let mut publication: Value = serde_json::from_str(&pub_json)
         .map_err(|e| format!("族谱 #{id} 的数据已损坏，无法读取：{e}"))?;
+    // 历史 JSON 中的标题可能滞后，必须以列表使用的摘要列为准。
+    let doc = publication
+        .as_object_mut()
+        .ok_or_else(|| format!("族谱 #{id} 的数据格式错误"))?;
+    doc.remove(DELETED_VERSIONS);
+    doc.insert("title".into(), Value::String(title));
+    doc.insert("subtitle".into(), Value::String(subtitle));
     let settings: Value = serde_json::from_str(&settings_json)
         .map_err(|e| format!("族谱 #{id} 的版式设置已损坏，无法读取：{e}"))?;
 
@@ -439,8 +460,11 @@ pub fn load_publication(conn: &Connection, id: i64) -> Result<PublicationLoadRes
 
 pub fn create_publication(
     conn: &Connection,
-    payload: CreatePublicationPayload,
+    mut payload: CreatePublicationPayload,
 ) -> Result<CreatedIdResponse, String> {
+    if let Some(doc) = payload.publication.as_object_mut() {
+        doc.remove(DELETED_VERSIONS);
+    }
     let now = Utc::now().to_rfc3339();
     let title = if payload.title.trim().is_empty() {
         "未命名族谱".to_string()
@@ -468,9 +492,176 @@ pub fn create_publication(
     })
 }
 
+// 删除记录仅存储在数据库 JSON 中，不下发给编辑器，也不信任客户端传入的同名字段。
+const DELETED_VERSIONS: &str = "__deletedPersonVersions";
+const MAX_SAFE_VERSION: i64 = (1_i64 << 53) - 1;
+
+fn checked_version(value: &Value) -> Result<i64, CommandError> {
+    value
+        .as_i64()
+        .filter(|n| (0..=MAX_SAFE_VERSION).contains(n))
+        .ok_or_else(|| CommandError::internal("版本号无效"))
+}
+
+fn next_version(version: i64) -> Result<i64, CommandError> {
+    if !(0..MAX_SAFE_VERSION).contains(&version) {
+        return Err(CommandError::internal("版本号无效或已溢出"));
+    }
+    Ok(version + 1)
+}
+
+type JsonObject = serde_json::Map<String, Value>;
+
+fn stored_version(person: &JsonObject) -> Result<i64, CommandError> {
+    person.get("rowVersion").map_or(Ok(1), checked_version)
+}
+
+fn validate_profile(
+    profile: &JsonObject,
+    previous: Option<&JsonObject>,
+) -> Result<(), CommandError> {
+    if profile
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .is_empty()
+    {
+        return Err(CommandError::internal("人物姓名无效"));
+    }
+    // 旧库可能没有性别，但不能用残缺的资料抹掉已有性别。
+    match profile.get("gender") {
+        None if previous.and_then(|p| p.get("gender")).is_none() => Ok(()),
+        Some(value) if matches!(value.as_str(), Some("male" | "female" | "unknown")) => Ok(()),
+        _ => Err(CommandError::internal("人物性别无效")),
+    }
+}
+
+// 与 PersonAtomicPayload 一致。身份、家庭、挂载和未知扩展字段都只取数据库当前值。
+const PROFILE_FIELDS: &[&str] = &[
+    "name",
+    "gender",
+    "birth",
+    "death",
+    "birthYear",
+    "deathYear",
+    "birthCalendar",
+    "deathCalendar",
+    "deceased",
+    "age",
+    "titleName",
+    "clan",
+    "note",
+    "highlightRole",
+    "avatarUrl",
+];
+
+fn merge_person_profile(
+    current: &mut Value,
+    incoming: &Value,
+    person_id: &str,
+    expected_version: i64,
+) -> Result<i64, CommandError> {
+    let person = current
+        .get_mut("people")
+        .and_then(|people| people.get_mut(person_id))
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| CommandError::internal(format!("未找到人物：{person_id}")))?;
+    let version = stored_version(person)?;
+    if version != expected_version {
+        person.insert("rowVersion".into(), Value::from(version));
+        return Err(CommandError::conflict(
+            CONFLICT_PERSON_MESSAGE,
+            Some(serde_json::json!({
+                "personId": person_id, "personVersion": version, "person": person
+            })),
+        ));
+    }
+    let profile = incoming
+        .get("people")
+        .and_then(|people| people.get(person_id))
+        .and_then(Value::as_object)
+        .ok_or_else(|| CommandError::internal(format!("缺少人物资料：{person_id}")))?;
+    validate_profile(profile, Some(person))?;
+    // 桌面适配器发送完整的资料快照，清空的可选字段会被 JSON 序列化省略。
+    for &key in PROFILE_FIELDS {
+        if let Some(value) = profile.get(key) {
+            person.insert(key.into(), value.clone());
+        } else {
+            person.remove(key);
+        }
+    }
+    let next = next_version(version)?;
+    person.insert("rowVersion".into(), Value::from(next));
+    Ok(next)
+}
+
+/// 全量及补丁共用：只为删除的人物保留末次令牌，恢复时继续递增。
+fn assign_person_versions(current: &mut Value, incoming: &mut Value) -> Result<(), CommandError> {
+    let mut deleted = match current
+        .as_object_mut()
+        .and_then(|doc| doc.remove(DELETED_VERSIONS))
+    {
+        Some(Value::Object(versions)) => versions,
+        None => JsonObject::new(),
+        _ => return Err(CommandError::internal("已删除人物版本表无效")),
+    };
+    let existing = current
+        .get_mut("people")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| CommandError::internal("原人物表无效"))?;
+    let doc = incoming
+        .as_object_mut()
+        .ok_or_else(|| CommandError::internal("族谱格式错误"))?;
+    doc.remove(DELETED_VERSIONS);
+    let people = doc
+        .get_mut("people")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| CommandError::internal("人物表无效"))?;
+    for (id, previous) in existing.iter() {
+        if !people.contains_key(id) {
+            let old = previous
+                .as_object()
+                .ok_or_else(|| CommandError::internal("原人物资料无效"))?;
+            deleted.insert(id.clone(), Value::from(stored_version(old)?));
+        }
+    }
+    for (id, person) in people {
+        let fields = person
+            .as_object_mut()
+            .ok_or_else(|| CommandError::internal(format!("人物资料无效：{id}")))?;
+        fields.remove("rowVersion");
+        let last = deleted.remove(id);
+        let version = if let Some(previous) = existing.get_mut(id) {
+            let old = previous
+                .as_object_mut()
+                .ok_or_else(|| CommandError::internal("原人物资料无效"))?;
+            validate_profile(fields, Some(old))?;
+            let version = stored_version(old)?;
+            old.remove("rowVersion");
+            if fields == old {
+                version
+            } else {
+                next_version(version)?
+            }
+        } else {
+            validate_profile(fields, None)?;
+            match last {
+                Some(value) => next_version(checked_version(&value)?)?,
+                None => 1,
+            }
+        };
+        fields.insert("rowVersion".into(), Value::from(version));
+    }
+    if !deleted.is_empty() {
+        doc.insert(DELETED_VERSIONS.into(), Value::Object(deleted));
+    }
+    Ok(())
+}
+
 pub fn save_publication(
     conn: &Connection,
-    payload: SavePublicationPayload,
+    mut payload: SavePublicationPayload,
 ) -> Result<SavePublicationResponse, CommandError> {
     let (existing_revision, existing_title, existing_info_json, existing_pub_json): (
         i64,
@@ -485,35 +676,6 @@ pub fn save_publication(
         )
         .map_err(|_| CommandError::internal(format!("未找到族谱 #{}", payload.id)))?;
 
-    // 人物行级乐观锁：只锁这一个人物，与后端 PublicationService.updatePerson 语义一致。
-    if let (Some(person_id), Some(expected_version)) =
-        (payload.expected_person_id.as_deref(), payload.expected_person_version)
-    {
-        let existing_pub: Value = serde_json::from_str(&existing_pub_json)
-            .map_err(|e| CommandError::internal(format!("族谱 #{} 的数据已损坏，无法读取：{e}", payload.id)))?;
-        let stored_person = existing_pub
-            .get("people")
-            .and_then(|people| people.get(person_id))
-            .cloned();
-        let Some(mut person) = stored_person else {
-            return Err(CommandError::internal(format!("未找到人物：{person_id}")));
-        };
-        let current_version = person.get("rowVersion").and_then(Value::as_i64).unwrap_or(1);
-        if current_version != expected_version {
-            if let Some(obj) = person.as_object_mut() {
-                obj.insert("rowVersion".to_string(), Value::from(current_version));
-            }
-            return Err(CommandError::conflict(
-                CONFLICT_PERSON_MESSAGE,
-                Some(serde_json::json!({
-                    "personId": person_id,
-                    "personVersion": current_version,
-                    "person": person
-                })),
-            ));
-        }
-    }
-
     // 整谱乐观锁：客户端带回的 revision 必须等于数据库当前 revision。
     if let Some(expected_revision) = payload.expected_revision {
         if expected_revision != existing_revision {
@@ -521,8 +683,39 @@ pub fn save_publication(
         }
     }
 
-    let next_revision = existing_revision + 1;
+    let next_revision = next_version(existing_revision)?;
     let now = Utc::now().to_rfc3339();
+    let mut current: Value = serde_json::from_str(&existing_pub_json).map_err(|e| {
+        CommandError::internal(format!("族谱 #{} 的数据已损坏，无法读取：{e}", payload.id))
+    })?;
+    match (payload.expected_person_id, payload.expected_person_version) {
+        (Some(id), Some(version)) if !id.is_empty() && (0..=MAX_SAFE_VERSION).contains(&version) => {
+            let next = merge_person_profile(&mut current, &payload.publication, &id, version)?;
+            // 仅回写合并后的 JSON；不触碰标题、简介和设置列。读写之间若又有写入则拒绝。
+            let changed = conn
+                .execute(
+                    "UPDATE publications SET publication_json = ?2, revision = ?3, updated_at = ?4
+                 WHERE id = ?1 AND revision = ?5",
+                    params![
+                        payload.id,
+                        current.to_string(),
+                        next_revision,
+                        now,
+                        existing_revision
+                    ],
+                )
+                .map_err(|e| CommandError::internal(format!("保存人物失败：{e}")))?;
+            if changed != 1 {
+                return Err(CommandError::conflict(CONFLICT_REVISION_MESSAGE, None));
+            }
+            return Ok(SavePublicationResponse {
+                new_revision: next_revision,
+                person_versions: HashMap::from([(id, next)]),
+            });
+        }
+        (None, None) => assign_person_versions(&mut current, &mut payload.publication)?,
+        _ => return Err(CommandError::internal("缺少人物标识或版本号")),
+    }
     let title = if payload.title.trim().is_empty() {
         if existing_title.trim().is_empty() {
             "未命名族谱".to_string()
@@ -2124,6 +2317,196 @@ mod tests {
         assert!(err.contains("已损坏"), "unexpected error: {err}");
     }
 
+    fn version_fixture(version: Value) -> (Connection, i64) {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let id = create_publication(&conn, CreatePublicationPayload {
+            title: "现谱名".into(), subtitle: "现副标题".into(), settings: json!({}), info: None,
+            publication: json!({
+                "title": "旧谱名", "subtitle": "旧副标题", "__deletedPersonVersions": {"child": 500},
+                "people": {"a": {"id": "a", "name": "甲", "gender": "male", "rowVersion": version}}
+            }),
+        }).unwrap().id;
+        (conn, id)
+    }
+
+    #[test]
+    fn version_load_prefers_summary_for_family_only_save() {
+        let (conn, id) = version_fixture(json!(1));
+        let mut doc = load_publication(&conn, id).unwrap().publication;
+        assert_eq!(doc["title"], "现谱名");
+        assert_eq!(doc["subtitle"], "现副标题");
+        assert!(doc.get("__deletedPersonVersions").is_none());
+        doc["families"] = json!({"f2": {"adults":["a"], "children":[]}});
+        let mut request = save_payload_for(id, doc["title"].as_str().unwrap(), doc.clone(), None);
+        request.subtitle = doc["subtitle"].as_str().unwrap().into();
+        request.expected_revision = Some(1);
+        save_publication(&conn, request).unwrap();
+        let summary = &list_publications(&conn).unwrap()[0];
+        assert_eq!(summary.title, "现谱名");
+        assert_eq!(summary.subtitle, "现副标题");
+        assert_eq!(load_publication(&conn, id).unwrap().publication, doc);
+    }
+
+    #[test]
+    fn version_survives_repeated_delete_restore_and_reopen() {
+        let (mut conn, id) = version_fixture(json!(7));
+        for old in [7, 8] {
+            let mut before = load_publication(&conn, id).unwrap().publication;
+            let delete = save_payload_for(id, "现谱名", json!({"people":{}}), None);
+            save_publication(&conn, delete).unwrap();
+            let sql = export_sql_backup(&conn).unwrap();
+            conn = Connection::open_in_memory().unwrap();
+            init_schema(&conn).unwrap();
+            restore_sql_backup(&mut conn, &sql).unwrap();
+            let deleted = load_publication(&conn, id).unwrap().publication;
+            assert_eq!(deleted["people"], json!({}));
+            assert!(deleted.get("__deletedPersonVersions").is_none());
+            before["people"]["a"]["rowVersion"] = json!(999);
+            before["__deletedPersonVersions"] = json!({"a": 0});
+            let mut request = save_payload_for(id, "现谱名", before, None);
+            let result = save_publication(&conn, request.clone()).unwrap();
+            assert_eq!(result.person_versions["a"], old + 1);
+            let after = load_publication(&conn, id).unwrap();
+            assert_eq!(after.publication["people"]["a"]["rowVersion"], old + 1);
+            assert!(after.publication.get("__deletedPersonVersions").is_none());
+            request.expected_person_id = Some("a".into());
+            request.expected_person_version = Some(old);
+            assert_eq!(save_publication(&conn, request).unwrap_err().code, 409);
+            assert_eq!(
+                load_publication(&conn, id).unwrap().revision,
+                after.revision
+            );
+        }
+    }
+
+    #[test]
+    fn version_new_child_and_note_round_trip() {
+        let (conn, id) = version_fixture(json!(1));
+        let mut doc = load_publication(&conn, id).unwrap().publication;
+        doc["people"]["child"] = json!({"name":"丙", "gender":"unknown", "rowVersion":999});
+        let mut req = save_payload_for(id, "现谱名", doc, None);
+        assert_eq!(
+            save_publication(&conn, req.clone())
+                .unwrap()
+                .person_versions["child"],
+            1
+        );
+        let note = "  小传\n原样保留  ";
+        req.publication["people"]["child"]["note"] = json!(note);
+        req.expected_person_id = Some("child".into());
+        req.expected_person_version = Some(1);
+        save_publication(&conn, req.clone()).unwrap();
+        assert_eq!(save_publication(&conn, req).unwrap_err().code, 409);
+        let after = load_publication(&conn, id).unwrap();
+        assert_eq!(after.revision, 3);
+        assert_eq!(after.publication["people"]["child"]["note"], note);
+        assert_eq!(after.publication["people"]["child"]["rowVersion"], 2);
+    }
+
+    #[test]
+    fn version_rejects_invalid_publication_or_profile() {
+        let (conn, id) = version_fixture(json!(1));
+        for doc in [
+            json!({}),
+            json!({"people":null}),
+            json!({"people":[]}),
+            json!({"people":{"a":{}}}),
+            json!({"people":{"a":{"name":"甲"}}}),
+            json!({"people":{"a":{"name":" ","gender":"male"}}}),
+        ] {
+            let mut req = save_payload_for(id, "现谱名", doc, None);
+            assert!(save_publication(&conn, req.clone()).is_err());
+            req.expected_person_id = Some("a".into());
+            req.expected_person_version = Some(1);
+            assert!(save_publication(&conn, req).is_err());
+        }
+        assert_eq!(load_publication(&conn, id).unwrap().revision, 1);
+    }
+
+    #[test]
+    fn version_rejects_bad_or_overflowing_tokens() {
+        for version in [
+            json!("1"),
+            json!(1.5),
+            json!(-1),
+            json!(9007199254740991_i64),
+            json!(9007199254740992_i64),
+        ] {
+            let (conn, id) = version_fixture(version.clone());
+            let mut doc = load_publication(&conn, id).unwrap().publication;
+            doc["people"]["a"]["name"] = json!("改名");
+            let mut req = save_payload_for(id, "现谱名", doc, None);
+            assert!(save_publication(&conn, req.clone()).is_err());
+            req.expected_person_id = Some("a".into());
+            req.expected_person_version = Some(version.as_i64().unwrap_or(1));
+            assert!(save_publication(&conn, req).is_err());
+            assert_eq!(load_publication(&conn, id).unwrap().revision, 1);
+        }
+    }
+
+    #[test]
+    fn person_writes_merge_profiles_into_current_publication() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        let original = json!({
+            "title": "新谱名", "subtitle": "副标题", "focusFamilyId": "f1",
+            "people": {
+                "a": {"id": "a", "name": "甲", "rowVersion": 1},
+                "b": {"id": "b", "name": "乙", "dbId": 9, "primaryParentFamilyId": "f1",
+                      "note": "旧", "rowVersion": 1, "extra": "保留"}
+            },
+            "families": {"f1": {"adults": ["a"], "children": ["b"]}}
+        });
+        let settings = json!({"cardWidth": 234});
+        let id = create_publication(
+            &conn,
+            CreatePublicationPayload {
+                title: "新谱名".into(),
+                subtitle: "副标题".into(),
+                publication: original.clone(),
+                settings: settings.clone(),
+                info: Some(json!({"description": "简介"})),
+            },
+        )
+        .unwrap()
+        .id;
+        let mut a = save_payload_for(id, "旧谱名", original.clone(), Some(None));
+        a.expected_person_id = Some("a".into());
+        a.expected_person_version = Some(1);
+        let mut b = a.clone();
+        b.expected_person_id = Some("b".into());
+        a.publication["people"]["a"]["name"] = json!("甲改");
+        b.publication["title"] = json!("旧谱名");
+        b.publication["families"] = json!({});
+        b.publication["people"]["b"] = json!({
+            "id": "错", "name": "乙改", "isMountPoint": true, "rowVersion": 999
+        });
+        save_publication(&conn, a).unwrap();
+        let saved = save_publication(&conn, b.clone()).unwrap();
+        let loaded = load_publication(&conn, id).unwrap();
+        let mut expected = original;
+        expected["people"]["a"]["name"] = json!("甲改");
+        expected["people"]["a"]["rowVersion"] = json!(2);
+        expected["people"]["b"]["name"] = json!("乙改");
+        expected["people"]["b"]["rowVersion"] = json!(2);
+        expected["people"]["b"]
+            .as_object_mut()
+            .unwrap()
+            .remove("note");
+        assert_eq!(loaded.publication, expected);
+        assert_eq!(loaded.settings, settings);
+        assert_eq!(saved.person_versions["b"], 2);
+        let summary = &list_publications(&conn).unwrap()[0];
+        assert_eq!(summary.title, "新谱名");
+        assert_eq!(summary.subtitle, "副标题");
+        assert_eq!(summary.description, "简介");
+        assert_eq!(save_publication(&conn, b).unwrap_err().code, 409);
+        let after = load_publication(&conn, id).unwrap();
+        assert_eq!(after.revision, 3);
+        assert_eq!(after.publication, expected);
+    }
+
     #[test]
     fn save_publication_optimistic_locks_and_info_preservation() {
         let conn = Connection::open_in_memory().unwrap();
@@ -2157,7 +2540,7 @@ mod tests {
         let mut ok = save_payload_for(
             created.id,
             "赵氏家谱",
-            json!({ "title": "赵氏家谱", "people": { "p1": { "id": "p1", "name": "赵二", "rowVersion": 2 } } }),
+            json!({ "title": "赵氏家谱", "people": { "p1": { "id": "p1", "name": "赵二", "rowVersion": 99 } } }),
             None,
         );
         ok.expected_revision = Some(1);

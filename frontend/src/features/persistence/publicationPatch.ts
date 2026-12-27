@@ -9,15 +9,16 @@ import type { FamilyUnit, Person, PublicationData, PublicationSettings } from '.
 export type PatchBaseline = {
   personSignatures: Map<string, string>
   familySignatures: Map<string, string>
+  metadata: ReturnType<typeof metadataSignatures>
 }
 
 export type PublicationPatchBody = {
   revision: number
-  title: string
-  subtitle: string
-  focusFamilyId: string
-  info: PublicationData['info'] | null
-  settings: PublicationSettings
+  title?: string
+  subtitle?: string
+  focusFamilyId?: string
+  info?: PublicationData['info'] | null
+  settings?: PublicationSettings
   people: Record<string, Person>
   families: Record<string, FamilyUnit>
   deletedPersonIds: string[]
@@ -73,8 +74,21 @@ export function computePersonSignature(person: Person): string {
   return stableRecord(record)
 }
 
+/** 保存各字段的值或内容签名而非引用；缩放仅影响本地视图。 */
+export function metadataSignatures(publication: PublicationData, settings: PublicationSettings) {
+  const persistedSettings: Partial<PublicationSettings> = { ...settings }
+  delete persistedSettings.zoom
+  return {
+    title: publication.title,
+    subtitle: publication.subtitle,
+    focusFamilyId: publication.focusFamilyId ?? '',
+    info: stableSerialize(publication.info),
+    settings: stableSerialize(persistedSettings),
+  }
+}
+
 /** 计算每个实体的内容签名；键排序保证同一内容得到同一签名。 */
-export function computeEntitySignatures(publication: PublicationData): PatchBaseline {
+export function computeEntitySignatures(publication: PublicationData, settings: PublicationSettings): PatchBaseline {
   const personSignatures = new Map<string, string>()
   for (const [id, person] of Object.entries(publication.people)) {
     personSignatures.set(id, computePersonSignature(person))
@@ -83,7 +97,7 @@ export function computeEntitySignatures(publication: PublicationData): PatchBase
   for (const [id, family] of Object.entries(publication.families)) {
     familySignatures.set(id, stableRecord(family as unknown as Record<string, unknown>))
   }
-  return { personSignatures, familySignatures }
+  return { personSignatures, familySignatures, metadata: metadataSignatures(publication, settings) }
 }
 
 /**
@@ -129,14 +143,17 @@ export function buildPublicationPatch(
     }
   }
 
+  const before = baseline.metadata
+  const after = signatures.metadata
   return {
     patch: {
       revision: publication.revision ?? 0,
-      title: publication.title,
-      subtitle: publication.subtitle,
-      focusFamilyId: publication.focusFamilyId,
-      info: publication.info ?? null,
-      settings,
+      ...(before.title !== after.title && { title: after.title }),
+      ...(before.subtitle !== after.subtitle && { subtitle: after.subtitle }),
+      ...(before.focusFamilyId !== after.focusFamilyId && { focusFamilyId: after.focusFamilyId }),
+      // 在线补丁中 null 等同于省略；清空已有信息须发送空对象。
+      ...(before.info !== after.info && { info: publication.info ?? {} }),
+      ...(before.settings !== after.settings && { settings }),
       people,
       families,
       deletedPersonIds,

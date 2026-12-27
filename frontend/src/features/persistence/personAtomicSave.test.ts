@@ -55,7 +55,7 @@ function publication(people: Person[], families: Record<string, unknown> = {}): 
 
 /** 用「加载时」的文档建立基线，模拟真实加载流程。 */
 function baselineOf(doc: PublicationData): PatchBaseline {
-  return computeEntitySignatures(doc)
+  return computeEntitySignatures(doc, settings)
 }
 
 /** 模拟服务端已确认的令牌表：加载时与文档里的 rowVersion 一致。 */
@@ -245,7 +245,10 @@ describe('advanceBaselineAfterPersonSave', () => {
     expect(next.familySignatures).toEqual(signaturesAtSend.familySignatures)
     // 推进后的基线等于「同一内容 + 新 rowVersion」的签名，因此不会触发无意义的重存
     expect(next.personSignatures.get('p1')).toBe(
-      computeEntitySignatures(publication([person({ name: '张三（改）', rowVersion: 1 })])).personSignatures.get('p1'),
+      computeEntitySignatures(
+        publication([person({ name: '张三（改）', rowVersion: 1 })]),
+        settings,
+      ).personSignatures.get('p1'),
     )
   })
 })

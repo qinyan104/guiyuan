@@ -29,6 +29,8 @@ import type { FamilyPhotoItem, FamilyPhotoTagItem } from './gallery'
 import type { PublicationLoadResult, PublicationSummary } from './publication'
 
 interface StoredPublication {
+  /** 存储端私有，随完整备份保存，不随文档下发。 */
+  deletedPersonVersions?: Record<string, number>
   id: number
   revision: number
   title: string
@@ -148,12 +150,77 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-function collectPersonVersions(pub: PublicationData): Record<string, number> {
-  const out: Record<string, number> = {}
-  for (const [pid, person] of Object.entries(pub.people || {})) {
-    out[pid] = typeof person.rowVersion === 'number' ? person.rowVersion : 1
+/** 与 SQLite 的资料白名单一致；身份、家庭和挂载字段只取当前记录。 */
+const profileFields = [
+  'name',
+  'gender',
+  'birth',
+  'death',
+  'birthYear',
+  'deathYear',
+  'birthCalendar',
+  'deathCalendar',
+  'deceased',
+  'age',
+  'titleName',
+  'clan',
+  'note',
+  'highlightRole',
+  'avatarUrl',
+] as const satisfies readonly Exclude<keyof PersonAtomicPayload, 'expectedPersonVersion'>[]
+
+function mergePersonProfile(stored: Person, incoming: Person, version: number): Person {
+  // 资料为完整快照，清空的可选字段在 JSON 序列化时省略。
+  const profile = Object.fromEntries(profileFields.map(field => [field, incoming[field]]))
+  return clone({ ...stored, ...profile, rowVersion: version })
+}
+
+function requirePeople(people: PublicationData['people']) {
+  if (!people || typeof people !== 'object' || Array.isArray(people)) throw new Error('人物表无效')
+}
+
+function requireProfile(person: Person, previous?: Person) {
+  if (typeof person?.name !== 'string' || !person.name.trim()) throw new Error('人物姓名无效')
+  // 旧版人物可能没有性别，但不能用残缺的资料抹掉已有性别。
+  if (person.gender === undefined && previous?.gender === undefined) return
+  if (!['male', 'female', 'unknown'].includes(person.gender)) throw new Error('人物性别无效')
+}
+
+function checkedVersion(version: number): number {
+  if (!Number.isSafeInteger(version) || version < 0) throw new Error('版本号无效或已溢出')
+  return version
+}
+
+function nextVersion(version: number) {
+  checkedVersion(version)
+  return checkedVersion(version + 1)
+}
+
+function storedVersion(person: Person) {
+  return person.rowVersion === undefined ? 1 : checkedVersion(person.rowVersion)
+}
+
+function assignPersonVersions(existing: StoredPublication, people: PublicationData['people']) {
+  const current = existing.publication.people
+  const deleted = new Map(Object.entries(existing.deletedPersonVersions ?? {}))
+  for (const [id, person] of Object.entries(current)) {
+    if (!Object.hasOwn(people, id)) deleted.set(id, storedVersion(person))
   }
-  return out
+  const versions = new Map<string, number>()
+  for (const [id, person] of Object.entries(people)) {
+    const previous = Object.hasOwn(current, id) ? current[id] : undefined
+    requireProfile(person, previous)
+    if (previous) {
+      const changed = computePersonSignature(previous) !== computePersonSignature(person)
+      person.rowVersion = checkedVersion(storedVersion(previous) + (changed ? 1 : 0))
+    } else {
+      const last = deleted.get(id)
+      person.rowVersion = last === undefined ? 1 : nextVersion(last)
+    }
+    deleted.delete(id)
+    versions.set(id, person.rowVersion)
+  }
+  return { personVersions: Object.fromEntries(versions), deletedPersonVersions: Object.fromEntries(deleted) }
 }
 
 function toSummary(record: StoredPublication): PublicationSummary {
@@ -232,6 +299,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
     const now = new Date().toISOString()
     const id = this.nextPubId++
     const pub = clone(payload.publication)
+    Reflect.deleteProperty(pub, '__deletedPersonVersions')
     pub.title = payload.title || pub.title || '未命名族谱'
     pub.subtitle = payload.subtitle ?? pub.subtitle ?? ''
     if (payload.info) pub.info = clone(payload.info)
@@ -256,24 +324,39 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
     const existing = this.pubs.get(id)
     if (!existing) throw new Error(`未找到族谱 #${id}`)
 
-    if (payload.expectedPersonId && typeof payload.expectedPersonVersion === 'number') {
-      const stored = existing.publication.people?.[payload.expectedPersonId]
-      if (!stored) throw new Error(`未找到人物：${payload.expectedPersonId}`)
-      const currentVersion = typeof stored.rowVersion === 'number' ? stored.rowVersion : 1
-      if (currentVersion !== payload.expectedPersonVersion) {
+    if (typeof payload.expectedRevision === 'number' && payload.expectedRevision !== existing.revision) {
+      throw new DesktopCommandError(409, CONFLICT_REVISION_MESSAGE)
+    }
+    requirePeople(existing.publication.people)
+    requirePeople(payload.publication.people)
+    const nextRevision = nextVersion(existing.revision)
+    const { expectedPersonId: personId, expectedPersonVersion } = payload
+    if (personId !== undefined || expectedPersonVersion !== undefined) {
+      if (!personId || typeof expectedPersonVersion !== 'number') throw new Error('缺少人物标识或版本号')
+      const stored = existing.publication.people[personId]
+      const incoming = payload.publication.people[personId]
+      if (!Object.hasOwn(existing.publication.people, personId) || !stored || !incoming)
+        throw new Error(`未找到人物：${personId}`)
+      checkedVersion(expectedPersonVersion)
+      const currentVersion = storedVersion(stored)
+      if (currentVersion !== expectedPersonVersion) {
         throw new DesktopCommandError(409, CONFLICT_PERSON_MESSAGE, {
-          personId: payload.expectedPersonId,
+          personId,
           personVersion: currentVersion,
           person: clone({ ...stored, rowVersion: currentVersion }),
         })
       }
-    }
-    if (typeof payload.expectedRevision === 'number' && payload.expectedRevision !== existing.revision) {
-      throw new DesktopCommandError(409, CONFLICT_REVISION_MESSAGE)
+      requireProfile(incoming, stored)
+      const version = checkedVersion(currentVersion + 1)
+      existing.publication.people[personId] = mergePersonProfile(stored, incoming, version)
+      existing.revision = nextRevision
+      existing.updatedAt = new Date().toISOString()
+      return { newRevision: nextRevision, personVersions: { [personId]: version } }
     }
 
-    const nextRevision = existing.revision + 1
     const pub = clone(payload.publication)
+    Reflect.deleteProperty(pub, '__deletedPersonVersions')
+    const { personVersions, deletedPersonVersions } = assignPersonVersions(existing, pub.people)
     pub.title = payload.title || pub.title || existing.title
     pub.subtitle = payload.subtitle ?? pub.subtitle ?? ''
     // undefined = 保留原有 info；null = 清空；有值 = 覆盖。
@@ -282,6 +365,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
     }
     this.pubs.set(id, {
       ...existing,
+      deletedPersonVersions,
       revision: nextRevision,
       title: pub.title,
       subtitle: pub.subtitle,
@@ -290,7 +374,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
       settings: { ...defaultSettings, ...clone(payload.settings) },
       updatedAt: new Date().toISOString(),
     })
-    return { newRevision: nextRevision, personVersions: collectPersonVersions(pub) }
+    return { newRevision: nextRevision, personVersions }
   }
 
   async deletePublication(id: number): Promise<void> {
@@ -1009,32 +1093,16 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
     if (patchMatch && method === 'PUT') {
       const pubId = Number(patchMatch[1])
       const patch = parseJsonBody<PublicationPatchBody>(config.data)
+      if (patch.people !== undefined) requirePeople(patch.people)
       const current = await store.loadPublication(pubId)
       const nextPub: PublicationData = clone(current.publication)
-      nextPub.title = patch.title
-      nextPub.subtitle = patch.subtitle
-      nextPub.focusFamilyId = patch.focusFamilyId
+      if (patch.title !== undefined) nextPub.title = patch.title
+      if (patch.subtitle !== undefined) nextPub.subtitle = patch.subtitle
+      if (patch.focusFamilyId !== undefined) nextPub.focusFamilyId = patch.focusFamilyId
       if (patch.info !== undefined) nextPub.info = patch.info ?? undefined
       for (const pid of patch.deletedPersonIds || []) delete nextPub.people[pid]
       for (const fid of patch.deletedFamilyIds || []) delete nextPub.families[fid]
-      // 被修改的人物行级版本 +1（与后端 JPA @Version 每次 UPDATE 递增一致），
-      // 否则后续单人原子保存会拿着旧版本号误报冲突。
-      for (const [pid, incoming] of Object.entries(patch.people || {})) {
-        const existing = nextPub.people[pid]
-        if (!existing) {
-          nextPub.people[pid] = {
-            ...incoming,
-            rowVersion: typeof incoming.rowVersion === 'number' ? incoming.rowVersion : 1,
-          }
-        } else {
-          const existingVersion = typeof existing.rowVersion === 'number' ? existing.rowVersion : 1
-          const changed = computePersonSignature(existing) !== computePersonSignature(incoming)
-          nextPub.people[pid] = {
-            ...incoming,
-            rowVersion: changed ? existingVersion + 1 : existingVersion,
-          }
-        }
-      }
+      Object.assign(nextPub.people, patch.people || {})
       Object.assign(nextPub.families, patch.families || {})
       return okResponse(
         config,
@@ -1043,8 +1111,8 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
             title: String(nextPub.title || '未命名族谱'),
             subtitle: String(nextPub.subtitle ?? ''),
             publication: nextPub,
-            settings: patch.settings,
-            info: patch.info === undefined ? undefined : patch.info,
+            settings: patch.settings ?? current.settings,
+            info: patch.info,
             expectedRevision: patch.revision,
           }),
         ),
@@ -1056,7 +1124,7 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       const pubId = Number(personMatch[1])
       const personId = decodeURIComponent(personMatch[2])
       const payload = parseJsonBody<PersonAtomicPayload>(config.data)
-      if (typeof payload.expectedPersonVersion !== 'number' || !Number.isFinite(payload.expectedPersonVersion)) {
+      if (!Number.isSafeInteger(payload.expectedPersonVersion) || payload.expectedPersonVersion < 0) {
         return businessErrorResponse(config, 400, '缺少人物版本号，无法保存')
       }
       const current = await store.loadPublication(pubId)
@@ -1065,7 +1133,6 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       if (!target) {
         throw new Error(`未找到人物：${personId}`)
       }
-      const nextVersion = payload.expectedPersonVersion + 1
       nextPub.people[personId] = {
         ...target,
         name: payload.name,
@@ -1083,7 +1150,6 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
         note: payload.note ?? undefined,
         highlightRole: (payload.highlightRole as PublicationData['people'][string]['highlightRole']) ?? undefined,
         avatarUrl: payload.avatarUrl || undefined,
-        rowVersion: nextVersion,
       }
       const saved = await withConflictTranslation(config, () =>
         store.savePublication(pubId, {
@@ -1095,7 +1161,7 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
           expectedPersonVersion: payload.expectedPersonVersion,
         }),
       )
-      return okResponse(config, { newRevision: saved.newRevision, personVersion: nextVersion })
+      return okResponse(config, { newRevision: saved.newRevision, personVersion: saved.personVersions[personId] })
     }
 
     const metaMatch = path.match(/^\/publications\/(\d+)\/metadata$/)

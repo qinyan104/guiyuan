@@ -3,6 +3,7 @@ import {
   buildPublicationPatch,
   computeEntitySignatures,
   computePersonSignature,
+  metadataSignatures,
   type PatchBaseline,
   stableSerialize,
 } from './publicationPatch'
@@ -63,16 +64,7 @@ export type PersonAtomicPlanInput = {
 
 /** 族谱级元数据签名；只含影响整体语义的字段，不含 revision/zoom。 */
 export function buildMetadataSignature(publication: PublicationData, settings: PublicationSettings): string {
-  // 缩放纯粹是可视化状态：带上 zoom 会让「滚轮缩放后再改资料」悄悄退化成整谱保存
-  const persistedSettings: Partial<PublicationSettings> = { ...settings }
-  delete persistedSettings.zoom
-  return stableSerialize({
-    title: publication.title,
-    subtitle: publication.subtitle,
-    info: publication.info ?? null,
-    focusFamilyId: publication.focusFamilyId ?? '',
-    settings: persistedSettings,
-  })
+  return JSON.stringify(metadataSignatures(publication, settings))
 }
 
 /**
@@ -139,7 +131,7 @@ export function planPersonAtomicSave(input: PersonAtomicPlanInput): PersonAtomic
   if (!personVersions || !structuralBaseline) return null
   if (buildMetadataSignature(publication, settings) !== metadataBaseline) return null
 
-  const currentSignatures = computeEntitySignatures(publication)
+  const currentSignatures = computeEntitySignatures(publication, settings)
   const draft = buildPublicationPatch(publication, settings, personBaseline, currentSignatures)
   if (draft.changedFamilyCount > 0) return null
   if (draft.deletedPersonCount > 0 || draft.deletedFamilyCount > 0) return null
@@ -183,5 +175,5 @@ export function advanceBaselineAfterPersonSave(
 ): PatchBaseline {
   const personSignatures = new Map(signaturesAtSend.personSignatures)
   personSignatures.set(personId, computePersonSignature({ ...personSnapshot, rowVersion: personVersion }))
-  return { personSignatures, familySignatures: new Map(signaturesAtSend.familySignatures) }
+  return { ...signaturesAtSend, personSignatures }
 }

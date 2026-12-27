@@ -138,7 +138,7 @@ class PublicationControllerWebTest {
             .andExpect(jsonPath("$.data.newRevision").value(4));
 
         verify(authorizationService).require(any(), eq(100L), eq(AccessPermission.EDIT));
-        verify(auditLogService).record(eq("testuser"), eq("UPDATE_PUB_PATCH"), any(), eq(100L));
+        verify(auditLogService).record("testuser", "UPDATE_PUB_PATCH", "增量保存族谱 #100", 100L);
     }
 
     @Test

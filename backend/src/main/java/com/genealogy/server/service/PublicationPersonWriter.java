@@ -61,6 +61,12 @@ public class PublicationPersonWriter {
     public void savePersonsAndFamilies(Long publicationId, PublicationData data,
                                        List<Person> existingPersons, List<Family> existingFamilies,
                                        boolean cloneReferencedPhotos) {
+        savePersonsAndFamilies(publicationId, data, existingPersons, existingFamilies, cloneReferencedPhotos, 0L);
+    }
+
+    void savePersonsAndFamilies(Long publicationId, PublicationData data,
+                                List<Person> existingPersons, List<Family> existingFamilies,
+                                boolean cloneReferencedPhotos, long initialPersonVersion) {
         validatePublicationData(data);
 
         Map<String, Person> remainingPeople = new HashMap<>();
@@ -76,7 +82,7 @@ public class PublicationPersonWriter {
 
                 Person entity = remainingPeople.remove(personId);
                 if (entity == null) {
-                    entity = newPerson(publicationId, personId, personData, cloneReferencedPhotos);
+                    entity = newPerson(publicationId, personId, personData, cloneReferencedPhotos, initialPersonVersion);
                 } else {
                     applyPersonData(entity, personData, cloneReferencedPhotos);
                 }
@@ -147,7 +153,7 @@ public class PublicationPersonWriter {
                            List<String> deletedFamilyIds,
                            List<Person> existingPersons,
                            List<Family> existingFamilies,
-                           boolean cloneReferencedPhotos) {
+                           boolean cloneReferencedPhotos, long initialPersonVersion) {
         Map<String, Person> personByPersonId = new HashMap<>();
         Map<String, Long> personIdToDbId = new HashMap<>();
         for (Person person : existingPersons) {
@@ -164,7 +170,7 @@ public class PublicationPersonWriter {
                 var personData = entry.getValue();
                 Person entity = personByPersonId.get(personId);
                 if (entity == null) {
-                    entity = newPerson(publicationId, personId, personData, cloneReferencedPhotos);
+                    entity = newPerson(publicationId, personId, personData, cloneReferencedPhotos, initialPersonVersion);
                 } else {
                     applyPersonData(entity, personData, cloneReferencedPhotos);
                 }
@@ -245,8 +251,10 @@ public class PublicationPersonWriter {
      * 此时未赋值的必填列（如 name）会直接触发约束错误，所以头像（依赖已存在的 id）只能放到 save 之后。
      */
     private Person newPerson(Long publicationId, String personId, com.genealogy.server.types.Person personData,
-                             boolean cloneReferencedPhotos) {
+                             boolean cloneReferencedPhotos, long initialPersonVersion) {
         Person entity = new Person();
+        // 已有族谱中的新增也可能是撤销删除。不能把重建行的令牌归零，让旧窗口误写。
+        if (initialPersonVersion > 0) entity.setRowVersion(initialPersonVersion);
         entity.setPublicationId(publicationId);
         entity.setPersonId(personId);
         applyPersonFields(entity, personData);

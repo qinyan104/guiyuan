@@ -106,7 +106,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
       options.publication,
       options.settings,
       patchBaseline,
-      computeEntitySignatures(options.publication),
+      computeEntitySignatures(options.publication, options.settings),
     )
     return (
       remainingPatch.changedEntityCount > 0 ||
@@ -116,7 +116,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
 
   /** 以当前文档为准建立增量同步基线（加载完成、冲突解决后调用）。 */
   function captureSyncBaseline() {
-    patchBaseline = computeEntitySignatures(options.publication)
+    patchBaseline = computeEntitySignatures(options.publication, options.settings)
     metadataBaseline = buildMetadataSignature(options.publication, options.settings)
     personVersions = collectPersonVersionTokens(options.publication)
     structuralBaseline = computeStructuralSignatures(options.publication)
@@ -162,7 +162,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     clearScheduledSave()
     serverSaveTimeout = setTimeout(() => {
       void saveToServer().catch(err => {
-        if (!personConflict.value && !asPublicationConflict(err)) {
+        if (syncStatus.value !== 'conflict' && !asPublicationConflict(err)) {
           syncStatus.value = 'error'
           const msg = err instanceof Error && err.message ? err.message : '未知错误'
           options.feedback.setError(`自动保存失败: ${msg}`)
@@ -226,7 +226,8 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     const signatureAtSaveStart = persistedSignature
     const baselineBeforeSave = patchBaseline
     // 必须在 await 之前取快照：请求在途期间用户仍可编辑，事后取会把在途修改误当成已同步
-    const signaturesAtSend = computeEntitySignatures(options.publication)
+    const revisionAtSend = options.serverRevision.value
+    const signaturesAtSend = computeEntitySignatures(options.publication, options.settings)
     const patchDraft = baselineBeforeSave
       ? buildPublicationPatch(options.publication, options.settings, baselineBeforeSave, signaturesAtSend)
       : null
@@ -250,7 +251,7 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
     const metadataAtSend = buildMetadataSignature(options.publication, options.settings)
 
     try {
-      options.publication.revision = options.serverRevision.value ?? 0
+      options.publication.revision = revisionAtSend ?? 0
       if (atomicPlan) {
         const saved = await updatePublicationPerson(currentPublicationId, atomicPlan.personId, atomicPlan.payload)
         // 防止路由切换（含 A->B->A 往返）后旧请求返回覆盖新加载族谱的修订号与同步状态
@@ -265,8 +266,12 @@ export function usePublicationPersistence(options: PublicationPersistenceOptions
         }
         // 令牌表只按服务端确认的值前移，不受撤销栈影响
         personVersions.set(atomicPlan.personId, personVersion)
-        options.serverRevision.value = saved.newRevision
-        options.publication.revision = saved.newRevision
+        // 只有连续修订才能证明没有漏掉其他写入。跳号后仍允许独立的人物 CAS，
+        // 但补丁、全量保存和草稿都必须沿用最后确认的整谱版本。
+        if (revisionAtSend !== null && saved.newRevision === revisionAtSend + 1) {
+          options.serverRevision.value = saved.newRevision
+        }
+        options.publication.revision = options.serverRevision.value ?? 0
         // 只推进已提交的人物资料；重试前或请求在途的其他编辑仍需另行保存。
         patchBaseline = advanceBaselineAfterPersonSave(
           baselineBeforeSave ?? signaturesAtSend,

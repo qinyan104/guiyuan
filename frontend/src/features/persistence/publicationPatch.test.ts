@@ -34,8 +34,13 @@ function createPublication(): PublicationData {
   }
 }
 
-function draftFor(publication: PublicationData, baseline = computeEntitySignatures(publication)) {
-  return buildPublicationPatch(publication, defaultSettings, baseline, computeEntitySignatures(publication))
+function draftFor(publication: PublicationData, baseline = computeEntitySignatures(publication, defaultSettings)) {
+  return buildPublicationPatch(
+    publication,
+    defaultSettings,
+    baseline,
+    computeEntitySignatures(publication, defaultSettings),
+  )
 }
 
 describe('computeEntitySignatures', () => {
@@ -45,20 +50,22 @@ describe('computeEntitySignatures', () => {
     const publicationA = { ...createPublication(), people: { p1: a } }
     const publicationB = { ...createPublication(), people: { p1: b } }
 
-    expect(computeEntitySignatures(publicationA).personSignatures.get('p1')).toBe(
-      computeEntitySignatures(publicationB).personSignatures.get('p1'),
+    expect(computeEntitySignatures(publicationA, defaultSettings).personSignatures.get('p1')).toBe(
+      computeEntitySignatures(publicationB, defaultSettings).personSignatures.get('p1'),
     )
   })
 
   it('内容不同则签名不同（含嵌套对象）', () => {
-    const base = computeEntitySignatures(createPublication())
+    const base = computeEntitySignatures(createPublication(), defaultSettings)
     const changed = createPublication()
     changed.people.p1.mountPointTarget = {
       publicationId: 7,
       mountSummary: { publicationId: 7, personCount: 12 },
     }
 
-    expect(computeEntitySignatures(changed).personSignatures.get('p1')).not.toBe(base.personSignatures.get('p1'))
+    expect(computeEntitySignatures(changed, defaultSettings).personSignatures.get('p1')).not.toBe(
+      base.personSignatures.get('p1'),
+    )
   })
 })
 
@@ -78,7 +85,7 @@ describe('buildPublicationPatch', () => {
 
   it('只发送改动过的人物', () => {
     const publication = createPublication()
-    const baseline = computeEntitySignatures(publication)
+    const baseline = computeEntitySignatures(publication, defaultSettings)
     publication.people.p2 = { ...publication.people.p2, name: '二世改名' }
 
     const draft = draftFor(publication, baseline)
@@ -92,7 +99,7 @@ describe('buildPublicationPatch', () => {
 
   it('识别新增人物与新增家庭', () => {
     const publication = createPublication()
-    const baseline = computeEntitySignatures(publication)
+    const baseline = computeEntitySignatures(publication, defaultSettings)
     publication.people.p3 = person('p3', '三世')
     publication.families.f2 = family('f2', ['p3'])
 
@@ -105,7 +112,7 @@ describe('buildPublicationPatch', () => {
 
   it('识别删除的人物与家庭', () => {
     const publication = createPublication()
-    const baseline = computeEntitySignatures(publication)
+    const baseline = computeEntitySignatures(publication, defaultSettings)
     delete publication.people.p2
     delete publication.families.f1
 
@@ -119,7 +126,7 @@ describe('buildPublicationPatch', () => {
 
   it('原地修改家庭的成员数组也会被发现', () => {
     const publication = createPublication()
-    const baseline = computeEntitySignatures(publication)
+    const baseline = computeEntitySignatures(publication, defaultSettings)
     publication.families.f1.children.push('p2')
 
     const draft = draftFor(publication, baseline)
@@ -128,15 +135,42 @@ describe('buildPublicationPatch', () => {
     expect(draft.patch.families.f1.children).toEqual(['p2'])
   })
 
-  it('携带版本号与元数据，便于服务端做乐观锁校验', () => {
+  it('只添加孩子时保留版本号，省略全部元数据', () => {
     const publication = createPublication()
-    const draft = draftFor(publication)
-
+    const baseline = computeEntitySignatures(publication, defaultSettings)
+    publication.people.p3 = person('p3', '孩子')
+    publication.families.f1.children.push('p3')
+    const draft = draftFor(publication, baseline)
     expect(draft.patch.revision).toBe(3)
-    expect(draft.patch.title).toBe('测试族谱')
-    expect(draft.patch.focusFamilyId).toBe('f1')
-    expect(draft.patch.settings).toBe(defaultSettings)
-    expect(draft.patch.info).toBeNull()
+    for (const field of ['title', 'subtitle', 'focusFamilyId', 'info', 'settings']) {
+      expect(draft.patch).not.toHaveProperty(field)
+    }
+  })
+
+  it('仅清空副标题时发送空串，忽略缩放；原地改动信息或设置也可检测', () => {
+    const publication = createPublication()
+    publication.subtitle = '旧副标题'
+    publication.info = { description: '旧简介' }
+    const settings = { ...defaultSettings }
+    const baseline = computeEntitySignatures(publication, settings)
+    const patch = () =>
+      buildPublicationPatch(publication, settings, baseline, computeEntitySignatures(publication, settings)).patch
+    publication.subtitle = ''
+    settings.zoom += 1
+    expect(patch()).toEqual({
+      revision: 3,
+      subtitle: '',
+      people: {},
+      families: {},
+      deletedPersonIds: [],
+      deletedFamilyIds: [],
+    })
+    publication.info.description = '新简介'
+    publication.focusFamilyId = ''
+    settings.cardWidth += 1
+    expect(patch()).toMatchObject({ info: { description: '新简介' }, focusFamilyId: '', settings })
+    delete publication.info
+    expect(JSON.parse(JSON.stringify(patch())).info).toEqual({})
   })
 })
 

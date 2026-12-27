@@ -204,7 +204,7 @@ public class PublicationService {
                 document,
                 existingPersons,
                 familyRepository.findByPublicationId(publicationId),
-                false
+                false, Math.incrementExact(expectedRevision)
         );
         publicationRepository.flush();
 
@@ -280,7 +280,7 @@ public class PublicationService {
                 patch.getDeletedFamilyIds(),
                 existingPersons,
                 existingFamilies,
-                false
+                false, Math.incrementExact(patch.getRevision())
         );
 
         if (patch.getTitle() != null) {
