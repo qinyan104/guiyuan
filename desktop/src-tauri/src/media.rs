@@ -2,9 +2,10 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 const MAX_PHOTO_BYTES: usize = 10 * 1024 * 1024;
+const MAX_BASE64_LEN: usize = MAX_PHOTO_BYTES.div_ceil(3) * 4;
 
 pub struct StoredMedia {
     pub relative_path: String,
@@ -28,6 +29,12 @@ fn sniff_image_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.len() >= 2 && bytes.starts_with(b"BM") {
         return Some("image/bmp");
     }
+    if bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && (&bytes[8..12] == b"avif" || &bytes[8..12] == b"avis" || &bytes[8..12] == b"mif1")
+    {
+        return Some("image/avif");
+    }
     None
 }
 
@@ -43,22 +50,48 @@ fn extension_for_mime(mime: &str) -> Result<&'static str, String> {
     }
 }
 
+fn resolve_safe_media_path(media_dir: &Path, relative_path: &str) -> Result<PathBuf, String> {
+    if relative_path.is_empty()
+        || relative_path.contains('\0')
+        || relative_path.contains('/')
+        || relative_path.contains('\\')
+    {
+        return Err("非法的媒体文件路径".to_string());
+    }
+    let rel = Path::new(relative_path);
+    let mut components = rel.components();
+    match (components.next(), components.next()) {
+        (Some(Component::Normal(_)), None) => {}
+        _ => return Err("非法的媒体文件路径".to_string()),
+    }
+    Ok(media_dir.join(rel))
+}
+
 fn decode_data_url(data_url: &str, fallback_mime: &str) -> Result<(String, Vec<u8>), String> {
-    let (mime, b64) = if let Some(rest) = data_url.strip_prefix("data:") {
+    let (declared_mime, b64) = if let Some(rest) = data_url.strip_prefix("data:") {
         let (meta, body) = rest
             .split_once(',')
             .ok_or_else(|| "无效的图片 Data URL".to_string())?;
         let mime = meta
             .split(';')
             .next()
+            .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or(fallback_mime);
+            .unwrap_or(fallback_mime.trim());
         (mime.to_string(), body)
     } else {
-        (fallback_mime.to_string(), data_url)
+        (fallback_mime.trim().to_string(), data_url)
     };
 
-    let compact: String = b64.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut compact = String::with_capacity(b64.len().min(MAX_BASE64_LEN + 4));
+    for ch in b64.chars() {
+        if !ch.is_whitespace() {
+            if compact.len() >= MAX_BASE64_LEN {
+                return Err("单张图片不能超过 10MB".to_string());
+            }
+            compact.push(ch);
+        }
+    }
     let bytes = STANDARD
         .decode(compact.as_bytes())
         .map_err(|_| "图片 Base64 解码失败".to_string())?;
@@ -68,17 +101,19 @@ fn decode_data_url(data_url: &str, fallback_mime: &str) -> Result<(String, Vec<u
     if bytes.len() > MAX_PHOTO_BYTES {
         return Err("单张图片不能超过 10MB".to_string());
     }
-    let resolved_mime = if extension_for_mime(&mime).is_ok() {
-        mime
-    } else if let Some(sniffed) = sniff_image_mime(&bytes) {
+    let resolved_mime = if let Some(sniffed) = sniff_image_mime(&bytes) {
         sniffed.to_string()
     } else {
-        mime
+        return Err(format!("图片内容损坏或格式不受支持：{declared_mime}"));
     };
     Ok((resolved_mime, bytes))
 }
 
-pub fn save_data_url(media_dir: &Path, data_url: &str, fallback_mime: &str) -> Result<StoredMedia, String> {
+pub fn save_data_url(
+    media_dir: &Path,
+    data_url: &str,
+    fallback_mime: &str,
+) -> Result<StoredMedia, String> {
     let (mime, bytes) = decode_data_url(data_url, fallback_mime)?;
     let ext = extension_for_mime(&mime)?;
     let hash = format!("{:x}", Sha256::digest(&bytes));
@@ -86,7 +121,15 @@ pub fn save_data_url(media_dir: &Path, data_url: &str, fallback_mime: &str) -> R
     fs::create_dir_all(media_dir).map_err(|e| format!("无法创建媒体目录：{e}"))?;
     let target: PathBuf = media_dir.join(&filename);
     if !target.exists() {
-        fs::write(&target, &bytes).map_err(|e| format!("写入图片失败：{e}"))?;
+        let tmp_name = format!(".{filename}.{}.tmp", std::process::id());
+        let tmp_path = media_dir.join(tmp_name);
+        fs::write(&tmp_path, &bytes).map_err(|e| format!("写入图片失败：{e}"))?;
+        if let Err(err) = fs::rename(&tmp_path, &target) {
+            let _ = fs::remove_file(&tmp_path);
+            if !target.exists() {
+                return Err(format!("写入图片失败：{err}"));
+            }
+        }
     }
     Ok(StoredMedia {
         relative_path: filename,
@@ -95,15 +138,30 @@ pub fn save_data_url(media_dir: &Path, data_url: &str, fallback_mime: &str) -> R
     })
 }
 
-pub fn load_as_data_url(media_dir: &Path, relative_path: &str, mime_type: &str) -> Result<String, String> {
-    let path = media_dir.join(relative_path);
+pub fn load_as_data_url(
+    media_dir: &Path,
+    relative_path: &str,
+    mime_type: &str,
+) -> Result<String, String> {
+    let path = resolve_safe_media_path(media_dir, relative_path)?;
+    if let (Ok(canon_dir), Ok(canon_file)) = (media_dir.canonicalize(), path.canonicalize()) {
+        if !canon_file.starts_with(&canon_dir) {
+            return Err("非法的媒体文件路径".to_string());
+        }
+    }
     let bytes = fs::read(&path).map_err(|e| format!("读取本地图片失败：{e}"))?;
     Ok(format!("data:{mime_type};base64,{}", STANDARD.encode(bytes)))
 }
 
 pub fn remove_media_file(media_dir: &Path, relative_path: &str) {
-    let path = media_dir.join(relative_path);
-    let _ = fs::remove_file(path);
+    let Ok(path) = resolve_safe_media_path(media_dir, relative_path) else {
+        return;
+    };
+    if let Ok(meta) = fs::symlink_metadata(&path) {
+        if meta.file_type().is_file() {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -134,9 +192,112 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_mime() {
+    fn sniffs_all_supported_image_formats_and_overrides_spoofed_mime() {
+        let dir = tempdir().unwrap();
+
+        // JPEG magic bytes labeled as image/png -> sniffed as image/jpeg
+        let jpeg_b64 = STANDARD.encode([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+        let stored_jpg = save_data_url(
+            dir.path(),
+            &format!("data:image/png;base64,{jpeg_b64}"),
+            "image/png",
+        )
+        .unwrap();
+        assert_eq!(stored_jpg.mime_type, "image/jpeg");
+        assert!(stored_jpg.relative_path.ends_with(".jpg"));
+
+        // WebP magic bytes
+        let webp_b64 = STANDARD.encode(b"RIFF\x24\x00\x00\x00WEBP");
+        let stored_webp = save_data_url(dir.path(), &webp_b64, "application/octet-stream").unwrap();
+        assert_eq!(stored_webp.mime_type, "image/webp");
+        assert!(stored_webp.relative_path.ends_with(".webp"));
+
+        // GIF magic bytes
+        let gif_b64 = STANDARD.encode(b"GIF89a\x01\x00");
+        let stored_gif = save_data_url(dir.path(), &gif_b64, "").unwrap();
+        assert_eq!(stored_gif.mime_type, "image/gif");
+
+        // BMP magic bytes
+        let bmp_b64 = STANDARD.encode(b"BM\x00\x00");
+        let stored_bmp = save_data_url(dir.path(), &bmp_b64, "").unwrap();
+        assert_eq!(stored_bmp.mime_type, "image/bmp");
+
+        // AVIF magic bytes
+        let avif_b64 = STANDARD.encode(b"\x00\x00\x00\x1cftypavif");
+        let stored_avif = save_data_url(dir.path(), &avif_b64, "image/avif").unwrap();
+        assert_eq!(stored_avif.mime_type, "image/avif");
+        assert!(stored_avif.relative_path.ends_with(".avif"));
+    }
+
+    #[test]
+    fn rejects_unsupported_mime_and_spoofed_non_image_payload() {
         let dir = tempdir().unwrap();
         let err = save_data_url(dir.path(), "data:image/svg+xml;base64,PHN2Zz4=", "image/svg+xml");
         assert!(err.is_err());
+
+        // SVG/HTML masquerading as image/png must be rejected
+        let spoofed = save_data_url(
+            dir.path(),
+            "data:image/png;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+            "image/png",
+        );
+        assert!(spoofed.is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_base64_empty_and_oversized_images() {
+        let dir = tempdir().unwrap();
+
+        // Malformed data URL without comma
+        assert!(save_data_url(dir.path(), "data:image/png;base64", "image/png").is_err());
+
+        // Malformed base64 characters
+        assert!(save_data_url(dir.path(), "data:image/png;base64,!!!not-base64!!!", "image/png").is_err());
+
+        // Empty payload
+        assert!(save_data_url(dir.path(), "data:image/png;base64,", "image/png").is_err());
+
+        // Oversized (> 10MB)
+        let mut oversized = vec![0u8; MAX_PHOTO_BYTES + 1];
+        oversized[..8].copy_from_slice(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        let oversized_b64 = STANDARD.encode(&oversized);
+        let err = save_data_url(
+            dir.path(),
+            &format!("data:image/png;base64,{oversized_b64}"),
+            "image/png",
+        );
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn blocks_path_traversal_on_load_and_remove() {
+        let root = tempdir().unwrap();
+        let media_dir = root.path().join("media");
+        fs::create_dir_all(&media_dir).unwrap();
+        let outside_file = root.path().join("secret.txt");
+        fs::write(&outside_file, b"top-secret").unwrap();
+
+        let bad_paths = [
+            "../secret.txt",
+            "..\\secret.txt",
+            "sub/file.png",
+            "sub\\file.png",
+            "",
+            ".",
+            "..",
+            outside_file.to_str().unwrap(),
+        ];
+
+        for bad in bad_paths {
+            assert!(
+                load_as_data_url(&media_dir, bad, "image/png").is_err(),
+                "load_as_data_url should reject {bad:?}"
+            );
+            remove_media_file(&media_dir, bad);
+        }
+
+        // Outside file must remain untouched
+        assert!(outside_file.exists());
+        assert_eq!(fs::read(&outside_file).unwrap(), b"top-secret");
     }
 }

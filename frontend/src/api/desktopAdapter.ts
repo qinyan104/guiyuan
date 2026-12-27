@@ -20,7 +20,10 @@ export type DesktopRequestAdapter = (config: DesktopRequestConfig) => Promise<De
 import { defaultSettings } from '../data/sampleFamily'
 import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
 import type { PublicationPatchBody } from '../features/persistence/publicationPatch'
-import type { PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
+import type { ValidationFinding } from '../features/validation/validationApi'
+import { findUnreachedPeople } from '../lib/unreachedPeople'
+import type { Person, PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
+import type { ConsistencyIssue, ConsistencyReport } from './admin'
 import { isTauriDesktop, tauriInvoke } from './desktopMode'
 import type { FamilyPhotoItem, FamilyPhotoTagItem } from './gallery'
 import type { PublicationLoadResult, PublicationSummary } from './publication'
@@ -512,15 +515,148 @@ function fileToDataUrl(file: Blob): Promise<string> {
 }
 
 function dataUrlToBlob(dataUrl: string, fallbackMime: string): Blob {
-  const match = dataUrl.match(/^data:([^;]+);base64,(.*)$/)
+  const match = dataUrl.match(/^data:([^;,]+)(?:;[^,]*)?;base64,([\s\S]*)$/)
   const mime = match?.[1] || fallbackMime || 'application/octet-stream'
-  const b64 = match?.[2] || ''
+  const b64 = (match?.[2] || '').replace(/\s+/g, '')
   const binary = atob(b64)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i)
   }
   return new Blob([bytes], { type: mime })
+}
+
+function extractYear(explicitYear?: number | null, dateText?: string | null): number | null {
+  if (typeof explicitYear === 'number' && Number.isFinite(explicitYear) && explicitYear > 0) {
+    return explicitYear
+  }
+  if (!dateText) return null
+  const m = dateText.match(/(\d{4})/)
+  return m ? Number(m[1]) : null
+}
+
+function validatePublicationLocally(pub: PublicationData, targetPersonId?: string): ValidationFinding[] {
+  const findings: ValidationFinding[] = []
+  const people = pub.people || {}
+  const families = pub.families || {}
+
+  const pushIfMatches = (finding: ValidationFinding) => {
+    if (!targetPersonId || finding.personId === targetPersonId) {
+      findings.push(finding)
+    }
+  }
+
+  for (const person of Object.values(people) as Person[]) {
+    if (!person.name || !person.name.trim()) {
+      pushIfMatches({
+        severity: 'ERROR',
+        ruleId: 'MISSING_NAME',
+        personId: person.id,
+        familyId: null,
+        message: '存在未填写姓名的人物节点',
+        suggestion: '请打开人物编辑器补充姓名',
+      })
+    }
+
+    const birthYear = extractYear(person.birthYear, person.birth)
+    const deathYear = extractYear(person.deathYear, person.death)
+    if (birthYear !== null && deathYear !== null) {
+      if (deathYear < birthYear) {
+        pushIfMatches({
+          severity: 'ERROR',
+          ruleId: 'DEATH_BEFORE_BIRTH',
+          personId: person.id,
+          familyId: null,
+          message: `「${person.name || person.id}」的卒年（${deathYear}）早于生年（${birthYear}）`,
+          suggestion: '请核对生卒年份',
+        })
+      } else if (deathYear - birthYear > 130) {
+        pushIfMatches({
+          severity: 'WARNING',
+          ruleId: 'IMPLAUSIBLE_AGE',
+          personId: person.id,
+          familyId: null,
+          message: `「${person.name || person.id}」的享年跨度超过 130 岁（${birthYear}-${deathYear}）`,
+          suggestion: '请核对生卒年份是否误录',
+        })
+      }
+    }
+  }
+
+  for (const family of Object.values(families)) {
+    const adultIds = family.adults || []
+    const childIds = family.children || []
+    for (const parentId of adultIds) {
+      const parent = people[parentId]
+      if (!parent) continue
+      const parentBirth = extractYear(parent.birthYear, parent.birth)
+      if (parentBirth === null) continue
+      for (const childId of childIds) {
+        const child = people[childId]
+        if (!child) continue
+        const childBirth = extractYear(child.birthYear, child.birth)
+        if (childBirth === null) continue
+        if (childBirth <= parentBirth) {
+          pushIfMatches({
+            severity: 'ERROR',
+            ruleId: 'PARENT_YOUNGER_THAN_CHILD',
+            personId: child.id,
+            familyId: family.id,
+            message: `「${child.name || child.id}」（${childBirth}）的出生年份不晚于父/母「${parent.name || parent.id}」（${parentBirth}）`,
+            suggestion: '请核对两代人的出生年份或亲子关系',
+          })
+        } else if (childBirth - parentBirth < 12) {
+          pushIfMatches({
+            severity: 'WARNING',
+            ruleId: 'PARENT_AGE_TOO_YOUNG',
+            personId: child.id,
+            familyId: family.id,
+            message: `父/母「${parent.name || parent.id}」生育「${child.name || child.id}」时仅 ${childBirth - parentBirth} 岁`,
+            suggestion: '请核对出生年份是否准确',
+          })
+        }
+      }
+    }
+  }
+
+  const { unreachedPersonIds } = findUnreachedPeople(pub)
+  for (const pid of unreachedPersonIds) {
+    const person = people[pid]
+    if (!person) continue
+    pushIfMatches({
+      severity: 'INFO',
+      ruleId: 'UNREACHED_PERSON',
+      personId: pid,
+      familyId: null,
+      message: `「${person.name || pid}」尚未接入主世系图`,
+      suggestion: '可在人物编辑器中关联父母或配偶将其接入主图',
+    })
+  }
+
+  return findings
+}
+
+async function checkLocalConsistency(store: DesktopStorageBackend): Promise<ConsistencyReport> {
+  const issues: ConsistencyIssue[] = []
+  const summaries = await store.listPublications()
+  for (const summary of summaries) {
+    const loaded = await store.loadPublication(summary.id)
+    const people = loaded.publication.people || {}
+    const families = loaded.publication.families || {}
+    for (const family of Object.values(families)) {
+      for (const pid of [...(family.adults || []), ...(family.children || [])]) {
+        if (!people[pid]) {
+          issues.push({
+            type: 'DANGLING_FAMILY_MEMBER',
+            personId: pid,
+            personName: pid,
+            detail: `族谱「${summary.title}」的家庭 ${family.id} 引用了不存在的人物 ${pid}`,
+          })
+        }
+      }
+    }
+  }
+  return { totalIssues: issues.length, issues }
 }
 
 function parseJsonBody<T>(data: unknown): T {
@@ -568,6 +704,16 @@ function okResponse<T>(config: DesktopRequestConfig, data: T, message = 'ok'): D
   }
 }
 
+function businessErrorResponse(config: DesktopRequestConfig, code: number, message: string): DesktopResponse {
+  return {
+    data: { code, message, data: null },
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+  }
+}
+
 function rawResponse<T>(config: DesktopRequestConfig, data: T): DesktopResponse {
   return {
     data,
@@ -601,10 +747,17 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       return okResponse(config, {
         id: 1,
         username: '本地用户',
+        nickname: '本地用户',
         displayName: '本地用户',
         role: 'USER',
         avatarUrl: '',
       })
+    }
+    if (method === 'GET' && path === '/profile/me') {
+      return businessErrorResponse(config, 404, '离线桌面模式未启用在线人物认领')
+    }
+    if (path === '/profile/me' || path === '/profile/me/name' || path.startsWith('/user/')) {
+      return businessErrorResponse(config, 400, '离线桌面模式不支持云端账户信息修改')
     }
     if (method === 'GET' && path === '/profile/avatars') {
       return okResponse(config, {})
@@ -909,23 +1062,54 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       return okResponse(config, { filename: file instanceof File ? file.name : 'backup.sql' }, msg)
     }
     if (method === 'GET' && path === '/admin/check-consistency') {
-      return okResponse(config, { totalIssues: 0, issues: [] })
+      return okResponse(config, await checkLocalConsistency(store))
+    }
+
+    // 6.6 Local offline genealogy validation
+    const validationPersonMatch = path.match(/^\/publications\/(\d+)\/validation\/person\/([^/]+)$/)
+    if (validationPersonMatch && method === 'GET') {
+      const loaded = await store.loadPublication(Number(validationPersonMatch[1]))
+      return okResponse(
+        config,
+        validatePublicationLocally(loaded.publication, decodeURIComponent(validationPersonMatch[2])),
+      )
+    }
+    const validationPubMatch = path.match(/^\/publications\/(\d+)\/validation$/)
+    if (validationPubMatch && method === 'GET') {
+      const loaded = await store.loadPublication(Number(validationPubMatch[1]))
+      return okResponse(config, validatePublicationLocally(loaded.publication))
     }
 
     // 7. Graceful offline stubs for online-only endpoints
+    if (method === 'GET' && /^\/publications\/\d+\/mount-source$/.test(path)) {
+      return businessErrorResponse(config, 404, '离线桌面模式不支持支谱挂载')
+    }
     if (method === 'GET' && (path.includes('/activity') || path.includes('/audit-logs'))) {
       return okResponse(config, { items: [], content: [], totalElements: 0, total: 0 })
     }
     if (
       method === 'GET' &&
-      (path.includes('/access') ||
+      (path === '/admin/logs' ||
+        /^\/publications\/\d+\/history$/.test(path) ||
+        path.includes('/access') ||
         path.includes('/shares') ||
         path.includes('/change-requests') ||
+        path.includes('/sync-requests') ||
+        path.includes('/reviews') ||
         path.includes('/claims') ||
-        path.includes('/branch') ||
-        path.includes('/validation'))
+        path.includes('/branch'))
     ) {
       return okResponse(config, [])
+    }
+    if (
+      method !== 'GET' &&
+      (path.includes('/claims') ||
+        path.includes('/branches/') ||
+        path.includes('/sync-requests') ||
+        path.includes('/shares') ||
+        path.includes('/access'))
+    ) {
+      return businessErrorResponse(config, 400, '离线桌面模式不支持此在线协作功能')
     }
 
     return okResponse(config, null)

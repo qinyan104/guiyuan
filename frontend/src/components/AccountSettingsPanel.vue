@@ -61,6 +61,8 @@ const profileNameDraft = ref('')
 const originalProfileName = ref('')
 
 onMounted(async () => {
+  if (isDesktopMode()) return
+
   try {
     const account = await getMyAccount()
     if (account.avatarUrl) {
@@ -251,7 +253,7 @@ async function handleRestore() {
     <!-- 顶部精简分段切换 -->
     <div
       class="grid rounded-md border border-border bg-muted/60 p-0.5"
-      :class="tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'"
+      :class="tabs.length === 3 ? 'grid-cols-3' : tabs.length === 1 ? 'grid-cols-1' : 'grid-cols-2'"
       role="tablist"
       aria-label="账户设置分类"
     >
@@ -390,7 +392,12 @@ async function handleRestore() {
         <div class="min-w-0">
           <div class="text-sm font-medium text-foreground">数据库 SQL 导出</div>
           <p class="mt-0.5 mb-0 text-xs" :class="backupError ? 'text-destructive' : 'text-muted-foreground'">
-            {{ backupError || '导出完整数据库 SQL 归档文件。不含照片；完整备份还需备份上传文件卷。' }}
+            {{
+              backupError ||
+                (isDesktopMode()
+                  ? '导出本地离线数据库完整 SQL 归档文件。'
+                  : '导出完整数据库 SQL 归档文件。不含照片；完整备份还需备份上传文件卷。')
+            }}
           </p>
         </div>
         <BaseButton variant="secondary" size="sm" :disabled="backupLoading" @click="handleBackup">

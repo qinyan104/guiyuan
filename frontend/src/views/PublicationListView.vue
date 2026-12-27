@@ -360,9 +360,15 @@ async function handleViewSample(sample: (typeof builtinSamples)[0]) {
           class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-3"
         >
           <div class="min-w-0">
-            <div class="text-sm font-medium text-foreground">导入已有家谱（JSON / GEDCOM）</div>
+            <div class="text-sm font-medium text-foreground">
+              {{ isDesktopMode() ? '导入已有家谱（JSON）' : '导入已有家谱（JSON / GEDCOM）' }}
+            </div>
             <p class="mt-0.5 mb-0 text-xs leading-relaxed text-muted-foreground">
-              导入需要在族谱画布内进行：先创建或打开一部族谱，再从画布顶部的「导入」选择 JSON 或 GEDCOM 文件。
+              {{
+                isDesktopMode()
+                  ? '导入需要在族谱画布内进行：先创建或打开一部族谱，再从画布顶部的「导入」选择 JSON 文件。'
+                  : '导入需要在族谱画布内进行：先创建或打开一部族谱，再从画布顶部的「导入」选择 JSON 或 GEDCOM 文件。'
+              }}
             </p>
           </div>
           <BaseButton variant="primary" size="sm" @click="dialogError = ''; showCreateDialog = true">

@@ -204,8 +204,17 @@ router.beforeEach(async to => {
     if (!getToken()) {
       await bootstrapAuthSession()
     }
-    if (to.name === 'landing' || to.name === 'login') {
+    if (
+      to.name === 'landing' ||
+      to.name === 'login' ||
+      to.name === 'register' ||
+      to.name === 'profile-edit' ||
+      to.meta.admin
+    ) {
       return { name: 'publications' }
+    }
+    if (to.name === 'publication-activity') {
+      return { name: 'workbench', params: { id: to.params.id } }
     }
     return
   }

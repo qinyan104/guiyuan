@@ -14,6 +14,7 @@ import PersonBasicInfoSection from './PersonBasicInfoSection.vue'
 import PersonRelativesSection, { type ChildOrderItem, type ParentFamilyItem } from './PersonRelativesSection.vue'
 import type { ChildRelationType, FamilyBranchMode, Gender, Person } from '../types/family'
 import { createClaimInvite } from '../api/claim'
+import { isDesktopMode } from '../api/desktopMode'
 import { uploadPhoto, getPhotoUrl } from '../api/photo'
 
 interface PersonDetailItem {
@@ -375,7 +376,7 @@ onBeforeUnmount(() => {
 
               <!-- Group 4: Branch & Collaboration -->
               <section class="flex flex-col gap-3 pt-5">
-                <h4 class="m-0 text-xs font-semibold text-foreground">支系与协作</h4>
+                <h4 class="m-0 text-xs font-semibold text-foreground">{{ isDesktopMode() ? '支系操作' : '支系与协作' }}</h4>
                 <div class="flex flex-wrap gap-2">
                   <BaseButton
                     size="sm"
@@ -432,11 +433,11 @@ onBeforeUnmount(() => {
                   </BaseButton>
                 </div>
 
-                <BranchMountManager :person="person" :publicationId="publicationId" />
-                <BranchSyncPanel :publicationId="publicationId" />
+                <BranchMountManager v-if="!isDesktopMode()" :person="person" :publicationId="publicationId" />
+                <BranchSyncPanel v-if="!isDesktopMode()" :publicationId="publicationId" />
 
                 <div
-                  v-if="publicationId && person.dbId && !person.deceased"
+                  v-if="!isDesktopMode() && publicationId && person.dbId && !person.deceased"
                   class="flex flex-wrap items-center gap-2 pt-1"
                 >
                   <BaseButton

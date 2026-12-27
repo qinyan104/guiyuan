@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { getPublication, listPublications } from '../api/publication'
+import { isDesktopMode } from '../api/desktopMode'
 import { getUserErrorMessage } from '../api/http'
 import { listClaims } from '../api/claim'
 import { getUsername } from '../api/tokenStore'
@@ -316,6 +317,7 @@ watch(
 )
 
 async function detectViewerPerson() {
+  if (isDesktopMode()) return
   const username = getUsername()
   if (!username || !serverPublicationId.value) return
   try {
