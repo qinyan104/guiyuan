@@ -1,21 +1,8 @@
 name: Desktop Build
 
 on:
-  push:
-    branches:
-      - feat/desktop-monorepo
-      - main
-    paths:
-      - 'packages/core/**'
-      - 'frontend/**'
-      - 'desktop/**'
-      - '.github/workflows/desktop-build.yml'
-  pull_request:
-    paths:
-      - 'packages/core/**'
-      - 'frontend/**'
-      - 'desktop/**'
-      - '.github/workflows/desktop-build.yml'
+  # 已暂停自动触发（桌面版暂未正式发布，避免每次 push/PR 重复耗时打包）。
+  # 需要构建安装包时：GitHub → Actions → Desktop Build → Run workflow。
   workflow_dispatch:
 
 jobs:
