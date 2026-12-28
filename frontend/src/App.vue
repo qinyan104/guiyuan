@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { bootstrapAuthSession } from './api/authSession'
+import { resetDemoStorage } from './api/desktopAdapter'
+import { isDemoMode } from './api/desktopMode'
 import { getAccessToken } from './api/tokenStore'
 import CommandKPalette from './components/CommandKPalette.vue'
 import BaseDialog from './components/BaseDialog.vue'
@@ -13,10 +15,15 @@ const route = useRoute()
 
 const authReady = ref(false)
 const conflictMessage = ref<string | null>(null)
+const demoMode = isDemoMode()
 const browserWindow = globalThis.window
 
 function handleReload() {
   browserWindow.location.reload()
+}
+
+function handleResetDemo() {
+  resetDemoStorage()
 }
 
 function handleConcurrencyConflict(event: Event) {
@@ -63,6 +70,12 @@ onBeforeUnmount(() => {
   <ToastHost />
   <CommandKPalette />
 
+  <!-- 在线演示模式提示条（仅 build:demo 时渲染） -->
+  <div v-if="demoMode" class="demo-mode-badge" role="status" aria-live="polite">
+    <span>演示模式 · 数据仅存浏览器本地</span>
+    <button type="button" class="demo-mode-reset" @click="handleResetDemo">重置示例</button>
+  </div>
+
   <!-- 并发冲突弹窗 -->
   <BaseDialog :visible="!!conflictMessage" title="数据版本冲突" zIndex="var(--z-critical)" @update:visible="conflictMessage = null">
     <p style="color: var(--color-neutral-7); margin: 0 0 16px; text-align: center;">{{ conflictMessage }}</p>
@@ -107,5 +120,32 @@ onBeforeUnmount(() => {
 
 @keyframes app-spin {
   to { transform: rotate(360deg); }
+}
+
+.demo-mode-badge {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: var(--z-popover);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-neutral-4);
+  background: var(--color-neutral-1);
+  color: var(--color-neutral-7);
+  font-size: var(--text-copy-13);
+  box-shadow: var(--shadow-sm);
+}
+
+.demo-mode-reset {
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: var(--text-copy-13);
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
 }
 </style>

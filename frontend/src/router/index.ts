@@ -1,7 +1,7 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHashHistory, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { getToken, isAdmin } from '../api/auth'
 import { bootstrapAuthSession } from '../api/authSession'
-import { isDesktopMode } from '../api/desktopMode'
+import { isDemoMode, isDesktopMode } from '../api/desktopMode'
 import AdminLayout from '../views/AdminLayout.vue'
 import DashboardView from '../views/DashboardView.vue'
 import PublicationListView from '../views/PublicationListView.vue'
@@ -195,7 +195,7 @@ const routes: RouteRecordRaw[] = [
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: isDemoMode() ? createWebHashHistory(import.meta.env.BASE_URL) : createWebHistory(),
   routes,
 })
 

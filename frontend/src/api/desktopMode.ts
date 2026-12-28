@@ -35,9 +35,14 @@ export function isTauriDesktop(): boolean {
   return getTauriInternals() !== null
 }
 
-/** 是否启用离线桌面模式（构建环境变量 VITE_DESKTOP_MODE=1 或运行于 Tauri 容器内）。 */
+/** 是否启用纯浏览器静态演示模式（构建环境变量 VITE_DEMO_MODE=1）。 */
+export function isDemoMode(): boolean {
+  return import.meta.env.VITE_DEMO_MODE === '1'
+}
+
+/** 是否启用离线桌面模式（构建环境变量 VITE_DESKTOP_MODE=1、演示模式或运行于 Tauri 容器内）。 */
 export function isDesktopMode(): boolean {
-  return import.meta.env.VITE_DESKTOP_MODE === '1' || isTauriDesktop()
+  return import.meta.env.VITE_DESKTOP_MODE === '1' || isDemoMode() || isTauriDesktop()
 }
 
 export async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
