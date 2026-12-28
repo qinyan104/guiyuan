@@ -7,6 +7,7 @@
 自部署的 Web 族谱工作台：录入人物与复杂亲属关系 → 在世系图上直接改 → 族人协作修订 → 导出谱牒正文、无损矢量 PDF、古籍竖排书页或加密离线网页。
 
 [![CI](https://github.com/qinyan104/guiyuan/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qinyan104/guiyuan/actions/workflows/ci.yml)
+[![Demo](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-GitHub%20Pages-0969da?style=flat-square)](https://qinyan104.github.io/guiyuan/)
 [![Stars](https://img.shields.io/github/stars/qinyan104/guiyuan?style=flat-square)](https://github.com/qinyan104/guiyuan/stargazers)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=flat-square)](LICENSE)
 [![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
