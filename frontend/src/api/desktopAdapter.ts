@@ -17,6 +17,7 @@ export interface DesktopResponse<T = unknown> {
 }
 
 export type DesktopRequestAdapter = (config: DesktopRequestConfig) => Promise<DesktopResponse>
+import { builtinSamples } from '../data/builtinDynastySamples'
 import { defaultSettings } from '../data/sampleFamily'
 import type { PersonAtomicPayload } from '../features/persistence/personAtomicSave'
 import { computePersonSignature, type PublicationPatchBody } from '../features/persistence/publicationPatch'
@@ -24,7 +25,7 @@ import type { ValidationFinding } from '../features/validation/validationApi'
 import { findUnreachedPeople } from '../lib/unreachedPeople'
 import type { Person, PublicationData, PublicationInfo, PublicationSettings } from '../types/family'
 import type { ConsistencyIssue, ConsistencyReport } from './admin'
-import { DesktopCommandError, isTauriDesktop, tauriInvoke } from './desktopMode'
+import { DesktopCommandError, isDemoMode, isTauriDesktop, tauriInvoke } from './desktopMode'
 import type { FamilyPhotoItem, FamilyPhotoTagItem } from './gallery'
 import type { PublicationLoadResult, PublicationSummary } from './publication'
 
@@ -238,6 +239,24 @@ function toSummary(record: StoredPublication): PublicationSummary {
   }
 }
 
+export const DEMO_STORAGE_KEY = 'guiyuan-demo-state-v1'
+
+export interface MemoryDesktopBackendOptions {
+  /** 可选：将内存状态持久化到浏览器 localStorage（仅用于静态演示模式）。 */
+  persistKey?: string
+  /** 可选：首次启动时预装全部 6 个官方范本。 */
+  seedAllSamples?: boolean
+}
+
+export function resetDemoStorage(): void {
+  try {
+    globalThis.localStorage?.removeItem(DEMO_STORAGE_KEY)
+  } catch {
+    // 隐私模式或禁用存储时忽略
+  }
+  globalThis.location?.reload()
+}
+
 export class MemoryDesktopBackend implements DesktopStorageBackend {
   private nextPubId = 1
   private nextPhotoId = 1
@@ -248,12 +267,87 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
   private pubs = new Map<number, StoredPublication>()
   private personPhotos = new Map<number, StoredPersonPhoto>()
   private galleryPhotos = new Map<number, StoredGalleryPhoto>()
+  private readonly persistKey?: string
+  private readonly seedAllSamples: boolean
+
+  constructor(options?: MemoryDesktopBackendOptions) {
+    this.persistKey = options?.persistKey
+    this.seedAllSamples = Boolean(options?.seedAllSamples)
+    this.hydrate()
+  }
+
+  private hydrate() {
+    if (!this.persistKey || typeof globalThis.localStorage === 'undefined') return
+    try {
+      const raw = globalThis.localStorage.getItem(this.persistKey)
+      if (!raw) return
+      const snapshot = JSON.parse(raw) as {
+        nextPubId?: number
+        nextPhotoId?: number
+        nextGalleryId?: number
+        nextTagId?: number
+        pubSeeded?: boolean
+        meta?: Array<[string, string]>
+        pubs?: Array<[number, StoredPublication]>
+      }
+      if (typeof snapshot.nextPubId === 'number') this.nextPubId = snapshot.nextPubId
+      if (typeof snapshot.nextPhotoId === 'number') this.nextPhotoId = snapshot.nextPhotoId
+      if (typeof snapshot.nextGalleryId === 'number') this.nextGalleryId = snapshot.nextGalleryId
+      if (typeof snapshot.nextTagId === 'number') this.nextTagId = snapshot.nextTagId
+      this.pubSeeded = Boolean(snapshot.pubSeeded)
+      if (Array.isArray(snapshot.meta)) this.meta = new Map(snapshot.meta)
+      if (Array.isArray(snapshot.pubs)) this.pubs = new Map(snapshot.pubs)
+    } catch {
+      // 损坏的本地缓存直接丢弃，后续重新预置范本
+    }
+  }
+
+  private persist() {
+    if (!this.persistKey || typeof globalThis.localStorage === 'undefined') return
+    try {
+      const payload = {
+        nextPubId: this.nextPubId,
+        nextPhotoId: this.nextPhotoId,
+        nextGalleryId: this.nextGalleryId,
+        nextTagId: this.nextTagId,
+        pubSeeded: this.pubSeeded,
+        meta: Array.from(this.meta.entries()),
+        pubs: Array.from(this.pubs.entries()),
+      }
+      globalThis.localStorage.setItem(this.persistKey, JSON.stringify(payload))
+    } catch {
+      // localStorage 配额满时静默退回纯内存，不阻断页面操作
+    }
+  }
 
   /** 首次启动时创建示例族谱；用户删光族谱后不再复活。 */
   private ensureSeeded() {
     if (this.pubSeeded || this.pubs.size > 0) return
     this.pubSeeded = true
-    const now = new Date().toISOString()
+    const baseTime = Date.now()
+    if (this.seedAllSamples) {
+      // 按倒序写入 updatedAt，保证列表默认把《唐朝帝王世系图》等代表范本排在最前
+      const ordered = [...builtinSamples].reverse()
+      ordered.forEach((sample, index) => {
+        const pub = clone(sample.publication)
+        const id = this.nextPubId++
+        const ts = new Date(baseTime + index * 1000).toISOString()
+        this.pubs.set(id, {
+          id,
+          revision: 1,
+          title: pub.title || sample.label,
+          subtitle: pub.subtitle ?? '',
+          info: pub.info ?? null,
+          publication: pub,
+          settings: { ...defaultSettings },
+          createdAt: ts,
+          updatedAt: ts,
+        })
+      })
+      this.persist()
+      return
+    }
+    const now = new Date(baseTime).toISOString()
     const starter = createStarterPublication('张氏家谱', '本地离线版')
     const id = this.nextPubId++
     this.pubs.set(id, {
@@ -267,6 +361,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
       createdAt: now,
       updatedAt: now,
     })
+    this.persist()
   }
 
   async listPublications(): Promise<PublicationSummary[]> {
@@ -314,6 +409,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
       createdAt: now,
       updatedAt: now,
     })
+    this.persist()
     return { id }
   }
 
@@ -351,6 +447,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
       existing.publication.people[personId] = mergePersonProfile(stored, incoming, version)
       existing.revision = nextRevision
       existing.updatedAt = new Date().toISOString()
+      this.persist()
       return { newRevision: nextRevision, personVersions: { [personId]: version } }
     }
 
@@ -374,6 +471,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
       settings: { ...defaultSettings, ...clone(payload.settings) },
       updatedAt: new Date().toISOString(),
     })
+    this.persist()
     return { newRevision: nextRevision, personVersions }
   }
 
@@ -385,6 +483,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
     for (const [gid, photo] of this.galleryPhotos.entries()) {
       if (photo.publicationId === id) this.galleryPhotos.delete(gid)
     }
+    this.persist()
   }
 
   async uploadPersonPhoto(payload: {
@@ -574,6 +673,7 @@ export class MemoryDesktopBackend implements DesktopStorageBackend {
 
   async setAppMeta(key: string, value: string): Promise<void> {
     this.meta.set(key, value)
+    this.persist()
   }
 }
 
@@ -991,7 +1091,12 @@ async function withConflictTranslation<T>(config: DesktopRequestConfig, run: () 
 
 export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): DesktopRequestAdapter {
   const store: DesktopStorageBackend =
-    backend ?? (isTauriDesktop() ? new TauriSqliteBackend() : new MemoryDesktopBackend())
+    backend ??
+    (isTauriDesktop()
+      ? new TauriSqliteBackend()
+      : isDemoMode()
+        ? new MemoryDesktopBackend({ persistKey: DEMO_STORAGE_KEY, seedAllSamples: true })
+        : new MemoryDesktopBackend())
 
   return async (config: DesktopRequestConfig): Promise<DesktopResponse> => {
     const method = (config.method || 'get').toUpperCase()
