@@ -252,6 +252,31 @@ describe('CardTextureCache', () => {
     expect(image.getAttribute('href')).toMatch(/^data:/)
   })
 
+  it('prefers data-original-photo-url over transient blob or empty hrefs when inlining', async () => {
+    const { fetchBinaryResource } = await import('../../api/http')
+    const mockFetch = vi.mocked(fetchBinaryResource)
+    mockFetch.mockReset()
+    mockFetch.mockResolvedValue(new Blob(['img'], { type: 'image/png' }))
+    const { inlineImages } = await import('./cardTextureCache')
+    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+
+    const withBlob = document.createElementNS('http://www.w3.org/2000/svg', 'image')
+    withBlob.setAttribute('href', 'blob:http://tauri.localhost/transient-lease')
+    withBlob.setAttribute('data-original-photo-url', '/api/photos/99')
+    group.appendChild(withBlob)
+
+    const notYetLoaded = document.createElementNS('http://www.w3.org/2000/svg', 'image')
+    notYetLoaded.setAttribute('data-original-photo-url', '/api/photos/100')
+    group.appendChild(notYetLoaded)
+
+    await inlineImages(group, new Map())
+
+    expect(mockFetch).toHaveBeenCalledWith('/api/photos/99')
+    expect(mockFetch).toHaveBeenCalledWith('/api/photos/100')
+    expect(withBlob.getAttribute('href')).toMatch(/^data:/)
+    expect(notYetLoaded.getAttribute('href')).toMatch(/^data:/)
+  })
+
   it('records a failed read as a cached null miss and clears the image href', async () => {
     const { fetchBinaryResource } = await import('../../api/http')
     const mockFetch = vi.mocked(fetchBinaryResource)

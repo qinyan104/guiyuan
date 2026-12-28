@@ -167,11 +167,8 @@ try {
         Write-Host (Get-LocalizedText -CodePoints @(20572,27490,26381,21153,65288,20445,30041,25968,25454,65289,65306,100,111,99,107,101,114,32,99,111,109,112,111,115,101,32,45,45,101,110,118,45,102,105,108,101,32,114,101,108,101,97,115,101,47,46,101,110,118,32,45,102,32,114,101,108,101,97,115,101,47,100,111,99,107,101,114,45,99,111,109,112,111,115,101,46,121,109,108,32,100,111,119,110))
         Write-Host ""
         Write-Host (Get-LocalizedText -CodePoints @(23436,25972,22791,20221,65288,20808,20572,26381,65292,24402,26723,23436,25104,21518,20877,21551,21160,65289,65306))
-        Write-Host '  New-Item -ItemType Directory -Force release/backups | Out-Null'
-        Write-Host '  docker compose --env-file release/.env -f release/docker-compose.yml down'
-        Write-Host '  docker run --rm -v guiyuan_mysql-data:/data:ro -v "$((Get-Location).Path)\release\backups:/backup" alpine sh -c "tar -czf /backup/mysql-data.tar.gz -C /data ."'
-        Write-Host '  docker run --rm -v guiyuan_backend-uploads:/data:ro -v "$((Get-Location).Path)\release\backups:/backup" alpine sh -c "tar -czf /backup/uploads.tar.gz -C /data ."'
-        Write-Host '  docker compose --env-file release/.env -f release/docker-compose.yml up -d'
+        Write-Host '  .\release\backup-volumes.ps1 -Action Backup'
+        Write-Host '  .\release\backup-volumes.ps1 -Action Verify -Path .\release\backups\guiyuan-<timestamp>'
         Write-Host (Get-LocalizedText -CodePoints @(35831,23558,32,114,101,108,101,97,115,101,47,46,101,110,118,32,21644,32,114,101,108,101,97,115,101,47,98,97,99,107,117,112,115,32,20013,30340,25991,20214,23433,20840,22320,22797,21046,21040,24322,22320,23384,20648,12290))
     }
     finally {

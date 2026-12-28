@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, CornerDownLeft, FileText, Palette, PlusSquare, Search } from 'lucide-vue-next'
 import { listPublications, type PublicationSummary } from '../api/publication'
+import { isDesktopMode } from '../api/desktopMode'
 import { getToken } from '../api/auth'
 import { onSessionCleared } from '../api/tokenStore'
 import { useUiStore, THEME_PRESETS, type ThemeMode } from '../stores/ui'
@@ -134,8 +135,8 @@ const staticCommands = computed<CommandItem[]>(() => {
 
     commands.push({
       id: 'cmd-settings',
-      title: '系统与账号设置',
-      subtitle: '调整系统偏好、修改密码与权限',
+      title: isDesktopMode() ? '本地数据备份与还原' : '系统与账号设置',
+      subtitle: isDesktopMode() ? '导出或还原本地完整备份（含照片）' : '调整系统偏好、修改密码与权限',
       category: 'action',
       icon: 'settings',
       action: () => {

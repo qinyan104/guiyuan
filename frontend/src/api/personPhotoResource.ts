@@ -41,6 +41,10 @@ export function acquirePersonPhoto(source: string): PersonPhotoLease {
     created.result = fetchBinaryResource(key).then(
       blob => {
         if (!created.active) return undefined
+        if (!(blob instanceof Blob)) {
+          dispose(key, created)
+          return undefined
+        }
         created.url = URL.createObjectURL(blob)
         return created.url
       },

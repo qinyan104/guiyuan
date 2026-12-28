@@ -131,12 +131,12 @@ public class FieldLevelPrivacyTest {
 
     @Test
     void testRedaction_DefaultProfile() {
-        // Default is dates/note/photo/gender/clan/titleName LIVING, name NONE for VIEWER.
+        // VIEWER 默认按人物字段脱敏，在世者姓名打码。
         Map<String, Object> redacted = PayloadJson.legacyMap(viewProjector.projectRedacted(PayloadJson.convert(testData, PublicationDetailResponse.class), (String)null, null));
         Map<String, Object> people = getPeople(redacted);
         
         Map<String, Object> p1 = (Map<String, Object>) people.get("p1");
-        assertEquals("张三", p1.get("name"));
+        assertEquals("张*", p1.get("name"));
         assertNull(p1.get("gender"));
         assertNull(p1.get("clan"));
         assertNull(p1.get("titleName"));
@@ -151,6 +151,19 @@ public class FieldLevelPrivacyTest {
         assertEquals("female", p2.get("gender"));
         assertEquals("清河堂", p2.get("clan"));
         assertEquals("太夫人", p2.get("titleName"));
+    }
+
+    @Test
+    void viewerDefaultMasksLivingNamesAndPreservesExplicitNone() {
+        assertEquals("张*", viewProjector.projectName("张三", null));
+
+        String legacyViewerDefault = "{\"dates\":\"LIVING\",\"note\":\"LIVING\",\"photo\":\"LIVING\","
+                + "\"name\":\"NONE\",\"gender\":\"LIVING\",\"clan\":\"LIVING\","
+                + "\"titleName\":\"LIVING\"}";
+        assertEquals("张*", viewProjector.projectName("张三", legacyViewerDefault));
+
+        String explicitNameVisibility = "{\"name\":\"NONE\",\"dates\":\"NONE\"}";
+        assertEquals("张三", viewProjector.projectName("张三", explicitNameVisibility));
     }
 
     @Test

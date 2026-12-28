@@ -1,13 +1,22 @@
+import { existsSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { shareViewerWatch } from './share-viewer/watchPlugin'
+
+function resolveCoreEntry(): string {
+  const direct = fileURLToPath(new URL('../packages/core/src/index.ts', import.meta.url))
+  if (existsSync(direct)) return direct
+  // Fallback when running inside Stryker sandbox (.stryker-tmp/sandbox-*)
+  return fileURLToPath(new URL('../../../packages/core/src/index.ts', import.meta.url))
+}
 
 export default defineConfig({
   plugins: [vue(), shareViewerWatch()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@guiyuan/core': resolveCoreEntry(),
     },
   },
   test: {

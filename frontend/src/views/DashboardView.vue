@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { adminBackupDatabase, adminCheckConsistency, type ConsistencyReport } from '../api/admin'
 import { listLogs, type AuditLogEntry } from '../api/audit'
 import { isAdmin, isSuperAdmin } from '../api/auth'
+import { isDesktopMode } from '../api/desktopMode'
 import { listBranchSyncRequests } from '../api/branchStewardship'
 import { listClaims } from '../api/claim'
 import { getUserErrorMessage } from '../api/http'
@@ -89,6 +90,12 @@ const newSubtitle = ref('')
 const dialogError = ref('')
 
 async function loadSecondaryData(pubs: PublicationSummary[]) {
+  if (isDesktopMode()) {
+    activityLogs.value = []
+    inboxItems.value = []
+    secondaryLoading.value = false
+    return
+  }
   secondaryLoading.value = true
   try {
     const tasks: Promise<void>[] = []
@@ -236,9 +243,11 @@ async function handleBackup() {
   backupLoading.value = true
   try {
     await adminBackupDatabase()
-    feedback.setStatus('数据库 SQL 文件已开始下载（不含照片）。')
+    feedback.setStatus(
+      isDesktopMode() ? '完整备份文件已开始下载（含数据库与全部照片）。' : '数据库 SQL 文件已开始下载（不含照片）。',
+    )
   } catch (err: unknown) {
-    feedback.setError('下载数据库 SQL 失败: ' + getUserErrorMessage(err, '未知错误'))
+    feedback.setError('下载备份失败: ' + getUserErrorMessage(err, '未知错误'))
   } finally {
     backupLoading.value = false
   }
@@ -385,8 +394,8 @@ async function handleCreateFromDashboard() {
           </div>
         </section>
 
-        <!-- ② 唯一主信息流：近期动态 -->
-        <section class="flex flex-col gap-3">
+        <!-- ② 唯一主信息流：近期动态（离线单机模式隐藏） -->
+        <section v-if="!isDesktopMode()" class="flex flex-col gap-3">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex flex-wrap items-baseline gap-2.5">
               <h3 class="tone-section-title m-0">近期动态</h3>
@@ -548,8 +557,8 @@ async function handleCreateFromDashboard() {
           </Button>
         </section>
 
-        <!-- 待处理事项 -->
-        <section class="tone-side-panel flex flex-col gap-3">
+        <!-- 待处理事项（离线单机模式隐藏） -->
+        <section v-if="!isDesktopMode()" class="tone-side-panel flex flex-col gap-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <h3 class="tone-section-title m-0">待处理</h3>
@@ -593,8 +602,8 @@ async function handleCreateFromDashboard() {
           </div>
         </section>
 
-        <!-- 系统维护（管理员可见） -->
-        <section v-if="isAdmin()" class="tone-side-panel flex flex-col gap-3">
+        <!-- 系统维护（管理员或桌面离线模式可见） -->
+        <section v-if="isAdmin() || isDesktopMode()" class="tone-side-panel flex flex-col gap-3">
           <button
             data-slot="disclosure-trigger"
             type="button"
@@ -619,14 +628,18 @@ async function handleCreateFromDashboard() {
               </Button>
             </div>
 
-            <div v-if="isSuperAdmin()" class="tone-activity-row flex items-center justify-between gap-3">
+            <div v-if="isSuperAdmin() || isDesktopMode()" class="tone-activity-row flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="text-sm font-medium text-[var(--tone-ink)]">数据库 SQL 导出</div>
-                <div class="tone-meta-time">不含照片；完整备份还需备份上传文件卷</div>
+                <div class="text-sm font-medium text-[var(--tone-ink)]">
+                  {{ isDesktopMode() ? '完整备份' : '数据库 SQL 导出' }}
+                </div>
+                <div class="tone-meta-time">
+                  {{ isDesktopMode() ? '导出数据库与全部照片，换电脑也能完整还原' : '不含照片；完整备份还需备份上传文件卷' }}
+                </div>
               </div>
               <Button variant="outline" size="sm" :disabled="backupLoading" @click="handleBackup">
                 <Download :stroke-width="1.5" class="size-3.5" />
-                {{ backupLoading ? '生成中...' : '下载数据库 SQL' }}
+                {{ backupLoading ? '生成中...' : isDesktopMode() ? '下载完整备份' : '下载数据库 SQL' }}
               </Button>
             </div>
           </div>

@@ -1,0 +1,59 @@
+name: Desktop Build
+
+on:
+  # 已暂停自动触发（桌面版暂未正式发布，避免每次 push/PR 重复耗时打包）。
+  # 需要构建安装包时：GitHub → Actions → Desktop Build → Run workflow。
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './desktop/src-tauri -> target'
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend desktop adapter & HTTP tests
+        working-directory: frontend
+        run: npx vitest run src/api/desktopAdapter.test.ts src/api/http.test.ts src/api/publication.test.ts
+
+      - name: Build frontend in offline desktop mode
+        working-directory: frontend
+        run: npm run build:desktop
+
+      - name: Run Rust SQLite & media unit tests
+        working-directory: desktop/src-tauri
+        run: cargo test
+
+      - name: Install Playwright Chromium for desktop offline E2E
+        working-directory: frontend
+        run: npx playwright install chromium
+
+      - name: Run desktop offline E2E
+        working-directory: frontend
+        run: npm run test:e2e:desktop
+
+      - name: Build Tauri v2 Windows installer
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: guiyuan-desktop-windows-installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

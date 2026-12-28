@@ -4,6 +4,8 @@ import com.genealogy.server.types.PayloadJson;
 import com.genealogy.server.types.PublicationData;
 
 import com.genealogy.server.dto.PublicationPatchRequest;
+import com.genealogy.server.dto.UpdatePersonRequest;
+import com.genealogy.server.exception.PersonVersionConflictException;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.ConflictException;
 import com.genealogy.server.repository.PublicationRepository;
@@ -14,6 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.genealogy.server.service.PublicationAuthorizationService;
 import com.genealogy.server.service.PublicationService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -143,6 +147,65 @@ class PublicationPatchIntegrationTest {
         assertThat(personIn(document, "p1")).containsEntry("name", "张三");
         assertThat(familyIn(document, "f1")).containsEntry("id", "f1");
         assertThat(peopleOf(document)).hasSize(2);
+    }
+
+    @Test
+    void personSaveAcrossRenameDoesNotPermitAStaleFamilyPatch() {
+        long id = createTwoPersonPublication();
+        long base = revisionOf(id);
+        var bio = new UpdatePersonRequest();
+        bio.setExpectedPersonVersion(personRepository.findByPublicationIdAndPersonId(id, "p1").orElseThrow().getRowVersion());
+        bio.setNote("小传");
+        publicationService.updatePublicationMetadata(id, base, "新谱名", "", "{}");
+        var saved = publicationService.updatePerson(id, null, "p1", bio);
+        assertThat(saved.newRevision()).isEqualTo(base + 2);
+
+        var familyEdit = patch(base);
+        familyEdit.setPeople(Map.of("p3", person("p3", "孩子", "male")));
+        familyEdit.setFamilies(Map.of("f1", family("f1", List.of("p1", "p2"), List.of("p3"))));
+        assertThatThrownBy(() -> publicationService.patchPublication(id, familyEdit, null, null))
+                .isInstanceOf(ConflictException.class);
+        assertThat(publicationRepository.findById(id).orElseThrow().getTitle()).isEqualTo("新谱名");
+        var current = documentOf(id);
+        assertThat(personIn(current, "p1")).containsEntry("note", "小传");
+        assertThat(peopleOf(current)).doesNotContainKey("p3");
+        assertThat(revisionOf(id)).isEqualTo(saved.newRevision());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void restoredPersonRejectsDelayedProfileSaveFromBeforeDeletion(boolean fullSave) {
+        long id = createTwoPersonPublication();
+        var first = new UpdatePersonRequest();
+        first.setExpectedPersonVersion(0L);
+        first.setNote("删除前的资料");
+        publicationService.updatePerson(id, null, "p2", first);
+        var delayed = new UpdatePersonRequest();
+        delayed.setExpectedPersonVersion(personRepository.findByPublicationIdAndPersonId(id, "p2").orElseThrow().getRowVersion());
+        delayed.setName("旧窗口的输入");
+        var deletion = patch(revisionOf(id));
+        deletion.setDeletedPersonIds(List.of("p2"));
+        publicationService.patchPublication(id, deletion, null, null);
+        PublicationService.SaveResult saved;
+        if (fullSave) {
+            saved = publicationService.updatePublication(id, revisionOf(id), null, null,
+                    PayloadJson.convert(twoPersonPublicationData(), PublicationData.class), "{}", "{}");
+        } else {
+            var restore = patch(revisionOf(id));
+            restore.setPeople(Map.of("p2", person("p2", "李氏", "female")));
+            saved = publicationService.patchPublication(id, restore, null, null);
+        }
+        long restoredVersion = saved.personVersions().get("p2");
+        assertThat(restoredVersion).isGreaterThan(delayed.getExpectedPersonVersion());
+
+        assertThatThrownBy(() -> publicationService.updatePerson(id, null, "p2", delayed))
+                .isInstanceOf(PersonVersionConflictException.class);
+        assertThat(personIn(documentOf(id), "p2")).containsEntry("name", "李氏");
+        assertThat(revisionOf(id)).isEqualTo(saved.newRevision());
+        var fresh = new UpdatePersonRequest();
+        fresh.setExpectedPersonVersion(restoredVersion);
+        fresh.setNote("恢复后正常编辑");
+        assertThat(publicationService.updatePerson(id, null, "p2", fresh).personVersion()).isEqualTo(restoredVersion + 1);
     }
 
     @Test

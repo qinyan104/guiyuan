@@ -169,11 +169,8 @@ cat <<'STARTED'
 全新安装的管理员用户名为 root；初始密码保存在 release/.env 的 INITIAL_ADMIN_PASSWORD 中。请在本机查看并妥善保管，脚本不会输出密码。
 停止服务（保留数据）：docker compose --env-file release/.env -f release/docker-compose.yml down
 
-完整备份（先停服，归档完成后再启动）：
-  mkdir -p release/backups
-  docker compose --env-file release/.env -f release/docker-compose.yml down
-  docker run --rm -v guiyuan_mysql-data:/data:ro -v "$PWD/release/backups:/backup" alpine sh -c 'tar -czf /backup/mysql-data.tar.gz -C /data .'
-  docker run --rm -v guiyuan_backend-uploads:/data:ro -v "$PWD/release/backups:/backup" alpine sh -c 'tar -czf /backup/uploads.tar.gz -C /data .'
-  docker compose --env-file release/.env -f release/docker-compose.yml up -d
-请将 release/.env 和 release/backups 中的文件安全地复制到异地存储。
+完整备份与校验：
+  bash release/backup-volumes.sh backup
+  bash release/backup-volumes.sh verify release/backups/guiyuan-<timestamp>
+请将 release/.env 和完整备份目录安全地复制到异地存储。
 STARTED

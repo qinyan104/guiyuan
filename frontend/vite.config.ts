@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@guiyuan/core': fileURLToPath(new URL('../packages/core/src/index.ts', import.meta.url)),
     },
   },
   base: '/',

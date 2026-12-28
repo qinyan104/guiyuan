@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import type { PublicationSummary } from '../api/publication'
+import { isDesktopMode } from '../api/desktopMode'
 import BaseTag from './BaseTag.vue'
 
 defineProps<{
@@ -215,6 +216,7 @@ function formatRelativeTime(dateStr: string) {
 
       <div class="flex shrink-0 items-center gap-1" @click.stop>
         <Button
+          v-if="!isDesktopMode()"
           variant="ghost"
           size="icon-sm"
           class="action-btn size-7"
@@ -247,7 +249,7 @@ function formatRelativeTime(dateStr: string) {
               <BarChart3 class="mr-2 size-3.5 text-muted-foreground" />
               世系统计
             </DropdownMenuItem>
-            <DropdownMenuItem class="cursor-pointer" @select="$emit('open-activity', publication.id)">
+            <DropdownMenuItem v-if="!isDesktopMode()" class="cursor-pointer" @select="$emit('open-activity', publication.id)">
               <Clock class="mr-2 size-3.5 text-muted-foreground" />
               编修历程
             </DropdownMenuItem>
@@ -256,7 +258,7 @@ function formatRelativeTime(dateStr: string) {
               <Pencil class="mr-2 size-3.5 text-muted-foreground" />
               编辑属性
             </DropdownMenuItem>
-            <DropdownMenuItem class="cursor-pointer" @select="$emit('open-collaborators', publication.id)">
+            <DropdownMenuItem v-if="!isDesktopMode()" class="cursor-pointer" @select="$emit('open-collaborators', publication.id)">
               <Users class="mr-2 size-3.5 text-muted-foreground" />
               协作者管理
             </DropdownMenuItem>

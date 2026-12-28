@@ -224,7 +224,7 @@ public class GedcomImportService {
 
             // 归源专有字段由 `_` 自定义标签承载；缺标签时回退到标准标签推导。
             Map<String, String> tags = gp.customTags();
-            String rawName = tags.get("_NAME");
+            String rawName = decodeName(tags.get("_NAME"));
             String personName = (rawName != null && !rawName.isBlank()) ? rawName
                     : (gp.name() != null && !gp.name().isBlank()) ? gp.name() : "未命名";
             boolean birthYearOnly = isYes(tags.get("_BYEARONLY"));
@@ -232,10 +232,15 @@ public class GedcomImportService {
             String birth = birthYearOnly ? null : gp.birthDate();
             String death = deathYearOnly ? null : gp.deathDate();
             Integer birthYear = intOrNull(tags.get("_BYEAR"));
-            if (birthYear == null) birthYear = DateTextParser.extractYear(birth).orElse(null);
+            if (!tags.containsKey("_BYEAR") && !tags.containsKey("_BYEARONLY")) {
+                birthYear = DateTextParser.extractYear(birth).orElse(null);
+            }
             Integer deathYear = intOrNull(tags.get("_DYEAR"));
-            if (deathYear == null) deathYear = DateTextParser.extractYear(death).orElse(null);
-            boolean isDeceased = gp.deceased()
+            if (!tags.containsKey("_DYEAR") && !tags.containsKey("_DYEARONLY")) {
+                deathYear = DateTextParser.extractYear(death).orElse(null);
+            }
+            boolean explicitDeceased = tags.containsKey("_DECEASED");
+            boolean isDeceased = explicitDeceased ? isYes(tags.get("_DECEASED")) : gp.deceased()
                     || (death != null && !death.isBlank())
                     || deathYear != null
                     || (gp.deathCalendar() != null && !gp.deathCalendar().isBlank());
@@ -297,10 +302,11 @@ public class GedcomImportService {
 
         Set<String> childIds = new HashSet<>();
         for (FamilyUnit family : families.values()) childIds.addAll(family.children());
-        String focusFamilyId = families.keySet().stream()
+        String inferredFocusFamilyId = families.keySet().stream()
                 .filter(id -> !families.get(id).adults().isEmpty()
                         && !childIds.contains(families.get(id).adults().get(0)))
                 .findFirst().orElseGet(() -> families.isEmpty() ? "" : families.keySet().iterator().next());
+        String focusFamilyId = gedIdToFamilyId.getOrDefault(headerFocusId(parsed.header().focusFamilyId()), inferredFocusFamilyId);
 
         var header = parsed.header();
         String title = header.title() != null ? header.title() : "GEDCOM 导入 - " + people.size() + " 人";
@@ -311,6 +317,11 @@ public class GedcomImportService {
                 ? new PublicationInfo(header.description(), header.ancestralOrigin(), header.hallName(),
                         header.familyMotto(), header.revisionNotes(), Map.of()) : null;
         return new PublicationData(title, subtitle, focusFamilyId, people, families, info, null, null);
+    }
+
+    private String headerFocusId(String focusValue) {
+        if (focusValue == null || focusValue.isBlank()) return "";
+        return focusValue.trim();
     }
 
     /**
@@ -393,8 +404,27 @@ public class GedcomImportService {
         return value != null && "Y".equalsIgnoreCase(value.trim());
     }
 
+    private static String decodeName(String value) {
+        if (value == null) return null;
+        StringBuilder decoded = new StringBuilder();
+        boolean escaping = false;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (escaping) {
+                decoded.append(ch == 'n' ? '\n' : ch);
+                escaping = false;
+            } else if (ch == '\\') {
+                escaping = true;
+            } else {
+                decoded.append(ch);
+            }
+        }
+        if (escaping) decoded.append('\\');
+        return decoded.toString();
+    }
+
     private static Integer intOrNull(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank() || "NONE".equalsIgnoreCase(value.trim())) return null;
         try {
             return Integer.valueOf(value.trim());
         } catch (NumberFormatException e) {

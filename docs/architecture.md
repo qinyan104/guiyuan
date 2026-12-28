@@ -4,8 +4,9 @@
 
 ## 1. 形态与边界
 
-- 仅面向**桌面浏览器的自部署 Web 工作台**：Vue 3 + Vite 前端、Spring Boot 3.3 后端（Java 17）、MySQL 8。
-- 不提供移动端 App / 手机专门适配，也不提供 Windows 便携包或桌面客户端。
+- 主形态是**桌面浏览器的自部署 Web 工作台**：Vue 3 + Vite 前端、Spring Boot 3.3 后端（Java 17）、MySQL 8。
+- 另提供 **Windows 单机离线桌面版**：Tauri 2 壳 + 本地 SQLite + 本地照片目录，复用同一套前端并通过 `frontend/src/api/desktopAdapter.ts` 把 HTTP 接口映射到 Tauri 命令；不含协作、支谱、GEDCOM 等在线能力，详见 [desktop/README.md](../desktop/README.md)。
+- 不提供移动端 App / 手机专门适配，也不提供 Windows 便携包。
 - 后端单元测试使用 H2 内存库（`ddl-auto=create-drop`）；生产与集成测试统一使用 MySQL 8，数据库结构的唯一事实来源是 `backend/src/main/resources/db/migration/`。
 
 ## 2. 领域词汇
@@ -36,7 +37,7 @@
 1. **分房裂变**：`POST /api/publications/{masterPubId}/branches/split` 复制指定人物子树生成支谱，原节点变为挂载点，并写入支谱 `branchBaseJson` 基线。
 2. **支谱修订与提交**：支谱编辑人员保存修改（修订号递增），在工作台人物抽屉的「支谱归宗同步」面板提交 `POST /api/publications/{branchPubId}/sync-requests`。
 3. **验收合并**：总谱主修人/管理员在「验收申请」中采纳 `POST /api/publications/{masterPubId}/sync-requests/{id}/accept`：
-   - 按基线做字段级三方合并（总谱现值 / 支谱值 / 基线）：单侧改动自动并入，双侧同字段改成不同值则返回 409 并列出冲突字段；
+   - 按基线做人物字段和家庭关系三方比较（总谱现值 / 支谱值 / 基线）：人物单侧字段改动自动并入；家庭成员、角色、关系类型、顺序或家庭模式出现分歧时返回 409 并列出冲突家庭，避免整组重写静默丢失关系；
    - 缺少分房基线的旧支谱默认拒绝自动合并，需要人工核对后使用 `force=true` 强制覆盖；强制覆盖会写入审计日志 `BRANCH_FORCE_OVERWRITE`；
    - 同时校验支谱修订号未变化、挂载关系未变化、支谱子树没有引用子树外人物，失败时整体回滚。
 4. **驳回**：`POST .../sync-requests/{id}/reject` 将申请置为 `REJECTED`。
@@ -46,7 +47,7 @@
 
 - **认领码闭环**：所有者生成一次性认领码（7 天有效）→ 已登录用户在族谱列表输入认领码兑换 → 自动创建 `ACTIVE` 认领并授予 `VIEWER` 权限；同一人物可被解除认领，解除时仅回收该族谱的只读权限。
 - **资料修订审核**：已认领用户在「个人信息」提交字段修改 → 写入 `change_requests`（待审核期间不可再次提交）→ 所有者/管理员在审批中心通过（写入人物数据）或填写原因驳回。
-- **权限边界**：`VIEWER` 只读；`EDITOR` 可编辑但不可管理访问权限/验收归宗；`OWNER` 拥有全部管理权限。端到端用例见 `frontend/e2e/specs/collaboration-claim.spec.ts`。
+- **权限边界**：`VIEWER` 只读；`EDITOR` 可编辑但不可管理访问权限/验收归宗；`OWNER` 拥有全部管理权限。VIEWER 默认隐藏在世者敏感字段并打码姓名；OWNER 可按协作关系的隐私配置明确调整。端到端用例见 `frontend/e2e/specs/collaboration-claim.spec.ts`。
 
 ## 6. 出版导出链路
 

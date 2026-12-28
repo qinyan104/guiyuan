@@ -1,6 +1,7 @@
 import http, { unwrapApiEnvelope, unwrapApiResponse } from './http'
 import type { ApiResponse } from '../types/api'
 import { resolveDownloadFilename, triggerBlobDownload } from '../lib/download'
+import { isDesktopMode } from './desktopMode'
 
 export interface AdminUser {
   id: number
@@ -59,7 +60,9 @@ export async function adminBackupDatabase(): Promise<void> {
  */
 export async function downloadBackup(): Promise<void> {
   const resp = await http.get<Blob>('/admin/backup', { responseType: 'blob' })
-  const filename = resolveDownloadFilename(resp.headers, 'genealogy_backup.sql')
+  // 桌面版返回完整备份（数据库 + 照片，JSON 文本）；Web 端仍是不含照片的 SQL。
+  const fallbackName = isDesktopMode() ? 'guiyuan_backup.gybackup' : 'genealogy_backup.sql'
+  const filename = resolveDownloadFilename(resp.headers, fallbackName)
   triggerBlobDownload(resp.data, filename)
 }
 

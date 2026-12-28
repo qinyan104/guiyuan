@@ -37,6 +37,9 @@ public class BranchStewardshipService {
 
     private static final ObjectMapper MERGE_BASE_MAPPER = new ObjectMapper();
     private static final TypeReference<Map<String, Map<String, String>>> MERGE_BASE_TYPE = new TypeReference<>() {};
+    private static final String FAMILY_BASE_PREFIX = "__family__:";
+    private static final String FAMILY_MEMBERS_FIELD = "members";
+    private static final String FAMILY_MODE_FIELD = "branchMode";
     private static final List<String> MERGE_FIELDS = List.of(
             "name", "gender", "birth", "death", "birthYear", "deathYear",
             "birthCalendar", "deathCalendar", "deceased", "age",
@@ -137,10 +140,6 @@ public class BranchStewardshipService {
                 newRootPersonDbId = copy.getId();
             }
         }
-        // 分房时刻的支谱人物字段快照，作为归宗三方合并的基线。
-        branch.setBranchBaseJson(serializeMergeBase(branchPersons));
-        branch = publicationRepository.save(branch);
-
         Map<Long, List<FamilyMember>> sourceMembersByFamily = new HashMap<>();
         if (!sourceFamilies.isEmpty()) {
             List<Long> sourceFamilyIds = sourceFamilies.stream().map(Family::getId).toList();
@@ -148,6 +147,10 @@ public class BranchStewardshipService {
                 sourceMembersByFamily.computeIfAbsent(m.getFamilyDbId(), ignored -> new ArrayList<>()).add(m);
             }
         }
+
+        // 分房时同时保存人物字段与家庭关系快照，作为归宗三方合并基线。
+        branch.setBranchBaseJson(serializeMergeBase(branchPersons, sourceFamilies, sourceMembersByFamily, sourcePersons));
+        branch = publicationRepository.save(branch);
 
         String focusFamilyId = null;
         List<FamilyMember> membersToSave = new ArrayList<>();
@@ -421,6 +424,42 @@ public class BranchStewardshipService {
             String suffix = mergeConflicts.size() > 5 ? " 等共 " + mergeConflicts.size() + " 处" : "";
             throw new ConflictException("总谱与支谱同时修改了" + detail + suffix + "，请先在总谱或支谱中统一后再归宗");
         }
+        Map<String, List<FamilyMember>> currentMasterMembersByFamilyId = loadFamilyMembersByFamilyId(masterPubId);
+        Map<Long, String> branchPersonIds = personIdsByDbId(sourcePeople);
+        Map<Long, String> masterPersonIds = personIdsByDbId(personRepository.findByPublicationId(masterPubId));
+        for (Family source : sourceFamilies) {
+            Optional<Family> existingFamily = familyRepository.findByPublicationIdAndFamilyId(masterPubId, source.getFamilyId());
+            if (existingFamily.isEmpty() || (!masterSubtreeFamilyIds.isEmpty() && !masterSubtreeFamilyIds.contains(existingFamily.get().getId()))) {
+                continue;
+            }
+            if (forceOverwrite) continue;
+            Map<String, String> familyBase = mergeBase.get(FAMILY_BASE_PREFIX + source.getFamilyId());
+            if (familyBase == null || familyBase.isEmpty()) {
+                if (!forceOverwrite) {
+                    throw new ConflictException("支谱缺少家庭关系基线，无法安全合并家庭「" + source.getFamilyId() + "」，请人工核对后再归宗");
+                }
+                continue;
+            }
+            String baseSignature = familyBase.get(FAMILY_MEMBERS_FIELD);
+            String branchSignature = familyRelationSignature(sourceMembers.getOrDefault(source.getId(), List.of()), branchPersonIds,
+                    source.getBranchMode());
+            Family masterFamily = existingFamily.get();
+            String masterSignature = familyRelationSignature(currentMasterMembersByFamilyId.getOrDefault(source.getFamilyId(), List.of()),
+                    masterPersonIds, masterFamily.getBranchMode());
+            boolean masterChanged = !Objects.equals(masterSignature, baseSignature);
+            boolean branchChanged = !Objects.equals(branchSignature, baseSignature);
+            if (masterChanged && branchChanged && !Objects.equals(masterSignature, branchSignature)) {
+                mergeConflicts.add("家庭「" + source.getFamilyId() + "」的成员关系");
+            } else if (masterChanged && !branchChanged) {
+                mergeConflicts.add("家庭「" + source.getFamilyId() + "」的成员关系（总谱有未同步修改）");
+            }
+        }
+        if (!mergeConflicts.isEmpty()) {
+            String detail = String.join("、", mergeConflicts.stream().limit(5).toList());
+            String suffix = mergeConflicts.size() > 5 ? " 等共 " + mergeConflicts.size() + " 处" : "";
+            throw new ConflictException("总谱与支谱同时修改了" + detail + suffix + "，请先在总谱或支谱中统一后再归宗");
+        }
+
         for (Person source : sourcePeople) {
             Person target;
             if (source.getId().equals(branchRoot.getId())) {
@@ -526,7 +565,7 @@ public class BranchStewardshipService {
         master.setRevision((master.getRevision() != null ? master.getRevision() : 0L) + 1);
         publicationRepository.save(master);
         // 本次合并结果同时成为支谱侧的合并基线，下次归宗以「支谱未再改动」为基准。
-        branch.setBranchBaseJson(serializeMergeBase(sourcePeople));
+        branch.setBranchBaseJson(serializeMergeBase(sourcePeople, sourceFamilies, sourceMembers, sourcePeople));
         publicationRepository.save(branch);
         try {
             publicationRepository.flush();
@@ -658,16 +697,59 @@ public class BranchStewardshipService {
         return merged;
     }
 
-    private String serializeMergeBase(List<Person> persons) {
+    private String serializeMergeBase(List<Person> persons, List<Family> families,
+                                      Map<Long, List<FamilyMember>> membersByFamily, List<Person> people) {
         Map<String, Map<String, String>> snapshot = new LinkedHashMap<>();
         for (Person person : persons) {
             snapshot.put(person.getPersonId(), fieldValues(person));
+        }
+        Map<Long, String> personIds = personIdsByDbId(people);
+        for (Family family : families) {
+            Map<String, String> familySnapshot = new LinkedHashMap<>();
+            familySnapshot.put(FAMILY_MEMBERS_FIELD,
+                    familyRelationSignature(membersByFamily.getOrDefault(family.getId(), List.of()), personIds, family.getBranchMode()));
+            familySnapshot.put(FAMILY_MODE_FIELD, family.getBranchMode());
+            snapshot.put(FAMILY_BASE_PREFIX + family.getFamilyId(), familySnapshot);
         }
         try {
             return MERGE_BASE_MAPPER.writeValueAsString(snapshot);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("无法序列化分房基线快照", e);
         }
+    }
+
+    private Map<String, List<FamilyMember>> loadFamilyMembersByFamilyId(Long publicationId) {
+        Map<String, Family> familiesByDbId = new HashMap<>();
+        for (Family family : familyRepository.findByPublicationId(publicationId)) {
+            familiesByDbId.put(String.valueOf(family.getId()), family);
+        }
+        Map<String, List<FamilyMember>> result = new HashMap<>();
+        if (!familiesByDbId.isEmpty()) {
+            for (FamilyMember member : familyMemberRepository.findByFamilyDbIdInOrderByFamilyDbIdAscSortOrderAsc(
+                    familiesByDbId.values().stream().map(Family::getId).toList())) {
+                Family family = familiesByDbId.get(String.valueOf(member.getFamilyDbId()));
+                if (family != null) result.computeIfAbsent(family.getFamilyId(), ignored -> new ArrayList<>()).add(member);
+            }
+        }
+        return result;
+    }
+
+    private Map<Long, String> personIdsByDbId(List<Person> people) {
+        Map<Long, String> personIds = new HashMap<>();
+        for (Person person : people) personIds.put(person.getId(), person.getPersonId());
+        return personIds;
+    }
+
+    private String familyRelationSignature(List<FamilyMember> members, Map<Long, String> personIds, String branchMode) {
+        List<String> entries = new ArrayList<>();
+        for (FamilyMember member : members) {
+            String personId = personIds.get(member.getPersonDbId());
+            if (personId == null) continue;
+            entries.add(personId + "|" + Objects.toString(member.getRole(), "") + "|"
+                    + Objects.toString(member.getRelationType(), "") + "|" + Objects.toString(member.getSortOrder(), "0"));
+        }
+        Collections.sort(entries);
+        return Objects.toString(branchMode, "") + "#" + String.join(";", entries);
     }
 
     private Map<String, Map<String, String>> parseMergeBase(String json) {

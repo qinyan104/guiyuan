@@ -108,4 +108,38 @@ describe('draft persistence', () => {
 
     await expect(createPortablePublication(publication)).rejects.toThrow(/照片无法内嵌/)
   })
+
+  it('preserves embedded gallery photos and tags through draft package round trip', () => {
+    const draft = createDraftPackage(samplePublication, defaultSettings, '2026-04-17T00:00:00.000Z')
+    draft.galleryPhotos = [
+      {
+        title: '全家福',
+        takenYear: 1998,
+        takenDate: '1998-05',
+        location: '福州',
+        story: '老宅前',
+        mimeType: 'image/png',
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        tags: [{ personId: 'p1', personName: '张大明', posX: 0.25, posY: 0.5 }],
+      },
+    ]
+
+    const parsed = parseDraftJson(serializeDraftPackage(draft))
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.value.galleryPhotos).toEqual(draft.galleryPhotos)
+    }
+  })
+
+  it('rejects draft packages whose gallery photos are malformed', () => {
+    const draft = createDraftPackage(samplePublication, defaultSettings, '2026-04-17T00:00:00.000Z')
+    const raw = JSON.parse(serializeDraftPackage(draft)) as Record<string, unknown>
+    raw.galleryPhotos = [{ title: '坏照片', dataUrl: 'not-a-data-url' }]
+
+    const parsed = parseDraftJson(JSON.stringify(raw))
+    expect(parsed.ok).toBe(false)
+    if (!parsed.ok) {
+      expect(parsed.issues.some(issue => issue.code === 'invalid-gallery')).toBe(true)
+    }
+  })
 })

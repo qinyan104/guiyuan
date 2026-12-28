@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { getToken, isAdmin } from '../api/auth'
 import { bootstrapAuthSession } from '../api/authSession'
+import { isDesktopMode } from '../api/desktopMode'
 import AdminLayout from '../views/AdminLayout.vue'
 import DashboardView from '../views/DashboardView.vue'
 import PublicationListView from '../views/PublicationListView.vue'
@@ -199,6 +200,25 @@ const router = createRouter({
 })
 
 router.beforeEach(async to => {
+  if (isDesktopMode()) {
+    if (!getToken()) {
+      await bootstrapAuthSession()
+    }
+    if (
+      to.name === 'landing' ||
+      to.name === 'login' ||
+      to.name === 'register' ||
+      to.name === 'profile-edit' ||
+      to.meta.admin
+    ) {
+      return { name: 'publications' }
+    }
+    if (to.name === 'publication-activity') {
+      return { name: 'workbench', params: { id: to.params.id } }
+    }
+    return
+  }
+
   let loggedIn = !!getToken()
 
   if (!loggedIn && (!to.meta.public || to.name === 'login')) {

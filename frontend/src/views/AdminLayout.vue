@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { getRole, getUsername, isAdmin, logout } from '../api/auth'
+import { isDesktopMode } from '../api/desktopMode'
 import AccountSettingsDialog from '../components/AccountSettingsDialog.vue'
 import BrandMark from '../components/BrandMark.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
@@ -30,6 +31,7 @@ const activePublicationStore = useActivePublicationStore()
 const lexicon = computed(() => lexiconStore.lexicon)
 const currentUsername = computed(() => getUsername() ?? '')
 const currentRoleLabel = computed(() => {
+  if (isDesktopMode()) return '离线单机版'
   const role = getRole()
   if (role === 'SUPER_ADMIN') return '超级管理员'
   if (role === 'ADMIN') return '管理员'
@@ -53,7 +55,12 @@ const navItems = computed<NavItem[]>(() => [
   { key: 'logs', label: lexicon.value.logs.label, routeName: 'admin-logs', adminOnly: true },
 ])
 
-const visibleNavItems = computed(() => navItems.value.filter(item => !item.adminOnly || isAdmin()))
+const visibleNavItems = computed(() =>
+  navItems.value.filter(item => {
+    if (isDesktopMode() && item.adminOnly) return false
+    return !item.adminOnly || isAdmin()
+  }),
+)
 const activeRouteName = computed(() => route.name as string)
 
 const fallbackRouteTitle = computed(() => {
@@ -193,16 +200,18 @@ function goToSettings() {
               <DropdownMenuSeparator />
               <DropdownMenuItem class="menu-item cursor-pointer" @select="goToSettings">
                 <Settings :stroke-width="1.5" class="mr-2 size-4 text-muted-foreground" />
-                账户设置
+                {{ isDesktopMode() ? '数据备份与还原' : '账户设置' }}
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                class="menu-item danger cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                @select="handleLogout"
-              >
-                <LogOut :stroke-width="1.5" class="mr-2 size-4" />
-                安全退出
-              </DropdownMenuItem>
+              <template v-if="!isDesktopMode()">
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  class="menu-item danger cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                  @select="handleLogout"
+                >
+                  <LogOut :stroke-width="1.5" class="mr-2 size-4" />
+                  安全退出
+                </DropdownMenuItem>
+              </template>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
