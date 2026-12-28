@@ -87,7 +87,7 @@ describe('adversarial genealogy layout', () => {
 
   it('packs the real 500-person tree below 16000px with no card overlaps', () => {
     const sample = JSON.parse(
-      readFileSync(resolve(process.cwd(), '../samples/performance-test-500-persons.json'), 'utf8'),
+      readFileSync(resolve(process.cwd(), 'src/lib/__fixtures__/performance-test-500-persons.json'), 'utf8'),
     ) as { publication: PublicationData; settings: Partial<PublicationSettings> }
     const result = layoutPublication(sample.publication, { ...defaultSettings, ...sample.settings })
     expect(result.width).toBeLessThan(16000)
