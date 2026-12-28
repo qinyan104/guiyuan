@@ -48,8 +48,9 @@ public class GedcomParser {
 
         while ((line = reader.readLine()) != null) {
             lineNum++;
-            line = line.trim();
-            if (line.isEmpty()) continue;
+            // 只去掉行首缩进，保留值末尾空格以支持自定义 `_NAME` 的往返。
+            line = line.stripLeading();
+            if (line.isBlank()) continue;
 
             GedcomLine parsed;
             try {
@@ -275,6 +276,7 @@ public class GedcomParser {
             case "_MOTTO" -> header.familyMotto = value;
             case "_DESC" -> header.description = value;
             case "_REVNOTE" -> header.revisionNotes = value;
+            case "_FOCUS" -> header.focusFamilyId = value;
             default -> { }
         }
     }

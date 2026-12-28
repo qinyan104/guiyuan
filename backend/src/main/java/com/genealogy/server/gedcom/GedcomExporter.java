@@ -63,6 +63,8 @@ public class GedcomExporter {
         for (String familyId : data.families().keySet()) {
             familyIdToGedId.put(familyId, "F" + (++famCounter));
         }
+        String focusFamilyGedId = familyIdToGedId.get(data.focusFamilyId());
+        if (focusFamilyGedId != null) w.println("1 _FOCUS @" + focusFamilyGedId + "@");
 
         // Reverse indices keep exports proportional to the number of family links.
         Map<String, List<String>> personAsAdult = new HashMap<>();
@@ -90,7 +92,7 @@ public class GedcomExporter {
                 w.println("1 NAME " + sanitizeSingleLine(p.name()));
                 // GEDCOM 的 NAME 会被斜杠/空白清理改写，原名另存以保证原样往返。
                 String gedcomName = p.name().replace("/", "").replaceAll("\\s+", " ").trim();
-                if (!gedcomName.equals(p.name())) w.println("1 _NAME " + sanitizeSingleLine(p.name()));
+                if (!gedcomName.equals(p.name())) w.println("1 _NAME " + encodeName(p.name()));
             }
 
             String sex = switch (p.gender() != null ? p.gender() : "unknown") {
@@ -111,10 +113,12 @@ public class GedcomExporter {
                 if (p.birthCalendar() != null) w.println("2 _CAL " + sanitizeSingleLine(p.birthCalendar()));
             }
             if (p.birthYear() != null) w.println("1 _BYEAR " + p.birthYear());
+            if (p.birth() != null && !p.birth().isBlank() && p.birthYear() == null) w.println("1 _BYEAR NONE");
             if (birthYearOnly) w.println("1 _BYEARONLY Y");
 
-            // 非空死亡日期/年份/历法都按已故导出；GEDCOM 的 DEAT 即表示已故。
+            // 用自定义标记保留归源的显式生存状态；第三方仍可按标准 DEAT 解析。
             boolean deceased = Boolean.TRUE.equals(p.deceased());
+            w.println("1 _DECEASED " + (deceased ? "Y" : "N"));
             boolean deathYearOnly = (p.death() == null || p.death().isBlank()) && p.deathYear() != null;
             String deathDate = p.death() != null && !p.death().isBlank() ? p.death()
                     : deathYearOnly ? p.deathYear().toString() : null;
@@ -125,6 +129,7 @@ public class GedcomExporter {
                 if (deathYearOnly) w.println("1 _DYEARONLY Y");
             }
             if (p.deathYear() != null) w.println("1 _DYEAR " + p.deathYear());
+            if (p.death() != null && !p.death().isBlank() && p.deathYear() == null) w.println("1 _DYEAR NONE");
 
             // 头衔/辈分
             if (p.titleName() != null && !p.titleName().isBlank()) {
@@ -226,6 +231,11 @@ public class GedcomExporter {
 
     private String sanitizeSingleLine(String value) {
         return escapeAt(value.replace("\r\n", " ").replace("\r", " ").replace("\n", " "));
+    }
+
+    private String encodeName(String value) {
+        return escapeAt(value.replace("\\", "\\\\")
+                .replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n"));
     }
 
     private String escapeAt(String value) {

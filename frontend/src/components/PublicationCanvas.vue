@@ -258,14 +258,25 @@ function refreshRenderWindow(force = false) {
   const overscanY = viewportOverscanY()
   // 平移/缩放的延迟刷新阈值必须由同一份 overscan 推导，保证在已渲染窗口
   // 完全离开视口之前触发刷新（此前固定阈值在小视口或缩小到 0.67 以下时会露出空白）。
-  const panThresholdX = Math.max(120, overscanX * 0.5)
-  const panThresholdY = Math.max(90, overscanY * 0.5)
+  const panThresholdX = Math.min(overscanX, overscanX * 0.5)
+  const panThresholdY = Math.min(overscanY, overscanY * 0.5)
   const vw = Math.max(1, viewportWidth.value)
   const vh = Math.max(1, viewportHeight.value)
   const minZoomRatio = Math.max(vw / (vw + overscanX * 2), vh / (vh + overscanY * 2))
   const zoomRatio = localViewport.zoom / renderZoom.value
+  const localZoom = Math.max(0.1, localViewport.zoom)
+  const localLeft = props.layout.width / 2 + (-vw / 2 - localViewport.panX) / localZoom
+  const localRight = props.layout.width / 2 + (vw / 2 - localViewport.panX) / localZoom
+  const localTop = props.layout.height / 2 + (-vh / 2 - localViewport.panY) / localZoom
+  const localBottom = props.layout.height / 2 + (vh / 2 - localViewport.panY) / localZoom
+  const renderedWindowCoversViewport =
+    renderBounds.value.left <= localLeft &&
+    renderBounds.value.right >= localRight &&
+    renderBounds.value.top <= localTop &&
+    renderBounds.value.bottom >= localBottom
   if (
     !force &&
+    renderedWindowCoversViewport &&
     Math.abs(localViewport.panX - renderPanX.value) < panThresholdX &&
     Math.abs(localViewport.panY - renderPanY.value) < panThresholdY &&
     zoomRatio > minZoomRatio &&

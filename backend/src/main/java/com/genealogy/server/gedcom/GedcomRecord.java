@@ -13,7 +13,8 @@ public final class GedcomRecord {
     /** HEAD 中归源的族谱元数据。 */
     public record GedcomHeader(String title, String subtitle, String hallName,
                                String ancestralOrigin, String familyMotto,
-                               String description, String revisionNotes) {}
+                               String description, String revisionNotes,
+                               String focusFamilyId) {}
 
     public record ParseResult(
         List<GedcomPerson> persons,
@@ -25,7 +26,7 @@ public final class GedcomRecord {
             if (persons == null) persons = new ArrayList<>();
             if (families == null) families = new ArrayList<>();
             if (warnings == null) warnings = new ArrayList<>();
-            if (header == null) header = new GedcomHeader(null, null, null, null, null, null, null);
+            if (header == null) header = new GedcomHeader(null, null, null, null, null, null, null, null);
         }
 
         public ParseResult(List<GedcomPerson> persons, List<GedcomFamily> families, List<String> warnings) {
@@ -103,10 +104,11 @@ public final class GedcomRecord {
         String familyMotto;
         String description;
         String revisionNotes;
+        String focusFamilyId;
 
         public GedcomHeader build() {
             return new GedcomHeader(title, subtitle, hallName, ancestralOrigin,
-                    familyMotto, description, revisionNotes);
+                    familyMotto, description, revisionNotes, focusFamilyId);
         }
     }
 

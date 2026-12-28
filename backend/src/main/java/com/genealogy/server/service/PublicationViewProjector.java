@@ -44,7 +44,7 @@ public class PublicationViewProjector {
                                     String infoText) {}
 
     static final RedactionProfile DEFAULT_REDACTION_PROFILE = new RedactionProfile(
-            "LIVING", "LIVING", "LIVING", "NONE", "LIVING", "LIVING", "LIVING", true, "NONE");
+            "LIVING", "LIVING", "LIVING", "MASK", "LIVING", "LIVING", "LIVING", true, "NONE");
 
     /** 公开分享链接默认比只读协作者更保守：在世者姓名打码，性别/宗族/字辈隐藏，info 自由文本剥离。 */
     static final RedactionProfile DEFAULT_SHARE_REDACTION_PROFILE = new RedactionProfile(
@@ -242,6 +242,25 @@ public class PublicationViewProjector {
         return legacyDefault ? "LIVING" : photo;
     }
 
+    /**
+     * VIEWER 旧版默认配置曾序列化为 name=NONE。精确匹配旧默认形态时沿用新的安全默认，
+     * 其他含自定义规则的配置仍尊重显式 NONE。
+     */
+    private String resolveNameRule(JsonNode profile, String fallbackName) {
+        String name = getRule(profile, "name", null, fallbackName);
+        boolean legacyDefault = "NONE".equals(name)
+                && "LIVING".equals(profile.path("dates").asText(null))
+                && "LIVING".equals(profile.path("note").asText(null))
+                && ("LIVING".equals(profile.path("photo").asText(null))
+                    || "NONE".equals(profile.path("photo").asText(null)))
+                && "LIVING".equals(profile.path("gender").asText(null))
+                && "LIVING".equals(profile.path("clan").asText(null))
+                && "LIVING".equals(profile.path("titleName").asText(null))
+                && (!profile.has("photoProxy") || profile.path("photoProxy").asBoolean(false))
+                && (!profile.has("infoText") || "NONE".equals(profile.path("infoText").asText(null)));
+        return legacyDefault ? fallbackName : name;
+    }
+
     private RedactionProfile parseProfile(String json) {
         return parseProfile(json, DEFAULT_REDACTION_PROFILE);
     }
@@ -255,7 +274,7 @@ public class PublicationViewProjector {
                     getRule(profile, "dates", "hideLivingSensitive", fallback.dates()),
                     getRule(profile, "note", "hideLivingSensitive", fallback.note()),
                     resolvePhotoRule(profile, fallback.photo()),
-                    getRule(profile, "name", null, fallback.name()),
+                    resolveNameRule(profile, fallback.name()),
                     getRule(profile, "gender", "hideLivingSensitive", fallback.gender()),
                     getRule(profile, "clan", "hideLivingSensitive", fallback.clan()),
                     getRule(profile, "titleName", "hideLivingSensitive", fallback.titleName()),

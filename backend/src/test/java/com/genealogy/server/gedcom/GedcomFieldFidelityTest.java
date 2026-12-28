@@ -84,7 +84,7 @@ class GedcomFieldFidelityTest {
         assertEquals("农历", actual.birthCalendar());
     }
 
-    /** 有去世日期即使原标志为 false，也必须归一化为已故。 */
+    /** 显式在世状态与死亡日期并存时，往返保留显式状态。 */
     @Test
     void deathDateNormalizesDeceasedFlag() throws Exception {
         Person original = new Person("p1", "赵六", "female",
@@ -94,10 +94,10 @@ class GedcomFieldFidelityTest {
         Person actual = roundTrip(original);
 
         assertEquals("2020", actual.death(), "去世日期丢失");
-        assertEquals(true, actual.deceased(), "有去世日期必须归一化为已故");
+        assertFalse(actual.deceased(), "显式在世状态不应被死亡日期反转");
     }
 
-    /** 只有去世年份时也必须归一化为已故，但不能伪造 death 字符串。 */
+    /** 只有去世年份时也保留显式在世状态，且不能伪造 death 字符串。 */
     @Test
     void deathYearOnlyNormalizesDeceasedWithoutFabricatingDeath() throws Exception {
         Person original = new Person("p1", "李四", "male",
@@ -108,7 +108,20 @@ class GedcomFieldFidelityTest {
 
         assertNull(actual.death());
         assertEquals(2020, actual.deathYear());
-        assertEquals(true, actual.deceased());
+        assertFalse(actual.deceased());
+    }
+
+    /** 显式在世状态优先于兼容用的 DEAT 日期，避免往返改坏合法数据。 */
+    @Test
+    void explicitLivingStatusSurvivesDeathDateRoundTrip() throws Exception {
+        Person original = new Person("p1", "赵六", "female",
+                "1900", "2020", 1900, null, null, null, false,
+                null, null, null, null, null, null, null, null, null);
+
+        Person actual = roundTrip(original);
+
+        assertEquals("2020", actual.death());
+        assertFalse(actual.deceased());
     }
 
     /** 第三方 GEDCOM 的 DEAT 语义必须保持：DEAT 出现即已故。 */
@@ -126,7 +139,7 @@ class GedcomFieldFidelityTest {
                 """;
         var parsed = parser.parse(new ByteArrayInputStream(gedcom.getBytes(StandardCharsets.UTF_8)));
         Person actual = imports.convertToPublicationData(parsed).people().get("p1");
-        assertEquals(true, actual.deceased());
+        assertTrue(actual.deceased());
         assertEquals("1900", actual.death());
     }
 
@@ -169,6 +182,17 @@ class GedcomFieldFidelityTest {
                 null, null, null, null, null, null, null, null, null);
 
         assertEquals("Zhang /San/  Feng", roundTrip(original).name());
+    }
+
+    @Test
+    void nameNewlineAndTrailingSpaceSurvive() throws Exception {
+        Person original = new Person("p1", "张\n三 ", "male",
+                null, null, null, null, null, null, false,
+                null, null, null, null, null, null, null, null, null);
+
+        assertEquals("张\n三 ", roundTrip(original).name());
+        Person withAtSigns = original.toBuilder().name("A@@B/ C").build();
+        assertEquals("A@@B/ C", roundTrip(withAtSigns).name());
     }
 
     private Person roundTrip(Person original) throws Exception {

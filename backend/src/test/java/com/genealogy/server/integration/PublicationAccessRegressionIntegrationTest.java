@@ -105,7 +105,7 @@ class PublicationAccessRegressionIntegrationTest {
     }
 
     @Test
-    void viewerHistoryHidesOldAndNewSensitiveValuesButKeepsNameChanges() throws Exception {
+    void viewerHistoryHidesOldAndNewSensitiveValuesIncludingNameChanges() throws Exception {
         grant(sourceId, "VIEWER", "{\"dates\":\"ALL\",\"note\":\"ALL\"}");
         mvc.perform(put("/api/publications/{id}/people/p1", sourceId)
                         .requestAttr("currentUsername", owner.getUsername())
@@ -118,7 +118,7 @@ class PublicationAccessRegressionIntegrationTest {
                         .requestAttr("currentUsername", collaborator.getUsername()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(history).doesNotContain("PRIVATE_NOTE", "2001", "1990");
-        assertThat(history).contains("RenamedSource");
+        assertThat(history).doesNotContain("RenamedSource", "SearchableSource");
 
         String fullHistory = mvc.perform(get("/api/publications/{id}/history", sourceId)
                         .requestAttr("currentUsername", owner.getUsername()))
@@ -136,7 +136,7 @@ class PublicationAccessRegressionIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse();
         var source = json.readTree(response.getContentAsString()).path("data").path("publication")
                 .path("people").path("branch_" + sourceId + "_p1");
-        assertThat(source.path("name").asText()).isEqualTo("SearchableSource");
+        assertThat(source.path("name").asText()).isEqualTo("S***************");
         assertThat(source.path("note").isNull()).isTrue();
         assertThat(source.path("birth").isNull()).isTrue();
         assertThat(source.path("avatarUrl").isNull()).isTrue();
@@ -205,8 +205,12 @@ class PublicationAccessRegressionIntegrationTest {
         grant(sourceId, role, null);
         assertThat(search.search("SharedSource", collaborator.getUsername()).getPublications())
                 .extracting(hit -> hit.getId()).contains(sourceId);
-        assertThat(search.search("SearchableSource", collaborator.getUsername()).getPersons())
-                .extracting(hit -> hit.getPublicationId()).contains(sourceId);
+        if ("VIEWER".equals(role)) {
+            assertThat(search.search("SearchableSource", collaborator.getUsername()).getPersons()).isEmpty();
+        } else {
+            assertThat(search.search("SearchableSource", collaborator.getUsername()).getPersons())
+                    .extracting(hit -> hit.getPublicationId()).contains(sourceId);
+        }
     }
 
     @Test

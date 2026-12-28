@@ -29,7 +29,7 @@ export const DEFAULT_REDACTION_PROFILE = {
   dates: 'LIVING',
   note: 'LIVING',
   photo: 'LIVING',
-  name: 'NONE',
+  name: 'MASK',
   gender: 'LIVING',
   clan: 'LIVING',
   titleName: 'LIVING',
@@ -37,17 +37,35 @@ export const DEFAULT_REDACTION_PROFILE = {
 
 /**
  * 展示用回退值，必须与后端 {@code PublicationViewProjector.DEFAULT_REDACTION_PROFILE} 一致。
- * 缺失 profile 时后端使用这一份默认值：在世者姓名可见，性别/宗族/字辈/照片/生卒/简介隐藏。
+ * 缺失 profile 时后端使用这一份默认值：在世者姓名打码，性别/宗族/字辈/照片/生卒/简介隐藏。
  */
 export const FALLBACK_REDACTION_PROFILE = {
   ...DEFAULT_REDACTION_PROFILE,
+}
+
+function isLegacyViewerDefaultProfile(profile: Record<string, unknown>): boolean {
+  const livingFields = ['dates', 'note', 'gender', 'clan', 'titleName']
+  const photoIsDefault = profile.photo === 'LIVING' || profile.photo === 'NONE'
+  const optionalDefaultsMatch =
+    (!Object.hasOwn(profile, 'photoProxy') || profile.photoProxy === true) &&
+    (!Object.hasOwn(profile, 'infoText') || profile.infoText === 'NONE')
+  return (
+    profile.name === 'NONE' &&
+    livingFields.every(field => profile[field] === 'LIVING') &&
+    photoIsDefault &&
+    optionalDefaultsMatch
+  )
 }
 
 export function parseRedactionProfile(profileStr?: string) {
   try {
     const parsed = profileStr ? JSON.parse(profileStr) : null
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return { ...FALLBACK_REDACTION_PROFILE, ...parsed }
+      const profile = { ...FALLBACK_REDACTION_PROFILE, ...parsed }
+      if (isLegacyViewerDefaultProfile(parsed as Record<string, unknown>)) {
+        profile.name = 'MASK'
+      }
+      return profile
     }
     return { ...FALLBACK_REDACTION_PROFILE }
   } catch {

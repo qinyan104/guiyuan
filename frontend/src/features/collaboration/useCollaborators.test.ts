@@ -63,12 +63,12 @@ describe('useCollaborators', () => {
 
   it('keeps the display fallback in sync with the backend default redaction profile', () => {
     // 后端 PublicationViewProjector.DEFAULT_REDACTION_PROFILE：
-    // dates/note/photo/gender/clan/titleName=LIVING，name=NONE。
+    // dates/note/photo/gender/clan/titleName=LIVING，name=MASK。
     expect(FALLBACK_REDACTION_PROFILE).toEqual({
       dates: 'LIVING',
       note: 'LIVING',
       photo: 'LIVING',
-      name: 'NONE',
+      name: 'MASK',
       gender: 'LIVING',
       clan: 'LIVING',
       titleName: 'LIVING',
@@ -77,6 +77,12 @@ describe('useCollaborators', () => {
     expect(parseRedactionProfile('not-json').photo).toBe('LIVING')
     expect(parseRedactionProfile('{"photo":"ALL"}').photo).toBe('ALL')
     expect(parseRedactionProfile('{"photo":"ALL"}').gender).toBe('LIVING')
+    expect(
+      parseRedactionProfile(
+        '{"dates":"LIVING","note":"LIVING","photo":"LIVING","name":"NONE","gender":"LIVING","clan":"LIVING","titleName":"LIVING"}',
+      ).name,
+    ).toBe('MASK')
+    expect(parseRedactionProfile('{"name":"NONE","dates":"NONE"}').name).toBe('NONE')
     expect(DEFAULT_REDACTION_PROFILE.photo).toBe('LIVING')
   })
 
