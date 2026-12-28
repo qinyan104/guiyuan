@@ -17,20 +17,89 @@
 </div>
 
 <p align="center">
-  <img src="screenshots/hero-100.png" alt="百人宗族在归源工作台中的完整世系图：四世同堂，按房分支排布" width="1000" />
+  <img src="screenshots/1.唐朝帝王世系图-卡片模式.png" alt="唐朝帝王世系图在归源工作台中的卡片模式视图" width="1000" />
 </p>
 
-> 🏠 **数据留在你自己的机器上**：归源不托管你的族谱。一条命令把数据库、后端和前端起在自己的服务器，族谱与照片存在你指定的卷里，要备份就整卷备份。
+> 🏠 **数据留在你自己的机器上**：归源不托管你的族谱。一条命令把数据库、后端和前端起在自己的服务器，族谱与照片存在你指定的卷里，要备份就整卷备份，还原前自动校验备份完整性。
+
+## 界面一览
+
+以下截图均截取自真实运行的归源工作台（示例数据：《唐朝帝王世系图》，66 人 · 14 世 · 跨度 342 年）。
+
+### 世系画布与人物编辑
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="screenshots/2.唐朝帝王世系图-纯文字竖排模式.png" alt="纯文字竖排模式" width="100%" />
+      <br /><sub><b>纯文字竖排模式</b>：紧凑呈现大宗世系与吊线关系</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="screenshots/人物信息编辑对话框.png" alt="人物信息编辑对话框" width="100%" />
+      <br /><sub><b>人物编辑对话框</b>：生卒、配偶、父母、子女拖拽排序与批量速录</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="screenshots/7.1版式设置-卡片模式.png" alt="版式设置-卡片模式" width="100%" />
+      <br /><sub><b>版式设置（卡片模式）</b>：尺寸间距、圆角阴影、字号与显示项实时调整</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="screenshots/7.2版式设置-纯文字竖排模式.png" alt="版式设置-纯文字竖排模式" width="100%" />
+      <br /><sub><b>版式设置（竖排模式）</b>：姓名/吊线配色、字号与世系标记自定义</sub>
+    </td>
+  </tr>
+</table>
+
+### 大事年表与世系统计
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="screenshots/3.1大事年表-生平跨度.png" alt="大事年表-生平跨度" width="100%" />
+      <br /><sub><b>大事年表（生平跨度）</b>：横向对照各代人物生卒时间与在世重叠</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="screenshots/3.2大事年表-时间轴.png" alt="大事年表-时间轴" width="100%" />
+      <br /><sub><b>大事年表（时间轴）</b>：按年代快速跳转，标注干支年与定位入口</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="screenshots/4.世系统计.png" alt="世系统计面板：世代分布、编修完整度、寿数分布、常用字辈与姓氏分布" width="960" />
+  <br /><sub><b>世系统计</b>：一键查看世代男女分布、编修完整度、寿数分布、常用字辈与姓氏构成</sub>
+</p>
+
+### 出版导出与协作动态
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="screenshots/5.1出版导出-古籍竖排.png" alt="出版导出-古籍竖排" width="100%" />
+      <br /><sub><b>古籍竖排预览</b>：朱丝栏/乌丝栏、仿宋/宋体/楷体、鱼尾与双行夹注</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="screenshots/5.2出版导出-文稿预览.png" alt="出版导出-文稿预览" width="100%" />
+      <br /><sub><b>文稿预览</b>：实时渲染谱序、凡例、世系正文与外嫁标注，一键复制/下载 Markdown</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="screenshots/6.动态协作.png" alt="协作动态面板：按操作类型与关键词追踪全部变更" width="960" />
+  <br /><sub><b>协作动态</b>：按人物变更、族谱信息、分享协作与危险操作筛选追踪修订记录</sub>
+</p>
 
 ## 它能做什么
 
-一件家谱工作的日常，在归源里就是四个动作：**建谱 → 录关系 → 一起改 → 出版**。
+一件家谱工作的日常，在归源里就是五个动作：**建谱 → 录关系 → 看脉络 → 一起改 → 出版**。
 
-- **整理人物资料**：姓名、生卒（公历/农历、年份精度）、字号、宗支、备注、照片；再婚、过继（嗣）、收养（养）、兼祧等多父母关系，可指定主父母家庭决定正文归属。
-- **梳理世系**：现代 / 苏式 / 欧式三种布局，拖拽缩放、微缩地图与全局指令面板定位；支持支系拆分、挂载、归宗写回与物理合并。
-- **发现录入问题**：自动检查年龄跨度、出生顺序、世代关系、疑似重复人物与孤立分支。
-- **多人共同修订**：协作者与访客权限（浏览者统一只读）、认领邀请、变更审核、修改记录；单人保存用行级乐观锁，同一人物冲突支持字段级对比一键解决。
-- **交付成果**：Markdown 谱稿、Word 文档、Typst 现代谱书、古籍竖排 HTML、无损矢量 PDF、PNG/SVG、加密离线网页、GEDCOM 交换。
+- **整理人物资料**：姓名、生卒（公历/农历、年份精度）、字号、宗支、备注、头像与家族相册；支持再婚、过继（嗣）、收养（养）、兼祧等多父母关系，可指定主父母家庭决定正文归属，支持子女排序与批量速录。
+- **梳理世系画布**：卡片模式与纯文字竖排模式自由切换，现代 / 苏式 / 欧式多种布局预设，拖拽缩放、定位与微缩地图；支持支系拆分、挂载、归宗写回与物理合并。
+- **洞察家族脉络**：自动生成**大事年表**（时间轴 + 生平跨度图，支持按年代跳转）与**世系统计**（世代分布、编修完整度、寿数分布、常用字辈、姓氏分布）；规则校验自动发现年龄跨度、出生顺序、世代关系、疑似重复人物与孤立分支。
+- **多人共同修订**：协作者与访客权限（浏览者统一只读）、人物认领邀请、变更审核与协作动态；单人保存使用行级乐观锁与防过期快照覆盖保护，分支归宗与同一人物冲突均支持字段级与家庭关系级对比检测。
+- **交付多元成果**：现代谱书 Typst、古籍竖排 HTML、Markdown 谱稿、Word 文档、无损矢量 PDF、PNG/SVG、加密离线交互网页及 GEDCOM 数据交换。
 
 ## 出版导出
 
@@ -38,17 +107,17 @@
 
 | 格式 | 适合的用途 |
 | --- | --- |
-| JSON | 保存族谱数据与版式设置（含人物头像与相册照片），供归源再次导入或迁移到桌面版 |
-| Markdown | 按世代、人物、配偶与子女关系生成谱牒正文草稿，继续校订和排版 |
+| JSON | 保存族谱数据与版式设置（含人物头像与相册照片），供归源再次导入或跨实例迁移 |
+| Markdown | 按世代、人物、配偶与子女关系生成谱牒正文草稿，继续在 Typora/Obsidian 中校订 |
 | Word 文档 (.doc) | 含凡例、世系表、人物小传与人名索引，可直接用 Word / WPS 打开排版或打印 |
 | Typst 源码 | 现代中式典雅横排谱书源码，离线 `typst compile` 直接出 PDF |
-| 古籍竖排 HTML | 零脚本竖排线装书页，可预览、打印或「存为 PDF」 |
+| 古籍竖排 HTML | 零脚本竖排线装书页，支持朱丝栏/乌丝栏、双花鱼尾与双行夹注，可打印或「存为 PDF」 |
 | PDF | 前端无损矢量直出世系图，支持打印或高清分享 |
 | PNG / SVG | 世系图用于交流、文档插图或后续排版 |
-| 自包含 HTML | 离线交互查看器，支持 AES-GCM 密码加密、主题切换、搜索与人物详情 |
-| GEDCOM | 与其他族谱工具交换数据；导入合并的限制见下文 |
+| 自包含 HTML | 离线交互查看器，支持 AES-GCM 密码加密、隐私脱敏收紧、主题切换、搜索与人物详情 |
+| GEDCOM | 与其他族谱工具交换数据，尽可能保真保留源字段；导入合并的限制见下文 |
 
-Markdown 与 Word 文档可交给 Word/WPS 继续排版；Typst 可切换 A4/B5、朱红或墨黑与人名索引，也可直接用浏览器打印为 PDF；古籍竖排可切换朱丝栏 / 乌丝栏、纸张与鱼尾装饰；加密 HTML 给族人一个能自己打开、不能外传的只读版本。领域模型、分支归宗与出版链路说明见 [docs/architecture.md](docs/architecture.md)。
+领域模型、分支归宗与出版链路说明见 [docs/architecture.md](docs/architecture.md)。
 
 ## 能力边界（先看这一段）
 
@@ -56,10 +125,18 @@ Markdown 与 Word 文档可交给 Word/WPS 继续排版；Typst 可切换 A4/B5�
 
 - **复杂血缘**：再婚、过继、收养、兼祧已支持；极复杂的跨代或交叉血缘，在部分传统布局下仍建议结合校验提示人工核对。
 - **GEDCOM**：导入内容会作为新人物与新家庭**追加**并避让现有编号，重复导入会产生重复人物；扩展字段建议先在测试副本上验证。
-- **校验与冲突**：规则检查只负责发现疑点，结论仍需对照原始资料；涉及家庭结构或整谱版本的冲突需处理后再保存。
+- **校验与冲突**：规则检查只负责发现疑点，结论仍需对照原始资料；涉及家庭结构、分支合并或整谱版本的冲突需处理后再保存。
 - **古籍装帧**：字体、印刷与装帧仍交给后续专业工具，归源负责把内容与版式准备到位。
-- **终端形态**：归源提供两类终端——面向桌面浏览器的自部署 Web 工作台（多人协作、支系归宗、GEDCOM 等在线能力），以及 Windows 单机离线桌面版（Tauri + 本地 SQLite，同一台电脑单人使用，不含协作 / 支谱 / GEDCOM 等在线能力）。两者数据不自动互通，换端请用 JSON 草稿或完整备份迁移。不提供移动端 App / 手机专门适配。
-- **数据保管**：Web 版的照片存放于外部上传目录（兼容旧库 BLOB 双读并提供管理员迁移接口），备份必须同时覆盖数据库与上传卷，见 [照片存储说明](backend/PHOTO_STORAGE.md) 与 [部署说明](release/README.md)。桌面版的“完整备份（.gybackup）”同时打包数据库与全部照片，可在另一台电脑完整还原；旧版“数据库 SQL”不含照片文件。详见 [桌面版说明](desktop/README.md)。
+- **终端形态**：当前正式主推面向桌面浏览器的**自部署 Web 工作台**，不提供移动端 App / 手机专门适配。
+- **数据保管**：Web 版的照片存放于外部上传目录（兼容旧库 BLOB 双读并提供管理员迁移接口），备份必须同时覆盖数据库与上传卷（还原前会校验备份完整性），见 [照片存储说明](backend/PHOTO_STORAGE.md) 与 [部署说明](release/README.md)。
+
+## 近期重点更新
+
+- **数据安全与防覆盖**：防止过期快照或延迟编辑覆盖最新族谱数据；收紧离线查看器隐私脱敏规则。
+- **分支归宗与冲突检测**：新增家庭关系级合并冲突检测，并优化大规模人物关系对比性能。
+- **GEDCOM 保真度提升**：修复导出/导入过程中部分字段丢失问题。
+- **备份还原校验**：`release/` 备份与还原脚本增加前置完整性校验，降低误还原风险。
+- **核心算法共享层**：抽取零依赖的 `@guiyuan/core`（`packages/core/`），统一承载世系布局、亲属称谓、农历历法与草稿校验。
 
 ## 三条命令跑起来
 
@@ -73,7 +150,7 @@ docker compose --env-file release/.env.dev -f release/docker-compose.dev.yml ps
 
 打开 [http://localhost:5173](http://localhost:5173)，用开发管理员 `root` / `123456` 登录。Windows PowerShell 把第一行换成 `Copy-Item release/.env.dev.example release/.env.dev`。
 
-随后在族谱列表里导入示例数据，一分钟内就能看到上面那张完整的世系图：[100 人示例](samples/performance-test-100-persons.json)、[500 人示例](samples/performance-test-500-persons.json)，千人至万人规模见 [samples/](samples/)。
+随后在族谱列表里新建族谱或导入 GEDCOM/JSON 数据，即可体验完整世系图编辑、大事年表、世系统计与出版导出。
 
 停止服务（保留数据卷，加 `-v` 会连同数据库与上传文件一起删除）：
 
@@ -92,15 +169,7 @@ docker compose --env-file release/.env -f release/docker-compose.yml up --build 
 docker compose --env-file release/.env -f release/docker-compose.yml ps
 ```
 
-`release/.env` 需填写数据库密码、`JWT_SECRET`、实际域名对应的 `APP_CORS_ALLOWED_ORIGINS` 与首次管理员密码 `INITIAL_ADMIN_PASSWORD`。首次管理员为 `root`，密码须为 8–100 位、含大小写字母与数字。生产配置启用安全 Cookie，必须经 HTTPS 反向代理访问。镜像构建、更新、回滚与备份的步骤见 [release/README.md](release/README.md)。
-
-## Windows 桌面离线版
-
-不部署服务器也能在单台 Windows 电脑上整理家谱：桌面版使用 Tauri 2 打包同一套 Web 工作台，数据保存在本机 SQLite 与照片目录中，离线可用。当前定位是**单机离线（单人使用）**：不含多人协作、支谱挂载、GEDCOM 与分享等在线能力。
-
-- 在“设置 → 本地备份与还原”下载**完整备份（.gybackup）**，它同时包含数据库与全部照片，可在另一台电脑完整还原；旧版“数据库 SQL”文件不含照片文件。
-- 从 Web 版迁移：在 Web 工作台导出 JSON 草稿（含人物头像与相册照片），再到桌面版族谱中导入；导入会替换当前族谱的人物与版式设置，并把相册照片追加到当前族谱相册。
-- 数据目录、构建方式、支持范围与发版检查清单见 [桌面版说明](desktop/README.md)。
+`release/.env` 需填写数据库密码、`JWT_SECRET`、实际域名对应的 `APP_CORS_ALLOWED_ORIGINS` 与首次管理员密码 `INITIAL_ADMIN_PASSWORD`。首次管理员为 `root`，密码须为 8–100 位、含大小写字母与数字。生产配置启用安全 Cookie，必须经 HTTPS 反向代理访问。镜像构建、更新、回滚与带校验的备份/还原步骤见 [release/README.md](release/README.md)。
 
 ## 源码开发
 
@@ -127,14 +196,15 @@ cd frontend && npm ci && npm run dev     # Vite 把 /api 代理到 :8080
 ## 架构与技术栈
 
 - **前端**：Vue 3、TypeScript、Vite、Pinia、Vue Router、Vitest、Playwright；世系图渲染、增量编辑与撤销/重做都在浏览器里完成。
+- **共享核心**：`@guiyuan/core`（`packages/core/`），零依赖 TypeScript 包，统一实现世系布局、亲属称谓、农历历法与草稿校验。
 - **后端**：Java 17、Spring Boot 3.3、Spring Security、Spring Data JPA、Flyway；JWT 鉴权、行级乐观锁与变更审核。
-- **存储与部署**：MySQL 8、Docker Compose、Nginx；照片与备份走独立上传卷；部分测试使用 H2。
+- **存储与部署**：MySQL 8、Docker Compose、Nginx；照片与备份走独立上传卷；单元测试默认使用 H2。
 
 ```text
 guiyuan/
 ├── frontend/
-│   ├── src/features/       # 12 个功能模块：导出、历史、冲突、校验、协作、出版……
-│   ├── src/lib/            # 世系布局与亲属称谓计算
+│   ├── src/features/       # 功能模块：导出、历史、冲突、校验、协作、出版、统计、年表……
+│   ├── src/lib/            # 重导出 @guiyuan/core 的世系布局与亲属称谓
 │   ├── share-viewer/       # 独立打包的离线加密查看器
 │   ├── src/components/     # 工作台与基础组件
 │   └── e2e/                # Playwright 端到端用例
@@ -142,11 +212,18 @@ guiyuan/
 │   ├── src/main/java/      # API、强类型 DTO、业务逻辑
 │   ├── src/main/resources/db/migration/   # Flyway 迁移
 │   └── src/test/
-├── release/                # Compose、镜像与运维说明
-├── samples/                # 100–10000 人示例数据
-├── screenshots/            # README 主图（脚本生成）
-└── scripts/                # 截图生成等工具脚本
+├── packages/
+│   └── core/               # @guiyuan/core：零依赖纯算法与校验层
+├── release/                # Compose、镜像、备份校验脚本与运维说明
+└── screenshots/            # README 功能展示截图
 ```
+
+<details>
+<summary><b>关于实验性桌面离线版（暂未正式发布）</b></summary>
+
+仓库内保留了 `desktop/` 目录（基于 Tauri 2 + 本地 SQLite 的 Windows 单机离线原型），并复用了 `packages/core/`。目前仍处于内部打磨阶段、**暂不正式推出安装包**，现阶段建议直接使用自部署 Web 工作台。如果你是开发者想了解其实现细节，可查阅 [desktop/README.md](desktop/README.md)。
+
+</details>
 
 ## 质量把关
 
@@ -166,7 +243,7 @@ cd backend && ./mvnw test -Pmysql-it   # MySQL 8 真库集成测试档（需要 
 cd frontend && npx playwright install chromium && npm run test:e2e   # 需先启动前后端
 ```
 
-README 里的图片、链接与命令同样受校验：`npm run lint` 中的 [check-readme.mjs](frontend/scripts/check-readme.mjs) 会检查图片是否存在、锚点是否可跳转、示例命令引用的脚本与 Compose 文件是否真实存在、端到端用例数字是否与仓库一致。首页主图由 [capture-readme-shots.mjs](frontend/scripts/capture-readme-shots.mjs) 从真实运行的应用生成，不靠手工截屏。
+README 里的图片、链接与命令同样受校验：`npm run lint` 中的 [check-readme.mjs](frontend/scripts/check-readme.mjs) 会检查图片是否存在、单图体积（≤ 600KB）、锚点是否可跳转、示例命令引用的脚本与 Compose 文件是否真实存在、端到端用例数字是否与仓库一致。
 
 ## Star History
 

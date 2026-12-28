@@ -46,6 +46,122 @@ const TEXT_EXTENSIONS = new Set([
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'target', 'coverage', 'generated'])
 
+// Ratchet caps for always-loaded agent context (can shrink over time, never silently grow back)
+const MAX_ALWAYS_LOADED_RULE_BYTES = 1800
+const MAX_SKILL_DESC_BYTES = 400
+
+function readIfExists(absPath) {
+  try {
+    return readFileSync(absPath, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+function listFilesIfDir(absDir, ext) {
+  try {
+    return readdirSync(absDir)
+      .filter(name => !ext || extname(name).toLowerCase() === ext)
+      .map(name => join(absDir, name))
+  } catch {
+    return []
+  }
+}
+
+function extractFrontmatter(txt) {
+  const m = txt.match(/^---\r?\n([\s\S]*?)\r?\n---/)
+  return m ? m[1] : null
+}
+
+function checkAgentContextBudget() {
+  const issues = []
+  let alwaysLoadedBytes = 0
+  const breakdown = []
+
+  for (const rel of ['AGENTS.md', 'CLAUDE.md']) {
+    const txt = readIfExists(join(REPO_ROOT, rel))
+    if (txt !== null) {
+      const b = Buffer.byteLength(txt, 'utf8')
+      alwaysLoadedBytes += b
+      breakdown.push(`${rel}=${b}B`)
+    }
+  }
+
+  for (const file of listFilesIfDir(join(REPO_ROOT, '.agents', 'rules'), '.md')) {
+    const txt = readIfExists(file)
+    if (txt === null) continue
+    const fm = extractFrontmatter(txt)
+    if (!fm || (!/^trigger:\s*glob\b/m.test(fm) && !/^paths:/m.test(fm))) {
+      const b = Buffer.byteLength(txt, 'utf8')
+      alwaysLoadedBytes += b
+      breakdown.push(`${relative(REPO_ROOT, file).replace(/\\/g, '/')}=${b}B (unscoped)`)
+    }
+  }
+
+  for (const file of listFilesIfDir(join(REPO_ROOT, '.claude', 'rules'), '.md')) {
+    const txt = readIfExists(file)
+    if (txt === null) continue
+    const fm = extractFrontmatter(txt)
+    if (!fm || !/^paths:/m.test(fm)) {
+      const b = Buffer.byteLength(txt, 'utf8')
+      alwaysLoadedBytes += b
+      breakdown.push(`${relative(REPO_ROOT, file).replace(/\\/g, '/')}=${b}B (unscoped)`)
+    }
+  }
+
+  for (const file of listFilesIfDir(join(REPO_ROOT, '.cursor', 'rules'), '.mdc')) {
+    const txt = readIfExists(file)
+    if (txt === null) continue
+    const fm = extractFrontmatter(txt)
+    if (fm && /^alwaysApply:\s*true\b/m.test(fm)) {
+      const b = Buffer.byteLength(txt, 'utf8')
+      alwaysLoadedBytes += b
+      breakdown.push(`${relative(REPO_ROOT, file).replace(/\\/g, '/')}=${b}B (alwaysApply)`)
+    }
+  }
+
+  for (const file of listFilesIfDir(join(REPO_ROOT, '.windsurf', 'rules'), '.md')) {
+    const txt = readIfExists(file)
+    if (txt === null) continue
+    const fm = extractFrontmatter(txt)
+    if (!fm || !/^trigger:\s*glob\b/m.test(fm)) {
+      const b = Buffer.byteLength(txt, 'utf8')
+      alwaysLoadedBytes += b
+      breakdown.push(`${relative(REPO_ROOT, file).replace(/\\/g, '/')}=${b}B (unscoped)`)
+    }
+  }
+
+  if (alwaysLoadedBytes > MAX_ALWAYS_LOADED_RULE_BYTES) {
+    issues.push(
+      `Always-loaded agent rules exceed cap: ${alwaysLoadedBytes}B > ${MAX_ALWAYS_LOADED_RULE_BYTES}B (${breakdown.join(', ')}). Move details to backend/AGENTS.md, frontend/AGENTS.md, or path-scoped rules.`
+    )
+  }
+
+  let skillDescBytes = 0
+  const skillsDir = join(REPO_ROOT, '.agents', 'skills')
+  try {
+    for (const entry of readdirSync(skillsDir)) {
+      const txt = readIfExists(join(skillsDir, entry, 'SKILL.md'))
+      if (txt === null) continue
+      const fm = extractFrontmatter(txt)
+      if (!fm || /disable-model-invocation:\s*true/.test(fm)) continue
+      const dm = fm.match(/^description:\s*(?:>-\s*\r?\n((?:[ \t]+.+\r?\n?)+)|(.+))$/m)
+      const desc = dm ? ((dm[1] || dm[2]) || '').replace(/\s+/g, ' ').trim().replace(/^["']|["']$/g, '') : ''
+      skillDescBytes += Buffer.byteLength(desc, 'utf8')
+    }
+  } catch {
+    // Optional .agents/skills directory
+  }
+
+  if (skillDescBytes > MAX_SKILL_DESC_BYTES) {
+    issues.push(
+      `Repo skill descriptions exceed cap: ${skillDescBytes}B > ${MAX_SKILL_DESC_BYTES}B. Trim frontmatter descriptions or remove unused skills.`
+    )
+  }
+
+  return { issues, alwaysLoadedBytes, skillDescBytes }
+}
+
 function shouldCheckFile(filePath) {
   const base = filePath.split(/[/\\]/).pop() ?? ''
   if (base === '.gitattributes') return true
@@ -99,15 +215,20 @@ function main() {
     violations.push(...checkBuffer(relPath, readFileSync(file)))
   }
 
+  const budget = checkAgentContextBudget()
+  violations.push(...budget.issues)
+
   if (violations.length > 0) {
-    console.error(`✗ 仓库编码/换行校验失败（共 ${violations.length} 处）：`)
+    console.error(`✗ 仓库编码/换行或上下文上限校验失败（共 ${violations.length} 处）：`)
     for (const v of violations) {
       console.error(`  - ${v}`)
     }
     process.exit(1)
   }
 
-  console.log(`✓ 仓库编码/换行校验通过（已检查 ${files.length} 个源码文件，全部为无 BOM + LF）。`)
+  console.log(
+    `✓ 仓库编码/换行校验通过（已检查 ${files.length} 个源码文件，全部为无 BOM + LF；常驻上下文 ${budget.alwaysLoadedBytes}/${MAX_ALWAYS_LOADED_RULE_BYTES}B，技能描述 ${budget.skillDescBytes}/${MAX_SKILL_DESC_BYTES}B）。`
+  )
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
