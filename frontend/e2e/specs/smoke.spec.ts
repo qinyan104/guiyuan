@@ -69,11 +69,13 @@ test('key desktop pages load for a saved publication', async ({ page }) => {
     await expectNoLoginRedirect(page)
 
     await page.goto(`/book-editor/publication/${publicationId}`)
+    await expect(page.getByRole('tab', { name: '文稿预览' })).toBeVisible()
+    await expect(page.getByTestId('book-draft-preview')).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('tab', { name: '现代谱书' }).click()
     // 谱书正文渲染在 srcdoc iframe 里，标题必须在预览文档内断言。
     const previewFrame = page.frameLocator('[data-testid="modern-preview-frame"]')
     await expect(previewFrame.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('print-modern')).toBeVisible()
-    await expect(page.getByRole('tab', { name: '文稿预览' })).toBeVisible()
 
     await page.goto('/dashboard/settings')
     await expect(settingsSelectors(page).title).toBeVisible()
