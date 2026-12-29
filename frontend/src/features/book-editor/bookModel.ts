@@ -173,7 +173,9 @@ function genealogyAge(value: string, dateFormat: BookTextRules['dateFormat'] = '
   const clean = normalizeText(value)
   const age = clean.match(/^(\d+)(岁)?$/)
   if (!age) return clean
-  return dateFormat === 'arabic' ? `${Number(age[1])}${age[2] || ''}` : `${formatChineseNumber(Number(age[1]))}${age[2] || ''}`
+  return dateFormat === 'arabic'
+    ? `${Number(age[1])}${age[2] || ''}`
+    : `${formatChineseNumber(Number(age[1]))}${age[2] || ''}`
 }
 
 function normalizeText(value: string): string {
@@ -766,7 +768,8 @@ function buildPersonEntry(
     generation,
     generationLabel: generation === null ? '世次不详' : `${formatChineseNumber(generation)}世`,
     isMarriedOutBranch: node.isMarriedOutBranch,
-    parentClause: generation !== null && generation > 1 ? buildParentClause(node.personId, data, index, rules) : undefined,
+    parentClause:
+      generation !== null && generation > 1 ? buildParentClause(node.personId, data, index, rules) : undefined,
     titleName: rules.includeTitleName && person.titleName?.trim() ? normalizeText(person.titleName) : undefined,
     clan: rules.includeClan && person.clan?.trim() ? normalizeText(person.clan) : undefined,
     lifeClauses: lifeClauses(person, rules),
@@ -947,7 +950,9 @@ export function buildPublicationBookModel(data: PublicationData, options: BookMo
     mergedPreface.description || mergedPreface.identitySentence || mergedPreface.revisionNotes ? mergedPreface : null
 
   const model: PublicationBookModel = {
-    title: frontMatterOverrides.title ? normalizeText(frontMatterOverrides.title) : normalizeText(data.title || '未命名族谱'),
+    title: frontMatterOverrides.title
+      ? normalizeText(frontMatterOverrides.title)
+      : normalizeText(data.title || '未命名族谱'),
     subtitle:
       frontMatterOverrides.subtitle !== undefined
         ? frontMatterOverrides.subtitle

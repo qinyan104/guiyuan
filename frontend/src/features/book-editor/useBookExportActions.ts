@@ -42,13 +42,7 @@ export function useBookExportActions(fileName: ComputedRef<string>) {
     if (dismissTimer) clearTimeout(dismissTimer)
   })
 
-  function downloadTextFile(
-    extension: string,
-    content: string,
-    mimeType: string,
-    successText: string,
-    suffix = '',
-  ) {
+  function downloadTextFile(extension: string, content: string, mimeType: string, successText: string, suffix = '') {
     if (!content) return
     clearFeedback()
     try {

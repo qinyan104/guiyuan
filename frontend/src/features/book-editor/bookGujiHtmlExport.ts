@@ -831,8 +831,7 @@ function renderCoverLeaf(model: PublicationBookModel, generatedDate: string, cus
 
 export function buildGujiBookFromModel(model: PublicationBookModel, options: GujiBookOptions = {}): GujiBookResult {
   const layout = PAPER_LAYOUT[options.paper === 'b5' ? 'b5' : 'a4']
-  const style: GujiBorderStyle =
-    options.style === 'wusilan' || options.style === 'lanyin' ? options.style : 'zhusilan'
+  const style: GujiBorderStyle = options.style === 'wusilan' || options.style === 'lanyin' ? options.style : 'zhusilan'
   const paperTone: GujiPaperTone =
     options.paperTone === 'xuan' || options.paperTone === 'bamboo' ? options.paperTone : 'white'
   const paperColor = paperTone === 'xuan' ? '#f8f2e4' : paperTone === 'bamboo' ? '#f2e6c9' : '#ffffff'

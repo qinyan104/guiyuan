@@ -42,8 +42,17 @@ export interface GujiStyleParams {
 }
 
 export function buildGujiStyles(params: GujiStyleParams): string {
-  const { palette, fontPreset, layout, paperColor, pageWidthMm, pageHeightMm, isSingle, showFoldGuide, extBSerifFallback } =
-    params
+  const {
+    palette,
+    fontPreset,
+    layout,
+    paperColor,
+    pageWidthMm,
+    pageHeightMm,
+    isSingle,
+    showFoldGuide,
+    extBSerifFallback,
+  } = params
   const EXT_B_SERIF_FALLBACK = extBSerifFallback
   return `:root {
   --rule: ${palette.rule};
@@ -438,8 +447,8 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
   color: var(--rule);
   overflow: hidden;
 }${
-  showFoldGuide
-    ? `
+    showFoldGuide
+      ? `
 .banxin::after {
   content: "";
   position: absolute;
@@ -449,8 +458,8 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
   border-left: 0.8px dashed var(--rule-soft);
   pointer-events: none;
 }`
-    : ''
-}
+      : ''
+  }
 .banxin-nose {
   width: 3.4px;
   background: var(--rule);

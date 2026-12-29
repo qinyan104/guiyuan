@@ -9,10 +9,7 @@ import BaseTag from '../components/BaseTag.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { useAdminHeader } from '../composables/useAdminHeader'
 import { usePublicationShell } from '../composables/usePublicationShell'
-import {
-  createDefaultBookExportConfig,
-  isBookSectionEnabled,
-} from '../features/book-editor/bookConfig'
+import { createDefaultBookExportConfig, isBookSectionEnabled } from '../features/book-editor/bookConfig'
 import BookConfigTabs from '../features/book-editor/BookConfigTabs.vue'
 import { type BookDiffSummary, buildBookDiffSummary } from '../features/book-editor/bookDiffModel'
 import BookDraftPreview from '../features/book-editor/BookDraftPreview.vue'

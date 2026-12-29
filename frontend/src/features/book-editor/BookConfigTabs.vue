@@ -72,8 +72,7 @@ const allSectionsEnabled = computed(() => enabledSectionCount.value === props.co
 const liveSampleLine = computed(() => {
   const rules = props.config.textRules
   const fatherName = rules.maleSuffix === 'gong' ? '明远公' : '明远'
-  const selfName =
-    rules.privacyMode === 'mask-living-name' ? '张某' : rules.maleSuffix === 'gong' ? '建国公' : '建国'
+  const selfName = rules.privacyMode === 'mask-living-name' ? '张某' : rules.maleSuffix === 'gong' ? '建国公' : '建国'
   const spouseName =
     rules.femaleSuffix === 'shi-all' ? '王秀英氏' : rules.femaleSuffix === 'shi-single' ? '王氏' : '王秀英'
   const birthYear = rules.dateFormat === 'chinese' ? '一九五二' : '1952'

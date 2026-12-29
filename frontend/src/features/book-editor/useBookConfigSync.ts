@@ -1,10 +1,6 @@
 import { onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { getPublicationBookConfig, savePublicationBookConfig } from '../../api/bookConfig'
-import {
-  type BookExportConfig,
-  createDefaultBookExportConfig,
-  normalizeBookExportConfig,
-} from './bookConfig'
+import { type BookExportConfig, createDefaultBookExportConfig, normalizeBookExportConfig } from './bookConfig'
 
 export function useBookConfigSync(options: {
   publicationId: ComputedRef<number>
