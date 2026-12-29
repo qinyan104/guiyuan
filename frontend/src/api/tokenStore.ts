@@ -99,7 +99,17 @@ export function clearSession(): void {
     localStorage.removeItem(STORAGE_KEY_TOKEN)
     localStorage.removeItem(STORAGE_KEY_USERNAME)
     localStorage.removeItem(STORAGE_KEY_ROLE)
+    for (const store of [localStorage, sessionStorage]) {
+      const toRemove: string[] = []
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i)
+        if (k && (k.startsWith('guiyuan:conflict-draft:') || k.startsWith('guiyuan:recovery-draft:'))) {
+          toRemove.push(k)
+        }
+      }
+      for (const k of toRemove) store.removeItem(k)
+    }
   } catch {
-    /* localStorage may be unavailable in private mode */
+    /* storage may be unavailable in private mode */
   }
 }

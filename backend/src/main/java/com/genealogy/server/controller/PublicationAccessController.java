@@ -8,8 +8,10 @@ import com.genealogy.server.dto.ApiResponse;
 import com.genealogy.server.dto.UpdateAccessRequest;
 import com.genealogy.server.exception.BadRequestException;
 import com.genealogy.server.exception.NotFoundException;
+import com.genealogy.server.model.PersonClaim;
 import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.model.User;
+import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.AuditLogService;
@@ -21,6 +23,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,6 +43,7 @@ public class PublicationAccessController {
     private final PublicationAuthorizationService authorizationService;
     private final CurrentUserResolver currentUserResolver;
     private final PublicationAccessRepository accessRepository;
+    private final PersonClaimRepository personClaimRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
     private final PublicationService publicationService;
@@ -47,12 +51,14 @@ public class PublicationAccessController {
     public PublicationAccessController(PublicationAuthorizationService authorizationService,
                                        CurrentUserResolver currentUserResolver,
                                        PublicationAccessRepository accessRepository,
+                                       PersonClaimRepository personClaimRepository,
                                        UserRepository userRepository,
                                        AuditLogService auditLogService,
                                        PublicationService publicationService) {
         this.authorizationService = authorizationService;
         this.currentUserResolver = currentUserResolver;
         this.accessRepository = accessRepository;
+        this.personClaimRepository = personClaimRepository;
         this.userRepository = userRepository;
         this.auditLogService = auditLogService;
         this.publicationService = publicationService;
@@ -170,6 +176,7 @@ public class PublicationAccessController {
 
     @Operation(summary = "移除协作者", description = "移除族谱的指定协作者")
     @DeleteMapping("/{userId}")
+    @Transactional
     public ApiResponse<Void> removeAccess(@Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long id, @Parameter(description = "用户ID") @PathVariable @Positive(message = "用户 ID 必须为正数") Long userId, HttpServletRequest request) {
         String username = currentUserResolver.requireUser(request).getUsername();
         UserSubject subject = currentUserResolver.requireSubject(request);
@@ -187,6 +194,15 @@ public class PublicationAccessController {
                 .orElse("未知用户");
 
         accessRepository.delete(access);
+
+        // 级联撤销该用户在本族谱下所有有效/待审的人物认领，防止权限收回后仍保留认领读写通道。
+        for (String status : List.of("ACTIVE", "PENDING")) {
+            List<PersonClaim> claims = personClaimRepository.findAllByPublicationIdAndUserIdAndStatus(id, userId, status);
+            for (PersonClaim claim : claims) {
+                claim.setStatus("REVOKED");
+                personClaimRepository.save(claim);
+            }
+        }
 
         auditLogService.record(username, "REMOVE_COLLABORATOR",
                 "移除协作者「" + targetUsername + "」", id);

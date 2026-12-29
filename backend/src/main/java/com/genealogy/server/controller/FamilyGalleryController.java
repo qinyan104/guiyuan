@@ -83,7 +83,7 @@ public class FamilyGalleryController {
             @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
 
         Optional<PublicationAccess> access = viewerAccess(subject, pubId);
         List<FamilyPhoto> photos = photoRepository.findByPublicationIdOrderByTakenYearDescCreatedAtDesc(pubId);
@@ -179,7 +179,7 @@ public class FamilyGalleryController {
             @PathVariable @Positive(message = "照片 ID 必须为正数") Long photoId,
             HttpServletRequest request) throws IOException {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
 
         FamilyPhoto photo = photoRepository.findByIdAndPublicationId(photoId, pubId)
                 .orElseThrow(() -> new NotFoundException("照片不存在"));

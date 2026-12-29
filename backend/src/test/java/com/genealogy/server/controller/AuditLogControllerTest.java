@@ -62,7 +62,7 @@ public class AuditLogControllerTest {
 
     @Test
     public void testListLogs() throws Exception {
-        when(userService.isAdmin("admin")).thenReturn(true);
+        when(userService.isSuperAdmin("superadmin")).thenReturn(true);
 
         AuditLog log1 = createAuditLog(1L, "admin", "ADMIN_CREATE_USER", "创建用户「alice」");
         AuditLog log2 = createAuditLog(2L, "admin", "ADMIN_DELETE_USER", "删除用户 #3");
@@ -72,7 +72,7 @@ public class AuditLogControllerTest {
                 .thenReturn(logPage);
 
         mockMvc.perform(get("/api/admin/logs")
-                .requestAttr("currentUsername", "admin")
+                .requestAttr("currentUsername", "superadmin")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -87,7 +87,7 @@ public class AuditLogControllerTest {
 
     @Test
     public void testListLogsWithPagination() throws Exception {
-        when(userService.isAdmin("admin")).thenReturn(true);
+        when(userService.isSuperAdmin("superadmin")).thenReturn(true);
 
         Page<AuditLog> logPage = new PageImpl<>(List.of());
         when(auditLogRepository.findAllByOrderByCreatedAtDesc(any(Pageable.class)))
@@ -96,7 +96,7 @@ public class AuditLogControllerTest {
         mockMvc.perform(get("/api/admin/logs")
                 .param("page", "1")
                 .param("size", "20")
-                .requestAttr("currentUsername", "admin")
+                .requestAttr("currentUsername", "superadmin")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -105,47 +105,25 @@ public class AuditLogControllerTest {
     }
 
     @Test
-    public void testAddLog() throws Exception {
-        when(userService.isAdmin("admin")).thenReturn(true);
-        when(auditLogRepository.save(any(AuditLog.class))).thenAnswer(invocation -> {
-            AuditLog log = invocation.getArgument(0);
-            log.setId(1L);
-            return log;
-        });
-
-        mockMvc.perform(post("/api/admin/logs")
-                .requestAttr("currentUsername", "admin")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(
-                        Map.of("action", "MANUAL_NOTE", "detail", "手动添加备注")
-                )))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-
-        verify(auditLogRepository).save(any(AuditLog.class));
-    }
-
-    @Test
-    public void testAddLogWithMissingFields() throws Exception {
-        when(userService.isAdmin("admin")).thenReturn(true);
-        when(auditLogRepository.save(any(AuditLog.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        mockMvc.perform(post("/api/admin/logs")
-                .requestAttr("currentUsername", "admin")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-
-        verify(auditLogRepository).save(any(AuditLog.class));
-    }
-
-    @Test
-    public void testListLogsForbiddenForNonAdmin() throws Exception {
-        when(userService.isAdmin("regularuser")).thenReturn(false);
+    public void testListLogsRedactsSensitivePublicationDiffDetails() throws Exception {
+        when(userService.isSuperAdmin("superadmin")).thenReturn(true);
+        AuditLog sensitive = createAuditLog(3L, "editor", "UPDATE_PERSON", "[{\"field\":\"name\",\"newValue\":\"张三\"}]");
+        when(auditLogRepository.findAllByOrderByCreatedAtDesc(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(sensitive)));
 
         mockMvc.perform(get("/api/admin/logs")
-                .requestAttr("currentUsername", "regularuser")
+                .requestAttr("currentUsername", "superadmin")
+                .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].detail").value("[族谱内容变更详情已脱敏]"));
+    }
+
+    @Test
+    public void testListLogsForbiddenForNonSuperAdmin() throws Exception {
+        when(userService.isSuperAdmin("admin")).thenReturn(false);
+
+        mockMvc.perform(get("/api/admin/logs")
+                .requestAttr("currentUsername", "admin")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isForbidden());
     }

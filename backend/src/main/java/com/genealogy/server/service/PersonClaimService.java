@@ -29,6 +29,7 @@ public class PersonClaimService {
     private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
     private static final int INVITE_EXPIRY_DAYS = 7;
+    private static final int MAX_ACTIVE_INVITES_PER_PUB = 50;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PersonClaimRepository claimRepository;
@@ -57,6 +58,12 @@ public class PersonClaimService {
         Person person = requirePersonInPublication(publicationId, personDbId);
         if (claimRepository.findByPublicationIdAndPersonDbIdAndStatus(publicationId, personDbId, "ACTIVE").isPresent()) {
             throw new ConflictException("该人物已被认领");
+        }
+        // 作废同一人物的历史未用认领码，避免旧码长期残留或撤销后被重复使用。
+        inviteRepository.deleteUnusedByPublicationIdAndPersonDbId(publicationId, personDbId);
+        if (inviteRepository.countByPublicationIdAndUsedAtIsNullAndExpiresAtAfter(publicationId, LocalDateTime.now())
+                >= MAX_ACTIVE_INVITES_PER_PUB) {
+            throw new BadRequestException("当前有效认领码数量已达上限（" + MAX_ACTIVE_INVITES_PER_PUB + "）");
         }
 
         String code = generateUniqueCode();
@@ -135,6 +142,12 @@ public class PersonClaimService {
         if (claimRepository.findByPublicationIdAndPersonDbIdAndStatus(publicationId, personDbId, "ACTIVE").isPresent()) {
             throw new ConflictException("该人物已被认领");
         }
+        // 作废同一人物的历史未用认领码，避免旧码长期残留或撤销后被重复使用。
+        inviteRepository.deleteUnusedByPublicationIdAndPersonDbId(publicationId, personDbId);
+        if (inviteRepository.countByPublicationIdAndUsedAtIsNullAndExpiresAtAfter(publicationId, LocalDateTime.now())
+                >= MAX_ACTIVE_INVITES_PER_PUB) {
+            throw new BadRequestException("当前有效认领码数量已达上限（" + MAX_ACTIVE_INVITES_PER_PUB + "）");
+        }
 
         Optional<PersonClaim> existingPending = claimRepository
                 .findByPublicationIdAndPersonDbIdAndUserIdAndStatus(publicationId, personDbId, userId, "PENDING");
@@ -202,6 +215,7 @@ public class PersonClaimService {
         } catch (DataIntegrityViolationException e) {
             throw new ConflictException("该人物已被其他用户认领");
         }
+        inviteRepository.deleteUnusedByPublicationIdAndPersonDbId(publicationId, claim.getPersonDbId());
         ensureViewerAccess(publicationId, claim.getUserId());
 
         String personName = lockedPerson.map(Person::getName).orElse("未知");
@@ -217,6 +231,8 @@ public class PersonClaimService {
         claim.setStatus("REVOKED");
         claim.setReviewedBy(reviewerUserId);
         claimRepository.save(claim);
+        // 撤销认领时同步作废该人物未使用的旧认领码，防止被撤销者凭旧码重新认领夺回访问权。
+        inviteRepository.deleteUnusedByPublicationIdAndPersonDbId(publicationId, claim.getPersonDbId());
 
         // 仅当用户在本族谱不再持有其他有效认领时，才清理 VIEWER 权限
         boolean hasOtherActiveClaim = !claimRepository

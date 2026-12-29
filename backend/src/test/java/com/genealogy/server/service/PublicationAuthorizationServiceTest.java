@@ -113,10 +113,11 @@ class PublicationAuthorizationServiceTest {
     // --- VIEWER tests ---
 
     @Test
-    void viewerCanReadFull() {
+    void viewerCannotReadFullButCanReadRedacted() {
         when(accessRepository.findByPublicationIdAndUserId(PUB_ID, VIEWER_USER_ID))
                 .thenReturn(Optional.of(makeAccess(PUB_ID, VIEWER_USER_ID, "VIEWER")));
-        assertThat(service.can(new UserSubject(VIEWER_USER_ID, "USER", "viewer"), PUB_ID, AccessPermission.READ_FULL)).isTrue();
+        assertThat(service.can(new UserSubject(VIEWER_USER_ID, "USER", "viewer"), PUB_ID, AccessPermission.READ_FULL)).isFalse();
+        assertThat(service.can(new UserSubject(VIEWER_USER_ID, "USER", "viewer"), PUB_ID, AccessPermission.READ_REDACTED)).isTrue();
     }
 
     @Test

@@ -53,7 +53,7 @@ public class GenealogyValidationController {
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
         return ApiResponse.success(visibleFindings(subject, pubId, engine.validate(pubId)));
     }
 
@@ -67,7 +67,7 @@ public class GenealogyValidationController {
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
         return ApiResponse.success(engine.getSummary(pubId));
     }
 
@@ -82,7 +82,7 @@ public class GenealogyValidationController {
             @Parameter(description = "人物ID") @PathVariable String personId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
         return ApiResponse.success(visibleFindings(subject, pubId, engine.validatePerson(pubId, personId)));
     }
 
@@ -96,7 +96,7 @@ public class GenealogyValidationController {
             @Parameter(description = "族谱ID") @PathVariable @Positive(message = "族谱 ID 必须为正数") Long pubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, pubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, pubId, AccessPermission.READ_REDACTED);
         return ApiResponse.success(engine.listRules());
     }
 

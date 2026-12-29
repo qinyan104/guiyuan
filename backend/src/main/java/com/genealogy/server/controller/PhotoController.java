@@ -126,7 +126,7 @@ public class PhotoController {
             return ResponseEntity.notFound().build();
         }
 
-        authorizationService.require(subject, person.getPublicationId(), AccessPermission.READ_FULL);
+        authorizationService.require(subject, person.getPublicationId(), AccessPermission.READ_REDACTED);
         Optional<PublicationAccess> access = authorizationService.getAccess(subject.getUserId(), person.getPublicationId());
         if (access.isPresent() && "VIEWER".equals(access.get().getRole())
                 && !viewProjector.canExposePhoto(access.get().getRedactionProfile(), person.getDeceased())) {

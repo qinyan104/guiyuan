@@ -42,7 +42,6 @@ public class PublicationAuthorizationService {
             AccessPermission.EXPORT_REDACTED
         ),
         "VIEWER", Set.of(
-            AccessPermission.READ_FULL,
             AccessPermission.READ_REDACTED,
             AccessPermission.HISTORY_READ
         )

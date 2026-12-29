@@ -94,7 +94,7 @@ public class PublicationController {
             HttpServletRequest request) {
         long startedAt = System.nanoTime();
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, id, AccessPermission.READ_FULL);
+        authorizationService.require(subject, id, AccessPermission.READ_REDACTED);
         long authMs = elapsedMillis(startedAt);
         try {
             Optional<com.genealogy.server.model.PublicationAccess> access = authorizationService.getAccess(subject.getUserId(), id);
@@ -345,8 +345,8 @@ public class PublicationController {
         authorizationService.require(subject, id, AccessPermission.HISTORY_READ);
         var access = authorizationService.getAccess(subject.getUserId(), id);
         boolean viewer = access.isPresent() && "VIEWER".equals(access.get().getRole());
-        List<PublicationHistoryResponse> logs = auditLogRepository.findByTargetTypeAndTargetIdOrderByCreatedAtDesc("publication", id)
-                .stream().limit(50)
+        List<PublicationHistoryResponse> logs = auditLogRepository.findTop50ByTargetTypeAndTargetIdOrderByCreatedAtDesc("publication", id)
+                .stream()
                 .map(entry -> new PublicationHistoryResponse(entry.getId(), entry.getUsername(), entry.getAction(),
                         viewer ? viewProjector.projectHistoryDetail(entry.getDetail(), access.get().getRedactionProfile())
                                 : entry.getDetail(), entry.getCreatedAt()))

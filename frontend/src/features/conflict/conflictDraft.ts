@@ -1,3 +1,4 @@
+import { getUsername } from '../../api/tokenStore'
 import type { PublicationData, PublicationSettings } from '../../types/family'
 
 const CONFLICT_STORAGE_PREFIX = 'guiyuan:conflict-draft:'
@@ -15,7 +16,8 @@ export interface ConflictDraft {
 export type RecoveryDraft = ConflictDraft
 
 function storageKey(prefix: string, publicationId: number): string {
-  return `${prefix}${publicationId}`
+  const user = getUsername()?.trim() || 'anonymous'
+  return `${prefix}${user}:${publicationId}`
 }
 
 function saveDraft(prefix: string, input: Omit<ConflictDraft, 'savedAt'>): ConflictDraft | null {
@@ -26,7 +28,7 @@ function saveDraft(prefix: string, input: Omit<ConflictDraft, 'savedAt'>): Confl
       publication: JSON.parse(JSON.stringify(input.publication)) as PublicationData,
       settings: JSON.parse(JSON.stringify(input.settings)) as PublicationSettings,
     }
-    localStorage.setItem(storageKey(prefix, input.publicationId), JSON.stringify(draft))
+    sessionStorage.setItem(storageKey(prefix, input.publicationId), JSON.stringify(draft))
     return draft
   } catch {
     return null
@@ -35,7 +37,7 @@ function saveDraft(prefix: string, input: Omit<ConflictDraft, 'savedAt'>): Confl
 
 function getDraft(prefix: string, publicationId: number): ConflictDraft | null {
   try {
-    const raw = localStorage.getItem(storageKey(prefix, publicationId))
+    const raw = sessionStorage.getItem(storageKey(prefix, publicationId))
     if (!raw) return null
     const draft = JSON.parse(raw) as Partial<ConflictDraft>
     return draft.publicationId === publicationId && draft.publication && draft.settings && draft.savedAt
@@ -48,9 +50,9 @@ function getDraft(prefix: string, publicationId: number): ConflictDraft | null {
 
 function clearDraft(prefix: string, publicationId: number): void {
   try {
-    localStorage.removeItem(storageKey(prefix, publicationId))
+    sessionStorage.removeItem(storageKey(prefix, publicationId))
   } catch {
-    // localStorage can be unavailable in restricted browsing modes.
+    // sessionStorage can be unavailable in restricted browsing modes.
   }
 }
 

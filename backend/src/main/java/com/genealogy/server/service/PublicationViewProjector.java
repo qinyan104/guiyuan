@@ -211,7 +211,10 @@ public class PublicationViewProjector {
      */
     public boolean hidesLivingDetails(String profileJson) {
         RedactionProfile profile = parseProfile(profileJson);
-        return !"NONE".equals(profile.dates()) || !"NONE".equals(profile.note());
+        return !"NONE".equals(profile.dates())
+                || !"NONE".equals(profile.note())
+                || !"NONE".equals(profile.name())
+                || !"NONE".equals(profile.gender());
     }
 
     private boolean shouldRedact(String rule, boolean isDeceased) {

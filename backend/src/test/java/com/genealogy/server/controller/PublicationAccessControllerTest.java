@@ -7,6 +7,7 @@ import com.genealogy.server.config.WebConfig;
 import com.genealogy.server.config.WebMvcSecurityTestMocks;
 import com.genealogy.server.model.PublicationAccess;
 import com.genealogy.server.model.User;
+import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
 import com.genealogy.server.service.AuditLogService;
 import com.genealogy.server.repository.UserRepository;
@@ -58,6 +59,9 @@ class PublicationAccessControllerTest {
 
     @MockBean
     private PublicationAccessRepository accessRepository;
+
+    @MockBean
+    private PersonClaimRepository personClaimRepository;
 
     @Autowired
     private UserRepository userRepository;

@@ -141,16 +141,26 @@ pub fn save_data_url(
 pub fn load_as_data_url(
     media_dir: &Path,
     relative_path: &str,
-    mime_type: &str,
+    _mime_type: &str,
 ) -> Result<String, String> {
     let path = resolve_safe_media_path(media_dir, relative_path)?;
-    if let (Ok(canon_dir), Ok(canon_file)) = (media_dir.canonicalize(), path.canonicalize()) {
-        if !canon_file.starts_with(&canon_dir) {
-            return Err("非法的媒体文件路径".to_string());
-        }
+    let canon_dir = media_dir
+        .canonicalize()
+        .map_err(|_| "媒体目录不可用".to_string())?;
+    let canon_file = path
+        .canonicalize()
+        .map_err(|_| "非法的媒体文件路径".to_string())?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err("非法的媒体文件路径".to_string());
     }
-    let bytes = fs::read(&path).map_err(|e| format!("读取本地图片失败：{e}"))?;
-    Ok(format!("data:{mime_type};base64,{}", STANDARD.encode(bytes)))
+    let meta = fs::symlink_metadata(&path).map_err(|_| "非法的媒体文件路径".to_string())?;
+    if !meta.file_type().is_file() {
+        return Err("非法的媒体文件路径".to_string());
+    }
+    let bytes = fs::read(&canon_file).map_err(|e| format!("读取本地图片失败：{e}"))?;
+    let detected_mime = sniff_image_mime(&bytes)
+        .ok_or_else(|| "不支持或已损坏的图片文件".to_string())?;
+    Ok(format!("data:{detected_mime};base64,{}", STANDARD.encode(bytes)))
 }
 
 /// 读取一张被数据库引用的媒体文件并校验 sha256，返回标准 base64 供完整备份使用。
@@ -208,6 +218,13 @@ pub fn decode_backup_media(filename: &str, base64_data: &str) -> Result<(String,
     let hash = format!("{:x}", Sha256::digest(&bytes));
     if !stem.eq_ignore_ascii_case(&hash) {
         return Err(format!("备份中的照片内容与文件名校验不一致：{filename}"));
+    }
+    let detected_mime = sniff_image_mime(&bytes)
+        .ok_or_else(|| format!("备份中的文件不是受支持的图片格式：{filename}"))?;
+    let expected_ext = extension_for_mime(detected_mime)?;
+    let lower_ext = ext.to_ascii_lowercase();
+    if lower_ext != expected_ext && !(expected_ext == "jpg" && lower_ext == "jpeg") {
+        return Err(format!("备份中的照片扩展名与实际格式不一致：{filename}"));
     }
     Ok((filename.to_string(), bytes))
 }

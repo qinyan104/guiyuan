@@ -461,6 +461,12 @@ public class BranchStewardshipService {
         }
 
         for (Person source : sourcePeople) {
+            if (!source.getId().equals(branchRoot.getId()) && Boolean.TRUE.equals(source.getIsMountPoint())) {
+                throw new BadRequestException("支谱包含嵌套挂载点，无法归宗同步，请先在支谱中处理其挂载关系");
+            }
+        }
+
+        for (Person source : sourcePeople) {
             Person target;
             if (source.getId().equals(branchRoot.getId())) {
                 // 分房时人物 personId 原样复制，归宗应更新总谱原人物，不能新建重复人物。
@@ -487,9 +493,6 @@ public class BranchStewardshipService {
             }
             if (!source.getId().equals(branchRoot.getId())) {
                 target.setPrimaryParentFamilyId(source.getPrimaryParentFamilyId());
-                target.setIsMountPoint(Boolean.TRUE.equals(source.getIsMountPoint()));
-                target.setTargetPublicationId(source.getTargetPublicationId());
-                target.setTargetRootPersonId(source.getTargetRootPersonId());
             }
             target = personRepository.save(target);
             syncPhoto(source, target);

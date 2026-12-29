@@ -46,6 +46,12 @@ class SecurityConfigUnauthorizedTest {
     void apiDocsShouldRequireAuthenticationByDefault() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/v3/api-docs").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/swagger-ui/index.html").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/swagger-ui.html").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isUnauthorized());
     }
 
     /**

@@ -29,11 +29,14 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private static final long BLOCK_MS = 900_000;  // 15 minutes
     private static final int REGISTRATION_LIMIT = 3;
     private static final long REGISTRATION_WINDOW_MS = 600_000;
+    private static final int SENSITIVE_OP_LIMIT = 10;
+    private static final long SENSITIVE_OP_WINDOW_MS = 300_000;
     private static final int MAX_TRACKED_IPS = 10_000;
 
     private final ConcurrentMap<String, List<Instant>> ipAttempts = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Instant> ipBlocked = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, List<Instant>> registrationAttempts = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, List<Instant>> sensitiveOpAttempts = new ConcurrentHashMap<>();
 
     private final ObjectMapper objectMapper;
     private final List<IpAddressMatcher> trustedProxies;
@@ -56,7 +59,32 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
+        if (isPasswordChangePath(request)) {
+            if (!"PUT".equals(request.getMethod())) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+            String ip = getClientIp(request);
+            Instant retryAt = recordSensitiveAttempt("pwd:" + ip, Instant.now());
+            if (retryAt != null) {
+                writeRateLimitResponse(response, retryAt, "修改密码请求过于频繁");
+                return;
+            }
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         if (!"POST".equals(request.getMethod())) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        if (isClaimRedeemPath(request)) {
+            String ip = getClientIp(request);
+            Instant retryAt = recordSensitiveAttempt("claim:" + ip, Instant.now());
+            if (retryAt != null) {
+                writeRateLimitResponse(response, retryAt, "认领码兑换请求过于频繁");
+                return;
+            }
             filterChain.doFilter(request, response);
             return;
         }
@@ -210,12 +238,42 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         return true;
     }
 
+    private Instant recordSensitiveAttempt(String key, Instant now) {
+        sensitiveOpAttempts.entrySet().removeIf(entry -> {
+            List<Instant> values = entry.getValue();
+            synchronized (values) {
+                values.removeIf(t -> now.toEpochMilli() - t.toEpochMilli() > SENSITIVE_OP_WINDOW_MS);
+                return values.isEmpty();
+            }
+        });
+        if (!sensitiveOpAttempts.containsKey(key) && sensitiveOpAttempts.size() >= MAX_TRACKED_IPS) {
+            return now.plusMillis(SENSITIVE_OP_WINDOW_MS);
+        }
+        List<Instant> list = sensitiveOpAttempts.computeIfAbsent(key, k -> new java.util.ArrayList<>());
+        synchronized (list) {
+            list.removeIf(t -> now.toEpochMilli() - t.toEpochMilli() > SENSITIVE_OP_WINDOW_MS);
+            if (list.size() >= SENSITIVE_OP_LIMIT) {
+                return list.get(0).plusMillis(SENSITIVE_OP_WINDOW_MS);
+            }
+            list.add(now);
+            return null;
+        }
+    }
+
     private static boolean isLoginPath(HttpServletRequest request) {
         return isAuthPath(request, "/api/auth/login");
     }
 
     private static boolean isRegistrationPath(HttpServletRequest request) {
         return isAuthPath(request, "/api/auth/register");
+    }
+
+    private static boolean isPasswordChangePath(HttpServletRequest request) {
+        return isAuthPath(request, "/api/user/password");
+    }
+
+    private static boolean isClaimRedeemPath(HttpServletRequest request) {
+        return isAuthPath(request, "/api/claims/redeem");
     }
 
     private static boolean isAuthPath(HttpServletRequest request, String path) {
@@ -232,6 +290,9 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !isLoginPath(request) && !isRegistrationPath(request);
+        return !isLoginPath(request)
+                && !isRegistrationPath(request)
+                && !isPasswordChangePath(request)
+                && !isClaimRedeemPath(request);
     }
 }

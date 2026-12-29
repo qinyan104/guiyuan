@@ -31,8 +31,8 @@ import java.util.Map;
 public class AuthController {
 
     private static final String REFRESH_COOKIE_NAME = "refresh_token";
-    private static final String REFRESH_COOKIE_PATH = "/api";
-    private static final String LEGACY_REFRESH_COOKIE_PATH = "/api/auth";
+    private static final String REFRESH_COOKIE_PATH = "/api/auth";
+    private static final String LEGACY_REFRESH_COOKIE_PATH = "/api";
     private static final long REFRESH_COOKIE_MAX_AGE = 2592000L; // 30 days
 
     private final UserService userService;

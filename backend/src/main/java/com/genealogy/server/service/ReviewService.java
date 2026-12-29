@@ -147,6 +147,7 @@ public class ReviewService {
 
         String field = cr.getFieldName();
         String value = cr.getNewValue();
+        ProfileService.validateFieldValue(field, value);
 
         switch (field) {
             case "name" -> person.setName(value != null ? value : "");

@@ -16,6 +16,7 @@ import java.util.Optional;
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     Page<AuditLog> findAllByOrderByCreatedAtDesc(Pageable pageable);
     List<AuditLog> findByTargetTypeAndTargetIdOrderByCreatedAtDesc(String targetType, Long targetId);
+    List<AuditLog> findTop50ByTargetTypeAndTargetIdOrderByCreatedAtDesc(String targetType, Long targetId);
     Optional<AuditLog> findTopByTargetTypeAndTargetIdAndActionInOrderByCreatedAtDesc(
             String targetType,
             Long targetId,

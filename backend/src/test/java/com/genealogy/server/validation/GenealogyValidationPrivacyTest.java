@@ -81,7 +81,7 @@ class GenealogyValidationPrivacyTest {
 
     @Test
     void viewerWithExplicitNonRedactingProfileKeepsMessages() {
-        givenSubject(viewer, "VIEWER", "{\"dates\":\"NONE\",\"note\":\"NONE\",\"photo\":\"ALL\"}");
+        givenSubject(viewer, "VIEWER", "{\"name\":\"NONE\",\"gender\":\"NONE\",\"dates\":\"NONE\",\"note\":\"NONE\",\"photo\":\"ALL\"}");
 
         List<ValidationFinding> findings = controller.validate(PUB_ID, request).getData();
 

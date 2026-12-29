@@ -168,12 +168,11 @@ public class GedcomImportService {
                 && (person.deathCalendar() == null || person.deathCalendar().isBlank());
     }
 
-    /** GEDCOM 文件里的本地服务路径可能指向其他族谱的私有资源，导入时默认清空。 */
+    /** GEDCOM 文件里的本地服务路径或外部 URL 均不允许直接导入，防止 URL 编码绕过读取遗留上传文件。 */
     private String sanitizeImportedAvatar(String avatarUrl) {
         if (avatarUrl == null || avatarUrl.isBlank()) return null;
         String trimmed = avatarUrl.trim();
-        if (trimmed.contains("/api/photos/") || trimmed.contains("/uploads/")) return null;
-        if (trimmed.startsWith("data:image/") || trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+        if (trimmed.startsWith("data:image/")) {
             return trimmed;
         }
         return null;

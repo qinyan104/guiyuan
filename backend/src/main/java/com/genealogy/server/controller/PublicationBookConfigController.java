@@ -57,7 +57,7 @@ public class PublicationBookConfigController {
             HttpServletRequest request
     ) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, id, AccessPermission.READ_FULL);
+        authorizationService.require(subject, id, AccessPermission.EXPORT_FULL);
         PublicationBookConfig existing = repository.findById(id).orElse(null);
         if (existing == null) {
             return ApiResponse.success(new PublicationBookConfigResponse(id, null, null));

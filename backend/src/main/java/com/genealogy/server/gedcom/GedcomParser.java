@@ -43,11 +43,19 @@ public class GedcomParser {
 
         String line;
         int lineNum = 0;
+        final int MAX_LINES = 200_000;
+        final int MAX_RECORDS = 20_000;
         java.util.Set<String> seenPersonIds = new java.util.HashSet<>();
         java.util.Set<String> seenFamilyIds = new java.util.HashSet<>();
 
         while ((line = reader.readLine()) != null) {
             lineNum++;
+            if (lineNum > MAX_LINES) {
+                throw new IllegalArgumentException("GEDCOM 文件行数超过上限 (" + MAX_LINES + ")");
+            }
+            if (seenPersonIds.size() > MAX_RECORDS || seenFamilyIds.size() > MAX_RECORDS) {
+                throw new IllegalArgumentException("GEDCOM 记录数超过上限 (" + MAX_RECORDS + ")");
+            }
             // 只去掉行首缩进，保留值末尾空格以支持自定义 `_NAME` 的往返。
             line = line.stripLeading();
             if (line.isBlank()) continue;
@@ -149,12 +157,17 @@ public class GedcomParser {
 
         // FAMC may appear before or after its FAM record; attach pedigrees after parsing.
         java.util.Map<String, GedcomFamily> familiesById = new java.util.HashMap<>();
-        for (GedcomFamily family : result.families()) familiesById.put(family.id(), family);
+        java.util.Map<String, java.util.Set<String>> childSetsByFamilyId = new java.util.HashMap<>();
+        for (GedcomFamily family : result.families()) {
+            familiesById.put(family.id(), family);
+            childSetsByFamilyId.put(family.id(), new java.util.LinkedHashSet<>(family.childrenIds()));
+        }
         for (GedcomPerson person : result.persons()) {
             for (String familyId : person.familyChildIds()) {
                 GedcomFamily family = familiesById.get(familyId);
                 if (family == null) continue;
-                if (!family.childrenIds().contains(person.id())) family.childrenIds().add(person.id());
+                java.util.Set<String> childSet = childSetsByFamilyId.get(familyId);
+                if (childSet.add(person.id())) family.childrenIds().add(person.id());
                 String relation = person.familyChildRelations().get(familyId);
                 if (relation != null) family.childRelations().put(person.id(), relation);
             }

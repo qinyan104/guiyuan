@@ -36,6 +36,7 @@ class ProfileServiceTest {
     private PublicationRepository publicationRepository;
     private ChangeRequestRepository changeRequestRepository;
     private PersonClaimService personClaimService;
+    private PublicationAuthorizationService authorizationService;
     private ProfileService profileService;
 
     @BeforeEach
@@ -45,9 +46,10 @@ class ProfileServiceTest {
         publicationRepository = mock(PublicationRepository.class);
         changeRequestRepository = mock(ChangeRequestRepository.class);
         personClaimService = mock(PersonClaimService.class);
+        authorizationService = mock(PublicationAuthorizationService.class);
         profileService = new ProfileService(
                 personClaimRepository, personRepository, publicationRepository,
-                changeRequestRepository, personClaimService
+                changeRequestRepository, personClaimService, authorizationService
         );
     }
 
@@ -113,17 +115,22 @@ class ProfileServiceTest {
     }
 
     @Test
-    void updateMyNameTrimsSavesAndBumpsPublicationRevision() {
+    void updateMyNameSubmitsChangeRequestInsteadOfDirectMutation() {
         Person person = samplePerson(100L, 10L);
         when(personClaimRepository.findFirstByUserIdAndStatusOrderByUpdatedAtDesc(5L, "ACTIVE"))
                 .thenReturn(Optional.of(activeClaim(5L, 10L, 100L)));
+        when(personClaimService.getAllowedReviewPersonIds(10L, 5L)).thenReturn(Set.of(100L));
         when(personRepository.findById(100L)).thenReturn(Optional.of(person));
+        when(changeRequestRepository.existsByPersonDbIdAndStatus(100L, "pending")).thenReturn(false);
 
         profileService.updateMyName(5L, "  张国强  ");
 
-        assertThat(person.getName()).isEqualTo("张国强");
-        verify(personRepository).save(person);
-        verify(publicationRepository).bumpRevision(10L);
+        ArgumentCaptor<ChangeRequest> captor = ArgumentCaptor.forClass(ChangeRequest.class);
+        verify(changeRequestRepository).save(captor.capture());
+        assertThat(captor.getValue().getFieldName()).isEqualTo("name");
+        assertThat(captor.getValue().getNewValue()).isEqualTo("张国强");
+        verify(personRepository, never()).save(person);
+        verify(publicationRepository, never()).bumpRevision(10L);
     }
 
     @Test

@@ -73,12 +73,20 @@ public class SecurityConfig {
                 ).permitAll();
                 if (publicApiDocs) {
                     auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();
+                } else {
+                    auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**").authenticated();
                 }
                 auth.requestMatchers(HttpMethod.GET, "/api/photos/avatars/**").permitAll();
                 auth.requestMatchers("/api/shares/**").permitAll();
                 auth.requestMatchers(SecurityConfig::isStaticOrSpaNavigation).permitAll();
                 auth.anyRequest().authenticated();
             })
+            .headers(headers -> headers
+                .referrerPolicy(referrer -> referrer
+                    .policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                .contentSecurityPolicy(csp -> csp
+                    .policyDirectives("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"))
+            )
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(exceptions -> exceptions
@@ -100,7 +108,12 @@ public class SecurityConfig {
             return false;
         }
         String path = request.getRequestURI();
-        if (path == null || path.startsWith("/api/")) {
+        if (path == null || path.startsWith("/api/")
+                || path.startsWith("/v3/api-docs")
+                || path.startsWith("/swagger-ui")
+                || path.equals("/swagger-ui.html")
+                || path.startsWith("/actuator")
+                || path.equals("/error")) {
             return false;
         }
         if (STATIC_PATH_PREFIXES.stream().anyMatch(path::startsWith)) {

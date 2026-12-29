@@ -22,11 +22,15 @@ export type {
 export { buildPublicationBookModel } from './bookModel'
 
 function markdownText(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/([#*_`[\]])/g, '\\$1')
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/([#*_`[\]])/g, '\\$1')
 }
 
 function markdownCell(value: string): string {
-  return markdownText(value).replace(/\|/g, '\\|')
+  return markdownText(value).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|')
 }
 
 function lineageTableMarkdown(model: PublicationBookModel): string {

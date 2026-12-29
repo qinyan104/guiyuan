@@ -64,7 +64,7 @@ public class BranchStewardshipController {
             @PathVariable String personId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, id, AccessPermission.READ_FULL);
+        authorizationService.require(subject, id, AccessPermission.READ_REDACTED);
         return ApiResponse.success(stewardshipService.loadSingleMount(id, personId, subject));
     }
 
@@ -74,7 +74,7 @@ public class BranchStewardshipController {
             @PathVariable @Positive Long branchPubId,
             HttpServletRequest request) {
         UserSubject subject = currentUserResolver.requireSubject(request);
-        authorizationService.require(subject, branchPubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, branchPubId, AccessPermission.READ_REDACTED);
         Map<String, Object> source = stewardshipService.resolveMountSource(branchPubId);
         Object masterId = source.get("masterPublicationId");
         if (!(masterId instanceof Long masterPublicationId)

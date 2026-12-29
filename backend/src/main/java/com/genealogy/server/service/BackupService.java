@@ -3,19 +3,31 @@ package com.genealogy.server.service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 @Service
 public class BackupService {
 
     private static final long PROCESS_TIMEOUT_MINUTES = 10;
+    private static final Pattern DB_NAME_PATTERN = Pattern.compile("[a-zA-Z0-9_][a-zA-Z0-9_$-]*");
+    private static final Pattern FORBIDDEN_CLIENT_CMD_PATTERN = Pattern.compile(
+            "^\\s*(\\\\[!.a-zA-Z]|system\\b|source\\b|tee\\b)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FORBIDDEN_SQL_PATTERN = Pattern.compile(
+            "(?i)\\b(INTO\\s+(OUTFILE|DUMPFILE)|LOAD\\s+DATA\\b|LOAD_FILE\\s*\\(|(CREATE|ALTER|DROP)\\s+USER\\b|DROP\\s+DATABASE\\b|GRANT\\s+\\w+)");
 
     private final String datasourceUrl;
     private final String datasourceUsername;
@@ -52,6 +64,7 @@ public class BackupService {
                     "--no-tablespaces",
                     "--routines",
                     "--triggers",
+                    "--",
                     dbName
             );
             pb.environment().put("MYSQL_PWD", datasourcePassword);
@@ -91,8 +104,8 @@ public class BackupService {
         String remainder = afterScheme.substring(slash + 1);
         int q = remainder.indexOf('?');
         String dbName = q >= 0 ? remainder.substring(0, q) : remainder;
-        if (dbName.isEmpty()) {
-            throw new IllegalArgumentException("无效的 JDBC URL 格式");
+        if (dbName.isEmpty() || !DB_NAME_PATTERN.matcher(dbName).matches()) {
+            throw new IllegalArgumentException("无效的数据库名称");
         }
         return dbName;
     }
@@ -139,11 +152,14 @@ public class BackupService {
         try {
             ProcessBuilder pb = new ProcessBuilder(
                 "mysql",
+                "--sandbox",
+                "--local-infile=0",
                 "--protocol=TCP",
                 "-h" + host,
                 "-P" + port,
                 "-u" + datasourceUsername,
                 "--default-character-set=utf8mb4",
+                "--",
                 dbName
             );
             pb.environment().put("MYSQL_PWD", datasourcePassword);
@@ -152,7 +168,7 @@ public class BackupService {
 
             Process process = pb.start();
             try (var stdin = process.getOutputStream()) {
-                sqlStream.transferTo(stdin);
+                copyAndValidateSql(sqlStream, stdin);
             }
             int exitCode = waitForProcess(process, "还原");
             if (exitCode != 0) {
@@ -161,6 +177,26 @@ public class BackupService {
             }
         } finally {
             Files.deleteIfExists(errorFile);
+        }
+    }
+
+    void copyAndValidateSql(InputStream sqlStream, OutputStream target) throws IOException {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(sqlStream, StandardCharsets.UTF_8));
+             BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(target, StandardCharsets.UTF_8))) {
+            String line;
+            long lineNo = 0;
+            while ((line = reader.readLine()) != null) {
+                lineNo++;
+                if (FORBIDDEN_CLIENT_CMD_PATTERN.matcher(line).find()) {
+                    throw new IllegalArgumentException("备份文件第 " + lineNo + " 行包含禁止的客户端元命令");
+                }
+                if (FORBIDDEN_SQL_PATTERN.matcher(line).find()) {
+                    throw new IllegalArgumentException("备份文件第 " + lineNo + " 行包含禁止的高危 SQL 语句");
+                }
+                writer.write(line);
+                writer.write('\n');
+            }
+            writer.flush();
         }
     }
 

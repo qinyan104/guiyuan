@@ -134,7 +134,7 @@ public class PhotoService {
     }
 
     private void requireVisiblePhoto(UserSubject subject, Long publicationId, Boolean deceased) {
-        authorizationService.require(subject, publicationId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, publicationId, AccessPermission.READ_REDACTED);
         var access = authorizationService.getAccess(subject.getUserId(), publicationId);
         if (access.isPresent() && "VIEWER".equals(access.get().getRole())
                 && !viewProjector.canExposePhoto(access.get().getRedactionProfile(), deceased)) {

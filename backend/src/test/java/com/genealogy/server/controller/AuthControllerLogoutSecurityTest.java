@@ -58,7 +58,7 @@ class AuthControllerLogoutSecurityTest {
                         .cookie(new Cookie("refresh_token", "refresh-123")))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("refresh_token=;")))
-                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Path=/api")))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Path=/api/auth")))
                 .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Max-Age=0")));
 
         verify(refreshTokenService).revokeRefreshToken("refresh-123");
@@ -106,7 +106,7 @@ class AuthControllerLogoutSecurityTest {
                 .andExpect(jsonPath("$.data.token").value("access-456"))
                 .andExpect(jsonPath("$.data.username").value("alice"))
                 .andExpect(jsonPath("$.data.role").value("ADMIN"))
-                .andExpect(header().stringValues("Set-Cookie", hasItem(containsString("refresh_token=refresh-456; Path=/api;"))));
+                .andExpect(header().stringValues("Set-Cookie", hasItem(containsString("refresh_token=refresh-456; Path=/api/auth;"))));
 
         verify(refreshTokenService).consumeRefreshToken("refresh-123");
         verify(refreshTokenService).createRefreshToken(7L);

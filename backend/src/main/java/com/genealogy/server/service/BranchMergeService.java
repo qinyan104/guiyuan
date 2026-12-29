@@ -59,7 +59,7 @@ public class BranchMergeService {
         }
 
         Long targetPubId = mountPoint.getTargetPublicationId();
-        authorizationService.require(subject, targetPubId, AccessPermission.READ_FULL);
+        authorizationService.require(subject, targetPubId, AccessPermission.EDIT);
 
         String idPrefix = resolveMergePrefix(masterPubId, targetPubId, mountPoint.getId());
 

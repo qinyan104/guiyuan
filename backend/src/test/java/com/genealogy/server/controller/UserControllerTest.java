@@ -43,7 +43,7 @@ public class UserControllerTest {
         user.setNickname("Alice");
 
         when(userRepository.findByUsernameContainingIgnoreCaseOrNicknameContainingIgnoreCase(
-                "test", "test", PageRequest.of(0, 50)))
+                "test", "test", PageRequest.of(0, 20)))
                 .thenReturn(new PageImpl<>(List.of(user)));
 
         mockMvc.perform(get("/api/users/search?q=test")

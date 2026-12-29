@@ -248,7 +248,7 @@ class BranchMergeTest {
 
         publicationService.mergeBranch(MASTER_PUB_ID, MOUNT_POINT_PERSON_ID, actor);
 
-        verify(authorizationService).require(actor, TARGET_PUB_ID, AccessPermission.READ_FULL);
+        verify(authorizationService).require(actor, TARGET_PUB_ID, AccessPermission.EDIT);
 
         Person mergedChild = mergedPeopleBySourceId.get("branch-child");
         assertThat(mergedPeopleBySourceId).doesNotContainKey("branch-root");

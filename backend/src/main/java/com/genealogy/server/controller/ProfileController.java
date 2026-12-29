@@ -4,15 +4,9 @@ import com.genealogy.server.dto.ApiResponse;
 import com.genealogy.server.dto.ChangeNicknameRequest;
 import com.genealogy.server.dto.ChangePasswordRequest;
 import com.genealogy.server.util.UploadContentValidator;
-import com.genealogy.server.model.Person;
-import com.genealogy.server.model.PersonClaim;
-import com.genealogy.server.model.Photo;
 import com.genealogy.server.model.User;
-import com.genealogy.server.repository.PersonClaimRepository;
-import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.UserRepository;
 import com.genealogy.server.service.UserService;
-import com.genealogy.server.service.PhotoService;
 import com.genealogy.server.storage.BinaryStorage;
 import com.genealogy.server.storage.StorageTransactions;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +23,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -40,9 +32,6 @@ import java.util.UUID;
 public class ProfileController {
 
     private final UserService userService;
-    private final PersonClaimRepository personClaimRepository;
-    private final PersonRepository personRepository;
-    private final PhotoService photoService;
     private final BinaryStorage binaryStorage;
     private final UserRepository userRepository;
 
@@ -50,14 +39,8 @@ public class ProfileController {
     private long maxAvatarSizeBytes;
 
     public ProfileController(UserService userService,
-                             PersonClaimRepository personClaimRepository,
-                             PersonRepository personRepository,
-                             PhotoService photoService,
                              UserRepository userRepository, BinaryStorage binaryStorage) {
         this.userService = userService;
-        this.personClaimRepository = personClaimRepository;
-        this.personRepository = personRepository;
-        this.photoService = photoService;
         this.binaryStorage = binaryStorage;
         this.userRepository = userRepository;
     }
@@ -148,22 +131,7 @@ public class ProfileController {
             }
         }
 
-        // If the user has claimed a person in a genealogy, also sync that person's photo
-        Optional<PersonClaim> claim = user != null
-            ? personClaimRepository.findFirstByUserIdAndStatusOrderByUpdatedAtDesc(user.getId(), "ACTIVE")
-            : Optional.empty();
-        if (claim.isPresent()) {
-            Person person = personRepository.findById(claim.get().getPersonDbId()).orElse(null);
-            if (person != null) {
-                if (person.getPhotoId() != null) {
-                    photoService.deletePhotoForPerson(person.getPhotoId(), person.getId());
-                }
-                Photo photo = photoService.storePhoto(person.getId(), contentType, data);
-                person.setPhotoId(photo.getId());
-                personRepository.save(person);
-            }
-        }
-
+        // 解耦账号头像与族谱人物照片，避免认领人绕过审核流与审计日志直接覆写/删除族谱人物照片。
         return ApiResponse.success("头像上传成功", avatarUrl);
     }
 }

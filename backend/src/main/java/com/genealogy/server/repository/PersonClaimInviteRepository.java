@@ -20,4 +20,12 @@ public interface PersonClaimInviteRepository extends JpaRepository<PersonClaimIn
     @Query("UPDATE PersonClaimInvite i SET i.usedByUserId = :userId, i.usedAt = :usedAt " +
            "WHERE i.id = :id AND i.usedAt IS NULL AND i.expiresAt > :usedAt")
     int markUsedIfUnused(Long id, Long userId, LocalDateTime usedAt);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM PersonClaimInvite i " +
+           "WHERE i.publicationId = :publicationId AND i.personDbId = :personDbId AND i.usedAt IS NULL")
+    int deleteUnusedByPublicationIdAndPersonDbId(Long publicationId, Long personDbId);
+
+    long countByPublicationIdAndUsedAtIsNullAndExpiresAtAfter(Long publicationId, LocalDateTime now);
 }

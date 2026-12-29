@@ -266,7 +266,7 @@ describe('PublicationLayout conflict handling', () => {
     expect(wrapper.text()).toContain('Reload before saving')
     expect(wrapper.text()).toContain('本地未同步副本已保留')
 
-    const savedDraft = JSON.parse(localStorage.getItem('guiyuan:conflict-draft:7') || 'null')
+    const savedDraft = JSON.parse(sessionStorage.getItem('guiyuan:conflict-draft:anonymous:7') || 'null')
     expect(savedDraft.publication.title).toBe('Changed title')
     expect(savedDraft.serverRevision).toBe(5)
 

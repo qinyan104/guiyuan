@@ -100,6 +100,22 @@ public class FileController {
         if (mimeType == null || !ALLOWED_MIME_TYPES.contains(mimeType)) {
             return ApiResponse.error("不支持的文件格式，仅允许图片和 PDF 文件");
         }
+        String storageExtension = switch (mimeType) {
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/gif" -> ".gif";
+            case "image/webp" -> ".webp";
+            case "application/pdf" -> ".pdf";
+            default -> "";
+        };
+        if (storageExtension.isEmpty()) {
+            return ApiResponse.error("不支持的文件格式，仅允许图片和 PDF 文件");
+        }
+        if (".jpeg".equals(extension) && ".jpg".equals(storageExtension)) {
+            // allow .jpeg for image/jpeg
+        } else if (!extension.equals(storageExtension)) {
+            return ApiResponse.error("文件扩展名与声明的文件格式不一致");
+        }
         byte[] content;
         try {
             content = file.getBytes();
@@ -115,7 +131,7 @@ public class FileController {
 
         String storageKey = null;
         try {
-            String newFilename = UUID.randomUUID() + extension;
+            String newFilename = UUID.randomUUID() + storageExtension;
             StorageTransactions.put(binaryStorage, newFilename, content);
             storageKey = newFilename;
 
@@ -155,9 +171,14 @@ public class FileController {
         } catch (IOException e) {
             throw new NotFoundException("文件不存在");
         }
+        String disposition = "application/pdf".equalsIgnoreCase(uploadedFile.getMimeType())
+                ? "attachment"
+                : "inline";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, uploadedFile.getMimeType())
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .header("X-Content-Type-Options", "nosniff")
                 .body(content);
     }
 

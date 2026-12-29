@@ -414,7 +414,7 @@ describe('Markdown output formatting', () => {
 `)
   })
 
-  it('escapes Markdown once while preserving literal HTML and normalized whitespace', () => {
+  it('escapes Markdown and HTML angle brackets while normalizing whitespace', () => {
     const data: PublicationData = {
       title: '  #谱\\*_[名]\r\n<堂>  ',
       subtitle: '',
@@ -424,7 +424,7 @@ describe('Markdown output formatting', () => {
     }
 
     expect(buildPublicationMarkdown(data)).toBe(
-      '# \\#谱\\\\\\*\\_\\[名\\] <堂>\n\n' +
+      '# \\#谱\\\\\\*\\_\\[名\\] &lt;堂&gt;\n\n' +
         '## 凡例\n\n' +
         '1. 本谱世次依承系脉络自上而下编排，共一世，入谱一人（初修本）。\n' +
         '2. 生卒纪年除注明农历者外均用公元纪年，正文以汉字书写；世次不详者另列于后。\n' +
@@ -437,7 +437,7 @@ describe('Markdown output formatting', () => {
         '| 一世 | 甲\\* | — | — | — | — |\n\n' +
         '## 一世\n\n' +
         '### 甲\\*\n\n' +
-        '甲\\*公，附记：\\#记\\\\\\_\\[文\\] <原文>。\n\n' +
+        '甲\\*公，附记：\\#记\\\\\\_\\[文\\] &lt;原文&gt;。\n\n' +
         '## 人名索引\n\n' +
         '- 甲\\*（一世）\n',
     )

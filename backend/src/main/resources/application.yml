@@ -36,15 +36,15 @@ spring:
       max-file-size: 500MB
       max-request-size: 500MB
   codec:
-    max-in-memory-size: 100MB
+    max-in-memory-size: 10MB
 
 server:
   port: ${SERVER_PORT:8080}
   compression:
     enabled: true
   tomcat:
-    max-swallow-size: 500MB
-    max-http-form-post-size: 500MB
+    max-swallow-size: 50MB
+    max-http-form-post-size: 2MB
   max-http-request-header-size: 64KB
 
 app:
