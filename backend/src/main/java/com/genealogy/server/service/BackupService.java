@@ -150,18 +150,20 @@ public class BackupService {
         Path errorFile = Files.createTempFile("genealogy_restore_", ".err");
 
         try {
-            ProcessBuilder pb = new ProcessBuilder(
-                "mysql",
-                "--sandbox",
-                "--local-infile=0",
-                "--protocol=TCP",
-                "-h" + host,
-                "-P" + port,
-                "-u" + datasourceUsername,
-                "--default-character-set=utf8mb4",
-                "--",
-                dbName
-            );
+            java.util.List<String> cmd = new java.util.ArrayList<>();
+            cmd.add("mysql");
+            if (supportsSandboxFlag()) {
+                cmd.add("--sandbox");
+            }
+            cmd.add("--local-infile=0");
+            cmd.add("--protocol=TCP");
+            cmd.add("-h" + host);
+            cmd.add("-P" + port);
+            cmd.add("-u" + datasourceUsername);
+            cmd.add("--default-character-set=utf8mb4");
+            cmd.add("--");
+            cmd.add(dbName);
+            ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.environment().put("MYSQL_PWD", datasourcePassword);
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             pb.redirectError(errorFile.toFile());
@@ -178,6 +180,28 @@ public class BackupService {
         } finally {
             Files.deleteIfExists(errorFile);
         }
+    }
+
+    private volatile Boolean sandboxFlagSupported;
+
+    boolean supportsSandboxFlag() {
+        Boolean cached = sandboxFlagSupported;
+        if (cached != null) {
+            return cached;
+        }
+        boolean supported = false;
+        try {
+            Process p = new ProcessBuilder("mysql", "--help")
+                    .redirectErrorStream(true)
+                    .start();
+            String output = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            p.waitFor(5, TimeUnit.SECONDS);
+            supported = output.contains("--sandbox");
+        } catch (IOException | InterruptedException ignored) {
+            supported = false;
+        }
+        sandboxFlagSupported = supported;
+        return supported;
     }
 
     void copyAndValidateSql(InputStream sqlStream, OutputStream target) throws IOException {
