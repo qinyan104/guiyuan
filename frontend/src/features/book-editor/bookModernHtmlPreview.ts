@@ -1,4 +1,5 @@
 import type { PublicationData } from '../../types/family'
+import { isBookSectionEnabled, orderedEnabledSectionIds } from './bookConfig'
 import {
   type BookGenerationSection,
   type BookPersonEntry,
@@ -9,6 +10,17 @@ import {
   type PublicationBookModel,
 } from './bookModel'
 import type { TypstBookOptions } from './bookTypstExport'
+
+export type ModernAccentStyle = 'vermilion' | 'ink' | 'pine' | 'indigo'
+export type ModernPaperTone = 'white' | 'warm'
+
+export interface ModernBookPreviewOptions extends Omit<TypstBookOptions, 'accent'> {
+  accent?: ModernAccentStyle
+  paperTone?: ModernPaperTone
+  sealText?: string
+  /** 为 true 时导出离线只读 HTML（隐藏传文「精修」交互按钮） */
+  forExport?: boolean
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -38,20 +50,26 @@ function renderModernSeal(label: string): string {
   return `<div class="modern-seal" aria-hidden="true"><span>${escapeHtml(label)}</span></div>`
 }
 
-function renderPersonCard(entry: BookPersonEntry): string {
+function renderPersonCard(
+  entry: BookPersonEntry,
+  clauseOrder?: PublicationBookModel['textRules']['clauseOrder'],
+  overrides?: Record<string, string>,
+): string {
   const tags = [
+    ...(entry.isOverridden ? ['已精修'] : []),
     ...(entry.isMarriedOutBranch ? ['外嫁支'] : []),
     ...(entry.titleName !== undefined ? [`字（号）${entry.titleName}`] : []),
     ...(entry.clan !== undefined ? [entry.clan] : []),
   ]
-  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: false })
+  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: false, clauseOrder, overrides })
   const notes = formatBookPersonNotes(entry)
 
-  return `<article class="bio-item">
+  return `<article class="bio-item" data-person-id="${escapeHtml(entry.personId)}">
   <div class="bio-rail">
     <h3 class="bio-name">${escapeHtml(entry.name)}</h3>
     <span class="bio-gen">${escapeHtml(entry.generationLabel)}</span>
     ${tags.length > 0 ? `<div class="bio-tags">${tags.map(tag => `<span class="bio-tag">${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
+    <button type="button" class="bio-edit-btn" data-edit-person-id="${escapeHtml(entry.personId)}">${entry.isOverridden ? '编辑精修' : '精修传文'}</button>
   </div>
   <div class="bio-main">
     <p class="bio-text">${escapeHtml(biography)}</p>
@@ -77,25 +95,75 @@ function renderRunningFooter(pageNo: number, totalPages: number): string {
 /**
  * 生成与 Typst 现代中式谱书同构的实时可视化预览 HTML（纯静态、零脚本，可直接浏览器打印成 PDF）。
  */
-export function buildModernBookPreviewHtml(model: PublicationBookModel, options: TypstBookOptions = {}): string {
+export function buildModernBookPreviewHtml(
+  model: PublicationBookModel,
+  options: ModernBookPreviewOptions = {},
+): string {
   const paper = options.paper === 'b5' ? 'b5' : 'a4'
   const pageSize =
     paper === 'b5' ? { name: 'B5', widthMm: 182, heightMm: 257 } : { name: 'A4', widthMm: 210, heightMm: 297 }
   const fontSizePt = options.fontSizePt ?? 11
-  const accent = options.accent === 'ink' ? '#24231f' : '#962820'
-  const accentSoft = options.accent === 'ink' ? 'rgba(36, 35, 31, 0.08)' : 'rgba(150, 40, 32, 0.08)'
+  const accentPalette: Record<ModernAccentStyle, { color: string; soft: string }> = {
+    vermilion: { color: '#962820', soft: 'rgba(150, 40, 32, 0.08)' },
+    ink: { color: '#24231f', soft: 'rgba(36, 35, 31, 0.08)' },
+    pine: { color: '#2f4f3e', soft: 'rgba(47, 79, 62, 0.09)' },
+    indigo: { color: '#1e3a5f', soft: 'rgba(30, 58, 95, 0.09)' },
+  }
+  const activePalette = accentPalette[options.accent ?? 'vermilion'] ?? accentPalette.vermilion
+  const accent = activePalette.color
+  const accentSoft = activePalette.soft
+  const paperColor = options.paperTone === 'warm' ? '#fbf8f2' : '#ffffff'
   const generatedDate = options.generatedDate ?? generatedDateToday()
   const headerRight = model.preface?.hallName || model.subtitle || '现代精装谱书'
-  const sealLabel = model.preface?.hallName ? `${model.preface.hallName}印` : '归源藏版'
+  const cleanedSeal = options.sealText?.trim()
+  const sealLabel = cleanedSeal ? cleanedSeal : model.preface?.hallName ? `${model.preface.hallName}印` : '归源藏版'
   const hallOrigin = [model.preface?.hallName, model.preface?.ancestralOrigin].filter(Boolean).join(' · ')
 
   const pages: Array<{ className?: string; noChrome?: boolean; body: string }> = []
+  const clauseOrder = model.textRules?.clauseOrder
+  const showCover = isBookSectionEnabled(model.sections, 'cover')
+  const showPreface = isBookSectionEnabled(model.sections, 'preface')
+  const showEditorial = isBookSectionEnabled(model.sections, 'editorial')
+  const showToc = isBookSectionEnabled(model.sections, 'toc')
+  const showLineage = isBookSectionEnabled(model.sections, 'lineage')
+  const showBiographies = isBookSectionEnabled(model.sections, 'biographies')
+  const showMarriedOut = isBookSectionEnabled(model.sections, 'marriedOut')
+  const showOthers = isBookSectionEnabled(model.sections, 'others')
+  const showIndex = options.includeIndex !== false && isBookSectionEnabled(model.sections, 'index')
 
-  // 1. 封面页
-  pages.push({
-    className: 'book-page--cover',
-    noChrome: true,
-    body: `<div class="cover-spine" aria-hidden="true"></div>
+  const pushBioBlocks = (blocks: Array<{ heading?: { title: string; count: string }; entries: BookPersonEntry[] }>) => {
+    const ENTRIES_PER_PAGE = paper === 'b5' ? 5 : 6
+    let currentPageHtml: string[] = []
+    let slotsUsed = 0
+    const flushBioPage = () => {
+      if (currentPageHtml.length === 0) return
+      pages.push({ body: currentPageHtml.join('\n') })
+      currentPageHtml = []
+      slotsUsed = 0
+    }
+    for (const block of blocks) {
+      if (slotsUsed >= ENTRIES_PER_PAGE - 1) flushBioPage()
+      if (block.heading) {
+        currentPageHtml.push(
+          `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>${escapeHtml(block.heading.title)}</h2><span class="chapter-count">${escapeHtml(block.heading.count)}</span></div>`,
+        )
+        slotsUsed += 1
+      }
+      for (const entry of block.entries) {
+        if (slotsUsed >= ENTRIES_PER_PAGE) flushBioPage()
+        currentPageHtml.push(renderPersonCard(entry, clauseOrder, model.personOverrides))
+        slotsUsed += 1
+      }
+    }
+    flushBioPage()
+  }
+
+  for (const sectionId of orderedEnabledSectionIds(model.sections)) {
+    if (sectionId === 'cover' && showCover) {
+      pages.push({
+        className: 'book-page--cover',
+        noChrome: true,
+        body: `<div class="cover-spine" aria-hidden="true"></div>
 <div class="cover-frame">
   <div class="cover-top">
     <span class="cover-eyebrow">宗 谱 典 藏 本</span>
@@ -114,89 +182,84 @@ export function buildModernBookPreviewHtml(model: PublicationBookModel, options:
     </div>
   </div>
 </div>`,
-  })
-
-  // 2. 谱序与家训
-  if (model.preface) {
-    const { description, familyMotto, hallName, ancestralOrigin, revisionNotes } = model.preface
-    const identity = [
-      ...(hallName ? [`<span><strong>堂号</strong>${escapeHtml(hallName)}</span>`] : []),
-      ...(ancestralOrigin ? [`<span><strong>原籍</strong>${escapeHtml(ancestralOrigin)}</span>`] : []),
-    ]
-    pages.push({
-      body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>谱序与家训</h2></div>
+      })
+    } else if (sectionId === 'preface' && showPreface && model.preface) {
+      const { description, familyMotto, hallName, ancestralOrigin, revisionNotes } = model.preface
+      const identity = [
+        ...(hallName ? [`<span><strong>堂号</strong>${escapeHtml(hallName)}</span>`] : []),
+        ...(ancestralOrigin ? [`<span><strong>原籍</strong>${escapeHtml(ancestralOrigin)}</span>`] : []),
+      ]
+      pages.push({
+        body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>谱序与家训</h2></div>
 ${familyMotto ? `<blockquote class="motto-plaque"><span class="motto-label">家\u3000训</span><p>${escapeHtml(familyMotto)}</p></blockquote>` : ''}
 ${description ? `<div class="preface-prose"><p>${escapeHtml(description)}</p></div>` : ''}
 ${identity.length > 0 ? `<div class="identity-strip">${identity.join('')}</div>` : ''}
 ${revisionNotes ? `<div class="revision-box"><h3>修订说明</h3><p>${escapeHtml(revisionNotes)}</p></div>` : ''}`,
-    })
-  }
-
-  // 2.5 凡例
-  if (model.editorialNotes.length > 0) {
-    pages.push({
-      body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>凡例</h2></div>
+      })
+    } else if (sectionId === 'editorial' && showEditorial && model.editorialNotes.length > 0) {
+      pages.push({
+        body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>凡例</h2></div>
 <ol class="editorial-list">
   ${model.editorialNotes.map(note => `<li>${escapeHtml(note)}</li>`).join('\n  ')}
 </ol>`,
-    })
-  }
+      })
+    } else if (sectionId === 'toc' && showToc) {
+      const tocItems: Array<{ label: string; meta: string }> = [
+        ...(showPreface && model.preface ? [{ label: '谱序与家训', meta: '卷首' }] : []),
+        ...(showEditorial && model.editorialNotes.length > 0 ? [{ label: '凡例', meta: '卷首' }] : []),
+        ...(model.generations.length > 0 || model.otherEntries.length > 0 ? [{ label: '世系概览', meta: '总表' }] : []),
+        ...(showLineage && model.lineageRows.length > 0 ? [{ label: '世系表', meta: '总表' }] : []),
+        ...(showBiographies
+          ? model.generations.map((section: BookGenerationSection) => ({
+              label: section.chineseLabel,
+              meta: `凡${formatChineseNumber(section.entries.length)}人`,
+            }))
+          : []),
+        ...(showMarriedOut && model.marriedOutGenerations.length > 0
+          ? [
+              {
+                label: '外嫁支录',
+                meta: `凡${formatChineseNumber(model.marriedOutGenerations.reduce((sum, s) => sum + s.entries.length, 0))}人`,
+              },
+            ]
+          : []),
+        ...(showOthers && model.otherEntries.length > 0
+          ? [{ label: '其他人物', meta: `凡${formatChineseNumber(model.otherEntries.length)}人` }]
+          : []),
+        ...(showIndex && model.totalPeopleCount > 0 ? [{ label: '人名索引', meta: '附录' }] : []),
+      ]
 
-  // 3. 目录与世系概览
-  const tocItems: Array<{ label: string; meta: string }> = [
-    ...(model.preface ? [{ label: '谱序与家训', meta: '卷首' }] : []),
-    ...(model.editorialNotes.length > 0 ? [{ label: '凡例', meta: '卷首' }] : []),
-    ...(model.generations.length > 0 || model.otherEntries.length > 0 ? [{ label: '世系概览', meta: '总表' }] : []),
-    ...(model.lineageRows.length > 0 ? [{ label: '世系表', meta: '总表' }] : []),
-    ...model.generations.map((section: BookGenerationSection) => ({
-      label: section.chineseLabel,
-      meta: `凡${formatChineseNumber(section.entries.length)}人`,
-    })),
-    ...(model.marriedOutGenerations.length > 0
-      ? [
-          {
-            label: '外嫁支录',
-            meta: `凡${formatChineseNumber(model.marriedOutGenerations.reduce((sum, s) => sum + s.entries.length, 0))}人`,
-          },
-        ]
-      : []),
-    ...(model.otherEntries.length > 0
-      ? [{ label: '其他人物', meta: `凡${formatChineseNumber(model.otherEntries.length)}人` }]
-      : []),
-    ...(options.includeIndex !== false && model.totalPeopleCount > 0 ? [{ label: '人名索引', meta: '附录' }] : []),
-  ]
+      const maxGenCount = Math.max(
+        1,
+        ...model.generations.map(section => section.entries.length),
+        ...model.marriedOutGenerations.map(section => section.entries.length),
+        model.otherEntries.length,
+      )
 
-  const maxGenCount = Math.max(
-    1,
-    ...model.generations.map(section => section.entries.length),
-    ...model.marriedOutGenerations.map(section => section.entries.length),
-    model.otherEntries.length,
-  )
+      const overviewRows = [
+        ...model.generations.map(section => ({
+          label: section.chineseLabel,
+          count: section.entries.length,
+          preview: formatGenerationPreviewNames(section.entries),
+        })),
+        ...model.marriedOutGenerations.map(section => ({
+          label: `外嫁支 · ${section.chineseLabel}`,
+          count: section.entries.length,
+          preview: formatGenerationPreviewNames(section.entries),
+        })),
+        ...(model.otherEntries.length > 0
+          ? [
+              {
+                label: '世次不详',
+                count: model.otherEntries.length,
+                preview: formatGenerationPreviewNames(model.otherEntries),
+              },
+            ]
+          : []),
+      ]
 
-  const overviewRows = [
-    ...model.generations.map(section => ({
-      label: section.chineseLabel,
-      count: section.entries.length,
-      preview: formatGenerationPreviewNames(section.entries),
-    })),
-    ...model.marriedOutGenerations.map(section => ({
-      label: `外嫁支 · ${section.chineseLabel}`,
-      count: section.entries.length,
-      preview: formatGenerationPreviewNames(section.entries),
-    })),
-    ...(model.otherEntries.length > 0
-      ? [
-          {
-            label: '世次不详',
-            count: model.otherEntries.length,
-            preview: formatGenerationPreviewNames(model.otherEntries),
-          },
-        ]
-      : []),
-  ]
-
-  pages.push({
-    body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>目\u3000录</h2></div>
+      pages.push({
+        body: `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>目\u3000录</h2></div>
 <ol class="toc-list">
   ${tocItems.map(item => `<li><span class="toc-label">${escapeHtml(item.label)}</span><span class="toc-dots" aria-hidden="true"></span><span class="toc-meta">${escapeHtml(item.meta)}</span></li>`).join('\n  ')}
 </ol>
@@ -225,22 +288,20 @@ ${
 </table>`
     : ''
 }`,
-  })
-
-  // 3.5 世系表（按印刷页容量分页）
-  if (model.lineageRows.length > 0) {
-    const LINEAGE_PER_PAGE = paper === 'b5' ? 14 : 16
-    const total = model.lineageRows.length
-    for (let i = 0; i < total; i += LINEAGE_PER_PAGE) {
-      const slice = model.lineageRows.slice(i, i + LINEAGE_PER_PAGE)
-      pages.push({
-        body: `${i === 0 ? `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>世系表</h2><span class="chapter-count">凡${formatChineseNumber(total)}人</span></div>` : ''}
+      })
+    } else if (sectionId === 'lineage' && showLineage && model.lineageRows.length > 0) {
+      const LINEAGE_PER_PAGE = paper === 'b5' ? 14 : 16
+      const total = model.lineageRows.length
+      for (let i = 0; i < total; i += LINEAGE_PER_PAGE) {
+        const slice = model.lineageRows.slice(i, i + LINEAGE_PER_PAGE)
+        pages.push({
+          body: `${i === 0 ? `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>世系表</h2><span class="chapter-count">凡${formatChineseNumber(total)}人</span></div>` : ''}
 <table class="lineage-table">
   <thead><tr><th>世次</th><th>姓名</th><th>支系</th><th>承系</th><th>配偶</th><th>子女</th></tr></thead>
   <tbody>
     ${slice
       .map(
-        row => `<tr>
+        row => `<tr data-person-id="${escapeHtml(row.personId)}" style="cursor:pointer">
       <td class="col-gen">${escapeHtml(row.generationLabel)}</td>
       <td class="lineage-name">${escapeHtml(row.name)}</td>
       <td>${escapeHtml(row.branchTag ?? '—')}</td>
@@ -252,76 +313,50 @@ ${
       .join('\n    ')}
   </tbody>
 </table>`,
-      })
-    }
-  }
-
-  // 4. 分世传略（按舒适阅读密度分页展示，避免单页溢出）
-  const ENTRIES_PER_PAGE = paper === 'b5' ? 5 : 6
-  const bioBlocks: Array<{ heading?: { title: string; count: string }; entries: BookPersonEntry[] }> = []
-  for (const section of model.generations) {
-    bioBlocks.push({
-      heading: { title: section.chineseLabel, count: `本世凡${formatChineseNumber(section.entries.length)}人` },
-      entries: section.entries,
-    })
-  }
-  for (const section of model.marriedOutGenerations) {
-    bioBlocks.push({
-      heading: {
-        title: `外嫁支录 · ${section.chineseLabel}`,
-        count: `凡${formatChineseNumber(section.entries.length)}人`,
-      },
-      entries: section.entries,
-    })
-  }
-  if (model.otherEntries.length > 0) {
-    bioBlocks.push({
-      heading: { title: '其他人物', count: `共录${formatChineseNumber(model.otherEntries.length)}人` },
-      entries: model.otherEntries,
-    })
-  }
-
-  let currentPageHtml: string[] = []
-  let slotsUsed = 0
-  const flushBioPage = () => {
-    if (currentPageHtml.length === 0) return
-    pages.push({ body: currentPageHtml.join('\n') })
-    currentPageHtml = []
-    slotsUsed = 0
-  }
-
-  for (const block of bioBlocks) {
-    if (slotsUsed >= ENTRIES_PER_PAGE - 1) flushBioPage()
-    if (block.heading) {
-      currentPageHtml.push(
-        `<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>${escapeHtml(block.heading.title)}</h2><span class="chapter-count">${escapeHtml(block.heading.count)}</span></div>`,
+        })
+      }
+    } else if (sectionId === 'biographies' && showBiographies && model.generations.length > 0) {
+      pushBioBlocks(
+        model.generations.map(section => ({
+          heading: { title: section.chineseLabel, count: `本世凡${formatChineseNumber(section.entries.length)}人` },
+          entries: section.entries,
+        })),
       )
-      slotsUsed += 1
-    }
-    for (const entry of block.entries) {
-      if (slotsUsed >= ENTRIES_PER_PAGE) flushBioPage()
-      currentPageHtml.push(renderPersonCard(entry))
-      slotsUsed += 1
-    }
-  }
-  flushBioPage()
-
-  // 5. 双栏人名索引
-  const allEntries = [
-    ...model.generations.flatMap(section => section.entries),
-    ...model.marriedOutGenerations.flatMap(section => section.entries),
-    ...model.otherEntries,
-  ]
-  if (options.includeIndex !== false && allEntries.length > 0) {
-    const INDEX_PER_PAGE = 44
-    for (let i = 0; i < allEntries.length; i += INDEX_PER_PAGE) {
-      const slice = allEntries.slice(i, i + INDEX_PER_PAGE)
-      pages.push({
-        body: `${i === 0 ? '<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>人名索引</h2><span class="chapter-count">按世次编排</span></div>' : ''}
+    } else if (sectionId === 'marriedOut' && showMarriedOut && model.marriedOutGenerations.length > 0) {
+      pushBioBlocks(
+        model.marriedOutGenerations.map(section => ({
+          heading: {
+            title: `外嫁支录 · ${section.chineseLabel}`,
+            count: `凡${formatChineseNumber(section.entries.length)}人`,
+          },
+          entries: section.entries,
+        })),
+      )
+    } else if (sectionId === 'others' && showOthers && model.otherEntries.length > 0) {
+      pushBioBlocks([
+        {
+          heading: { title: '其他人物', count: `共录${formatChineseNumber(model.otherEntries.length)}人` },
+          entries: model.otherEntries,
+        },
+      ])
+    } else if (sectionId === 'index' && showIndex) {
+      const allEntries = [
+        ...model.generations.flatMap(section => section.entries),
+        ...model.marriedOutGenerations.flatMap(section => section.entries),
+        ...model.otherEntries,
+      ]
+      if (allEntries.length > 0) {
+        const INDEX_PER_PAGE = 44
+        for (let i = 0; i < allEntries.length; i += INDEX_PER_PAGE) {
+          const slice = allEntries.slice(i, i + INDEX_PER_PAGE)
+          pages.push({
+            body: `${i === 0 ? '<div class="chapter-head"><span class="chapter-bar" aria-hidden="true"></span><h2>人名索引</h2><span class="chapter-count">按世次编排</span></div>' : ''}
 <div class="index-grid">
-  ${slice.map(entry => `<div class="index-row"><span class="index-name">${escapeHtml(entry.name)}</span><span class="toc-dots" aria-hidden="true"></span><span class="index-gen">${escapeHtml(entry.generationLabel)}</span></div>`).join('\n  ')}
+  ${slice.map(entry => `<div class="index-row" data-person-id="${escapeHtml(entry.personId)}" style="cursor:pointer"><span class="index-name">${escapeHtml(entry.name)}</span><span class="toc-dots" aria-hidden="true"></span><span class="index-gen">${escapeHtml(entry.generationLabel)}</span></div>`).join('\n  ')}
 </div>`,
-      })
+          })
+        }
+      }
     }
   }
 
@@ -351,7 +386,7 @@ ${
   --gold: #c7bba4;
   --hairline: #e4e4e7;
   --tint: #f8f9fa;
-  --paper: #ffffff;
+  --paper: ${paperColor};
   --stage: #f2f3f5;
   --page-w: ${pageSize.widthMm}mm;
   --page-h: ${pageSize.heightMm}mm;
@@ -366,11 +401,26 @@ body {
   color: var(--ink);
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", "STSong", "Noto Serif CJK SC", "SimSun", serif;
   font-size: ${fontSizePt}pt;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.85;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  text-rendering: geometricPrecision;
 }
+.bio-edit-btn {
+  margin-top: 6px;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 7.5pt;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent-soft);
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.bio-edit-btn:hover { opacity: 1; background: var(--accent-soft); }
+@media print {
+  .bio-edit-btn { display: none !important; }
+}${options.forExport ? '\n.bio-edit-btn { display: none !important; }' : ''}
 .book-page {
   position: relative;
   display: flex;
@@ -787,6 +837,7 @@ body {
   :root { --paper: #ffffff; --stage: #ffffff; --page-zoom: 1; }
   html, body { margin: 0; padding: 0; background: #ffffff; }
   body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .bio-edit-btn { display: none !important; }
   .book-page {
     margin: 0;
     zoom: 1 !important;

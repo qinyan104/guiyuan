@@ -107,6 +107,7 @@ function adjustZoom(delta: number) {
 
 let egoScrolled = false
 let egoScrollTimer: ReturnType<typeof setTimeout> | null = null
+let queryFocusTimer: ReturnType<typeof setTimeout> | null = null
 watch(
   () => context.pub.viewerPersonId?.value,
   egoId => {
@@ -114,6 +115,19 @@ watch(
       egoScrolled = true
       egoScrollTimer = setTimeout(() => revealPersonInCanvas(egoId), 600)
     }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => route.query.focusPersonId,
+  rawId => {
+    const personId = typeof rawId === 'string' ? rawId.trim() : ''
+    if (!personId || !context.pub.publication.people[personId]) return
+    if (queryFocusTimer) clearTimeout(queryFocusTimer)
+    queryFocusTimer = setTimeout(() => {
+      locateAndSelectPerson(personId)
+    }, 250)
   },
   { immediate: true },
 )

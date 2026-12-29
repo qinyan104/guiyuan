@@ -1,19 +1,54 @@
-import { ref, type ComputedRef } from 'vue'
+import { onBeforeUnmount, ref, type ComputedRef } from 'vue'
 
 export function sanitizeBookFileName(value: string): string {
   return value.replace(/[\\/:*?"<>|$`!\r\n]/g, '-').trim() || '族谱'
 }
 
+const FEEDBACK_AUTO_DISMISS_MS = 3200
+
 export function useBookExportActions(fileName: ComputedRef<string>) {
   const message = ref('')
   const actionError = ref('')
+  let dismissTimer: number | null = null
 
   function clearFeedback() {
+    if (dismissTimer) {
+      clearTimeout(dismissTimer)
+      dismissTimer = null
+    }
     message.value = ''
     actionError.value = ''
   }
 
-  function downloadTextFile(extension: string, content: string, mimeType: string, successText: string) {
+  function showMessage(text: string) {
+    clearFeedback()
+    message.value = text
+    dismissTimer = window.setTimeout(() => {
+      message.value = ''
+      dismissTimer = null
+    }, FEEDBACK_AUTO_DISMISS_MS)
+  }
+
+  function showError(text: string) {
+    clearFeedback()
+    actionError.value = text
+    dismissTimer = window.setTimeout(() => {
+      actionError.value = ''
+      dismissTimer = null
+    }, FEEDBACK_AUTO_DISMISS_MS + 1200)
+  }
+
+  onBeforeUnmount(() => {
+    if (dismissTimer) clearTimeout(dismissTimer)
+  })
+
+  function downloadTextFile(
+    extension: string,
+    content: string,
+    mimeType: string,
+    successText: string,
+    suffix = '',
+  ) {
     if (!content) return
     clearFeedback()
     try {
@@ -21,16 +56,16 @@ export function useBookExportActions(fileName: ComputedRef<string>) {
       const link = window.document.createElement('a')
       try {
         link.href = url
-        link.download = `${fileName.value}.${extension}`
+        link.download = `${fileName.value}${suffix}.${extension}`
         window.document.body.appendChild(link)
         link.click()
       } finally {
         link.remove()
         window.setTimeout(() => URL.revokeObjectURL(url), 0)
       }
-      message.value = successText
+      showMessage(successText)
     } catch {
-      actionError.value = '文件下载失败，请检查浏览器下载权限后重试。'
+      showError('文件下载失败，请检查浏览器下载权限后重试。')
     }
   }
 
@@ -40,9 +75,9 @@ export function useBookExportActions(fileName: ComputedRef<string>) {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
       await navigator.clipboard.writeText(content)
-      message.value = successText
+      showMessage(successText)
     } catch {
-      actionError.value = fallbackText
+      showError(fallbackText)
     }
   }
 
@@ -53,9 +88,9 @@ export function useBookExportActions(fileName: ComputedRef<string>) {
       if (!printWindow || typeof printWindow.print !== 'function') throw new Error('Print unavailable')
       printWindow.focus()
       printWindow.print()
-      message.value = '已请求打开打印窗口；如未弹出，请下载后用浏览器打开打印。'
+      showMessage('已请求打开打印窗口；如未弹出，请下载 HTML 后用浏览器打开打印。')
     } catch {
-      actionError.value = fallbackHint
+      showError(fallbackHint)
     }
   }
 

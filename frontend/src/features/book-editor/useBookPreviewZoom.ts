@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
-import type { GujiPaperSize } from './bookGujiHtmlExport'
+import type { GujiLayoutMode, GujiPaperSize } from './bookGujiHtmlExport'
 import type { TypstPaperSize } from './bookTypstExport'
 
 export const BOOK_MIN_ZOOM = 0.4
@@ -14,6 +14,7 @@ export function useBookPreviewZoom(options: {
   gujiFrame: Ref<HTMLIFrameElement | null>
   modernPaper: Ref<TypstPaperSize>
   gujiPaper: Ref<GujiPaperSize>
+  gujiLayoutMode?: Ref<GujiLayoutMode>
 }) {
   const modernReady = ref(false)
   const gujiReady = ref(false)
@@ -22,6 +23,35 @@ export function useBookPreviewZoom(options: {
 
   let detachModernListeners: (() => void) | null = null
   let detachGujiListeners: (() => void) | null = null
+  const savedScroll: Record<BookZoomTarget, { x: number; y: number }> = {
+    modern: { x: 0, y: 0 },
+    guji: { x: 0, y: 0 },
+  }
+
+  function restoreFrameScroll(frame: HTMLIFrameElement | null, target: BookZoomTarget) {
+    const pos = savedScroll[target]
+    if (pos.x === 0 && pos.y === 0) return
+    const apply = () => {
+      try {
+        const win = frame?.contentWindow
+        const doc = frame?.contentDocument
+        if (!win || !doc || typeof win.scrollTo !== 'function') return
+        const maxY = Math.max(0, (doc.documentElement?.scrollHeight ?? 0) - win.innerHeight)
+        const maxX = Math.max(0, (doc.documentElement?.scrollWidth ?? 0) - win.innerWidth)
+        win.scrollTo(Math.min(pos.x, maxX), Math.min(pos.y, maxY))
+      } catch {
+        // 忽略已卸载的 iframe
+      }
+    }
+    // 同步立刻恢复滚动位置，避免先闪一帧第 1 页再跳回
+    apply()
+    try {
+      const h = frame?.contentDocument?.documentElement?.scrollHeight ?? 0
+      if (h === 0 && typeof requestAnimationFrame === 'function') requestAnimationFrame(apply)
+    } catch {
+      // 忽略不可访问的 iframe
+    }
+  }
 
   const isZoomable = computed(() => options.activeTarget.value !== null)
   const activeZoom = computed(() => (options.activeTarget.value === 'guji' ? gujiZoom.value : modernZoom.value))
@@ -91,9 +121,13 @@ export function useBookPreviewZoom(options: {
     const mmToPx = 96 / 25.4
     const fallbackSize =
       target === 'guji'
-        ? options.gujiPaper.value === 'b5'
-          ? { w: 214 * mmToPx, h: 154 * mmToPx }
-          : { w: 248 * mmToPx, h: 182 * mmToPx }
+        ? options.gujiLayoutMode?.value === 'single'
+          ? options.gujiPaper.value === 'b5'
+            ? { w: 154 * mmToPx, h: 224 * mmToPx }
+            : { w: 182 * mmToPx, h: 266 * mmToPx }
+          : options.gujiPaper.value === 'b5'
+            ? { w: 214 * mmToPx, h: 154 * mmToPx }
+            : { w: 248 * mmToPx, h: 182 * mmToPx }
         : options.modernPaper.value === 'b5'
           ? { w: 182 * mmToPx, h: 257 * mmToPx }
           : { w: 210 * mmToPx, h: 297 * mmToPx }
@@ -141,12 +175,21 @@ export function useBookPreviewZoom(options: {
         }
       }
 
+      const onScroll = () => {
+        savedScroll[target] = {
+          x: Math.max(0, win.scrollX || 0),
+          y: Math.max(0, win.scrollY || 0),
+        }
+      }
+
       win.addEventListener('wheel', onWheel, { passive: false })
       win.addEventListener('keydown', onKeydown)
+      win.addEventListener('scroll', onScroll, { passive: true })
       return () => {
         try {
           win.removeEventListener('wheel', onWheel)
           win.removeEventListener('keydown', onKeydown)
+          win.removeEventListener('scroll', onScroll)
         } catch {
           // iframe 已销毁
         }
@@ -160,6 +203,7 @@ export function useBookPreviewZoom(options: {
     modernReady.value = true
     detachModernListeners?.()
     applyFrameZoom(options.modernFrame.value, '--page-zoom', modernZoom.value)
+    restoreFrameScroll(options.modernFrame.value, 'modern')
     detachModernListeners = attachFrameListeners(options.modernFrame.value, 'modern')
   }
 
@@ -167,6 +211,7 @@ export function useBookPreviewZoom(options: {
     gujiReady.value = true
     detachGujiListeners?.()
     applyFrameZoom(options.gujiFrame.value, '--leaf-zoom', gujiZoom.value)
+    restoreFrameScroll(options.gujiFrame.value, 'guji')
     detachGujiListeners = attachFrameListeners(options.gujiFrame.value, 'guji')
   }
 

@@ -1,4 +1,5 @@
 import type { PublicationData } from '../../types/family'
+import { isBookSectionEnabled, orderedEnabledSectionIds } from './bookConfig'
 import {
   type BookModelOptions,
   type BookPersonEntry,
@@ -9,18 +10,24 @@ import {
   type PublicationBookModel,
 } from './bookModel'
 
-export type GujiBorderStyle = 'zhusilan' | 'wusilan'
+export type GujiBorderStyle = 'zhusilan' | 'wusilan' | 'lanyin'
 export type GujiPaperSize = 'a4' | 'b5'
+export type GujiPaperTone = 'white' | 'xuan' | 'bamboo'
+export type GujiLayoutMode = 'spread' | 'single'
 export type GujiFontStyle = 'fangsong' | 'songti' | 'kaiti'
 export type GujiPunctStyle = 'zhudian' | 'ink'
 
 export interface GujiBookOptions extends BookModelOptions {
   style?: GujiBorderStyle
   paper?: GujiPaperSize
+  paperTone?: GujiPaperTone
+  layoutMode?: GujiLayoutMode
   font?: GujiFontStyle
   punctStyle?: GujiPunctStyle
   showFishTail?: boolean
   inlineJiazhu?: boolean
+  sealText?: string
+  showFoldGuide?: boolean
   generatedDate?: string
 }
 
@@ -601,8 +608,10 @@ function buildPersonCells(
   layout: PaperLayout,
   punctStyle: GujiPunctStyle,
   enableInlineJiazhu: boolean,
+  clauseOrder?: PublicationBookModel['textRules']['clauseOrder'],
+  overrides?: Record<string, string>,
 ): ColumnCell[] {
-  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: true })
+  const biography = formatBookPersonBiography(entry, { includeIdentityInProse: true, clauseOrder, overrides })
   const notes = formatBookPersonNotes(entry)
 
   const cells: ColumnCell[] = []
@@ -737,8 +746,8 @@ function renderColumnCell(cell: ColumnCell, layout: PaperLayout): string {
 }
 
 // 精雕清刻善本双花鱼尾（曲弧燕尾 + 镂空花心 + 细双栏线，上下对称无缝衔接象鼻）
-const UPPER_FISH_TAIL = `<svg class="fish-tail fish-tail--upper" viewBox="0 0 48 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1.1" d="M0 1.2h48"/><path fill="currentColor" d="M0 3.2h48v18.6c-7.5-3.2-15.4-6.4-24-9.8-8.6 3.4-16.5 6.6-24 9.8V3.2Z"/><path fill="#ffffff" d="M24 6.2L27.4 9.2L24 12.2L20.6 9.2Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M0.8 26.2C9.2 22.8 16.8 19.6 24 16.6c7.2 3 14.8 6.2 23.2 9.6"/><circle cx="24" cy="22.8" r="1.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1" d="M0 31.8h48M0 35.4h48"/></svg>`
-const LOWER_FISH_TAIL = `<svg class="fish-tail fish-tail--lower" viewBox="0 0 48 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M0 4.6h48M0 8.2h48"/><circle cx="24" cy="17.2" r="1.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M0.8 13.8C9.2 17.2 16.8 20.4 24 23.4c7.2-3 14.8-6.2 23.2-9.6"/><path fill="currentColor" d="M0 36.8h48V18.2c-7.5 3.2-15.4 6.4-24 9.8-8.6-3.4-16.5-6.6-24-9.8v18.6Z"/><path fill="#ffffff" d="M24 33.8L27.4 30.8L24 27.8L20.6 30.8Z"/><path fill="none" stroke="currentColor" stroke-width="1.1" d="M0 38.8h48"/></svg>`
+const UPPER_FISH_TAIL = `<svg class="fish-tail fish-tail--upper" viewBox="0 0 48 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1.1" d="M0 1.2h48"/><path fill="currentColor" d="M0 3.2h48v18.6c-7.5-3.2-15.4-6.4-24-9.8-8.6 3.4-16.5 6.6-24 9.8V3.2Z"/><path fill="var(--paper)" d="M24 6.2L27.4 9.2L24 12.2L20.6 9.2Z"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M0.8 26.2C9.2 22.8 16.8 19.6 24 16.6c7.2 3 14.8 6.2 23.2 9.6"/><circle cx="24" cy="22.8" r="1.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1" d="M0 31.8h48M0 35.4h48"/></svg>`
+const LOWER_FISH_TAIL = `<svg class="fish-tail fish-tail--lower" viewBox="0 0 48 40" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-width="1" d="M0 4.6h48M0 8.2h48"/><circle cx="24" cy="17.2" r="1.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.35" d="M0.8 13.8C9.2 17.2 16.8 20.4 24 23.4c7.2-3 14.8-6.2 23.2-9.6"/><path fill="currentColor" d="M0 36.8h48V18.2c-7.5 3.2-15.4 6.4-24 9.8-8.6-3.4-16.5-6.6-24-9.8v18.6Z"/><path fill="var(--paper)" d="M24 33.8L27.4 30.8L24 27.8L20.6 30.8Z"/><path fill="none" stroke="currentColor" stroke-width="1.1" d="M0 38.8h48"/></svg>`
 
 function renderBanxin(title: string, banxinLabel: string, leafNumber: number, showFishTail: boolean): string {
   const leafChinese = formatChineseNumber(leafNumber)
@@ -768,7 +777,7 @@ function renderSealStamp(label: string): string {
   if (chars.length === 4) {
     // 篆韵朱文 2×2 方印：厚印边 + 中界细线 + 长方篆刻满格结体（右列前二字，左列后二字）
     return `<svg class="cover-stamp cover-stamp--square" viewBox="0 0 72 72" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
-      <rect x="3" y="3" width="66" height="66" rx="1.8" fill="#ffffff" stroke="currentColor" stroke-width="4.2"/>
+      <rect x="3" y="3" width="66" height="66" rx="1.8" fill="var(--paper)" stroke="currentColor" stroke-width="4.2"/>
       <line x1="36" y1="6.5" x2="36" y2="65.5" stroke="currentColor" stroke-width="1.05" opacity="0.55"/>
       <g transform="translate(51.5, 22) scale(0.82, 1.16)"><text x="0" y="7.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[0])}</text></g>
       <g transform="translate(51.5, 51) scale(0.82, 1.16)"><text x="0" y="7.5" text-anchor="middle" class="seal-ch">${escapeGujiHtml(chars[1])}</text></g>
@@ -787,9 +796,10 @@ function coverTitleSizeClass(title: string): string {
   return 'cover-title--sm'
 }
 
-function renderCoverLeaf(model: PublicationBookModel, generatedDate: string): string {
+function renderCoverLeaf(model: PublicationBookModel, generatedDate: string, customSealText?: string): string {
   const hallOrOrigin = model.preface?.hallName || model.preface?.ancestralOrigin
-  const sealLabel = model.preface?.hallName ? `${model.preface.hallName}印` : '归源藏版'
+  const cleanedSeal = customSealText?.trim()
+  const sealLabel = cleanedSeal ? cleanedSeal : model.preface?.hallName ? `${model.preface.hallName}印` : '归源藏版'
   const colophon = hallOrOrigin ? `${hallOrOrigin}藏版` : '合族重修藏版'
   const chineseDate = formatGujiChineseDate(generatedDate)
   const revisionText = formatGujiRevision(model.revision)
@@ -820,13 +830,18 @@ function renderCoverLeaf(model: PublicationBookModel, generatedDate: string): st
 
 export function buildGujiBookFromModel(model: PublicationBookModel, options: GujiBookOptions = {}): GujiBookResult {
   const layout = PAPER_LAYOUT[options.paper === 'b5' ? 'b5' : 'a4']
-  const style: GujiBorderStyle = options.style === 'wusilan' ? 'wusilan' : 'zhusilan'
+  const style: GujiBorderStyle =
+    options.style === 'wusilan' || options.style === 'lanyin' ? options.style : 'zhusilan'
+  const paperTone: GujiPaperTone =
+    options.paperTone === 'xuan' || options.paperTone === 'bamboo' ? options.paperTone : 'white'
+  const paperColor = paperTone === 'xuan' ? '#f8f2e4' : paperTone === 'bamboo' ? '#f2e6c9' : '#ffffff'
   const fontKey: GujiFontStyle =
     options.font === 'songti' || options.font === 'kaiti' || options.font === 'fangsong' ? options.font : 'fangsong'
   const punctStyle: GujiPunctStyle = options.punctStyle === 'ink' ? 'ink' : 'zhudian'
   const fontPreset = FONT_PRESETS[fontKey]
   const showFishTail = options.showFishTail !== false
   const enableInlineJiazhu = options.inlineJiazhu !== false
+  const showFoldGuide = Boolean(options.showFoldGuide)
 
   const palette =
     style === 'wusilan'
@@ -838,14 +853,23 @@ export function buildGujiBookFromModel(model: PublicationBookModel, options: Guj
           stamp: '#a3261e',
           cartoucheBg: '#21201d',
         }
-      : {
-          rule: '#9c251e',
-          ruleSoft: 'rgba(156, 37, 30, 0.52)',
-          ink: '#161412',
-          note: '#47423c',
-          stamp: '#a3261e',
-          cartoucheBg: '#96221b',
-        }
+      : style === 'lanyin'
+        ? {
+            rule: '#1e3a5f',
+            ruleSoft: 'rgba(30, 58, 95, 0.48)',
+            ink: '#142030',
+            note: '#3b4e63',
+            stamp: '#a3261e',
+            cartoucheBg: '#1e3a5f',
+          }
+        : {
+            rule: '#9c251e',
+            ruleSoft: 'rgba(156, 37, 30, 0.52)',
+            ink: '#161412',
+            note: '#47423c',
+            stamp: '#a3261e',
+            cartoucheBg: '#96221b',
+          }
 
   const now = new Date()
   const generatedDate = options.generatedDate ?? `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
@@ -853,111 +877,186 @@ export function buildGujiBookFromModel(model: PublicationBookModel, options: Guj
   const units: FlowUnit[] = []
   const prefaceIndentCap = Math.max(11, layout.charsPerCol - 1.9)
   const prefaceFullCap = Math.max(12, layout.charsPerCol - 0.6)
+  const clauseOrder = model.textRules?.clauseOrder
 
-  if (model.preface) {
-    const { description, hallName, ancestralOrigin, familyMotto, revisionNotes } = model.preface
-    const prefaceCells: ColumnCell[] = [{ kind: 'section', text: '谱序' }]
-    if (description) {
-      prefaceCells.push(
-        ...buildBodyColumns(description, prefaceIndentCap, prefaceFullCap, punctStyle, false, false, true),
-      )
-    }
-    const identityLines = [
-      ...(hallName !== undefined ? [`堂号：${hallName}`] : []),
-      ...(ancestralOrigin !== undefined ? [`原籍：${ancestralOrigin}`] : []),
-      ...(familyMotto !== undefined ? [`家训：${familyMotto}`] : []),
-    ]
-    for (const line of identityLines) {
-      prefaceCells.push(...buildBodyColumns(line, prefaceIndentCap, prefaceIndentCap, punctStyle, false, true, false))
-    }
-    if (revisionNotes) {
-      prefaceCells.push(
-        ...buildJiazhuColumns(`〔修订说明：${revisionNotes}〕`, layout.jiazhuCharsPerSubCol, punctStyle),
-      )
-    }
-    units.push({ volumeLabel: '谱序', sectionLabel: '谱序', cells: prefaceCells, newLeafBefore: true })
-  }
+  for (const sectionId of orderedEnabledSectionIds(model.sections)) {
+    if (sectionId === 'preface' && model.preface) {
+      const { description, hallName, ancestralOrigin, familyMotto, revisionNotes } = model.preface
+      const prefaceCells: ColumnCell[] = [{ kind: 'section', text: '谱序' }]
+      if (description) {
+        prefaceCells.push(
+          ...buildBodyColumns(description, prefaceIndentCap, prefaceFullCap, punctStyle, false, false, true),
+        )
+      }
+      const identityLines = [
+        ...(hallName !== undefined ? [`堂号：${hallName}`] : []),
+        ...(ancestralOrigin !== undefined ? [`原籍：${ancestralOrigin}`] : []),
+        ...(familyMotto !== undefined ? [`家训：${familyMotto}`] : []),
+      ]
+      for (const line of identityLines) {
+        prefaceCells.push(...buildBodyColumns(line, prefaceIndentCap, prefaceIndentCap, punctStyle, false, true, false))
+      }
+      if (revisionNotes) {
+        prefaceCells.push(
+          ...buildJiazhuColumns(`〔修订说明：${revisionNotes}〕`, layout.jiazhuCharsPerSubCol, punctStyle),
+        )
+      }
+      units.push({ volumeLabel: '谱序', sectionLabel: '谱序', cells: prefaceCells, newLeafBefore: true })
+    } else if (sectionId === 'biographies') {
+      let startedLineage = false
+      for (const generation of model.generations) {
+        const countLabel = `凡${formatChineseNumber(generation.entries.length)}人`
+        const firstEntryCells = generation.entries[0]
+          ? buildPersonCells(
+              generation.entries[0],
+              layout,
+              punctStyle,
+              enableInlineJiazhu,
+              clauseOrder,
+              model.personOverrides,
+            )
+          : []
+        const leadCells: ColumnCell[] = [
+          ...(!startedLineage ? [{ kind: 'rollHeader' as const, title: model.title, subtitle: '世系传略' }] : []),
+          { kind: 'section', text: generation.chineseLabel, sub: countLabel },
+          ...firstEntryCells,
+        ]
+        units.push({
+          volumeLabel: '世系传略',
+          sectionLabel: generation.chineseLabel,
+          cells: leadCells,
+          newLeafBefore: !startedLineage,
+          minRemainingCols: Math.min(leadCells.length, 3),
+        })
+        startedLineage = true
 
-  let startedLineage = false
-  for (const generation of model.generations) {
-    const countLabel = `凡${formatChineseNumber(generation.entries.length)}人`
-    const firstEntryCells = generation.entries[0]
-      ? buildPersonCells(generation.entries[0], layout, punctStyle, enableInlineJiazhu)
-      : []
-    const leadCells: ColumnCell[] = [
-      ...(!startedLineage ? [{ kind: 'rollHeader' as const, title: model.title, subtitle: '世系传略' }] : []),
-      { kind: 'section', text: generation.chineseLabel, sub: countLabel },
-      ...firstEntryCells,
-    ]
-    units.push({
-      volumeLabel: '世系传略',
-      sectionLabel: generation.chineseLabel,
-      cells: leadCells,
-      newLeafBefore: !startedLineage,
-      minRemainingCols: Math.min(leadCells.length, 3),
-    })
-    startedLineage = true
-
-    for (let index = 1; index < generation.entries.length; index += 1) {
-      units.push({
-        volumeLabel: '世系传略',
-        sectionLabel: generation.chineseLabel,
-        cells: buildPersonCells(generation.entries[index], layout, punctStyle, enableInlineJiazhu),
-      })
-    }
-  }
-
-  if (model.marriedOutGenerations.length > 0) {
-    let startedAppendix = false
-    for (const section of model.marriedOutGenerations) {
-      const countLabel = `凡${formatChineseNumber(section.entries.length)}人`
-      const firstCells = section.entries[0]
-        ? buildPersonCells(section.entries[0], layout, punctStyle, enableInlineJiazhu)
-        : []
-      const label = startedAppendix ? section.chineseLabel : `外嫁支录·${section.chineseLabel}`
-      units.push({
-        volumeLabel: '外嫁支录',
-        sectionLabel: '外嫁支录',
-        cells: [{ kind: 'section', text: label, sub: countLabel }, ...firstCells],
-        newLeafBefore: !startedAppendix,
-        minRemainingCols: Math.min(firstCells.length + 1, 3),
-      })
-      startedAppendix = true
-      for (let index = 1; index < section.entries.length; index += 1) {
+        for (let index = 1; index < generation.entries.length; index += 1) {
+          units.push({
+            volumeLabel: '世系传略',
+            sectionLabel: generation.chineseLabel,
+            cells: buildPersonCells(
+              generation.entries[index],
+              layout,
+              punctStyle,
+              enableInlineJiazhu,
+              clauseOrder,
+              model.personOverrides,
+            ),
+          })
+        }
+      }
+    } else if (sectionId === 'marriedOut' && model.marriedOutGenerations.length > 0) {
+      let startedAppendix = false
+      for (const section of model.marriedOutGenerations) {
+        const countLabel = `凡${formatChineseNumber(section.entries.length)}人`
+        const firstCells = section.entries[0]
+          ? buildPersonCells(
+              section.entries[0],
+              layout,
+              punctStyle,
+              enableInlineJiazhu,
+              clauseOrder,
+              model.personOverrides,
+            )
+          : []
+        const label = startedAppendix ? section.chineseLabel : `外嫁支录·${section.chineseLabel}`
         units.push({
           volumeLabel: '外嫁支录',
           sectionLabel: '外嫁支录',
-          cells: buildPersonCells(section.entries[index], layout, punctStyle, enableInlineJiazhu),
+          cells: [{ kind: 'section', text: label, sub: countLabel }, ...firstCells],
+          newLeafBefore: !startedAppendix,
+          minRemainingCols: Math.min(firstCells.length + 1, 3),
+        })
+        startedAppendix = true
+        for (let index = 1; index < section.entries.length; index += 1) {
+          units.push({
+            volumeLabel: '外嫁支录',
+            sectionLabel: '外嫁支录',
+            cells: buildPersonCells(
+              section.entries[index],
+              layout,
+              punctStyle,
+              enableInlineJiazhu,
+              clauseOrder,
+              model.personOverrides,
+            ),
+          })
+        }
+      }
+    } else if (sectionId === 'others' && model.otherEntries.length > 0) {
+      const countLabel = `凡${formatChineseNumber(model.otherEntries.length)}人`
+      const firstOtherCells = buildPersonCells(
+        model.otherEntries[0],
+        layout,
+        punctStyle,
+        enableInlineJiazhu,
+        clauseOrder,
+        model.personOverrides,
+      )
+      units.push({
+        volumeLabel: '其他人物',
+        sectionLabel: '其他人物',
+        cells: [{ kind: 'section', text: '其他人物', sub: countLabel }, ...firstOtherCells],
+        newLeafBefore: true,
+      })
+      for (let index = 1; index < model.otherEntries.length; index += 1) {
+        units.push({
+          volumeLabel: '其他人物',
+          sectionLabel: '其他人物',
+          cells: buildPersonCells(
+            model.otherEntries[index],
+            layout,
+            punctStyle,
+            enableInlineJiazhu,
+            clauseOrder,
+            model.personOverrides,
+          ),
         })
       }
     }
   }
 
-  if (model.otherEntries.length > 0) {
-    const countLabel = `凡${formatChineseNumber(model.otherEntries.length)}人`
-    const firstOtherCells = buildPersonCells(model.otherEntries[0], layout, punctStyle, enableInlineJiazhu)
-    units.push({
-      volumeLabel: '其他人物',
-      sectionLabel: '其他人物',
-      cells: [{ kind: 'section', text: '其他人物', sub: countLabel }, ...firstOtherCells],
-      newLeafBefore: true,
-    })
-    for (let index = 1; index < model.otherEntries.length; index += 1) {
-      units.push({
-        volumeLabel: '其他人物',
-        sectionLabel: '其他人物',
-        cells: buildPersonCells(model.otherEntries[index], layout, punctStyle, enableInlineJiazhu),
-      })
+  const layoutMode: GujiLayoutMode = options.layoutMode === 'single' ? 'single' : 'spread'
+  const isSingle = layoutMode === 'single'
+  const singlePageWidthMm = options.paper === 'b5' ? 154 : 182
+  const singlePageHeightMm = options.paper === 'b5' ? 224 : 266
+  const pageWidthMm = isSingle ? singlePageWidthMm : layout.leafWidthMm
+  const pageHeightMm = isSingle ? singlePageHeightMm : layout.leafHeightMm
+  const spreads = paginateSpreads(units, layout.columnsPerHalf)
+  const singlePages: { earLabel: string; cells: ColumnCell[] }[] = []
+  if (isSingle) {
+    for (const spread of spreads) {
+      if (spread.rightHalf.some(cell => cell.kind !== 'empty')) {
+        singlePages.push({ earLabel: spread.earLabel, cells: spread.rightHalf })
+      }
+      if (spread.leftHalf.some(cell => cell.kind !== 'empty')) {
+        singlePages.push({ earLabel: spread.earLabel, cells: spread.leftHalf })
+      }
     }
   }
-
-  const spreads = paginateSpreads(units, layout.columnsPerHalf)
-  const cover = renderCoverLeaf(model, generatedDate)
-  const body = spreads
-    .map((spread, index) => {
-      const leafNum = index + 1
-      // DOM 严格按中文阅读顺序排列（右半叶 → 版心 → 左半叶），CSS Grid 定位左右对称
-      return `<section class="book-leaf" aria-label="${escapeGujiHtml(spread.earLabel)}书叶">
+  const cover = isBookSectionEnabled(model.sections, 'cover')
+    ? renderCoverLeaf(model, generatedDate, options.sealText)
+    : ''
+  const body = isSingle
+    ? singlePages
+        .map((page, index) => {
+          const pageNum = formatChineseNumber(index + 1)
+          return `<section class="book-leaf book-leaf--single" aria-label="${escapeGujiHtml(page.earLabel)}第${pageNum}页">
+  ${renderBookEar(page.earLabel)}
+  <div class="leaf-outer">
+    <div class="leaf-inner leaf-inner--single">
+      <div class="half-leaf half-leaf--single">${page.cells.map(cell => renderColumnCell(cell, layout)).join('')}</div>
+    </div>
+  </div>
+  <div class="single-page-foot"><span>${escapeGujiHtml(model.title)}</span><span class="single-page-num">第 ${pageNum} 页</span></div>
+</section>`
+        })
+        .join('\n')
+    : spreads
+        .map((spread, index) => {
+          const leafNum = index + 1
+          // DOM 严格按中文阅读顺序排列（右半叶 → 版心 → 左半叶），CSS Grid 定位左右对称
+          return `<section class="book-leaf" aria-label="${escapeGujiHtml(spread.earLabel)}书叶">
   ${renderBookEar(spread.earLabel)}
   <div class="leaf-outer">
     <div class="leaf-inner">
@@ -967,8 +1066,8 @@ export function buildGujiBookFromModel(model: PublicationBookModel, options: Guj
     </div>
   </div>
 </section>`
-    })
-    .join('\n')
+        })
+        .join('\n')
 
   const html = `<!doctype html>
 <html lang="zh-CN">
@@ -984,14 +1083,14 @@ export function buildGujiBookFromModel(model: PublicationBookModel, options: Guj
   --note: ${palette.note};
   --stamp: ${palette.stamp};
   --cartouche-bg: ${palette.cartoucheBg};
-  --paper: #ffffff;
+  --paper: ${paperColor};
   --paper-stage: #f2f3f5;
   --font-body: ${fontPreset.body};
   --font-display: ${fontPreset.display};
   --font-name: ${fontPreset.nameFont};
   --font-accent: ${fontPreset.accent};
-  --leaf-width: ${layout.leafWidthMm}mm;
-  --leaf-height: ${layout.leafHeightMm}mm;
+  --leaf-width: ${pageWidthMm}mm;
+  --leaf-height: ${pageHeightMm}mm;
   --leaf-zoom: 1;
 }
 * { box-sizing: border-box; }
@@ -1005,8 +1104,7 @@ body {
   font-size: ${layout.fontSizePx}px;
   font-weight: ${fontPreset.bodyWeight};
   font-feature-settings: "vert" 1, "vhal" 1;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  text-rendering: geometricPrecision;
 }
 .v-num {
   text-orientation: upright;
@@ -1358,6 +1456,7 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
 
 /* 居中版心（黑口粗象鼻 + 精雕双花鱼尾 + 书题卷次叶码） */
 .banxin {
+  position: relative;
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -1369,6 +1468,19 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
   border-right: 0.85px solid var(--rule);
   color: var(--rule);
   overflow: hidden;
+}${
+  showFoldGuide
+    ? `
+.banxin::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 0.8px dashed var(--rule-soft);
+  pointer-events: none;
+}`
+    : ''
 }
 .banxin-nose {
   width: 3.4px;
@@ -1571,7 +1683,38 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
   font-weight: 700;
 }
 
-@page { size: ${layout.name} landscape; margin: 12mm; }
+.book-leaf--single {
+  display: flex;
+  flex-direction: column;
+}
+.book-leaf--single .leaf-outer {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.leaf-inner--single {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+.half-leaf--single {
+  width: 100%;
+  height: 100%;
+}
+.single-page-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 3.2mm;
+  padding: 0 1mm;
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: var(--note);
+}
+.single-page-num {
+  color: var(--rule);
+}
+@page { size: ${layout.name} ${isSingle ? 'portrait' : 'landscape'}; margin: 12mm; }
 @media screen and (max-width: 1020px) { :root { --leaf-zoom: 0.84; } }
 @media screen and (max-width: 820px) { :root { --leaf-zoom: 0.62; } }
 @media screen and (max-width: 560px) { :root { --leaf-zoom: 0.4; } }
@@ -1592,13 +1735,14 @@ body[data-punct-style="zhudian"] .ij-sub .v-punc {
 }
 </style>
 </head>
-<body data-border-style="${style}" data-font-style="${fontKey}" data-punct-style="${punctStyle}" data-inline-jiazhu="${enableInlineJiazhu ? 'on' : 'off'}">
+<body data-border-style="${style}" data-font-style="${fontKey}" data-punct-style="${punctStyle}" data-inline-jiazhu="${enableInlineJiazhu ? 'on' : 'off'}" data-layout-mode="${layoutMode}">
 ${cover}
 ${body}
 </body>
 </html>
 `
-  return { html, leafCount: spreads.length + 1 }
+  const pageCount = (isSingle ? singlePages.length : spreads.length) + (cover ? 1 : 0)
+  return { html, leafCount: pageCount }
 }
 
 export function buildGujiHtmlFromBookModel(model: PublicationBookModel, options: GujiBookOptions = {}): string {

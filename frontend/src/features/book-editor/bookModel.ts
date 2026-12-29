@@ -1,10 +1,25 @@
 import { findFamilyEntryPersonId, resolveFamilyBranchMode } from '../../lib/familyBranchMode'
 import type { ChildRelationType, FamilyBranchMode, FamilyUnit, Person, PublicationData } from '../../types/family'
+import {
+  type BookFrontMatterOverrides,
+  type BookSectionConfig,
+  type BookTextRules,
+  createDefaultBookSections,
+  createDefaultBookTextRules,
+  normalizeBookSections,
+  normalizeBookTextRules,
+  normalizeFrontMatterOverrides,
+  normalizePersonOverrides,
+} from './bookConfig'
 
 export type MarriedOutMode = 'stop-at-daughter' | 'appendix' | 'inline'
 
 export interface BookModelOptions {
   marriedOutMode?: MarriedOutMode
+  textRules?: BookTextRules
+  sections?: BookSectionConfig[]
+  personOverrides?: Record<string, string>
+  frontMatterOverrides?: BookFrontMatterOverrides
 }
 
 /** All display text is normalized plain text. Escaping belongs to each renderer. */
@@ -43,6 +58,8 @@ export interface BookPersonEntry {
   extraParentClauses: string[]
   mountClause?: string
   note?: string
+  /** 是否存在人工精修覆盖传文 */
+  isOverridden?: boolean
 }
 
 export interface BookGenerationSection {
@@ -74,6 +91,10 @@ export interface PublicationBookModel {
   marriedOutGenerations: BookGenerationSection[]
   otherEntries: BookPersonEntry[]
   lineageRows: BookLineageRow[]
+  textRules: BookTextRules
+  sections: BookSectionConfig[]
+  personOverrides: Record<string, string>
+  frontMatterOverrides: BookFrontMatterOverrides
 }
 
 interface LineageNode {
@@ -133,8 +154,14 @@ function chineseYear(value: string): string {
     .join('')
 }
 
-function genealogyDate(value: string): string {
+function genealogyDate(value: string, dateFormat: BookTextRules['dateFormat'] = 'chinese'): string {
   const clean = normalizeText(value)
+  if (dateFormat === 'arabic') {
+    const dateParts = clean.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)
+    if (dateParts) return `${dateParts[1]}年${Number(dateParts[2])}月${Number(dateParts[3])}日`
+    if (/^\d{4}$/.test(clean)) return `${clean}年`
+    return clean
+  }
   const dateParts = clean.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)
   if (dateParts)
     return `${chineseYear(dateParts[1])}年${formatChineseNumber(Number(dateParts[2]))}月${formatChineseNumber(Number(dateParts[3]))}日`
@@ -142,36 +169,61 @@ function genealogyDate(value: string): string {
   return clean.replace(/\d{4}(?=年)/g, chineseYear).replace(/\d+(?=[月日])/g, part => formatChineseNumber(Number(part)))
 }
 
-function genealogyAge(value: string): string {
+function genealogyAge(value: string, dateFormat: BookTextRules['dateFormat'] = 'chinese'): string {
   const clean = normalizeText(value)
   const age = clean.match(/^(\d+)(岁)?$/)
-  return age ? `${formatChineseNumber(Number(age[1]))}${age[2] || ''}` : clean
+  if (!age) return clean
+  return dateFormat === 'arabic' ? `${Number(age[1])}${age[2] || ''}` : `${formatChineseNumber(Number(age[1]))}${age[2] || ''}`
 }
 
 function normalizeText(value: string): string {
   return value.trim().replace(/[\r\n]+/g, ' ')
 }
 
-function personName(person?: Person): string {
-  return normalizeText(person?.name || '未命名')
+function isLivingPerson(person?: Person): boolean {
+  if (!person) return false
+  if (person.deceased) return false
+  if (person.death?.trim()) return false
+  if (typeof person.deathYear === 'number' && Number.isFinite(person.deathYear)) return false
+  return true
+}
+
+function maskLivingName(rawName: string): string {
+  const chars = Array.from(rawName)
+  if (chars.length <= 1) return rawName
+  return `${chars[0]}${'某'.repeat(chars.length - 1)}`
+}
+
+function personName(person?: Person, rules?: BookTextRules): string {
+  const base = normalizeText(person?.name || '未命名')
+  if (rules?.privacyMode === 'mask-living-name' && isLivingPerson(person)) {
+    return maskLivingName(base)
+  }
+  return base
 }
 
 /**
- * 人物正名：男性称「某某公」；单字姓氏女性补「氏」（如 李 → 李氏），
- * 两字及以上女性保留全名不强拼「氏」（如 林萍儿、周素贞）。
+ * 人物正名：遵循 textRules 称谓规则（默认男性加「公」、单字姓女性补「氏」）。
  */
-function recordName(person: Person): string {
-  const name = personName(person)
-  if (person.gender === 'male') return name.endsWith('公') ? name : `${name}公`
+function recordName(person: Person, rules?: BookTextRules): string {
+  const name = personName(person, rules)
+  const maleSuffix = rules?.maleSuffix ?? 'gong'
+  const femaleSuffix = rules?.femaleSuffix ?? 'shi-single'
+  if (person.gender === 'male') {
+    if (maleSuffix === 'none') return name
+    return name.endsWith('公') ? name : `${name}公`
+  }
   if (person.gender === 'female') {
+    if (femaleSuffix === 'none') return name
     if (name.endsWith('氏')) return name
+    if (femaleSuffix === 'shi-all') return `${name}氏`
     return Array.from(name).length === 1 ? `${name}氏` : name
   }
   return name
 }
 
-function spouseDisplayName(person: Person): string {
-  return recordName(person)
+function spouseDisplayName(person: Person, rules?: BookTextRules): string {
+  return recordName(person, rules)
 }
 
 interface BookFamilyIndex {
@@ -314,10 +366,11 @@ function formatChildEntry(
   family: FamilyUnit,
   data: PublicationData,
   branchTag: string,
+  rules: BookTextRules,
 ): string {
   const relation = family.childRelations?.[childId]
   const relationPrefix = relation ? CHILD_RELATION_LABELS[relation] : ''
-  return `${relationPrefix}${ordinalPrefix(indexInGroup)}${suffix}${personName(data.people[childId])}${branchTag}`
+  return `${relationPrefix}${ordinalPrefix(indexInGroup)}${suffix}${personName(data.people[childId], rules)}${branchTag}`
 }
 
 function formatChildrenClauseForFamily(
@@ -325,6 +378,7 @@ function formatChildrenClauseForFamily(
   data: PublicationData,
   branchMode: FamilyBranchMode | undefined,
   marriedOutMode: MarriedOutMode,
+  rules: BookTextRules,
 ): string | null {
   const { sons, daughters, unknowns } = partitionFamilyChildren(family, data)
   if (sons.length === 0 && daughters.length === 0 && unknowns.length === 0) return null
@@ -336,18 +390,19 @@ function formatChildrenClauseForFamily(
         ? '（招婿支）'
         : ''
 
+  const formatCount = (n: number) => (rules.dateFormat === 'arabic' ? String(n) : formatChineseNumber(n))
   const parts: string[] = []
   if (sons.length > 0) {
-    const list = sons.map((id, idx) => formatChildEntry(id, idx, '子', family, data, branchTag))
-    parts.push(`生子${formatChineseNumber(sons.length)}：${list.join('、')}`)
+    const list = sons.map((id, idx) => formatChildEntry(id, idx, '子', family, data, branchTag, rules))
+    parts.push(`生子${formatCount(sons.length)}：${list.join('、')}`)
   }
   if (daughters.length > 0) {
-    const list = daughters.map((id, idx) => formatChildEntry(id, idx, '女', family, data, branchTag))
-    parts.push(`生女${formatChineseNumber(daughters.length)}：${list.join('、')}`)
+    const list = daughters.map((id, idx) => formatChildEntry(id, idx, '女', family, data, branchTag, rules))
+    parts.push(`生女${formatCount(daughters.length)}：${list.join('、')}`)
   }
   if (unknowns.length > 0) {
-    const list = unknowns.map((id, idx) => formatChildEntry(id, idx, '子女', family, data, branchTag))
-    parts.push(`${parts.length > 0 ? '子女' : '生子女'}${formatChineseNumber(unknowns.length)}：${list.join('、')}`)
+    const list = unknowns.map((id, idx) => formatChildEntry(id, idx, '子女', family, data, branchTag, rules))
+    parts.push(`${parts.length > 0 ? '子女' : '生子女'}${formatCount(unknowns.length)}：${list.join('、')}`)
   }
   return parts.join('；')
 }
@@ -357,40 +412,49 @@ function formatCalendarPrefix(calendar: Person['birthCalendar'], text: string): 
   return ''
 }
 
-function lifeClauses(person: Person): string[] {
+function lifeClauses(person: Person, rules: BookTextRules): string[] {
+  if (!rules.includeLifeClauses) return []
+  const hideLivingBirth =
+    (rules.privacyMode === 'hide-living-dates' || rules.privacyMode === 'mask-living-name') && isLivingPerson(person)
   const clauses: string[] = []
-  const birthRaw = person.birth?.trim()
-  if (birthRaw) {
-    const formatted = genealogyDate(birthRaw)
-    clauses.push(`生于${formatCalendarPrefix(person.birthCalendar, formatted)}${formatted}`)
-  } else if (typeof person.birthYear === 'number' && Number.isFinite(person.birthYear)) {
-    const formatted = `${chineseYear(String(Math.trunc(person.birthYear)))}年`
-    clauses.push(`生于${formatCalendarPrefix(person.birthCalendar, formatted)}${formatted}`)
+  if (!hideLivingBirth) {
+    const birthRaw = person.birth?.trim()
+    if (birthRaw) {
+      const formatted = genealogyDate(birthRaw, rules.dateFormat)
+      clauses.push(`生于${formatCalendarPrefix(person.birthCalendar, formatted)}${formatted}`)
+    } else if (typeof person.birthYear === 'number' && Number.isFinite(person.birthYear)) {
+      const yearStr = String(Math.trunc(person.birthYear))
+      const formatted = rules.dateFormat === 'arabic' ? `${yearStr}年` : `${chineseYear(yearStr)}年`
+      clauses.push(`生于${formatCalendarPrefix(person.birthCalendar, formatted)}${formatted}`)
+    }
+  } else {
+    clauses.push('今健在（生年已隐去）')
   }
 
   const deathRaw = person.death?.trim()
   if (deathRaw === '不详' || deathRaw === '未详' || deathRaw === '卒年未详') {
     clauses.push('卒年未详')
   } else if (deathRaw) {
-    const formatted = genealogyDate(deathRaw)
+    const formatted = genealogyDate(deathRaw, rules.dateFormat)
     clauses.push(`卒于${formatCalendarPrefix(person.deathCalendar, formatted)}${formatted}`)
   } else if (typeof person.deathYear === 'number' && Number.isFinite(person.deathYear)) {
-    const formatted = `${chineseYear(String(Math.trunc(person.deathYear)))}年`
+    const yearStr = String(Math.trunc(person.deathYear))
+    const formatted = rules.dateFormat === 'arabic' ? `${yearStr}年` : `${chineseYear(yearStr)}年`
     clauses.push(`卒于${formatCalendarPrefix(person.deathCalendar, formatted)}${formatted}`)
   } else if (person.deceased) {
     clauses.push('卒年未详')
   }
 
-  if (person.age?.trim()) clauses.push(`享年${genealogyAge(person.age)}`)
+  if (person.age?.trim()) clauses.push(`享年${genealogyAge(person.age, rules.dateFormat)}`)
   return clauses
 }
 
-function buildSpouseSummary(spouse: Person): string | undefined {
+function buildSpouseSummary(spouse: Person, rules: BookTextRules): string | undefined {
   const parts = [
-    ...(spouse.titleName?.trim() ? [`字（号）${normalizeText(spouse.titleName)}`] : []),
-    ...(spouse.clan?.trim() ? [`系${normalizeText(spouse.clan)}`] : []),
-    ...lifeClauses(spouse),
-    ...(spouse.note?.trim() ? [`附记：${normalizeText(spouse.note)}`] : []),
+    ...(rules.includeTitleName && spouse.titleName?.trim() ? [`字（号）${normalizeText(spouse.titleName)}`] : []),
+    ...(rules.includeClan && spouse.clan?.trim() ? [`系${normalizeText(spouse.clan)}`] : []),
+    ...lifeClauses(spouse, rules),
+    ...(rules.includeNotes && spouse.note?.trim() ? [`附记：${normalizeText(spouse.note)}`] : []),
   ]
   return parts.length > 0 ? parts.join('，') : undefined
 }
@@ -401,7 +465,9 @@ function buildMarriagesForPerson(
   index: BookFamilyIndex,
   marriedOutMode: MarriedOutMode,
   requireOwner: boolean,
+  rules: BookTextRules,
 ): BookMarriageRecord[] {
+  if (!rules.includeMarriages) return []
   const families = orderedFamiliesForPerson(personId, data, index, requireOwner)
   if (families.length === 0) return []
   const self = data.people[personId]
@@ -415,7 +481,7 @@ function buildMarriagesForPerson(
   for (const family of families) {
     const branchMode = resolveFamilyBranchMode(data, family.id, index.childPersonIds)
     const spouseIds = family.adults.filter(id => id !== personId && Boolean(data.people[id]))
-    const childrenClause = formatChildrenClauseForFamily(family, data, branchMode, marriedOutMode) ?? undefined
+    const childrenClause = formatChildrenClauseForFamily(family, data, branchMode, marriedOutMode, rules) ?? undefined
 
     if (spouseIds.length === 0) {
       if (childrenClause) {
@@ -436,9 +502,9 @@ function buildMarriagesForPerson(
       relationLabel = isMulti ? (seq === 0 ? '元配' : '继配') : '配'
     }
 
-    const spouseNamesList = spouseIds.map(id => spouseDisplayName(data.people[id]))
+    const spouseNamesList = spouseIds.map(id => spouseDisplayName(data.people[id], rules))
     const spouseSummaries = spouseIds
-      .map(id => buildSpouseSummary(data.people[id]))
+      .map(id => buildSpouseSummary(data.people[id], rules))
       .filter((summary): summary is string => Boolean(summary))
 
     records.push({
@@ -454,7 +520,12 @@ function buildMarriagesForPerson(
   return records
 }
 
-function buildParentClause(personId: string, data: PublicationData, index: BookFamilyIndex): string | undefined {
+function buildParentClause(
+  personId: string,
+  data: PublicationData,
+  index: BookFamilyIndex,
+  rules: BookTextRules,
+): string | undefined {
   const familyId = primaryParentFamilyFor(personId, data, index)
   if (!familyId) return undefined
   const family = data.families[familyId]
@@ -481,16 +552,21 @@ function buildParentClause(personId: string, data: PublicationData, index: BookF
   let parentLabel: string
   if (branchMode === 'married-out') {
     // 外嫁支子女清晰列出双亲（父、母），避免仅看母亲或仅看外婿造成断线
-    parentLabel = validAdults.map(id => recordName(data.people[id])).join('、')
+    parentLabel = validAdults.map(id => recordName(data.people[id], rules)).join('、')
   } else {
-    parentLabel = recordName(data.people[owner ?? validAdults[0]])
+    parentLabel = recordName(data.people[owner ?? validAdults[0]], rules)
   }
 
   return `${parentLabel}${relationPrefix}${ordinalLabel}`
 }
 
 /** 多父母家庭中，除主家庭外的其他父母关系用附记表达，不改变正文世系。 */
-function extraParentClauses(personId: string, data: PublicationData, index: BookFamilyIndex): string[] {
+function extraParentClauses(
+  personId: string,
+  data: PublicationData,
+  index: BookFamilyIndex,
+  rules: BookTextRules,
+): string[] {
   const families = parentFamiliesFor(personId, index)
   if (families.length <= 1) return []
   const primary = primaryParentFamilyFor(personId, data, index)
@@ -500,7 +576,7 @@ function extraParentClauses(personId: string, data: PublicationData, index: Book
       const family = data.families[familyId]
       const parents = family.adults
         .filter(id => id !== personId && data.people[id])
-        .map(id => recordName(data.people[id]))
+        .map(id => recordName(data.people[id], rules))
       if (parents.length === 0) return []
       const relation = family.childRelations?.[personId]
       const relationLabel = relation ? `（${CHILD_RELATION_LABELS[relation] || '另系'}）` : '（另系）'
@@ -672,10 +748,11 @@ function buildPersonEntry(
   index: BookFamilyIndex,
   marriedOutMode: MarriedOutMode,
   requireOwner: boolean,
+  rules: BookTextRules,
 ): BookPersonEntry {
   const person = data.people[node.personId]
   const generation = 'generation' in node ? node.generation + 1 : null
-  const marriages = buildMarriagesForPerson(node.personId, data, index, marriedOutMode, requireOwner)
+  const marriages = buildMarriagesForPerson(node.personId, data, index, marriedOutMode, requireOwner, rules)
   const spouses = marriages.map(m => m.spouseName).filter((name): name is string => Boolean(name))
   const combinedChildren = marriages
     .map(m => m.childrenClause)
@@ -684,21 +761,21 @@ function buildPersonEntry(
 
   return {
     personId: node.personId,
-    name: personName(person),
-    recordName: recordName(person),
+    name: personName(person, rules),
+    recordName: recordName(person, rules),
     generation,
     generationLabel: generation === null ? '世次不详' : `${formatChineseNumber(generation)}世`,
     isMarriedOutBranch: node.isMarriedOutBranch,
-    parentClause: generation !== null && generation > 1 ? buildParentClause(node.personId, data, index) : undefined,
-    titleName: person.titleName?.trim() ? normalizeText(person.titleName) : undefined,
-    clan: person.clan?.trim() ? normalizeText(person.clan) : undefined,
-    lifeClauses: lifeClauses(person),
+    parentClause: generation !== null && generation > 1 ? buildParentClause(node.personId, data, index, rules) : undefined,
+    titleName: rules.includeTitleName && person.titleName?.trim() ? normalizeText(person.titleName) : undefined,
+    clan: rules.includeClan && person.clan?.trim() ? normalizeText(person.clan) : undefined,
+    lifeClauses: lifeClauses(person, rules),
     marriages,
     spouses,
     childrenClause: combinedChildren || undefined,
-    extraParentClauses: extraParentClauses(node.personId, data, index),
-    mountClause: buildMountClause(person),
-    note: person.note?.trim() ? normalizeText(person.note) : undefined,
+    extraParentClauses: rules.includeNotes ? extraParentClauses(node.personId, data, index, rules) : [],
+    mountClause: rules.includeNotes ? buildMountClause(person) : undefined,
+    note: rules.includeNotes && person.note?.trim() ? normalizeText(person.note) : undefined,
   }
 }
 
@@ -707,6 +784,7 @@ function groupByGeneration(
   data: PublicationData,
   index: BookFamilyIndex,
   marriedOutMode: MarriedOutMode,
+  rules: BookTextRules,
 ): BookGenerationSection[] {
   const map = new Map<number, BookGenerationSection>()
   const sorted = [...nodes].sort((a, b) => a.generation - b.generation)
@@ -717,7 +795,7 @@ function groupByGeneration(
       section = { generation: gen, chineseLabel: `${formatChineseNumber(gen)}世`, entries: [] }
       map.set(gen, section)
     }
-    section.entries.push(buildPersonEntry(node, data, index, marriedOutMode, true))
+    section.entries.push(buildPersonEntry(node, data, index, marriedOutMode, true, rules))
   }
   return [...map.values()].sort((a, b) => a.generation - b.generation)
 }
@@ -741,36 +819,53 @@ function buildPreface(data: PublicationData): BookPrefaceModel | null {
   return preface.description || preface.identitySentence || preface.revisionNotes ? preface : null
 }
 
-/** 供 Markdown / Typst / 现代谱书 / 古籍竖排共享的标准人物传文拼装。 */
+/** 供 Markdown / Typst / 现代谱书 / 古籍竖排共享的标准人物传文拼装（支持自定义句式顺序与单人精修覆盖）。 */
 export function formatBookPersonBiography(
   entry: BookPersonEntry,
-  options: { includeIdentityInProse?: boolean } = {},
+  options: {
+    includeIdentityInProse?: boolean
+    clauseOrder?: BookTextRules['clauseOrder']
+    overrides?: Record<string, string>
+    ignoreOverride?: boolean
+  } = {},
 ): string {
+  if (!options.ignoreOverride) {
+    const custom = options.overrides?.[entry.personId]?.trim()
+    if (custom) return custom
+  }
   const includeIdentity = options.includeIdentityInProse !== false
+  const order = options.clauseOrder ?? ['parent', 'identity', 'life', 'marriage']
   const clauses: string[] = []
 
   if (entry.generation === null) clauses.push('世次不详')
   if (entry.isMarriedOutBranch) clauses.push('外嫁支')
-  if (entry.parentClause) clauses.push(entry.parentClause)
-  if (includeIdentity && entry.titleName !== undefined) clauses.push(`字（号）${entry.titleName}`)
-  if (includeIdentity && entry.clan !== undefined) clauses.push(`系${entry.clan}`)
-  clauses.push(...entry.lifeClauses)
 
-  if (entry.marriages.length > 0) {
-    const marriageSegments = entry.marriages
-      .map(marriage => {
-        const spousePart = marriage.spouseName
-          ? `${marriage.relationLabel}${marriage.spouseName}${marriage.spouseSummary ? `（${marriage.spouseSummary}）` : ''}`
-          : ''
-        return [spousePart, marriage.childrenClause].filter(Boolean).join('，')
-      })
-      .filter(Boolean)
-    if (marriageSegments.length > 0) {
-      clauses.push(marriageSegments.join('；'))
+  for (const slot of order) {
+    if (slot === 'parent') {
+      if (entry.parentClause) clauses.push(entry.parentClause)
+    } else if (slot === 'identity') {
+      if (includeIdentity && entry.titleName !== undefined) clauses.push(`字（号）${entry.titleName}`)
+      if (includeIdentity && entry.clan !== undefined) clauses.push(`系${entry.clan}`)
+    } else if (slot === 'life') {
+      clauses.push(...entry.lifeClauses)
+    } else if (slot === 'marriage') {
+      if (entry.marriages.length > 0) {
+        const marriageSegments = entry.marriages
+          .map(marriage => {
+            const spousePart = marriage.spouseName
+              ? `${marriage.relationLabel}${marriage.spouseName}${marriage.spouseSummary ? `（${marriage.spouseSummary}）` : ''}`
+              : ''
+            return [spousePart, marriage.childrenClause].filter(Boolean).join('，')
+          })
+          .filter(Boolean)
+        if (marriageSegments.length > 0) {
+          clauses.push(marriageSegments.join('；'))
+        }
+      } else {
+        if (entry.spouses.length > 0) clauses.push(`配${entry.spouses.join('、')}`)
+        if (entry.childrenClause) clauses.push(entry.childrenClause)
+      }
     }
-  } else {
-    if (entry.spouses.length > 0) clauses.push(`配${entry.spouses.join('、')}`)
-    if (entry.childrenClause) clauses.push(entry.childrenClause)
   }
 
   return `${entry.recordName}${clauses.length > 0 ? `，${clauses.join('，')}` : ''}。`
@@ -790,6 +885,12 @@ export function buildPublicationBookModel(data: PublicationData, options: BookMo
     options.marriedOutMode === 'appendix' || options.marriedOutMode === 'inline'
       ? options.marriedOutMode
       : 'stop-at-daughter'
+  const textRules = options.textRules ? normalizeBookTextRules(options.textRules) : createDefaultBookTextRules()
+  const sections = options.sections ? normalizeBookSections(options.sections) : createDefaultBookSections()
+  const personOverrides = options.personOverrides ? normalizePersonOverrides(options.personOverrides) : {}
+  const frontMatterOverrides = options.frontMatterOverrides
+    ? normalizeFrontMatterOverrides(options.frontMatterOverrides)
+    : {}
 
   const index = buildFamilyIndex(data)
   const { mainNodes, marriedOutNodes } = buildLineageGraph(data, index)
@@ -804,36 +905,78 @@ export function buildPublicationBookModel(data: PublicationData, options: BookMo
 
   const generations =
     marriedOutMode === 'inline'
-      ? groupByGeneration([...mainNodes, ...marriedOutNodes], data, index, marriedOutMode)
-      : groupByGeneration(mainNodes, data, index, marriedOutMode)
+      ? groupByGeneration([...mainNodes, ...marriedOutNodes], data, index, marriedOutMode, textRules)
+      : groupByGeneration(mainNodes, data, index, marriedOutMode, textRules)
 
   const marriedOutGenerations =
-    marriedOutMode === 'appendix' ? groupByGeneration(marriedOutNodes, data, index, marriedOutMode) : []
+    marriedOutMode === 'appendix' ? groupByGeneration(marriedOutNodes, data, index, marriedOutMode, textRules) : []
 
   const omittedMarriedOutCount = marriedOutMode === 'stop-at-daughter' ? marriedOutNodes.length : 0
   const otherEntries = Object.keys(data.people)
     .filter(personId => !coveredIds.has(personId))
-    .map(personId => buildPersonEntry({ personId, isMarriedOutBranch: false }, data, index, marriedOutMode, false))
+    .map(personId =>
+      buildPersonEntry({ personId, isMarriedOutBranch: false }, data, index, marriedOutMode, false, textRules),
+    )
   const totalPeopleCount = Object.keys(data.people).length
   const revision = data.revision ?? 0
 
+  const markOverrides = (entries: BookPersonEntry[]) => {
+    for (const entry of entries) {
+      if (personOverrides[entry.personId]) entry.isOverridden = true
+    }
+  }
+  for (const section of generations) markOverrides(section.entries)
+  for (const section of marriedOutGenerations) markOverrides(section.entries)
+  markOverrides(otherEntries)
+
+  const basePreface = buildPreface(data)
+  const mergedPreface: BookPrefaceModel = {
+    description: frontMatterOverrides.description ?? basePreface?.description,
+    ancestralOrigin: frontMatterOverrides.ancestralOrigin ?? basePreface?.ancestralOrigin,
+    hallName: frontMatterOverrides.hallName ?? basePreface?.hallName,
+    familyMotto: frontMatterOverrides.familyMotto ?? basePreface?.familyMotto,
+    revisionNotes: frontMatterOverrides.revisionNotes ?? basePreface?.revisionNotes,
+  }
+  const mergedIdentity = [
+    mergedPreface.ancestralOrigin !== undefined ? `原籍${mergedPreface.ancestralOrigin}` : '',
+    mergedPreface.hallName !== undefined ? `堂号${mergedPreface.hallName}` : '',
+    mergedPreface.familyMotto !== undefined ? `家训为“${mergedPreface.familyMotto}”` : '',
+  ].filter(Boolean)
+  if (mergedIdentity.length > 0) mergedPreface.identitySentence = `${mergedIdentity.join('，')}。`
+  const finalPreface =
+    mergedPreface.description || mergedPreface.identitySentence || mergedPreface.revisionNotes ? mergedPreface : null
+
   const model: PublicationBookModel = {
-    title: normalizeText(data.title || '未命名族谱'),
-    subtitle: data.subtitle?.trim() ? normalizeText(data.subtitle) : undefined,
+    title: frontMatterOverrides.title ? normalizeText(frontMatterOverrides.title) : normalizeText(data.title || '未命名族谱'),
+    subtitle:
+      frontMatterOverrides.subtitle !== undefined
+        ? frontMatterOverrides.subtitle
+          ? normalizeText(frontMatterOverrides.subtitle)
+          : undefined
+        : data.subtitle?.trim()
+          ? normalizeText(data.subtitle)
+          : undefined,
     revision,
     totalPeopleCount,
     marriedOutMode,
     omittedMarriedOutCount,
-    preface: buildPreface(data),
+    preface: finalPreface,
     editorialNotes: [],
     generations,
     marriedOutGenerations,
     otherEntries,
     lineageRows: [],
+    textRules,
+    sections,
+    personOverrides,
+    frontMatterOverrides,
   }
 
   model.lineageRows = buildLineageRows(model)
-  model.editorialNotes = buildEditorialNotes(model)
+  model.editorialNotes =
+    frontMatterOverrides.editorialNotes && frontMatterOverrides.editorialNotes.length > 0
+      ? frontMatterOverrides.editorialNotes
+      : buildEditorialNotes(model)
   return model
 }
 

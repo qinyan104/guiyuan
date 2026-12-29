@@ -8,6 +8,8 @@ import type { PublicationData } from '../types/family'
 
 const mocks = vi.hoisted(() => ({
   getPublication: vi.fn(),
+  getPublicationBookConfig: vi.fn(),
+  savePublicationBookConfig: vi.fn(),
   routerPush: vi.fn(),
   downloads: [] as { name: string; href: string }[],
 }))
@@ -19,6 +21,10 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mocks.routerPush }),
 }))
 vi.mock('../api/publication', () => ({ getPublication: mocks.getPublication }))
+vi.mock('../api/bookConfig', () => ({
+  getPublicationBookConfig: mocks.getPublicationBookConfig,
+  savePublicationBookConfig: mocks.savePublicationBookConfig,
+}))
 
 import BookEditorView from './BookEditorView.vue'
 
@@ -56,6 +62,41 @@ describe('BookEditorView', () => {
     mockRoute.params.publicationId = '7'
     mocks.downloads.length = 0
     mocks.getPublication.mockResolvedValue({ publication: createPublication() })
+    mocks.getPublicationBookConfig.mockResolvedValue({
+      config: {
+        version: 1,
+        marriedOutMode: 'stop-at-daughter',
+        textRules: {
+          stylePreset: 'classic',
+          maleSuffix: 'gong',
+          femaleSuffix: 'shi-single',
+          dateFormat: 'chinese',
+          includeTitleName: true,
+          includeClan: true,
+          includeLifeClauses: true,
+          includeMarriages: true,
+          includeNotes: true,
+          privacyMode: 'none',
+          clauseOrder: ['parent', 'identity', 'life', 'marriage'],
+        },
+        sections: [
+          { id: 'cover', enabled: true },
+          { id: 'preface', enabled: true },
+          { id: 'editorial', enabled: true },
+          { id: 'toc', enabled: true },
+          { id: 'lineage', enabled: true },
+          { id: 'biographies', enabled: true },
+          { id: 'marriedOut', enabled: true },
+          { id: 'others', enabled: true },
+          { id: 'index', enabled: true },
+        ],
+        personOverrides: {},
+        frontMatterOverrides: {},
+      },
+      hasSavedConfig: false,
+      updatedAt: null,
+    })
+    mocks.savePublicationBookConfig.mockResolvedValue({ updatedAt: '2026-12-29T10:00:00' })
     urlStub = stubObjectUrl(() => 'blob:book-export')
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       mocks.downloads.push({ name: this.download, href: this.href })
@@ -76,9 +117,9 @@ describe('BookEditorView', () => {
 
     expect(mocks.getPublication).toHaveBeenCalledTimes(1)
     expect(mocks.getPublication).toHaveBeenCalledWith(7)
-    expect(wrapper.get('[data-testid="tab-modern"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="tab-draft"]').attributes('aria-selected')).toBe('true')
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(3)
-    expect(wrapper.find('[data-testid="modern-preview-frame"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="book-draft-preview"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="download-word"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="download-typst"]').exists()).toBe(false)
     expect(wrapper.get('[aria-label="族谱数据统计"]').text()).toContain('2 人 · 1 家庭 · 第三修')
@@ -120,7 +161,15 @@ describe('BookEditorView', () => {
     expect(wrapper.find('[data-testid="guji-preview-frame"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="download-guji"]').trigger('click')
-    expect(mocks.downloads).toEqual([{ name: '张氏宗谱.html', href: 'blob:book-export' }])
+    expect(mocks.downloads).toEqual([{ name: '张氏宗谱-古籍竖排.html', href: 'blob:book-export' }])
+
+    await wrapper.get('[data-testid="tab-modern"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="download-modern"]').trigger('click')
+    expect(mocks.downloads).toEqual([
+      { name: '张氏宗谱-古籍竖排.html', href: 'blob:book-export' },
+      { name: '张氏宗谱-现代谱书.html', href: 'blob:book-export' },
+    ])
   })
 
   it('reloads publication data when publicationId changes and updates married-out mode', async () => {
