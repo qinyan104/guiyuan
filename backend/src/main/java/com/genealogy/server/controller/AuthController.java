@@ -6,7 +6,9 @@ import com.genealogy.server.dto.RegisterRequest;
 import com.genealogy.server.model.AuditLog;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.AuditLogRepository;
+import com.genealogy.server.security.JwtDenylistService;
 import com.genealogy.server.security.JwtService;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.genealogy.server.service.RefreshTokenService;
 import com.genealogy.server.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +42,12 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
     private final AuditLogRepository auditLogRepository;
     private final boolean secureCookie;
+    private JwtDenylistService jwtDenylistService;
+
+    @Autowired(required = false)
+    public void setJwtDenylistService(JwtDenylistService jwtDenylistService) {
+        this.jwtDenylistService = jwtDenylistService;
+    }
 
     public AuthController(UserService userService,
                           JwtService jwtService,
@@ -68,7 +76,7 @@ public class AuthController {
             HttpServletResponse response) {
 
         User user = userService.loginAndReturnUser(request);
-        String accessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole(), user.getTokenVersion());
+        String accessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole(), user.getTokenVersion(), user.getId());
         String refreshToken = refreshTokenService.createRefreshToken(user.getId());
 
         ResponseCookie cookie = buildRefreshCookie(refreshToken);
@@ -132,7 +140,7 @@ public class AuthController {
 
         // Old token already atomically revoked by consumeRefreshToken; issue new pair
         String newRefreshToken = refreshTokenService.createRefreshToken(user.getId());
-        String newAccessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole(), user.getTokenVersion());
+        String newAccessToken = jwtService.generateAccessToken(user.getUsername(), user.getRole(), user.getTokenVersion(), user.getId());
 
         ResponseCookie cookie = buildRefreshCookie(newRefreshToken);
         clearRefreshCookie(response, LEGACY_REFRESH_COOKIE_PATH);
@@ -161,6 +169,13 @@ public class AuthController {
         }
         if (refreshToken != null) {
             refreshTokenService.revokeRefreshToken(refreshToken);
+        }
+        String bearerHeader = request.getHeader("Authorization");
+        if (jwtDenylistService != null && bearerHeader != null && bearerHeader.startsWith("Bearer ")) {
+            String accessJwt = bearerHeader.substring(7);
+            if (jwtService.isTokenValid(accessJwt)) {
+                jwtDenylistService.revoke(jwtService.extractJti(accessJwt), jwtService.extractExpiration(accessJwt));
+            }
         }
         clearRefreshCookie(response);
         clearRefreshCookie(response, LEGACY_REFRESH_COOKIE_PATH);

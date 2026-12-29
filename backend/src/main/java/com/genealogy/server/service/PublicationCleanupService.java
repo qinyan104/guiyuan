@@ -1,13 +1,16 @@
 package com.genealogy.server.service;
 
 import com.genealogy.server.model.FamilyPhoto;
+import com.genealogy.server.model.UploadedFile;
 import com.genealogy.server.repository.BranchSyncRequestRepository;
 import com.genealogy.server.repository.FamilyPhotoRepository;
 import com.genealogy.server.repository.FamilyPhotoTagRepository;
 import com.genealogy.server.repository.PersonClaimInviteRepository;
 import com.genealogy.server.repository.PersonClaimRepository;
+import com.genealogy.server.repository.UploadedFileRepository;
 import com.genealogy.server.storage.BinaryStorage;
 import com.genealogy.server.storage.StorageTransactions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +28,12 @@ public class PublicationCleanupService {
     private final PersonClaimInviteRepository personClaimInviteRepository;
     private final BranchSyncRequestRepository branchSyncRequestRepository;
     private final BinaryStorage binaryStorage;
+    private UploadedFileRepository uploadedFileRepository;
+
+    @Autowired(required = false)
+    public void setUploadedFileRepository(UploadedFileRepository uploadedFileRepository) {
+        this.uploadedFileRepository = uploadedFileRepository;
+    }
 
     public PublicationCleanupService(FamilyPhotoRepository familyPhotoRepository,
                                      FamilyPhotoTagRepository familyPhotoTagRepository,
@@ -51,6 +60,18 @@ public class PublicationCleanupService {
             for (FamilyPhoto photo : galleryPhotos) {
                 if (photo.getStorageKey() != null && !photo.getStorageKey().isBlank()) {
                     StorageTransactions.deleteAfterCommit(binaryStorage, photo.getStorageKey());
+                }
+            }
+        }
+
+        if (uploadedFileRepository != null) {
+            List<UploadedFile> uploadedFiles = uploadedFileRepository.findByPublicationId(publicationId);
+            if (!uploadedFiles.isEmpty()) {
+                uploadedFileRepository.deleteAll(uploadedFiles);
+                for (UploadedFile file : uploadedFiles) {
+                    if (file.getStorageKey() != null && !file.getStorageKey().isBlank()) {
+                        StorageTransactions.deleteAfterCommit(binaryStorage, file.getStorageKey());
+                    }
                 }
             }
         }

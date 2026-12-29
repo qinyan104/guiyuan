@@ -111,6 +111,7 @@ class JwtAuthenticationFilterCookieSessionTest {
         when(jwtService.isTokenValid("access-123")).thenReturn(true);
         when(jwtService.extractUsername("access-123")).thenReturn("alice");
         when(jwtService.extractTokenVersion("access-123")).thenReturn(0);
+        when(jwtService.extractUserId("access-123")).thenReturn(7L);
         when(userRepository.findByUsername("alice")).thenReturn(Optional.of(user));
 
         JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, userRepository);

@@ -8,11 +8,17 @@ import com.genealogy.server.exception.NotFoundException;
 import com.genealogy.server.exception.UnauthorizedException;
 import com.genealogy.server.model.Person;
 import com.genealogy.server.model.PersonClaim;
+import com.genealogy.server.model.Publication;
+import com.genealogy.server.model.UploadedFile;
 import com.genealogy.server.model.User;
 import com.genealogy.server.repository.PersonClaimRepository;
 import com.genealogy.server.repository.PersonRepository;
 import com.genealogy.server.repository.PublicationAccessRepository;
+import com.genealogy.server.repository.PublicationRepository;
+import com.genealogy.server.repository.UploadedFileRepository;
 import com.genealogy.server.repository.UserRepository;
+import com.genealogy.server.storage.BinaryStorage;
+import com.genealogy.server.storage.StorageTransactions;
 import com.genealogy.server.util.HashUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -41,10 +47,34 @@ public class UserService {
     private final PhotoService photoService;
     private final Object bootstrapLock = new Object();
     private PlatformTransactionManager transactionManager;
+    private UploadedFileRepository uploadedFileRepository;
+    private BinaryStorage binaryStorage;
+    private PublicationRepository publicationRepository;
+    private PublicationCleanupService publicationCleanupService;
 
     @Autowired(required = false)
     public void setTransactionManager(PlatformTransactionManager transactionManager) {
         this.transactionManager = transactionManager;
+    }
+
+    @Autowired(required = false)
+    public void setUploadedFileRepository(UploadedFileRepository uploadedFileRepository) {
+        this.uploadedFileRepository = uploadedFileRepository;
+    }
+
+    @Autowired(required = false)
+    public void setBinaryStorage(BinaryStorage binaryStorage) {
+        this.binaryStorage = binaryStorage;
+    }
+
+    @Autowired(required = false)
+    public void setPublicationRepository(PublicationRepository publicationRepository) {
+        this.publicationRepository = publicationRepository;
+    }
+
+    @Autowired(required = false)
+    public void setPublicationCleanupService(PublicationCleanupService publicationCleanupService) {
+        this.publicationCleanupService = publicationCleanupService;
     }
 
     public UserService(UserRepository userRepository,
@@ -189,6 +219,22 @@ public class UserService {
 
     private void deleteUserLinks(User user) {
         Long userId = user.getId();
+        if (publicationRepository != null && publicationCleanupService != null) {
+            for (Publication pub : publicationRepository.findByUserIdOrderByUpdatedAtDesc(userId)) {
+                publicationCleanupService.cleanupAuxiliaryRecords(pub.getId());
+            }
+        }
+        if (uploadedFileRepository != null && binaryStorage != null) {
+            List<UploadedFile> uploadedFiles = uploadedFileRepository.findByOwnerUserId(userId);
+            if (!uploadedFiles.isEmpty()) {
+                uploadedFileRepository.deleteAll(uploadedFiles);
+                for (UploadedFile file : uploadedFiles) {
+                    if (file.getStorageKey() != null && !file.getStorageKey().isBlank()) {
+                        StorageTransactions.deleteAfterCommit(binaryStorage, file.getStorageKey());
+                    }
+                }
+            }
+        }
         photoService.deletePhotosForUser(userId);
         photoService.deleteAvatarUrlIfLocal(user.getAvatarUrl());
         publicationAccessRepository.deleteByUserId(userId);

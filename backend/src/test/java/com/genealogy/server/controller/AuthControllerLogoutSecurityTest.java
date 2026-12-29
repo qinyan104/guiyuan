@@ -97,7 +97,7 @@ class AuthControllerLogoutSecurityTest {
         when(userService.findById(7L)).thenReturn(Optional.of(user));
         when(userService.isAuthenticationAllowed(7L)).thenReturn(true);
         when(refreshTokenService.createRefreshToken(7L)).thenReturn("refresh-456");
-        when(jwtService.generateAccessToken("alice", "ADMIN", 0)).thenReturn("access-456");
+        when(jwtService.generateAccessToken("alice", "ADMIN", 0, 7L)).thenReturn("access-456");
 
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new Cookie("refresh_token", "refresh-123")))

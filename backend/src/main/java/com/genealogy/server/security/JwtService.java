@@ -8,8 +8,11 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class JwtService {
@@ -60,9 +63,20 @@ public class JwtService {
     }
 
     public String generateAccessToken(String username, String role, int tokenVersion) {
+        return generateAccessToken(username, role, tokenVersion, null);
+    }
+
+    public String generateAccessToken(String username, String role, int tokenVersion, Long userId) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("role", role);
+        claims.put("tv", tokenVersion);
+        if (userId != null) {
+            claims.put("uid", userId);
+        }
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(username)
-                .claims(Map.of("role", role, "tv", tokenVersion))
+                .claims(claims)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + accessTokenTtl))
                 .signWith(signingKey)
@@ -80,6 +94,20 @@ public class JwtService {
     public Integer extractTokenVersion(String token) {
         Number version = extractClaims(token).get("tv", Number.class);
         return version != null ? version.intValue() : null;
+    }
+
+    public Long extractUserId(String token) {
+        Number uid = extractClaims(token).get("uid", Number.class);
+        return uid != null ? uid.longValue() : null;
+    }
+
+    public String extractJti(String token) {
+        return extractClaims(token).getId();
+    }
+
+    public Instant extractExpiration(String token) {
+        Date exp = extractClaims(token).getExpiration();
+        return exp != null ? exp.toInstant() : null;
     }
 
     public boolean isTokenValid(String token) {

@@ -5,6 +5,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -21,6 +22,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private JwtDenylistService jwtDenylistService;
+
+    @Autowired(required = false)
+    public void setJwtDenylistService(JwtDenylistService jwtDenylistService) {
+        this.jwtDenylistService = jwtDenylistService;
+    }
 
     public JwtAuthenticationFilter(JwtService jwtService,
                                    UserRepository userRepository) {
@@ -51,10 +58,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (!jwtService.isTokenValid(jwt)) {
             return;
         }
+        String jti = jwtService.extractJti(jwt);
+        if (jwtDenylistService != null && jwtDenylistService.isRevoked(jti)) {
+            return;
+        }
 
         String username = jwtService.extractUsername(jwt);
         Integer tokenVersion = jwtService.extractTokenVersion(jwt);
+        Long tokenUserId = jwtService.extractUserId(jwt);
         userRepository.findByUsername(username).ifPresent(user -> {
+            // 删号后同名重注册防碰撞：携带 uid 时必须与当前数据库用户 ID 严格一致。
+            if (tokenUserId != null && !tokenUserId.equals(user.getId())) {
+                return;
+            }
             // Tokens issued before the tokenVersion claim existed must not bypass
             // password-change revocation: a missing tv claim is treated as invalid.
             if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
