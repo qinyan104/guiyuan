@@ -3,19 +3,15 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, FileText, LayoutPanelLeft, RotateCcw, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import { getPublicationBookConfig, savePublicationBookConfig } from '../api/bookConfig'
 import { getPublication, getPublicationActivity } from '../api/publication'
 import AppIcon from '../components/AppIcon.vue'
-import AppSelect, { type AppSelectOption } from '../components/AppSelect.vue'
 import BaseTag from '../components/BaseTag.vue'
 import DarkModeToggle from '../components/DarkModeToggle.vue'
 import { useAdminHeader } from '../composables/useAdminHeader'
 import { usePublicationShell } from '../composables/usePublicationShell'
 import {
-  type BookExportConfig,
   createDefaultBookExportConfig,
   isBookSectionEnabled,
-  normalizeBookExportConfig,
 } from '../features/book-editor/bookConfig'
 import BookConfigTabs from '../features/book-editor/BookConfigTabs.vue'
 import { type BookDiffSummary, buildBookDiffSummary } from '../features/book-editor/bookDiffModel'
@@ -29,6 +25,7 @@ import {
   type GujiPaperTone,
   type GujiPunctStyle,
 } from '../features/book-editor/bookGujiHtmlExport'
+import BookLayoutPanel from '../features/book-editor/BookLayoutPanel.vue'
 import {
   buildPublicationBookModel,
   formatBookPersonBiography,
@@ -42,8 +39,13 @@ import {
   type ModernAccentStyle,
   type ModernPaperTone,
 } from '../features/book-editor/bookModernHtmlPreview'
+import BookOverrideDialogs, {
+  type FrontMatterDraft,
+  type FrontMatterEditTarget,
+} from '../features/book-editor/BookOverrideDialogs.vue'
 import { buildMarkdownFromBookModel } from '../features/book-editor/bookPublicationExport'
 import type { TypstPaperSize } from '../features/book-editor/bookTypstExport'
+import { useBookConfigSync } from '../features/book-editor/useBookConfigSync'
 import { sanitizeBookFileName, useBookExportActions } from '../features/book-editor/useBookExportActions'
 import {
   BOOK_MAX_ZOOM,
@@ -69,52 +71,6 @@ const sidebarTabMeta = {
 
 const toolbarBtnBase =
   'tool-btn tool-btn--panel inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/80 transition-colors outline-none whitespace-nowrap hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30'
-
-// 仅用于古籍「刻本字体」选块内的印刷字样预览，不作为产品 UI 正文字体。
-const gujiFontTiles: { value: GujiFontStyle; label: string; title: string; fontFamily: string }[] = [
-  {
-    value: 'fangsong',
-    label: '清刻仿宋',
-    title: '聚珍仿宋瘦劲风骨，最贴近清代线装谱本',
-    fontFamily: "'FangSong', 'STFangsong', '仿宋', serif",
-  },
-  {
-    value: 'songti',
-    label: '雕版宋体',
-    title: '明清刻本端庄中宋，横细竖粗辨识度高',
-    fontFamily: "'Songti SC', 'Noto Serif SC', 'SimSun', '宋体', serif",
-  },
-  {
-    value: 'kaiti',
-    label: '写刻楷体',
-    title: '温润书卷写刻气息，适合家藏手书风格',
-    fontFamily: "'KaiTi', 'STKaiti', '楷体', serif",
-  },
-]
-
-const marriedOutOptions: AppSelectOption[] = [
-  {
-    value: 'stop-at-daughter',
-    label: '仅记出嫁与子女',
-    hint: '女儿记适某与所生子女，外孙及以下不续立传',
-  },
-  {
-    value: 'appendix',
-    label: '单列《外嫁支录》',
-    hint: '主世系只录本宗，外嫁后裔统一收入书末附卷',
-  },
-  {
-    value: 'inline',
-    label: '同世并录（标外嫁支）',
-    hint: '外嫁后裔按世次并入正文，逐条标注外嫁支',
-  },
-]
-
-const marriedOutDescriptions: Record<MarriedOutMode, string> = {
-  'stop-at-daughter': '女儿记适某与子女，外孙及以下不续立传。',
-  appendix: '主世系只录本宗，外嫁后裔归入《外嫁支录》。',
-  inline: '外嫁后裔按世次并入正文，逐条标注外嫁支。',
-}
 
 const route = useRoute()
 const router = useRouter()
@@ -153,10 +109,10 @@ function resetActiveSidebarSection() {
     bookConfig.value = { ...bookConfig.value, sections: defaults.sections }
   }
 }
-const bookConfig = ref<BookExportConfig>(createDefaultBookExportConfig())
-const configSaveState = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
-let configHydrating = false
-let configSaveTimer: ReturnType<typeof setTimeout> | null = null
+const { bookConfig, configSaveState, updateBookConfig, updateLayout, hydrateBookConfig } = useBookConfigSync({
+  publicationId,
+  sampleId,
+})
 
 const marriedOutMode = computed<MarriedOutMode>({
   get: () => bookConfig.value.marriedOutMode,
@@ -164,65 +120,6 @@ const marriedOutMode = computed<MarriedOutMode>({
     bookConfig.value = { ...bookConfig.value, marriedOutMode: value }
   },
 })
-
-function updateBookConfig(next: BookExportConfig) {
-  bookConfig.value = next
-}
-
-let pendingSavePayload: { pubId: number; snapshot: BookExportConfig } | null = null
-
-function flushPendingConfigSave() {
-  if (configSaveTimer) {
-    clearTimeout(configSaveTimer)
-    configSaveTimer = null
-  }
-  if (!pendingSavePayload) return
-  const payload = pendingSavePayload
-  pendingSavePayload = null
-  Promise.resolve(savePublicationBookConfig(payload.pubId, payload.snapshot))
-    .then(() => {
-      configSaveState.value = 'saved'
-    })
-    .catch(() => {
-      configSaveState.value = 'error'
-    })
-}
-
-function scheduleConfigSave() {
-  if (configHydrating || sampleId.value || !Number.isFinite(publicationId.value) || publicationId.value <= 0) {
-    return
-  }
-  if (configSaveTimer) clearTimeout(configSaveTimer)
-  configSaveState.value = 'saving'
-  const targetPubId = publicationId.value
-  const snapshot = JSON.parse(JSON.stringify(bookConfig.value)) as BookExportConfig
-  pendingSavePayload = { pubId: targetPubId, snapshot }
-  configSaveTimer = setTimeout(() => {
-    flushPendingConfigSave()
-  }, 400)
-}
-
-watch(
-  bookConfig,
-  () => {
-    scheduleConfigSave()
-  },
-  { deep: true },
-)
-
-onBeforeUnmount(() => {
-  flushPendingConfigSave()
-})
-
-function updateLayout<K extends keyof BookExportConfig['layout']>(key: K, value: BookExportConfig['layout'][K]) {
-  bookConfig.value = {
-    ...bookConfig.value,
-    layout: {
-      ...bookConfig.value.layout,
-      [key]: value,
-    },
-  }
-}
 
 // 现代谱书参数（已接入云端 bookConfig.layout 自动保存）
 const modernPaper = computed<TypstPaperSize>({
@@ -488,10 +385,7 @@ async function loadPublication() {
 
   if (sampleId.value && context) {
     publication.value = JSON.parse(JSON.stringify(context.pub.publication)) as PublicationData
-    configHydrating = true
-    bookConfig.value = createDefaultBookExportConfig()
-    configSaveState.value = 'idle'
-    configHydrating = false
+    void hydrateBookConfig(0)
     loading.value = false
     return
   }
@@ -500,24 +394,10 @@ async function loadPublication() {
     const detail = await getPublication(publicationId.value)
     if (myGeneration !== publicationLoadGeneration) return
     publication.value = detail.publication
-    configHydrating = true
-    bookConfig.value = createDefaultBookExportConfig()
-    configSaveState.value = 'idle'
-    configHydrating = false
     loading.value = false
 
     // 出版配置单独异步加载，不阻塞正文预览，也不会因旧后端/离线影响打开速度
-    getPublicationBookConfig(publicationId.value)
-      .then(savedCfg => {
-        if (myGeneration !== publicationLoadGeneration) return
-        configHydrating = true
-        bookConfig.value = normalizeBookExportConfig(savedCfg.config)
-        configSaveState.value = savedCfg.hasSavedConfig ? 'saved' : 'idle'
-        configHydrating = false
-      })
-      .catch(() => {
-        // 忽略配置拉取失败，继续使用默认配置
-      })
+    void hydrateBookConfig(publicationId.value)
     return
   } catch (e) {
     if (myGeneration !== publicationLoadGeneration) return
@@ -618,9 +498,8 @@ function resetPersonOverride() {
   closePersonOverrideEditor()
 }
 
-type FrontMatterEditTarget = 'cover' | 'preface' | 'editorial'
 const editingFrontMatter = ref<FrontMatterEditTarget | null>(null)
-const fmDraft = ref({
+const fmDraft = ref<FrontMatterDraft>({
   title: '',
   subtitle: '',
   ancestralOrigin: '',
@@ -1047,693 +926,22 @@ function printGuji() {
                 @update:config="updateBookConfig"
               />
 
-              <div v-else class="flex flex-col">
-                <!-- 现代谱书参数 -->
-                <template v-if="activeTab === 'modern'">
-                  <div class="divide-y divide-border px-4">
-                    <div class="grid gap-3 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">纸墨与配色</p>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">配色</span>
-                        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="现代谱书配色" data-testid="modern-accent">
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernAccent === 'vermilion'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernAccent === 'vermilion'"
-                            data-testid="modern-accent-vermilion"
-                            @click="modernAccent = 'vermilion'"
-                          >
-                            <span class="size-1.5 rounded-full bg-[var(--color-book-vermilion)]" aria-hidden="true" />
-                            <span>朱红</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernAccent === 'ink'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernAccent === 'ink'"
-                            data-testid="modern-accent-ink"
-                            @click="modernAccent = 'ink'"
-                          >
-                            <span class="size-1.5 rounded-full bg-foreground" aria-hidden="true" />
-                            <span>墨黑</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernAccent === 'pine'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernAccent === 'pine'"
-                            data-testid="modern-accent-pine"
-                            @click="modernAccent = 'pine'"
-                          >
-                            <span class="size-1.5 rounded-full bg-[#2f4f3e]" aria-hidden="true" />
-                            <span>松烟绿</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernAccent === 'indigo'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernAccent === 'indigo'"
-                            data-testid="modern-accent-indigo"
-                            @click="modernAccent = 'indigo'"
-                          >
-                            <span class="size-1.5 rounded-full bg-[#1e3a5f]" aria-hidden="true" />
-                            <span>靛蓝</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">纸色</span>
-                        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="现代谱书纸张底色">
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernPaperTone === 'white'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernPaperTone === 'white'"
-                            @click="modernPaperTone = 'white'"
-                          >
-                            <span class="size-2 rounded-full border border-border bg-white" aria-hidden="true" />
-                            <span>素白</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernPaperTone === 'warm'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernPaperTone === 'warm'"
-                            @click="modernPaperTone = 'warm'"
-                          >
-                            <span class="size-2 rounded-full border border-border bg-[#fbf8f2]" aria-hidden="true" />
-                            <span>微暖</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="grid gap-3 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">版面与印章</p>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">字号密度</span>
-                        <div class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="现代谱书字号密度">
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernFontSize === 9.5
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernFontSize === 9.5"
-                            @click="modernFontSize = 9.5"
-                          >
-                            紧凑
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernFontSize === 11
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernFontSize === 11"
-                            @click="modernFontSize = 11"
-                          >
-                            标准
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernFontSize === 12.5
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernFontSize === 12.5"
-                            @click="modernFontSize = 12.5"
-                          >
-                            舒朗
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">开本</span>
-                        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="现代谱书纸张开本" data-testid="modern-paper">
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernPaper === 'a4'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernPaper === 'a4'"
-                            data-testid="modern-paper-a4"
-                            @click="modernPaper = 'a4'"
-                          >
-                            A4 标准
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              modernPaper === 'b5'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="modernPaper === 'b5'"
-                            data-testid="modern-paper-b5"
-                            @click="modernPaper = 'b5'"
-                          >
-                            B5 精装
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <label for="input-modern-seal" class="text-xs text-foreground">封面印章</label>
-                        <input
-                          id="input-modern-seal"
-                          v-model="gujiSealText"
-                          type="text"
-                          maxlength="6"
-                          placeholder="默认：堂号印 / 归源藏版"
-                          class="tone-focus h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70"
-                        />
-                      </div>
-                    </div>
-
-                    <div class="grid gap-3 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">内容与体例</p>
-
-                      <div class="flex items-center justify-between gap-2">
-                        <label for="switch-modern-index" class="cursor-pointer text-xs text-foreground">
-                          附双栏人名索引
-                        </label>
-                        <button
-                          id="switch-modern-index"
-                          type="button"
-                          role="switch"
-                          class="tone-switch"
-                          data-tone="primary"
-                          :aria-checked="includeIndex"
-                          data-testid="modern-index"
-                          @click="includeIndex = !includeIndex"
-                        >
-                          <span class="tone-switch-thumb" aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">外嫁支体例</span>
-                        <AppSelect
-                          v-model="marriedOutMode"
-                          variant="compact"
-                          :options="marriedOutOptions"
-                          data-testid="married-out-mode"
-                        />
-                        <div class="text-[11px] leading-relaxed text-muted-foreground" data-testid="married-out-mode-desc">
-                          {{ marriedOutDescriptions[marriedOutMode] }}
-                        </div>
-                        <div
-                          v-if="bookModel.omittedMarriedOutCount > 0"
-                          class="text-[11px] leading-relaxed text-muted-foreground"
-                          data-testid="omitted-married-out-hint"
-                        >
-                          当前已略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </template>
-
-                <!-- 古籍竖排参数 -->
-                <template v-else-if="activeTab === 'guji'">
-                  <div class="divide-y divide-border px-4">
-                    <div class="grid gap-3 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">纸墨与栏线</p>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">栏线</span>
-                        <div class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍栏线风格" data-testid="guji-style">
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiStyle === 'zhusilan'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiStyle === 'zhusilan'"
-                            data-testid="guji-style-zhusilan"
-                            @click="gujiStyle = 'zhusilan'"
-                          >
-                            <span class="size-1.5 rounded-full bg-[var(--color-book-vermilion)]" aria-hidden="true" />
-                            <span>朱丝</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiStyle === 'wusilan'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiStyle === 'wusilan'"
-                            data-testid="guji-style-wusilan"
-                            @click="gujiStyle = 'wusilan'"
-                          >
-                            <span class="size-1.5 rounded-full bg-foreground" aria-hidden="true" />
-                            <span>乌丝</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiStyle === 'lanyin'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiStyle === 'lanyin'"
-                            data-testid="guji-style-lanyin"
-                            @click="gujiStyle = 'lanyin'"
-                          >
-                            <span class="size-1.5 rounded-full bg-[#1e3a5f]" aria-hidden="true" />
-                            <span>蓝印</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">纸色</span>
-                        <div class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍纸张色泽" data-testid="guji-paper-tone">
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPaperTone === 'white'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPaperTone === 'white'"
-                            @click="gujiPaperTone = 'white'"
-                          >
-                            <span class="size-2 rounded-full border border-border bg-white" aria-hidden="true" />
-                            <span>素白</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPaperTone === 'xuan'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPaperTone === 'xuan'"
-                            @click="gujiPaperTone = 'xuan'"
-                          >
-                            <span class="size-2 rounded-full border border-border bg-[#f8f2e4]" aria-hidden="true" />
-                            <span>暖宣</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPaperTone === 'bamboo'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPaperTone === 'bamboo'"
-                            @click="gujiPaperTone = 'bamboo'"
-                          >
-                            <span class="size-2 rounded-full border border-border bg-[#f2e6c9]" aria-hidden="true" />
-                            <span>竹黄</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="grid gap-3 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">刻本与印章</p>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">装订</span>
-                        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍装订方式" data-testid="guji-layout-mode">
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiLayoutMode === 'spread'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiLayoutMode === 'spread'"
-                            title="一叶双页 + 中间折缝，打印后对折线装"
-                            data-testid="guji-layout-spread"
-                            @click="gujiLayoutMode = 'spread'"
-                          >
-                            对折线装
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiLayoutMode === 'single'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiLayoutMode === 'single'"
-                            title="一页半叶竖版，适合手机阅读或竖版直打"
-                            data-testid="guji-layout-single"
-                            @click="gujiLayoutMode = 'single'"
-                          >
-                            单页竖版
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">字体</span>
-                        <div class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍刻本字体" data-testid="guji-font">
-                          <button
-                            v-for="item in gujiFontTiles"
-                            :key="item.value"
-                            type="button"
-                            class="tone-focus flex cursor-pointer flex-col items-center gap-0.5 rounded-md border-0 py-1.5 text-center transition-all"
-                            :class="
-                              gujiFont === item.value
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiFont === item.value"
-                            :title="item.title"
-                            :data-testid="`guji-font-${item.value}`"
-                            @click="gujiFont = item.value"
-                          >
-                            <span
-                              class="text-base leading-tight"
-                              :style="{ fontFamily: item.fontFamily }"
-                              aria-hidden="true"
-                            >
-                              永
-                            </span>
-                            <span class="text-xs font-medium">{{ item.label.slice(-2) }}</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">句读</span>
-                        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍句读样式" data-testid="guji-punct">
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPunct === 'zhudian'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPunct === 'zhudian'"
-                            title="句读偏右以朱砂轻点，如善本批校"
-                            data-testid="guji-punct-zhudian"
-                            @click="gujiPunct = 'zhudian'"
-                          >
-                            <span class="size-1.5 rounded-full bg-[var(--color-book-vermilion)]" aria-hidden="true" />
-                            <span>朱笔</span>
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPunct === 'ink'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPunct === 'ink'"
-                            title="全墨竖排现代标点，清晰素净"
-                            data-testid="guji-punct-ink"
-                            @click="gujiPunct = 'ink'"
-                          >
-                            <span class="size-1.5 rounded-full bg-foreground" aria-hidden="true" />
-                            <span>墨色</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <span class="text-xs text-foreground">开本</span>
-                        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label="古籍纸张开本" data-testid="guji-paper">
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPaper === 'a4'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPaper === 'a4'"
-                            data-testid="guji-paper-a4"
-                            @click="gujiPaper = 'a4'"
-                          >
-                            A4 标准
-                          </button>
-                          <button
-                            type="button"
-                            class="tone-focus h-7 cursor-pointer rounded-md border-0 text-xs font-medium transition-all"
-                            :class="
-                              gujiPaper === 'b5'
-                                ? 'bg-card text-foreground shadow-2xs'
-                                : 'bg-transparent text-muted-foreground hover:text-foreground'
-                            "
-                            :aria-pressed="gujiPaper === 'b5'"
-                            data-testid="guji-paper-b5"
-                            @click="gujiPaper = 'b5'"
-                          >
-                            B5 精装
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="flex flex-col gap-1.5">
-                        <label for="input-guji-seal" class="text-xs text-foreground">封面印章</label>
-                        <input
-                          id="input-guji-seal"
-                          v-model="gujiSealText"
-                          type="text"
-                          maxlength="6"
-                          placeholder="默认：堂号印 / 归源藏版"
-                          class="tone-focus h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70"
-                          data-testid="guji-seal-input"
-                        />
-                      </div>
-                    </div>
-
-                    <div class="grid gap-2.5 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">装帧开关</p>
-
-                      <div v-if="gujiLayoutMode === 'spread'" class="flex items-center justify-between gap-2">
-                        <label for="switch-guji-fish-tail" class="cursor-pointer text-xs text-foreground">
-                          双花鱼尾
-                        </label>
-                        <button
-                          id="switch-guji-fish-tail"
-                          type="button"
-                          role="switch"
-                          class="tone-switch"
-                          data-tone="primary"
-                          :aria-checked="showFishTail"
-                          data-testid="guji-fish-tail"
-                          @click="showFishTail = !showFishTail"
-                        >
-                          <span class="tone-switch-thumb" aria-hidden="true" />
-                        </button>
-                      </div>
-                      <div class="flex items-center justify-between gap-2">
-                        <label
-                          for="switch-guji-inline-jiazhu"
-                          class="cursor-pointer text-xs text-foreground"
-                          title="将配偶生卒等括号注记转为传统行内双行小字夹注"
-                        >
-                          双行夹注
-                        </label>
-                        <button
-                          id="switch-guji-inline-jiazhu"
-                          type="button"
-                          role="switch"
-                          class="tone-switch"
-                          data-tone="primary"
-                          :aria-checked="inlineJiazhu"
-                          title="将配偶生卒等括号注记转为传统行内双行小字夹注"
-                          data-testid="guji-inline-jiazhu"
-                          @click="inlineJiazhu = !inlineJiazhu"
-                        >
-                          <span class="tone-switch-thumb" aria-hidden="true" />
-                        </button>
-                      </div>
-                      <div v-if="gujiLayoutMode === 'spread'" class="flex items-center justify-between gap-2">
-                        <label
-                          for="switch-guji-fold-guide"
-                          class="cursor-pointer text-xs text-foreground"
-                          title="在版心正中显示极细虚线折痕，方便打印后对折线装"
-                        >
-                          对折中缝线
-                        </label>
-                        <button
-                          id="switch-guji-fold-guide"
-                          type="button"
-                          role="switch"
-                          class="tone-switch"
-                          data-tone="primary"
-                          :aria-checked="gujiFoldGuide"
-                          data-testid="guji-fold-guide"
-                          @click="gujiFoldGuide = !gujiFoldGuide"
-                        >
-                          <span class="tone-switch-thumb" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div class="grid gap-1.5 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">体例</p>
-                      <span class="text-xs text-foreground">外嫁支体例</span>
-                      <AppSelect
-                        v-model="marriedOutMode"
-                        variant="compact"
-                        :options="marriedOutOptions"
-                        data-testid="married-out-mode"
-                      />
-                      <div class="text-[11px] leading-relaxed text-muted-foreground" data-testid="married-out-mode-desc">
-                        {{ marriedOutDescriptions[marriedOutMode] }}
-                      </div>
-                      <div
-                        v-if="bookModel.omittedMarriedOutCount > 0"
-                        class="text-[11px] leading-relaxed text-muted-foreground"
-                        data-testid="omitted-married-out-hint"
-                      >
-                        当前已略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人
-                      </div>
-                    </div>
-                  </div>
-                </template>
-
-                <!-- 文稿预览概览 -->
-                <template v-else>
-                  <div class="border-b border-border bg-muted/20 px-4 py-3">
-                    <div class="grid grid-cols-3 gap-1.5">
-                      <div class="rounded-lg border border-border/70 bg-card/90 px-2.5 py-2 text-center">
-                        <div class="text-sm font-semibold tabular-nums text-foreground">{{ markdown.length }}</div>
-                        <div class="text-[10px] text-muted-foreground">正文字数</div>
-                      </div>
-                      <div class="rounded-lg border border-border/70 bg-card/90 px-2.5 py-2 text-center">
-                        <div class="text-sm font-semibold tabular-nums text-foreground">{{ peopleCount }}</div>
-                        <div class="text-[10px] text-muted-foreground">收录人物</div>
-                      </div>
-                      <div class="rounded-lg border border-border/70 bg-card/90 px-2.5 py-2 text-center">
-                        <div class="text-sm font-semibold tabular-nums text-foreground">{{ familyCount }}</div>
-                        <div class="text-[10px] text-muted-foreground">家庭单元</div>
-                      </div>
-                    </div>
-                    <p class="m-0 mt-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                      右侧为可读文稿，导出 Markdown 后可在 Typora、Obsidian 中继续润色。
-                    </p>
-                  </div>
-
-                  <div class="divide-y divide-border px-4">
-                    <div class="grid gap-2.5 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">校对模式</p>
-                      <div class="flex items-center justify-between gap-2">
-                        <label for="switch-proofread-mode" class="cursor-pointer text-xs text-foreground">
-                          红黑校对本
-                        </label>
-                        <button
-                          id="switch-proofread-mode"
-                          type="button"
-                          role="switch"
-                          class="tone-switch"
-                          data-tone="primary"
-                          :aria-checked="proofreadMode"
-                          data-testid="draft-proofread-mode"
-                          @click="proofreadMode = !proofreadMode"
-                        >
-                          <span class="tone-switch-thumb" aria-hidden="true" />
-                        </button>
-                      </div>
-                      <div v-if="proofreadMode" class="flex items-center justify-between gap-2">
-                        <label for="switch-proofread-only" class="cursor-pointer text-xs text-muted-foreground">
-                          仅显示有改动人物
-                        </label>
-                        <button
-                          id="switch-proofread-only"
-                          type="button"
-                          role="switch"
-                          class="tone-switch"
-                          data-tone="primary"
-                          :aria-checked="proofreadOnlyChanged"
-                          data-testid="draft-proofread-only"
-                          @click="proofreadOnlyChanged = !proofreadOnlyChanged"
-                        >
-                          <span class="tone-switch-thumb" aria-hidden="true" />
-                        </button>
-                      </div>
-                      <p v-if="proofreadMode" class="m-0 text-[11px] leading-relaxed text-muted-foreground">
-                        <template v-if="diffLoading">正在汇总修订记录...</template>
-                        <template v-else-if="diffSummary && diffSummary.totalChanged > 0">
-                          历史动态 {{ diffSummary.totalChanged }} 人（新增 {{ diffSummary.addedCount }} / 修改 {{ diffSummary.modifiedCount }} / 删除 {{ diffSummary.deletedCount }}）+ 精修标记
-                        </template>
-                        <template v-else>暂无字段级修订记录</template>
-                      </p>
-                    </div>
-
-                    <div class="grid gap-1.5 py-3.5">
-                      <p class="m-0 text-[11px] font-medium text-muted-foreground">体例</p>
-                      <span class="text-xs text-foreground">外嫁支体例</span>
-                      <AppSelect
-                        v-model="marriedOutMode"
-                        variant="compact"
-                        :options="marriedOutOptions"
-                        data-testid="married-out-mode"
-                      />
-                      <div class="text-[11px] leading-relaxed text-muted-foreground" data-testid="married-out-mode-desc">
-                        {{ marriedOutDescriptions[marriedOutMode] }}
-                      </div>
-                      <div
-                        v-if="bookModel.omittedMarriedOutCount > 0"
-                        class="text-[11px] leading-relaxed text-muted-foreground"
-                        data-testid="omitted-married-out-hint"
-                      >
-                        当前已略去外嫁支后裔 {{ bookModel.omittedMarriedOutCount }} 人
-                      </div>
-                    </div>
-                  </div>
-                </template>
-              </div>
+              <BookLayoutPanel
+                v-else
+                :activeTab="activeTab"
+                :config="bookConfig"
+                :markdownLength="markdown.length"
+                :peopleCount="peopleCount"
+                :familyCount="familyCount"
+                :omittedMarriedOutCount="bookModel.omittedMarriedOutCount"
+                :proofreadMode="proofreadMode"
+                :proofreadOnlyChanged="proofreadOnlyChanged"
+                :diffLoading="diffLoading"
+                :diffSummary="diffSummary"
+                @update:config="updateBookConfig"
+                @update:proofread-mode="proofreadMode = $event"
+                @update:proofread-only-changed="proofreadOnlyChanged = $event"
+              />
             </div>
           </aside>
         </Transition>
@@ -1839,243 +1047,21 @@ function printGuji() {
         </div>
       </template>
 
-      <!-- 单人传文精修弹窗（不污染画布原数据，自动存云端配置） -->
-      <div
-        v-if="editingPersonEntry"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-xs"
-        role="dialog"
-        aria-modal="true"
-        aria-label="精修人物传文"
-        data-testid="override-dialog"
-        @keydown.esc="closePersonOverrideEditor"
-      >
-        <div class="flex w-full max-w-lg flex-col gap-4 rounded-tone-lg border border-border bg-card p-5 shadow-tone-md">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 class="m-0 text-sm font-semibold text-foreground">
-                精修传文 · {{ editingPersonEntry.name }}
-              </h2>
-              <p class="m-0 mt-0.5 text-xs text-muted-foreground">
-                {{ editingPersonEntry.generationLabel }} · 仅覆盖出版传文，不会修改画布原始资料
-              </p>
-            </div>
-            <button
-              type="button"
-              class="tone-focus cursor-pointer rounded-tone-sm border-0 bg-transparent px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              @click="closePersonOverrideEditor"
-            >
-              关闭
-            </button>
-          </div>
-
-          <div class="flex flex-col gap-1.5">
-            <span class="text-xs text-muted-foreground">自动生成基准</span>
-            <p class="m-0 rounded-tone-sm border border-border/70 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-              {{ editingAutoBiography }}
-            </p>
-          </div>
-
-          <div class="flex flex-col gap-1.5">
-            <label for="override-textarea" class="text-xs font-medium text-foreground">精修正文</label>
-            <textarea
-              id="override-textarea"
-              v-model="editingDraftText"
-              rows="5"
-              class="tone-focus w-full resize-y rounded-tone-sm border border-border bg-background px-3 py-2 text-sm leading-relaxed text-foreground"
-              data-testid="override-textarea"
-              placeholder="输入润色后的完整人物传文..."
-            />
-          </div>
-
-          <div class="flex items-center justify-between gap-2 pt-1">
-            <Button
-              v-if="editingPersonEntry.isOverridden"
-              variant="ghost"
-              size="sm"
-              class="tone-focus h-8 rounded-tone-sm px-2.5 text-xs text-destructive hover:bg-destructive/10"
-              type="button"
-              data-testid="override-reset"
-              @click="resetPersonOverride"
-            >
-              恢复自动生成
-            </Button>
-            <span v-else />
-            <div class="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                class="tone-focus h-8 rounded-tone-sm px-3 text-xs"
-                type="button"
-                @click="closePersonOverrideEditor"
-              >
-                取消
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                class="tone-focus h-8 rounded-tone-sm px-3 text-xs"
-                type="button"
-                data-testid="override-save"
-                @click="savePersonOverride"
-              >
-                保存精修
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 卷首精修弹窗（书名/副标题、谱序与堂号、凡例） -->
-      <div
-        v-if="editingFrontMatter"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-xs"
-        role="dialog"
-        aria-modal="true"
-        aria-label="精修卷首内容"
-        data-testid="front-matter-dialog"
-        @keydown.esc="closeFrontMatterEditor"
-      >
-        <div class="flex w-full max-w-lg flex-col gap-4 rounded-tone-lg border border-border bg-card p-5 shadow-tone-md">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 class="m-0 text-sm font-semibold text-foreground">
-                {{
-                  editingFrontMatter === 'cover'
-                    ? '精修书名与副标题'
-                    : editingFrontMatter === 'preface'
-                      ? '精修谱序与堂号'
-                      : '精修凡例'
-                }}
-              </h2>
-              <p class="m-0 mt-0.5 text-xs text-muted-foreground">
-                仅覆盖出版内容并存入云端，不会修改原族谱基础数据
-              </p>
-            </div>
-            <button
-              type="button"
-              class="tone-focus cursor-pointer rounded-tone-sm border-0 bg-transparent px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-              @click="closeFrontMatterEditor"
-            >
-              关闭
-            </button>
-          </div>
-
-          <template v-if="editingFrontMatter === 'cover'">
-            <div class="flex flex-col gap-1.5">
-              <label for="fm-title" class="text-xs font-medium text-foreground">书名</label>
-              <input
-                id="fm-title"
-                v-model="fmDraft.title"
-                type="text"
-                class="tone-focus w-full rounded-tone-sm border border-border bg-background px-3 py-2 text-sm text-foreground"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <label for="fm-subtitle" class="text-xs font-medium text-foreground">副标题</label>
-              <input
-                id="fm-subtitle"
-                v-model="fmDraft.subtitle"
-                type="text"
-                class="tone-focus w-full rounded-tone-sm border border-border bg-background px-3 py-2 text-sm text-foreground"
-              />
-            </div>
-          </template>
-
-          <template v-else-if="editingFrontMatter === 'preface'">
-            <div class="grid grid-cols-2 gap-3">
-              <div class="flex flex-col gap-1.5">
-                <label for="fm-origin" class="text-xs font-medium text-foreground">祖籍</label>
-                <input
-                  id="fm-origin"
-                  v-model="fmDraft.ancestralOrigin"
-                  type="text"
-                  class="tone-focus w-full rounded-tone-sm border border-border bg-background px-3 py-1.5 text-xs text-foreground"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="fm-hall" class="text-xs font-medium text-foreground">堂号</label>
-                <input
-                  id="fm-hall"
-                  v-model="fmDraft.hallName"
-                  type="text"
-                  class="tone-focus w-full rounded-tone-sm border border-border bg-background px-3 py-1.5 text-xs text-foreground"
-                />
-              </div>
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <label for="fm-motto" class="text-xs font-medium text-foreground">家训</label>
-              <input
-                id="fm-motto"
-                v-model="fmDraft.familyMotto"
-                type="text"
-                class="tone-focus w-full rounded-tone-sm border border-border bg-background px-3 py-1.5 text-xs text-foreground"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <label for="fm-desc" class="text-xs font-medium text-foreground">谱序正文</label>
-              <textarea
-                id="fm-desc"
-                v-model="fmDraft.description"
-                rows="4"
-                class="tone-focus w-full resize-y rounded-tone-sm border border-border bg-background px-3 py-2 text-xs leading-relaxed text-foreground"
-              />
-            </div>
-            <div class="flex flex-col gap-1.5">
-              <label for="fm-rev" class="text-xs font-medium text-foreground">修谱记事</label>
-              <textarea
-                id="fm-rev"
-                v-model="fmDraft.revisionNotes"
-                rows="3"
-                class="tone-focus w-full resize-y rounded-tone-sm border border-border bg-background px-3 py-2 text-xs leading-relaxed text-foreground"
-              />
-            </div>
-          </template>
-
-          <template v-else>
-            <div class="flex flex-col gap-1.5">
-              <label for="fm-editorial" class="text-xs font-medium text-foreground">凡例条目（每行一条）</label>
-              <textarea
-                id="fm-editorial"
-                v-model="fmDraft.editorialNotesText"
-                rows="6"
-                class="tone-focus w-full resize-y rounded-tone-sm border border-border bg-background px-3 py-2 text-xs leading-relaxed text-foreground"
-              />
-            </div>
-          </template>
-
-          <div class="flex items-center justify-between gap-2 pt-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              class="tone-focus h-8 rounded-tone-sm px-2.5 text-xs text-destructive hover:bg-destructive/10"
-              type="button"
-              @click="resetFrontMatterOverride"
-            >
-              恢复默认生成
-            </Button>
-            <div class="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                class="tone-focus h-8 rounded-tone-sm px-3 text-xs"
-                type="button"
-                @click="closeFrontMatterEditor"
-              >
-                取消
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                class="tone-focus h-8 rounded-tone-sm px-3 text-xs"
-                type="button"
-                @click="saveFrontMatterOverride"
-              >
-                保存精修
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <BookOverrideDialogs
+        :editingPersonEntry="editingPersonEntry"
+        :editingAutoBiography="editingAutoBiography"
+        :editingDraftText="editingDraftText"
+        :editingFrontMatter="editingFrontMatter"
+        :fmDraft="fmDraft"
+        @update:editing-draft-text="editingDraftText = $event"
+        @update:fm-draft="fmDraft = $event"
+        @close-person="closePersonOverrideEditor"
+        @save-person="savePersonOverride"
+        @reset-person="resetPersonOverride"
+        @close-front-matter="closeFrontMatterEditor"
+        @save-front-matter="saveFrontMatterOverride"
+        @reset-front-matter="resetFrontMatterOverride"
+      />
 
       <div v-if="actionError || message" class="pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2">
         <p

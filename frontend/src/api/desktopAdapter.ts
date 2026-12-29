@@ -1472,6 +1472,40 @@ export function createDesktopAxiosAdapter(backend?: DesktopStorageBackend): Desk
       return okResponse(config, validatePublicationLocally(loaded.publication))
     }
 
+    // 6.7 Local book export config persistence (desktop offline & static demo)
+    const bookConfigMatch = path.match(/^\/publications\/(\d+)\/book-config$/)
+    if (bookConfigMatch) {
+      const pubId = Number(bookConfigMatch[1])
+      const storageKey = `guiyuan_book_config_${pubId}`
+      if (method === 'GET') {
+        let raw: string | null
+        try {
+          raw = window.localStorage.getItem(storageKey)
+        } catch {
+          raw = null
+        }
+        return okResponse(config, {
+          publicationId: pubId,
+          configJson: raw,
+          updatedAt: raw ? new Date().toISOString() : null,
+        })
+      }
+      if (method === 'PUT') {
+        const body = parseJsonBody<{ configJson?: unknown }>(config.data)
+        const configJson = typeof body.configJson === 'string' ? body.configJson : ''
+        try {
+          if (configJson) window.localStorage.setItem(storageKey, configJson)
+        } catch {
+          // 忽略存储空间或隐私模式限制
+        }
+        return okResponse(config, {
+          publicationId: pubId,
+          configJson: configJson || null,
+          updatedAt: new Date().toISOString(),
+        })
+      }
+    }
+
     // 7. Graceful offline stubs for online-only endpoints
     if (path === '/publications/import' || /^\/publications\/\d+\/gedcom(\/merge)?$/.test(path)) {
       return businessErrorResponse(config, 400, '离线桌面模式不支持 GEDCOM 导入导出')
