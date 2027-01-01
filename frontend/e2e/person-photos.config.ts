@@ -8,7 +8,7 @@ export default defineConfig({
   testMatch: 'person-photos*.spec.ts',
   use: { baseURL: 'http://localhost:5179' },
   webServer: {
-    command: 'npm run dev -- --host localhost --port 5179 --strictPort',
+    command: 'npm run dev -- --host localhost --port 5179 --strictPort --bypass-lock',
     url: 'http://localhost:5179',
     reuseExistingServer: false,
   },
