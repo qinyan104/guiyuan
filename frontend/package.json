@@ -91,7 +91,7 @@
     "typescript-eslint": "^8.59.2",
     "vite": "^6.4.6",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "^3.2.4",
+    "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.4.0",
     "vue-tsc": "^2.2.0"
   },
