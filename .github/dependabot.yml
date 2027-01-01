@@ -36,6 +36,10 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - version-update:semver-major
+      # TypeScript 7（原生编译器）与 typescript-eslint 8 / vue-tsc 2 尚未兼容，等工具链跟上再升
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
     groups:
       npm-minor-patch:
         patterns:
