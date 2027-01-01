@@ -49,7 +49,7 @@
     "mutation:check": "stryker run"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource-variable/noto-serif-sc": "^6.0.1",
     "@ibm/plex-mono": "^2.5.0",
     "@lucide/vue": "^1.96.0",
