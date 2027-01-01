@@ -119,19 +119,21 @@ docker compose --env-file release/.env -f release/docker-compose.yml down
 
 ## 4. 镜像生产部署
 
-适合已有镜像仓库时使用，不本地编译源码。
-
-先在 `release/.env` 中填写镜像地址：
+适合已有镜像仓库时使用，不本地编译源码。官方镜像已经由 CD 发布在 GitHub Container Registry，公开可匿名拉取，无需登录：
 
 ```text
-BACKEND_IMAGE=your-registry/guiyuan-backend:latest
-FRONTEND_IMAGE=your-registry/guiyuan-frontend:latest
+BACKEND_IMAGE=ghcr.io/qinyan104/guiyuan-backend:latest
+FRONTEND_IMAGE=ghcr.io/qinyan104/guiyuan-frontend:latest
 ```
+
+在 `release/.env` 中填写镜像地址后执行：
 
 ```bash
 docker compose --env-file release/.env -f release/docker-compose.deploy.yml pull
 docker compose --env-file release/.env -f release/docker-compose.deploy.yml up -d
 ```
+
+镜像只提供 `latest` 与提交 SHA 两种标签，指向同一 digest。生产环境请把 `latest` 换成具体提交的完整 SHA（见仓库提交记录），不要使用浮动标签。数据库密码、`JWT_SECRET`、`APP_CORS_ALLOWED_ORIGINS` 与 `INITIAL_ADMIN_PASSWORD` 等其余变量、HTTPS 反向代理要求与第 3 节一致。
 
 主分支的 ESLint/Biome、前端测试与构建、后端测试和 E2E 全部通过后，CI 才会调用 CD，构建并推送同一提交 SHA 的镜像。CD 不再由推送事件独立触发。
 

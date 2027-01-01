@@ -167,6 +167,31 @@ docker compose --env-file release/.env.dev -f release/docker-compose.dev.yml dow
 
 ## 生产部署
 
+### 用预构建镜像（不本地编译，适合 NAS / 小主机）
+
+主分支每次通过 CI 后，CD 会把镜像推送到 GitHub Container Registry，公开可匿名拉取，无需登录：
+
+| 服务 | 镜像 |
+| --- | --- |
+| 后端 | `ghcr.io/qinyan104/guiyuan-backend:latest` |
+| 前端 | `ghcr.io/qinyan104/guiyuan-frontend:latest` |
+
+在 `release/.env` 中填入这两个地址：
+
+```text
+BACKEND_IMAGE=ghcr.io/qinyan104/guiyuan-backend:latest
+FRONTEND_IMAGE=ghcr.io/qinyan104/guiyuan-frontend:latest
+```
+
+```bash
+docker compose --env-file release/.env -f release/docker-compose.deploy.yml pull
+docker compose --env-file release/.env -f release/docker-compose.deploy.yml up -d
+```
+
+镜像只提供 `latest` 与提交 SHA 两种标签，两者指向同一 digest。想固定版本就把 `latest` 换成具体提交的完整 SHA（见仓库提交记录），`release/.env.example` 的注释也要求生产环境不要使用浮动标签。数据库密码、`JWT_SECRET`、`APP_CORS_ALLOWED_ORIGINS` 与 `INITIAL_ADMIN_PASSWORD` 等其余变量、HTTPS 反向代理要求与下面的源码部署一致。
+
+### 从源码构建
+
 ```bash
 cp release/.env.example release/.env
 docker compose --env-file release/.env -f release/docker-compose.yml up --build -d
