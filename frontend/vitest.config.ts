@@ -37,12 +37,14 @@ export default defineConfig({
         'src/main.ts',
       ],
       thresholds: {
-        // 以 2026-09-11 实测基线（stmt/branch/line ≈ 72.5%，func ≈ 52.7%）下调约 1.5pt 作为回归门禁：
+        // vitest 5 的 @vitest/coverage-v8 换了统计口径（同一批 845 个用例，语句总数 36922 → 16574，
+        // 分支总数 7511 → 13501），与 vitest 3 的旧数字不可比。
+        // 以 2027-01-01 实测基线（stmt 63.87% / branch 56.35% / func 57.05% / line 65.75%）下调约 1.5pt 作为回归门禁：
         // 覆盖率只允许升，不允许降。真正提高门槛时请同步更新这里的数字。
-        statements: 71,
-        branches: 71,
-        functions: 50,
-        lines: 71,
+        statements: 62,
+        branches: 55,
+        functions: 55,
+        lines: 64,
       },
     },
   },
