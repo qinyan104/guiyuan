@@ -8,8 +8,11 @@ updates:
       timezone: Asia/Shanghai
     open-pull-requests-limit: 5
     ignore:
-      # springdoc 3.x 要求 Spring Boot 4.2+，项目仍在 Spring Boot 3.3，升级 Spring Boot 时再放开
+      # springdoc 2.10+ 需要 Spring Framework 6.2（Spring Boot 3.4+），3.x 需要 Spring Boot 4.2+；
+      # 项目仍在 Spring Boot 3.3，暂时全部忽略，升级 Spring Boot 时再放开
       - dependency-name: "org.springdoc:springdoc-openapi-starter-webmvc-ui"
+      # Spring Boot 4.x 迁移涉及 autoconfigure 包路径与 Spring Security 7，需单独排期
+      - dependency-name: "org.springframework.boot:spring-boot-starter-parent"
         update-types:
           - version-update:semver-major
     groups:
