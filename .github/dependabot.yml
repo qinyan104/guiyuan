@@ -7,6 +7,11 @@ updates:
       interval: weekly
       timezone: Asia/Shanghai
     open-pull-requests-limit: 5
+    ignore:
+      # springdoc 3.x 要求 Spring Boot 4.2+，项目仍在 Spring Boot 3.3，升级 Spring Boot 时再放开
+      - dependency-name: "org.springdoc:springdoc-openapi-starter-webmvc-ui"
+        update-types:
+          - version-update:semver-major
     groups:
       # minor / patch 合成一个 PR；大版本仍单独提，方便逐个评估
       maven-minor-patch:
