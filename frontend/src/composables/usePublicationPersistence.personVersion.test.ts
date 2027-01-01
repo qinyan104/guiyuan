@@ -251,71 +251,70 @@ describe('usePublicationPersistence 人物行级版本令牌', () => {
     expect(patchPublication).not.toHaveBeenCalled()
   })
 
-  it.each([
-    'other-person',
-    'metadata',
-    'structure',
-  ] as const)('覆盖时先重试冲突人物，再保存其他待提交改动：%s', async change => {
-    vi.useFakeTimers()
-    const { publication, persistence } = createHarness({ people: [makePerson(), makePerson({ id: 'p2' })] })
-    let rejectFirstSave!: (reason: unknown) => void
-    vi.mocked(updatePublicationPerson)
-      .mockImplementationOnce(
-        () =>
-          new Promise((_resolve, reject) => {
-            rejectFirstSave = reject
-          }),
-      )
-      .mockResolvedValueOnce({ newRevision: 7, personVersion: 5 })
-    publication.people.p1 = { ...publication.people.p1, note: '我的备注' } as Person
-    const saving = persistence.saveToServer()
-    if (change === 'other-person') {
-      publication.people.p2 = { ...publication.people.p2, name: '其他人物的新姓名' } as Person
-    }
-    if (change === 'metadata') publication.title = '新的谱名'
-    if (change === 'structure') {
-      publication.people.p1 = { ...publication.people.p1, primaryParentFamilyId: 'new-family' } as Person
-    }
-    rejectFirstSave(personConflictError())
-    await expect(saving).rejects.toThrow()
-
-    await persistence.overwriteWithLocalPerson()
-
-    expect(vi.mocked(updatePublicationPerson).mock.calls[1]?.[2]).toMatchObject({
-      note: '我的备注',
-      expectedPersonVersion: 4,
-    })
-    expect(patchPublication).not.toHaveBeenCalled()
-    expect(updatePublication).not.toHaveBeenCalled()
-    expect(persistence.personConflict.value).toBeNull()
-    expect(persistence.syncStatus.value).toBe('pending')
-    expect(publication.people.p1?.rowVersion).toBe(5)
-
-    if (change === 'other-person') {
-      vi.mocked(updatePublicationPerson).mockResolvedValueOnce({ newRevision: 8, personVersion: 1 })
-      await persistence.saveToServer()
-      expect(vi.mocked(updatePublicationPerson).mock.calls[2]).toMatchObject([
-        1,
-        'p2',
-        { name: '其他人物的新姓名', expectedPersonVersion: 0 },
-      ])
-      expect(patchPublication).not.toHaveBeenCalled()
-    } else {
-      vi.mocked(patchPublication).mockRejectedValueOnce(stale)
-      await expect(persistence.saveToServer()).rejects.toThrow('整谱已过期')
-      const patch = vi.mocked(patchPublication).mock.calls[0]?.[1]
-      expect(patch?.revision).toBe(5)
-      expect(getConflictDraft(1)?.serverRevision).toBe(5)
-      if (change === 'metadata') {
-        expect(patch?.title).toBe('新的谱名')
-        expect(patch?.people).not.toHaveProperty('p1')
-      } else {
-        expect(patch?.people.p1?.primaryParentFamilyId).toBe('new-family')
+  it.each(['other-person', 'metadata', 'structure'] as const)(
+    '覆盖时先重试冲突人物，再保存其他待提交改动：%s',
+    async change => {
+      vi.useFakeTimers()
+      const { publication, persistence } = createHarness({ people: [makePerson(), makePerson({ id: 'p2' })] })
+      let rejectFirstSave!: (reason: unknown) => void
+      vi.mocked(updatePublicationPerson)
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectFirstSave = reject
+            }),
+        )
+        .mockResolvedValueOnce({ newRevision: 7, personVersion: 5 })
+      publication.people.p1 = { ...publication.people.p1, note: '我的备注' } as Person
+      const saving = persistence.saveToServer()
+      if (change === 'other-person') {
+        publication.people.p2 = { ...publication.people.p2, name: '其他人物的新姓名' } as Person
       }
-    }
-    expect(persistence.syncStatus.value).toBe(change === 'other-person' ? 'saved' : 'conflict')
-    persistence.dispose()
-  })
+      if (change === 'metadata') publication.title = '新的谱名'
+      if (change === 'structure') {
+        publication.people.p1 = { ...publication.people.p1, primaryParentFamilyId: 'new-family' } as Person
+      }
+      rejectFirstSave(personConflictError())
+      await expect(saving).rejects.toThrow()
+
+      await persistence.overwriteWithLocalPerson()
+
+      expect(vi.mocked(updatePublicationPerson).mock.calls[1]?.[2]).toMatchObject({
+        note: '我的备注',
+        expectedPersonVersion: 4,
+      })
+      expect(patchPublication).not.toHaveBeenCalled()
+      expect(updatePublication).not.toHaveBeenCalled()
+      expect(persistence.personConflict.value).toBeNull()
+      expect(persistence.syncStatus.value).toBe('pending')
+      expect(publication.people.p1?.rowVersion).toBe(5)
+
+      if (change === 'other-person') {
+        vi.mocked(updatePublicationPerson).mockResolvedValueOnce({ newRevision: 8, personVersion: 1 })
+        await persistence.saveToServer()
+        expect(vi.mocked(updatePublicationPerson).mock.calls[2]).toMatchObject([
+          1,
+          'p2',
+          { name: '其他人物的新姓名', expectedPersonVersion: 0 },
+        ])
+        expect(patchPublication).not.toHaveBeenCalled()
+      } else {
+        vi.mocked(patchPublication).mockRejectedValueOnce(stale)
+        await expect(persistence.saveToServer()).rejects.toThrow('整谱已过期')
+        const patch = vi.mocked(patchPublication).mock.calls[0]?.[1]
+        expect(patch?.revision).toBe(5)
+        expect(getConflictDraft(1)?.serverRevision).toBe(5)
+        if (change === 'metadata') {
+          expect(patch?.title).toBe('新的谱名')
+          expect(patch?.people).not.toHaveProperty('p1')
+        } else {
+          expect(patch?.people.p1?.primaryParentFamilyId).toBe('new-family')
+        }
+      }
+      expect(persistence.syncStatus.value).toBe(change === 'other-person' ? 'saved' : 'conflict')
+      persistence.dispose()
+    },
+  )
 
   it('覆盖时再次发生并发修改，重新保留冲突快照与更新后的版本', async () => {
     const { publication, persistence } = createHarness({ people: [makePerson()] })

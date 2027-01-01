@@ -7,14 +7,7 @@ import { textLooksLunar } from '../lib/chineseCalendar'
 import { buildDateHint } from '../lib/personDateHint'
 
 type BasicEditableField =
-  | 'birth'
-  | 'death'
-  | 'birthYear'
-  | 'deathYear'
-  | 'birthCalendar'
-  | 'deathCalendar'
-  | 'deceased'
-  | 'age'
+  'birth' | 'death' | 'birthYear' | 'deathYear' | 'birthCalendar' | 'deathCalendar' | 'deceased' | 'age'
 
 const props = defineProps<{
   person: Person

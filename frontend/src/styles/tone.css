@@ -3019,8 +3019,8 @@
 
   @media (hover: hover) and (pointer: fine) {
     .tone-field-surface:hover:not(:disabled):not([data-disabled="true"]):not([aria-disabled="true"]):not(
-        [aria-invalid="true"]
-      ):not([data-invalid="true"]) {
+      [aria-invalid="true"]
+    ):not([data-invalid="true"]) {
       border-color: var(--tone-border-hover);
     }
   }
@@ -5102,17 +5102,17 @@
     }
 
     :is(
-        .tone-glass-floating,
-        .tone-glass-media,
-        .tone-dialog-content,
-        .tone-popover-content,
-        .tone-tooltip-content,
-        .tone-toast-item,
-        .tone-sheet-content,
-        .tone-drawer-content,
-        .tone-menu-content,
-        .tone-select-content
-      ) {
+      .tone-glass-floating,
+      .tone-glass-media,
+      .tone-dialog-content,
+      .tone-popover-content,
+      .tone-tooltip-content,
+      .tone-toast-item,
+      .tone-sheet-content,
+      .tone-drawer-content,
+      .tone-menu-content,
+      .tone-select-content
+    ) {
       background-color: var(--tone-bg-popover) !important;
       background-image: none !important;
       border-color: var(--tone-border-strong) !important;
@@ -5122,26 +5122,26 @@
     }
 
     :is(
-        .tone-glass-pill-active,
-        .tone-tabs-trigger:is(
-          [data-state="active"],
-          [aria-selected="true"],
-          [data-selected=""],
-          [data-selected="true"],
-          [data-active=""],
-          [data-active="true"]
-        ),
-        .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
-        .tone-segmented-item:is(
-          [aria-checked="true"],
-          [data-state="active"],
-          [data-pressed=""],
-          [data-pressed="true"],
-          [data-active=""],
-          [data-active="true"]
-        ),
-        .tone-color-picker-format-btn[aria-checked="true"]
+      .tone-glass-pill-active,
+      .tone-tabs-trigger:is(
+        [data-state="active"],
+        [aria-selected="true"],
+        [data-selected=""],
+        [data-selected="true"],
+        [data-active=""],
+        [data-active="true"]
       ),
+      .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
+      .tone-segmented-item:is(
+        [aria-checked="true"],
+        [data-state="active"],
+        [data-pressed=""],
+        [data-pressed="true"],
+        [data-active=""],
+        [data-active="true"]
+      ),
+      .tone-color-picker-format-btn[aria-checked="true"]
+    ),
     .tone-tabs-list[data-tone-indicator="ready"]::before {
       background-color: var(--tone-bg-surface) !important;
       background-image: none !important;
@@ -5321,36 +5321,36 @@
     }
 
     :is(
-        .tone-glass-floating,
-        .tone-glass-media,
-        .tone-glass-pill-active,
-        .tone-dialog-content,
-        .tone-popover-content,
-        .tone-tooltip-content,
-        .tone-toast-item,
-        .tone-sheet-content,
-        .tone-drawer-content,
-        .tone-menu-content,
-        .tone-select-content,
-        .tone-tabs-trigger:is(
-          [data-state="active"],
-          [aria-selected="true"],
-          [data-selected=""],
-          [data-selected="true"],
-          [data-active=""],
-          [data-active="true"]
-        ),
-        .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
-        .tone-segmented-item:is(
-          [aria-checked="true"],
-          [data-state="active"],
-          [data-pressed=""],
-          [data-pressed="true"],
-          [data-active=""],
-          [data-active="true"]
-        ),
-        .tone-color-picker-format-btn[aria-checked="true"]
+      .tone-glass-floating,
+      .tone-glass-media,
+      .tone-glass-pill-active,
+      .tone-dialog-content,
+      .tone-popover-content,
+      .tone-tooltip-content,
+      .tone-toast-item,
+      .tone-sheet-content,
+      .tone-drawer-content,
+      .tone-menu-content,
+      .tone-select-content,
+      .tone-tabs-trigger:is(
+        [data-state="active"],
+        [aria-selected="true"],
+        [data-selected=""],
+        [data-selected="true"],
+        [data-active=""],
+        [data-active="true"]
       ),
+      .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
+      .tone-segmented-item:is(
+        [aria-checked="true"],
+        [data-state="active"],
+        [data-pressed=""],
+        [data-pressed="true"],
+        [data-active=""],
+        [data-active="true"]
+      ),
+      .tone-color-picker-format-btn[aria-checked="true"]
+    ),
     .tone-tabs-list[data-tone-indicator="ready"]::before {
       background-color: Canvas !important;
       background-image: none !important;
@@ -5492,35 +5492,35 @@
     }
 
     :is(
-        .tone-glass-floating,
-        .tone-glass-media,
-        .tone-glass-pill-active,
-        .tone-dialog-content,
-        .tone-popover-content,
-        .tone-tooltip-content,
-        .tone-sheet-content,
-        .tone-drawer-content,
-        .tone-menu-content,
-        .tone-select-content,
-        .tone-tabs-trigger:is(
-          [data-state="active"],
-          [aria-selected="true"],
-          [data-selected=""],
-          [data-selected="true"],
-          [data-active=""],
-          [data-active="true"]
-        ),
-        .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
-        .tone-segmented-item:is(
-          [aria-checked="true"],
-          [data-state="active"],
-          [data-pressed=""],
-          [data-pressed="true"],
-          [data-active=""],
-          [data-active="true"]
-        ),
-        .tone-color-picker-format-btn[aria-checked="true"]
+      .tone-glass-floating,
+      .tone-glass-media,
+      .tone-glass-pill-active,
+      .tone-dialog-content,
+      .tone-popover-content,
+      .tone-tooltip-content,
+      .tone-sheet-content,
+      .tone-drawer-content,
+      .tone-menu-content,
+      .tone-select-content,
+      .tone-tabs-trigger:is(
+        [data-state="active"],
+        [aria-selected="true"],
+        [data-selected=""],
+        [data-selected="true"],
+        [data-active=""],
+        [data-active="true"]
       ),
+      .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
+      .tone-segmented-item:is(
+        [aria-checked="true"],
+        [data-state="active"],
+        [data-pressed=""],
+        [data-pressed="true"],
+        [data-active=""],
+        [data-active="true"]
+      ),
+      .tone-color-picker-format-btn[aria-checked="true"]
+    ),
     .tone-tabs-list[data-tone-indicator="ready"]::before {
       background-color: var(--tone-bg) !important;
       background-image: none !important;
@@ -6216,8 +6216,8 @@
   @media (hover: hover) {
     .tone-input:hover:not(:disabled):not([data-disabled="true"]):not([data-invalid="true"]):not([aria-invalid="true"]),
     .tone-textarea:hover:not(:disabled):not([data-disabled="true"]):not([data-invalid="true"]):not(
-        [aria-invalid="true"]
-      ) {
+      [aria-invalid="true"]
+    ) {
       border-color: var(--tone-border-control);
     }
   }
@@ -7046,8 +7046,8 @@
 
   @media (hover: hover) {
     .tone-pagination-item:hover:not(:disabled):not([aria-current="page"]):not([data-state="active"]):not(
-        [data-active=""]
-      ):not([data-active="true"]) {
+      [data-active=""]
+    ):not([data-active="true"]) {
       background-color: var(--tone-bg-hover);
       color: var(--tone-ink);
     }
@@ -7181,8 +7181,8 @@
 
   @media (hover: hover) {
     .tone-segmented-item:hover:not(:disabled):not([aria-checked="true"]):not([data-state="active"]):not(
-        [data-pressed=""]
-      ):not([data-pressed="true"]):not([data-active=""]):not([data-active="true"]) {
+      [data-pressed=""]
+    ):not([data-pressed="true"]):not([data-active=""]):not([data-active="true"]) {
       background-color: var(--tone-bg-hover);
       color: var(--tone-ink);
     }
@@ -7468,13 +7468,13 @@
     .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
     .tone-segmented[data-tone-indicator="ready"]::before,
     .tone-segmented-item:is(
-        [aria-checked="true"],
-        [data-state="active"],
-        [data-pressed=""],
-        [data-pressed="true"],
-        [data-active=""],
-        [data-active="true"]
-      ) {
+      [aria-checked="true"],
+      [data-state="active"],
+      [data-pressed=""],
+      [data-pressed="true"],
+      [data-active=""],
+      [data-active="true"]
+    ) {
       background-color: var(--tone-bg-surface);
       background-image: none;
       border-color: var(--tone-border-strong);
@@ -7491,13 +7491,13 @@
     .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
     .tone-segmented[data-tone-indicator="ready"]::before,
     .tone-segmented-item:is(
-        [aria-checked="true"],
-        [data-state="active"],
-        [data-pressed=""],
-        [data-pressed="true"],
-        [data-active=""],
-        [data-active="true"]
-      ) {
+      [aria-checked="true"],
+      [data-state="active"],
+      [data-pressed=""],
+      [data-pressed="true"],
+      [data-active=""],
+      [data-active="true"]
+    ) {
       background-color: Canvas !important;
       background-image: none !important;
       color: CanvasText !important;
@@ -7515,13 +7515,13 @@
     .tone-pagination-item:is([aria-current="page"], [data-state="active"], [data-active=""], [data-active="true"]),
     .tone-segmented[data-tone-indicator="ready"]::before,
     .tone-segmented-item:is(
-        [aria-checked="true"],
-        [data-state="active"],
-        [data-pressed=""],
-        [data-pressed="true"],
-        [data-active=""],
-        [data-active="true"]
-      ) {
+      [aria-checked="true"],
+      [data-state="active"],
+      [data-pressed=""],
+      [data-pressed="true"],
+      [data-active=""],
+      [data-active="true"]
+    ) {
       background-color: var(--tone-bg) !important;
       background-image: none !important;
       color: var(--tone-ink) !important;
@@ -8035,8 +8035,8 @@
 
   @media (hover: hover) {
     .tone-tabs-trigger:hover:not(:disabled):not([data-state="active"]):not([aria-selected="true"]):not(
-        [data-selected=""]
-      ):not([data-selected="true"]):not([data-active=""]):not([data-active="true"]) {
+      [data-selected=""]
+    ):not([data-selected="true"]):not([data-active=""]):not([data-active="true"]) {
       background-color: var(--tone-bg-hover);
       color: var(--tone-ink);
     }
@@ -8274,8 +8274,8 @@
 
   @media (hover: hover) {
     .tone-select-trigger:hover:not(:disabled):not([data-disabled="true"]):not([aria-invalid="true"]):not(
-        [data-invalid="true"]
-      ) {
+      [data-invalid="true"]
+    ) {
       border-color: var(--tone-border-control);
     }
   }
@@ -8361,13 +8361,13 @@
     }
 
     .tone-tabs-trigger:is(
-        [data-state="active"],
-        [aria-selected="true"],
-        [data-selected=""],
-        [data-selected="true"],
-        [data-active=""],
-        [data-active="true"]
-      ),
+      [data-state="active"],
+      [aria-selected="true"],
+      [data-selected=""],
+      [data-selected="true"],
+      [data-active=""],
+      [data-active="true"]
+    ),
     .tone-tabs-list[data-tone-indicator="ready"]::before {
       background-color: var(--tone-bg-surface);
       background-image: none;
@@ -8381,13 +8381,13 @@
   @media (forced-colors: active) {
     .tone-select-content,
     .tone-tabs-trigger:is(
-        [data-state="active"],
-        [aria-selected="true"],
-        [data-selected=""],
-        [data-selected="true"],
-        [data-active=""],
-        [data-active="true"]
-      ),
+      [data-state="active"],
+      [aria-selected="true"],
+      [data-selected=""],
+      [data-selected="true"],
+      [data-active=""],
+      [data-active="true"]
+    ),
     .tone-tabs-list[data-tone-indicator="ready"]::before {
       background-color: Canvas !important;
       background-image: none !important;
@@ -8402,13 +8402,13 @@
   @media print {
     .tone-select-content,
     .tone-tabs-trigger:is(
-        [data-state="active"],
-        [aria-selected="true"],
-        [data-selected=""],
-        [data-selected="true"],
-        [data-active=""],
-        [data-active="true"]
-      ) {
+      [data-state="active"],
+      [aria-selected="true"],
+      [data-selected=""],
+      [data-selected="true"],
+      [data-active=""],
+      [data-active="true"]
+    ) {
       background-color: var(--tone-bg) !important;
       background-image: none !important;
       color: var(--tone-ink) !important;
@@ -9177,10 +9177,10 @@
 
   @media (hover: hover) {
     :where(
-        .tone-app button:hover:not(:disabled),
-        .tone-app input[type="button"]:hover:not(:disabled),
-        .tone-app input[type="reset"]:hover:not(:disabled)
-      ) {
+      .tone-app button:hover:not(:disabled),
+      .tone-app input[type="button"]:hover:not(:disabled),
+      .tone-app input[type="reset"]:hover:not(:disabled)
+    ) {
       background-color: var(--tone-bg-hover);
       border-color: var(--tone-border-hover);
     }
@@ -9262,13 +9262,13 @@
 
   @media (min-width: 640px) {
     :where(
-        .tone-app
-          input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not(
-            [type="button"]
-          ):not([type="reset"]):not([type="hidden"]):not([type="color"]):not([type="file"]),
-        .tone-app select,
-        .tone-app textarea
-      ) {
+      .tone-app
+        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not(
+          [type="button"]
+        ):not([type="reset"]):not([type="hidden"]):not([type="color"]):not([type="file"]),
+      .tone-app select,
+      .tone-app textarea
+    ) {
       font-size: var(--tone-text-caption, 0.875rem);
     }
   }
@@ -9290,13 +9290,13 @@
 
   @media (hover: hover) {
     :where(
-        .tone-app
-          input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not(
-            [type="button"]
-          ):not([type="reset"]):hover:not(:disabled),
-        .tone-app select:hover:not(:disabled),
-        .tone-app textarea:hover:not(:disabled)
-      ) {
+      .tone-app
+        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not(
+          [type="button"]
+        ):not([type="reset"]):hover:not(:disabled),
+      .tone-app select:hover:not(:disabled),
+      .tone-app textarea:hover:not(:disabled)
+    ) {
       border-color: var(--tone-border-control, var(--tone-border-hover));
     }
   }
@@ -9536,16 +9536,16 @@
 
   @media (hover: none), (pointer: coarse) {
     :where(
-        .tone-app button,
-        .tone-app input[type="button"],
-        .tone-app input[type="submit"],
-        .tone-app input[type="reset"],
-        .tone-app
-          input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not(
-            [type="color"]
-          ):not([type="file"]),
-        .tone-app select
-      ) {
+      .tone-app button,
+      .tone-app input[type="button"],
+      .tone-app input[type="submit"],
+      .tone-app input[type="reset"],
+      .tone-app
+        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not(
+          [type="color"]
+        ):not([type="file"]),
+      .tone-app select
+    ) {
       min-height: 2.75rem;
     }
   }

@@ -8,15 +8,7 @@ export type BookPrivacyMode = 'none' | 'hide-living-dates' | 'mask-living-name'
 export type BookClauseKey = 'parent' | 'identity' | 'life' | 'marriage'
 
 export type BookSectionId =
-  | 'cover'
-  | 'preface'
-  | 'editorial'
-  | 'toc'
-  | 'lineage'
-  | 'biographies'
-  | 'marriedOut'
-  | 'others'
-  | 'index'
+  'cover' | 'preface' | 'editorial' | 'toc' | 'lineage' | 'biographies' | 'marriedOut' | 'others' | 'index'
 
 export interface BookSectionConfig {
   id: BookSectionId

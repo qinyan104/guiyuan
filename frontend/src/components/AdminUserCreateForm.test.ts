@@ -38,7 +38,8 @@ describe('AdminUserCreateForm', () => {
       nickname: '测试编委',
       role: 'USER',
     })
-    expect((submitted?.[0][0] as { password: string }).password).toBe(inputText)
+    const payload = submitted?.[0]?.[0] as { password: string } | undefined
+    expect(payload?.password).toBe(inputText)
     wrapper.unmount()
   })
 

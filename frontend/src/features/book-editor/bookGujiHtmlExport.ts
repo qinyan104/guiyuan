@@ -102,8 +102,7 @@ function formatGujiRevision(revision: number): string {
 }
 
 type VerticalToken =
-  | { kind: 'char'; ch: string; weight: number }
-  | { kind: 'inlineJiazhu'; right: string; left: string; weight: number }
+  { kind: 'char'; ch: string; weight: number } | { kind: 'inlineJiazhu'; right: string; left: string; weight: number }
 
 type ColumnCell =
   | { kind: 'empty' }
