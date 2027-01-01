@@ -58,27 +58,12 @@ function publication(): PublicationData {
 }
 
 describe('Typst escaping', () => {
-  it.each([
-    '\\',
-    '#',
-    '*',
-    '_',
-    '$',
-    '<',
-    '>',
-    '@',
-    '[',
-    ']',
-    '`',
-    '~',
-    '=',
-    '/',
-    '-',
-    '+',
-    '.',
-  ])('escapes the content metacharacter %s', character => {
-    expect(escapeTypstContent(character)).toBe(`\\${character}`)
-  })
+  it.each(['\\', '#', '*', '_', '$', '<', '>', '@', '[', ']', '`', '~', '=', '/', '-', '+', '.'])(
+    'escapes the content metacharacter %s',
+    character => {
+      expect(escapeTypstContent(character)).toBe(`\\${character}`)
+    },
+  )
 
   it('preserves ordinary Chinese text and content quotes', () => {
     expect(escapeTypstContent('甲公，字“守诚”，号"敦本"。')).toBe('甲公，字“守诚”，号"敦本"。')
@@ -188,15 +173,12 @@ describe('bookTypstExport', () => {
     expect(buildPublicationTypst(publication(), { ...fixedDate, fontSizePt })).toContain(`size: ${fontSizePt}pt`)
   })
 
-  it.each([
-    8.9,
-    14.1,
-    Number.NaN,
-    Number.POSITIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-  ])('rejects an invalid %s pt font size', fontSizePt => {
-    expect(() => buildPublicationTypst(publication(), { fontSizePt })).toThrow(RangeError)
-  })
+  it.each([8.9, 14.1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'rejects an invalid %s pt font size',
+    fontSizePt => {
+      expect(() => buildPublicationTypst(publication(), { fontSizePt })).toThrow(RangeError)
+    },
+  )
 
   it('defaults to the current local calendar date', () => {
     vi.useFakeTimers()
@@ -309,18 +291,17 @@ describe('bookTypstExport', () => {
     expect(typst).toContain('（\\[unsafe\\]）')
   })
 
-  it.each([
-    undefined,
-    {},
-    { description: ' \r\n ', revisionNotes: ' ' },
-  ])('omits the preface page when info has no content: %s', info => {
-    const data = { ...publication(), info }
-    const typst = buildPublicationTypst(data, fixedDate)
+  it.each([undefined, {}, { description: ' \r\n ', revisionNotes: ' ' }])(
+    'omits the preface page when info has no content: %s',
+    info => {
+      const data = { ...publication(), info }
+      const typst = buildPublicationTypst(data, fixedDate)
 
-    expect(typst).not.toContain('= 谱序与家训')
-    expect(typst).not.toContain('修订说明')
-    expect(typst).toContain('[归源族谱],\n        [长房续修]')
-  })
+      expect(typst).not.toContain('= 谱序与家训')
+      expect(typst).not.toContain('修订说明')
+      expect(typst).toContain('[归源族谱],\n        [长房续修]')
+    },
+  )
 
   it('omits overview, other-people headings and index for an empty book', () => {
     const typst = buildPublicationTypst(

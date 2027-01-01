@@ -111,19 +111,17 @@ describe('人物照片资源', () => {
     b.scope.stop()
   })
 
-  it.each([
-    '/api/share/abc/photos/1',
-    'https://cdn.example/a.png',
-    'blob:external',
-    'data:image/png;base64,abc',
-  ])('透传 %s，不下载或释放外部资源', url => {
-    const view = setup(url)
-    expect(view.photo.photoUrl.value).toBe(url)
-    expect(view.photo.failed.value).toBe(false)
-    view.scope.stop()
-    expect(download).not.toHaveBeenCalled()
-    expect(revoke).not.toHaveBeenCalled()
-  })
+  it.each(['/api/share/abc/photos/1', 'https://cdn.example/a.png', 'blob:external', 'data:image/png;base64,abc'])(
+    '透传 %s，不下载或释放外部资源',
+    url => {
+      const view = setup(url)
+      expect(view.photo.photoUrl.value).toBe(url)
+      expect(view.photo.failed.value).toBe(false)
+      view.scope.stop()
+      expect(download).not.toHaveBeenCalled()
+      expect(revoke).not.toHaveBeenCalled()
+    },
+  )
 
   it('marks private photo download failure distinctly and resets the failure flag', async () => {
     download.mockResolvedValueOnce(new Blob())

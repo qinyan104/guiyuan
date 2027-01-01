@@ -163,25 +163,22 @@ describe('desktopAdapter (offline SQLite/Memory HTTP bridge)', () => {
     expect(await store.loadPublication(id)).toEqual(before)
   })
 
-  it.each([
-    '1',
-    1.5,
-    -1,
-    Number.MAX_SAFE_INTEGER,
-    Number.MAX_SAFE_INTEGER + 1,
-  ])('旧版本 %s 不可拼接或溢出', async version => {
-    const { store, publication, settings } = await createTestTree()
-    Object.assign(publication.people.a, { rowVersion: version })
-    const { id } = await store.createPublication({ ...publication, publication, settings })
-    const before = await store.loadPublication(id)
-    publication.people.a.name = '改名'
-    const request = { ...publication, publication, settings }
-    await expect(store.savePublication(id, request)).rejects.toThrow()
-    await expect(
-      store.savePublication(id, { ...request, expectedPersonId: 'a', expectedPersonVersion: Number(version) }),
-    ).rejects.toThrow()
-    expect(await store.loadPublication(id)).toEqual(before)
-  })
+  it.each(['1', 1.5, -1, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1])(
+    '旧版本 %s 不可拼接或溢出',
+    async version => {
+      const { store, publication, settings } = await createTestTree()
+      Object.assign(publication.people.a, { rowVersion: version })
+      const { id } = await store.createPublication({ ...publication, publication, settings })
+      const before = await store.loadPublication(id)
+      publication.people.a.name = '改名'
+      const request = { ...publication, publication, settings }
+      await expect(store.savePublication(id, request)).rejects.toThrow()
+      await expect(
+        store.savePublication(id, { ...request, expectedPersonId: 'a', expectedPersonVersion: Number(version) }),
+      ).rejects.toThrow()
+      expect(await store.loadPublication(id)).toEqual(before)
+    },
+  )
 
   it('整谱写入不能回退或伪造人物令牌，旧的单人请求随后冲突', async () => {
     const { id, store, publication, settings } = await createTestTree()
