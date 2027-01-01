@@ -176,7 +176,13 @@ docker compose --env-file release/.env.dev -f release/docker-compose.dev.yml dow
 | 后端 | `ghcr.io/qinyan104/guiyuan-backend:latest` |
 | 前端 | `ghcr.io/qinyan104/guiyuan-frontend:latest` |
 
-在 `release/.env` 中填入这两个地址：
+先从模板生成 `release/.env`：
+
+```bash
+cp release/.env.example release/.env
+```
+
+再把两个镜像地址填进去：
 
 ```text
 BACKEND_IMAGE=ghcr.io/qinyan104/guiyuan-backend:latest
