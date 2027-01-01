@@ -4,26 +4,32 @@
 
 # 归源
 
-**把散在 Excel、微信群和 Word 里的家族资料，收进一份可协作、能出版的谱。**
+**给家里修一本谱：把散在 Excel、微信群和纸本里的家族资料，收成一份能协作、能出版的家谱。**
 
-自部署的 Web 族谱工作台：录入人物与复杂亲属关系 → 在世系图上直接改 → 族人协作修订 → 导出谱牒正文、无损矢量 PDF、古籍竖排书页或加密离线网页。
+自部署的 Web 族谱工作台：录入人物与复杂亲属关系 → 在世系图上直接改 → 族人协作修订 → 导出谱牒正文、无损矢量 PDF、古籍竖排书页或加密离线网页。数据存在你自己的 NAS 或服务器上，不经过任何第三方。
 
 [![CI](https://github.com/qinyan104/guiyuan/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qinyan104/guiyuan/actions/workflows/ci.yml)
 [![Demo](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-GitHub%20Pages-0969da?style=flat-square)](https://qinyan104.github.io/guiyuan/)
 [![Stars](https://img.shields.io/github/stars/qinyan104/guiyuan?style=flat-square)](https://github.com/qinyan104/guiyuan/stargazers)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=flat-square)](LICENSE)
-[![Vue](https://img.shields.io/badge/Vue-3.5-42b883?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
 
 </div>
 
 <p align="center">
-  <img src="screenshots/1.唐朝帝王世系图-卡片模式.png" alt="唐朝帝王世系图在归源工作台中的卡片模式视图" width="1000" />
+  <img src="screenshots/5.1出版导出-古籍竖排.png" alt="归源导出的古籍竖排谱书预览：朱丝栏、鱼尾、双行夹注与竖排正文" width="1000" />
+  <br /><sub><b>古籍竖排导出</b>：朱丝栏 / 乌丝栏、鱼尾、双行夹注与竖排正文，浏览器里直接打印或存为 PDF</sub>
 </p>
 
-> 🏠 **数据留在你自己的机器上**：归源不托管你的族谱。一条命令把数据库、后端和前端起在自己的服务器，族谱与照片存在你指定的卷里，要备份就整卷备份，还原前自动校验备份完整性。
+- **家里有本老谱想数字化**：照原谱录入人物与亲属关系，自动生成世系图、大事年表与世系统计。
+- **族里几个人一起修**：协作者分工录入、人物认领、变更审核，谁改了什么都有记录。
+- **要印成书**：一键导出古籍竖排、现代谱书、Word、无损矢量 PDF，或加密离线网页发到家族群里。
+- **数据归自己**：一条命令起在自己的 NAS / 小主机上，备份就是整卷备份，还原前自动校验。
+
+> 🏠 **不托管你的族谱**：归源没有任何云端服务，数据只在你自己的机器上。零基础部署见 [NAS / 小主机部署指南](release/NAS.md)。
+
+<p align="center">
+  <img src="screenshots/1.唐朝帝王世系图-卡片模式.png" alt="唐朝帝王世系图在归源工作台中的卡片模式视图" width="1000" />
+</p>
 
 ## 界面一览
 
