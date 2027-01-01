@@ -18,9 +18,11 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
-          manualChunks: {
-            'vendor-vue': ['vue', 'vue-router', 'pinia'],
-            'vendor-libs': ['axios', 'html-to-image'],
+          // vite 8（rolldown）不再支持对象形式的 manualChunks，改用函数按模块路径分组
+          manualChunks: (id) => {
+            if (/[\\/]node_modules[\\/](vue|vue-router|pinia|@vue)[\\/]/.test(id)) return 'vendor-vue'
+            if (/[\\/]node_modules[\\/](axios|html-to-image)[\\/]/.test(id)) return 'vendor-libs'
+            return undefined
           },
         },
       },

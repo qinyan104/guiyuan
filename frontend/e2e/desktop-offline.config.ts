@@ -19,7 +19,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'npm run dev:desktop -- --host 127.0.0.1 --port 5174 --strictPort',
+    command: 'npm run dev:desktop -- --host 127.0.0.1 --port 5174 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:5174',
     reuseExistingServer: false,
     timeout: 120_000,

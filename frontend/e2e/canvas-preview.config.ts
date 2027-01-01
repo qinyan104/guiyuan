@@ -11,7 +11,7 @@ export default defineConfig({
     ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
   },
   webServer: {
-    command: 'npm run dev -- --host localhost --port 5179 --strictPort',
+    command: 'npm run dev -- --host localhost --port 5179 --strictPort --bypass-lock',
     url: 'http://localhost:5179',
     reuseExistingServer: false,
   },
